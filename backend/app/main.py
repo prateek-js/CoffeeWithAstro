@@ -4,10 +4,40 @@ from contextlib import asynccontextmanager
 import logging
 
 import swisseph as swe
+from sqlalchemy import text
 
 from app.config import settings
+from app.database import engine
 
 logger = logging.getLogger(__name__)
+
+
+async def _check_db_connectivity() -> None:
+    """
+    Issue a lightweight SELECT 1 against the database to confirm connectivity.
+
+    Logs success or failure without raising — a missing or unreachable database
+    must not prevent the service from starting (the service should still serve
+    /health and other non-DB routes).
+    """
+    if engine is None:
+        logger.warning(
+            "DATABASE_URL is not configured — skipping DB connectivity check. "
+            "Endpoints that require DB access will return 500 until DATABASE_URL is set."
+        )
+        return
+
+    try:
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
+        logger.info("Database connectivity check passed.")
+    except Exception as exc:  # pragma: no cover
+        logger.warning(
+            "Database connectivity check failed: %s — "
+            "the service will continue without a DB connection. "
+            "Endpoints requiring DB access will fail until the database is reachable.",
+            exc,
+        )
 
 
 @asynccontextmanager
@@ -15,7 +45,12 @@ async def lifespan(app: FastAPI):
     # Startup: configure Swiss Ephemeris path
     swe.set_ephe_path(settings.EPHE_PATH)
     logger.info(f"Swiss Ephemeris path set to: {settings.EPHE_PATH}")
+
+    # Startup: verify database connectivity (non-fatal)
+    await _check_db_connectivity()
+
     yield
+
     # Shutdown: close Swiss Ephemeris
     swe.close()
     logger.info("Swiss Ephemeris closed")

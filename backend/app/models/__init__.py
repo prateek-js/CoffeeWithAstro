@@ -1,0 +1,20 @@
+"""
+SQLAlchemy ORM models mirroring the Prisma schema.
+
+Import all models here so that `Base.metadata` has them registered when
+creating tables or running Alembic migrations.
+"""
+
+from app.models.category import Category  # noqa: F401
+from app.models.chart_cache import ChartCache  # noqa: F401
+from app.models.condition_type import ConditionType  # noqa: F401
+from app.models.kundli import Kundli  # noqa: F401
+from app.models.rule import Rule  # noqa: F401
+
+__all__ = [
+    "Category",
+    "ChartCache",
+    "ConditionType",
+    "Kundli",
+    "Rule",
+]
