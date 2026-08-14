@@ -1,11 +1,6 @@
-# Go
-*.exe
-*.test
-*.out
-go.sum
-
 # Python
 __pycache__/
+*.pyc
 *.py[cod]
 *.pyo
 *.pyd
@@ -45,6 +40,10 @@ yarn-error.log*
 # OS
 .DS_Store
 Thumbs.db
+
+# Ephemeris data files (downloaded separately — see README)
+backend/ephe/*.se1
+backend/ephe/*.swe
 
 # Polaris
 .polaris/
