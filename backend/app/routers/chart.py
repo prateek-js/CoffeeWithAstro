@@ -1,0 +1,221 @@
+"""
+FastAPI route handlers for chart generation endpoints.
+
+Routes:
+  POST /chart             — generate or return cached chart for a kundli
+  GET  /chart/{kundli_id} — return most recently cached chart for a kundli
+  GET  /divisional/{kundli_id}/{chart_name} — return a single divisional chart
+  POST /geocode           — resolve a place name to lat/lng via Nominatim
+"""
+from __future__ import annotations
+
+import logging
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select, and_, desc
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.database import get_db
+from app.models.kundli import Kundli
+from app.models.chart_cache import ChartCache
+from app.schemas.chart import (
+    ChartRequest,
+    ChartResponse,
+    GeocodeRequest,
+    GeocodeResponse,
+)
+from app.services.chart_service import generate_chart
+from app.services.geocoding import geocode_place
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(tags=["chart"])
+
+
+# ---------------------------------------------------------------------------
+# POST /chart
+# ---------------------------------------------------------------------------
+
+@router.post("/chart", response_model=ChartResponse)
+async def post_chart(
+    request: ChartRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Generate a chart for the given kundli.
+
+    Computes ephemeris, Vedic divisional charts, Vimshottari Dasha, KP sublords,
+    Chalit chart, and optionally transit positions. Results are cached in
+    chart_cache; identical subsequent requests return the cached version.
+
+    Returns 404 if the kundli does not exist.
+    Returns 422 for validation errors (house_system not in ['P','W'], etc.).
+    """
+    try:
+        chart_data = await generate_chart(
+            kundli_id=request.kundli_id,
+            house_system=request.house_system,
+            transit_date=request.transit_date,
+            db=db,
+        )
+    except ValueError as exc:
+        msg = str(exc)
+        if "not found" in msg.lower():
+            raise HTTPException(status_code=404, detail=msg)
+        raise HTTPException(status_code=422, detail=msg)
+
+    return chart_data
+
+
+# ---------------------------------------------------------------------------
+# GET /chart/{kundli_id}
+# ---------------------------------------------------------------------------
+
+@router.get("/chart/{kundli_id}", response_model=ChartResponse)
+async def get_chart(
+    kundli_id: str,
+    house_system: str = Query(default="P", pattern="^[PW]$"),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Return the most recently cached chart for a kundli + house_system.
+
+    If no cache entry exists, generates the chart fresh.
+    Returns 404 if the kundli does not exist.
+    """
+    # Check if kundli exists
+    result = await db.execute(select(Kundli).where(Kundli.id == kundli_id))
+    kundli = result.scalar_one_or_none()
+    if kundli is None:
+        raise HTTPException(status_code=404, detail=f"Kundli not found: {kundli_id}")
+
+    # Try to find the most recent cache entry for this kundli + house_system
+    cache_result = await db.execute(
+        select(ChartCache)
+        .where(
+            and_(
+                ChartCache.kundli_id == kundli_id,
+                ChartCache.house_system == house_system,
+            )
+        )
+        .order_by(desc(ChartCache.created_at))
+        .limit(1)
+    )
+    cached = cache_result.scalar_one_or_none()
+
+    if cached is not None:
+        return dict(cached.chart_data)
+
+    # No cache — generate fresh
+    try:
+        chart_data = await generate_chart(
+            kundli_id=kundli_id,
+            house_system=house_system,
+            transit_date=None,
+            db=db,
+        )
+    except ValueError as exc:
+        msg = str(exc)
+        if "not found" in msg.lower():
+            raise HTTPException(status_code=404, detail=msg)
+        raise HTTPException(status_code=422, detail=msg)
+
+    return chart_data
+
+
+# ---------------------------------------------------------------------------
+# GET /divisional/{kundli_id}/{chart_name}
+# ---------------------------------------------------------------------------
+
+@router.get("/divisional/{kundli_id}/{chart_name}")
+async def get_divisional_chart(
+    kundli_id: str,
+    chart_name: str,
+    house_system: str = Query(default="P", pattern="^[PW]$"),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Return a single divisional chart from cached chart data.
+
+    chart_name should be one of: D1, D2, D3, D4, D7, D9, D10, D12, D16,
+    D20, D24, D30, D40, D45, D60.
+
+    Returns 404 if the kundli does not exist or no cache exists.
+    Returns 404 if the requested chart_name is not in the cached data.
+    """
+    # Check kundli exists
+    kundli_result = await db.execute(select(Kundli).where(Kundli.id == kundli_id))
+    kundli = kundli_result.scalar_one_or_none()
+    if kundli is None:
+        raise HTTPException(status_code=404, detail=f"Kundli not found: {kundli_id}")
+
+    # Fetch most recent natal cache entry
+    cache_result = await db.execute(
+        select(ChartCache)
+        .where(
+            and_(
+                ChartCache.kundli_id == kundli_id,
+                ChartCache.house_system == house_system,
+            )
+        )
+        .order_by(desc(ChartCache.created_at))
+        .limit(1)
+    )
+    cached = cache_result.scalar_one_or_none()
+
+    if cached is None:
+        # Generate the chart and cache it
+        try:
+            chart_data = await generate_chart(
+                kundli_id=kundli_id,
+                house_system=house_system,
+                transit_date=None,
+                db=db,
+            )
+        except ValueError as exc:
+            msg = str(exc)
+            if "not found" in msg.lower():
+                raise HTTPException(status_code=404, detail=msg)
+            raise HTTPException(status_code=422, detail=msg)
+    else:
+        chart_data = dict(cached.chart_data)
+
+    divisional_charts = chart_data.get("divisional_charts", {})
+    chart_name_upper = chart_name.upper()
+
+    if chart_name_upper not in divisional_charts:
+        valid_names = list(divisional_charts.keys())
+        raise HTTPException(
+            status_code=404,
+            detail=f"Divisional chart {chart_name!r} not found. Valid names: {valid_names}",
+        )
+
+    return {
+        "kundli_id": kundli_id,
+        "chart_name": chart_name_upper,
+        "planets": divisional_charts[chart_name_upper],
+    }
+
+
+# ---------------------------------------------------------------------------
+# POST /geocode
+# ---------------------------------------------------------------------------
+
+@router.post("/geocode", response_model=GeocodeResponse)
+async def post_geocode(request: GeocodeRequest):
+    """
+    Resolve a place name to geographic coordinates using Nominatim.
+
+    Returns lat, lng, and display_name from the first Nominatim result.
+    Returns 422 if Nominatim finds no results for the place string.
+    """
+    try:
+        lat, lng, display_name = await geocode_place(request.place)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except Exception as exc:
+        logger.error("Geocoding error for %r: %s", request.place, exc)
+        raise HTTPException(status_code=502, detail=f"Geocoding service error: {exc}")
+
+    return GeocodeResponse(lat=lat, lng=lng, display_name=display_name)

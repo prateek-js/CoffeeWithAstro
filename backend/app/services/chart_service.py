@@ -1,0 +1,311 @@
+"""
+Chart generation orchestration service.
+
+Coordinates all computation modules (ephemeris, Vedic, KP) to produce a
+unified chart dict, caches it in the chart_cache table, and returns it.
+"""
+from __future__ import annotations
+
+import json
+import logging
+from datetime import datetime, date
+from typing import Any, Dict, Optional
+
+import swisseph as swe
+from sqlalchemy import select, and_
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.kundli import Kundli
+from app.models.chart_cache import ChartCache
+from app.astro.ephemeris import (
+    get_julian_day,
+    get_planet_positions_with_location,
+    get_house_cusps,
+)
+from app.astro.vedic import (
+    compute_divisional_charts,
+    compute_vimshottari_dasha,
+    compute_chalit_chart,
+)
+from app.astro.kp import (
+    compute_kp_cusps,
+    compute_kp_planet_sublords,
+    compute_kp_significators,
+)
+from app.services.geocoding import geocode_place
+
+logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# Cache key type alias: (kundli_id, house_system, transit_key)
+# ---------------------------------------------------------------------------
+# transit_key is "natal" for natal charts or the ISO date string for transits.
+
+
+def _planet_data_to_dict(planet) -> Dict[str, Any]:
+    """Convert a PlanetData dataclass instance to a plain dict."""
+    return {
+        "planet_id": planet.planet_id,
+        "name": planet.name,
+        "longitude": planet.longitude,
+        "sign_index": planet.sign_index,
+        "sign_name": planet.sign_name,
+        "degree_in_sign": planet.degree_in_sign,
+        "nakshatra_index": planet.nakshatra_index,
+        "nakshatra_name": planet.nakshatra_name,
+        "pada": planet.pada,
+        "retrograde": planet.retrograde,
+        "speed": planet.speed,
+    }
+
+
+def _house_cusp_data_to_dict(house_data) -> Dict[str, Any]:
+    """Convert a HouseCuspData dataclass instance to a plain dict."""
+    return {
+        "cusps": house_data.cusps,
+        "ascendant": house_data.ascendant,
+        "mc": house_data.mc,
+        "house_system": house_data.house_system,
+        "fallback": house_data.fallback,
+    }
+
+
+def _divisional_charts_to_dict(
+    divisional: Dict[str, list]
+) -> Dict[str, list]:
+    """Serialise the divisional chart output to plain dicts."""
+    return {
+        chart_name: [_planet_data_to_dict(p) for p in planets]
+        for chart_name, planets in divisional.items()
+    }
+
+
+def _build_datetime_from_kundli(kundli: Kundli) -> datetime:
+    """
+    Construct a naive datetime from the kundli's dateOfBirth and timeOfBirth.
+
+    dateOfBirth is a timezone-aware DateTime (PostgreSQL TIMESTAMPTZ); we take
+    only the date portion.  timeOfBirth is a String like "23:36" or "23:36:00".
+    The result is treated as local mean time — no timezone conversion is applied
+    (standard practice in Vedic astrology: birth time is entered as local).
+    """
+    dob = kundli.date_of_birth
+    tob_str = kundli.time_of_birth.strip()
+
+    # Parse the time string: support "HH:MM" and "HH:MM:SS"
+    parts = tob_str.split(":")
+    hour = int(parts[0])
+    minute = int(parts[1]) if len(parts) > 1 else 0
+    second = int(parts[2]) if len(parts) > 2 else 0
+
+    # Use date portion of dateOfBirth + parsed time
+    birth_date = dob.date() if hasattr(dob, "date") else dob
+    return datetime(birth_date.year, birth_date.month, birth_date.day, hour, minute, second)
+
+
+async def generate_chart(
+    kundli_id: str,
+    house_system: str,
+    transit_date: Optional[str],
+    db: AsyncSession,
+) -> Dict[str, Any]:
+    """
+    Generate (or return cached) chart data for a kundli.
+
+    Steps:
+    1. Fetch the kundli from the database; raise 404 if not found.
+    2. Geocode the place of birth if coordinates are not yet stored; persist them.
+    3. Check chart_cache for a matching entry; return cached data if found.
+    4. Compute planetary positions (Lahiri ayanamsa).
+    5. Compute house cusps for the requested house_system (and 'P' for KP).
+    6. Compute divisional charts.
+    7. Compute Vimshottari Dasha tree.
+    8. Compute Chalit chart.
+    9. Compute KP positions and cusps (Krishnamurti ayanamsa).
+    10. Compute transit positions if transit_date is provided.
+    11. Serialise, cache, and return.
+
+    Args:
+        kundli_id:    Primary key of the Kundli record.
+        house_system: 'P' (Placidus) or 'W' (Whole Sign).
+        transit_date: Optional ISO date string "YYYY-MM-DD" for transit chart.
+        db:           SQLAlchemy async session.
+
+    Returns:
+        Dict containing all chart keys (see ChartResponse schema).
+
+    Raises:
+        ValueError: With a 404-style message when the kundli is not found.
+    """
+    # ------------------------------------------------------------------
+    # Step 1: Fetch kundli
+    # ------------------------------------------------------------------
+    result = await db.execute(select(Kundli).where(Kundli.id == kundli_id))
+    kundli = result.scalar_one_or_none()
+    if kundli is None:
+        raise ValueError(f"Kundli not found: {kundli_id}")
+
+    # ------------------------------------------------------------------
+    # Step 2: Geocode if coordinates are missing
+    # ------------------------------------------------------------------
+    lat = kundli.latitude
+    lon = kundli.longitude
+
+    if lat is None or lon is None:
+        logger.info("Geocoding place: %s for kundli %s", kundli.place_of_birth, kundli_id)
+        try:
+            lat, lon, _display = await geocode_place(kundli.place_of_birth)
+            kundli.latitude = lat
+            kundli.longitude = lon
+            await db.commit()
+            logger.info("Geocoded %s → (%.4f, %.4f)", kundli.place_of_birth, lat, lon)
+        except Exception as exc:
+            logger.warning("Geocoding failed for %r: %s", kundli.place_of_birth, exc)
+            raise ValueError(
+                f"Could not geocode place of birth {kundli.place_of_birth!r}: {exc}"
+            )
+
+    # ------------------------------------------------------------------
+    # Step 3: Check cache
+    # ------------------------------------------------------------------
+    transit_key = transit_date or "natal"
+    # Cache date: use a fixed sentinel date for natal; parse transit_date for transits.
+    if transit_date:
+        try:
+            cache_dt_parts = [int(p) for p in transit_date.split("-")]
+            cache_dt = datetime(cache_dt_parts[0], cache_dt_parts[1], cache_dt_parts[2])
+        except (ValueError, IndexError):
+            raise ValueError(f"Invalid transit_date format: {transit_date!r}. Expected YYYY-MM-DD.")
+    else:
+        cache_dt = datetime(1970, 1, 1)  # sentinel for natal chart
+
+    existing_cache = await db.execute(
+        select(ChartCache).where(
+            and_(
+                ChartCache.kundli_id == kundli_id,
+                ChartCache.house_system == house_system,
+                ChartCache.cache_date == cache_dt,
+            )
+        )
+    )
+    cached = existing_cache.scalar_one_or_none()
+    if cached is not None:
+        logger.info("Cache hit for kundli %s / %s / %s", kundli_id, house_system, transit_key)
+        return dict(cached.chart_data)
+
+    # ------------------------------------------------------------------
+    # Step 4: Build birth datetime and Julian Day
+    # ------------------------------------------------------------------
+    birth_dt = _build_datetime_from_kundli(kundli)
+    jd = get_julian_day(birth_dt, lat, lon)
+
+    # ------------------------------------------------------------------
+    # Step 5: Planetary positions with Lahiri ayanamsa
+    # ------------------------------------------------------------------
+    planets_lahiri = get_planet_positions_with_location(
+        jd, swe.SIDM_LAHIRI, lat, lon
+    )
+
+    # ------------------------------------------------------------------
+    # Step 6: House cusps for requested system
+    # ------------------------------------------------------------------
+    house_cusp_data = get_house_cusps(jd, lat, lon, house_system)
+
+    # Also compute Placidus cusps for KP (even when Whole Sign was requested)
+    if house_system == "P":
+        placidus_cusp_data = house_cusp_data
+    else:
+        placidus_cusp_data = get_house_cusps(jd, lat, lon, "P")
+
+    # ------------------------------------------------------------------
+    # Step 7: Divisional charts
+    # ------------------------------------------------------------------
+    divisional = compute_divisional_charts(planets_lahiri, ayanamsa_offset=0.0)
+
+    # ------------------------------------------------------------------
+    # Step 8: Vimshottari Dasha
+    # ------------------------------------------------------------------
+    # Moon is always at index 1 in PLANET_NAMES_ORDERED
+    moon_planet = next(p for p in planets_lahiri if p.name == "Moon")
+    dashas = compute_vimshottari_dasha(moon_planet.longitude, birth_dt)
+
+    # ------------------------------------------------------------------
+    # Step 9: Chalit chart
+    # ------------------------------------------------------------------
+    chalit = compute_chalit_chart(placidus_cusp_data, planets_lahiri)
+
+    # ------------------------------------------------------------------
+    # Step 10: KP — recompute with Krishnamurti ayanamsa
+    # ------------------------------------------------------------------
+    planets_kp = get_planet_positions_with_location(
+        jd, swe.SIDM_KRISHNAMURTI, lat, lon
+    )
+    kp_cusp_data = get_house_cusps(jd, lat, lon, "P")
+
+    kp_cusps = compute_kp_cusps(kp_cusp_data)
+    kp_planet_sublords = compute_kp_planet_sublords(planets_kp)
+    kp_significators = compute_kp_significators(kp_cusps, planets_kp, kp_cusp_data)
+
+    # ------------------------------------------------------------------
+    # Step 11: Transit positions (optional)
+    # ------------------------------------------------------------------
+    transit_planets = None
+    if transit_date:
+        try:
+            t_parts = [int(p) for p in transit_date.split("-")]
+            transit_dt = datetime(t_parts[0], t_parts[1], t_parts[2], 12, 0, 0)
+        except (ValueError, IndexError) as exc:
+            raise ValueError(f"Invalid transit_date: {transit_date!r}: {exc}")
+        jd_transit = get_julian_day(transit_dt, lat, lon)
+        transit_planet_list = get_planet_positions_with_location(
+            jd_transit, swe.SIDM_LAHIRI, lat, lon
+        )
+        transit_planets = [_planet_data_to_dict(p) for p in transit_planet_list]
+
+    # ------------------------------------------------------------------
+    # Step 12: Serialise all results
+    # ------------------------------------------------------------------
+    # Convert kp_significators int keys to strings for JSON serialisation
+    kp_sig_serialised = {str(k): v for k, v in kp_significators.items()}
+
+    chart_data: Dict[str, Any] = {
+        "kundli_id": kundli_id,
+        "house_system": house_cusp_data.house_system,
+        "planets": [_planet_data_to_dict(p) for p in planets_lahiri],
+        "house_cusps": _house_cusp_data_to_dict(house_cusp_data),
+        "divisional_charts": _divisional_charts_to_dict(divisional),
+        "dashas": dashas,
+        "kp_cusps": kp_cusps,
+        "kp_planet_sublords": kp_planet_sublords,
+        "kp_significators": kp_sig_serialised,
+        "chalit": chalit,
+    }
+
+    if transit_planets is not None:
+        chart_data["transit_planets"] = transit_planets
+
+    # Include fallback warning if Placidus fell back to Whole Sign
+    if house_cusp_data.fallback:
+        chart_data["warning"] = "placidus_fallback"
+        chart_data["actual_house_system"] = "W"
+
+    # ------------------------------------------------------------------
+    # Step 13: Store in chart_cache
+    # ------------------------------------------------------------------
+    try:
+        import uuid
+        cache_entry = ChartCache(
+            id=str(uuid.uuid4()),
+            kundli_id=kundli_id,
+            house_system=house_system,
+            cache_date=cache_dt,
+            chart_data=chart_data,
+        )
+        db.add(cache_entry)
+        await db.commit()
+        logger.info("Cached chart for kundli %s / %s / %s", kundli_id, house_system, transit_key)
+    except Exception as exc:
+        logger.warning("Failed to cache chart result: %s", exc)
+        await db.rollback()
+
+    return chart_data
