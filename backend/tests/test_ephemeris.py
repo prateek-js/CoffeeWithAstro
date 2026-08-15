@@ -24,6 +24,7 @@ from app.astro.ephemeris import (
     HouseCuspData,
     PlanetData,
     get_house_cusps,
+    get_house_cusps_sidereal,
     get_julian_day,
     get_planet_positions,
     get_planet_positions_with_location,
@@ -250,16 +251,32 @@ class TestGetPlanetPositionsKnownValues:
 
 class TestGetPlanetPositionsWithLocation:
     def test_ascendant_is_realistic(self, jd_nehru: float):
-        """Ascendant should be a real longitude in [0, 360) when location is given."""
+        """Ascendant should be a real sidereal longitude in [0, 360) when location is given."""
         swe.set_ephe_path("./ephe")
         planets = get_planet_positions_with_location(
             jd_nehru, swe.SIDM_LAHIRI, LAT, LON
         )
         asc = next(p for p in planets if p.name == "Ascendant")
         assert 0.0 <= asc.longitude < 360.0
-        # Should match the Placidus Ascendant
-        house_data = get_house_cusps(jd_nehru, LAT, LON, "P")
-        assert abs(asc.longitude - house_data.ascendant) < 1e-6
+        # Should match the sidereal Ascendant from get_house_cusps_sidereal
+        sidereal_house_data = get_house_cusps_sidereal(jd_nehru, LAT, LON, "P", swe.SIDM_LAHIRI)
+        assert abs(asc.longitude - sidereal_house_data.ascendant) < 1e-6
+
+    def test_ascendant_differs_from_tropical_by_ayanamsa(self, jd_nehru: float):
+        """Sidereal Ascendant should differ from tropical Ascendant by approximately the ayanamsa."""
+        swe.set_ephe_path("./ephe")
+        planets = get_planet_positions_with_location(
+            jd_nehru, swe.SIDM_LAHIRI, LAT, LON
+        )
+        asc = next(p for p in planets if p.name == "Ascendant")
+        tropical_house_data = get_house_cusps(jd_nehru, LAT, LON, "P")
+        # Sidereal = Tropical - Ayanamsa; ayanamsa for Lahiri ~22° in 1889
+        diff = (tropical_house_data.ascendant - asc.longitude) % 360.0
+        # The ayanamsa in 1889 for Lahiri is approximately 22°; allow some tolerance
+        assert 20.0 < diff < 25.0, (
+            f"Expected ayanamsa offset ~22°, got {diff:.3f}° "
+            f"(tropical={tropical_house_data.ascendant:.3f}, sidereal={asc.longitude:.3f})"
+        )
 
     def test_still_returns_13_entries(self, jd_nehru: float):
         swe.set_ephe_path("./ephe")
@@ -329,6 +346,72 @@ class TestGetHouseCuspsStructure:
         swe.set_ephe_path("./ephe")
         data = get_house_cusps(jd_nehru, 70.0, 25.0, "P")
         assert len(data.cusps) == 12
+
+
+# ---------------------------------------------------------------------------
+# Tests: get_house_cusps_sidereal
+# ---------------------------------------------------------------------------
+
+class TestGetHouseCuspsSidereal:
+    def test_sidereal_placidus_has_12_entries(self, jd_nehru: float):
+        """get_house_cusps_sidereal returns 12 cusp entries."""
+        swe.set_ephe_path("./ephe")
+        data = get_house_cusps_sidereal(jd_nehru, LAT, LON, "P", swe.SIDM_KRISHNAMURTI)
+        assert len(data.cusps) == 12
+
+    def test_sidereal_cusps_differ_from_tropical(self, jd_nehru: float):
+        """Sidereal cusps must differ from tropical cusps by approximately the ayanamsa."""
+        swe.set_ephe_path("./ephe")
+        tropical = get_house_cusps(jd_nehru, LAT, LON, "P")
+        sidereal = get_house_cusps_sidereal(jd_nehru, LAT, LON, "P", swe.SIDM_LAHIRI)
+        # For each cusp the sidereal value should be less than tropical by ~ayanamsa
+        for i, (t_cusp, s_cusp) in enumerate(zip(tropical.cusps, sidereal.cusps)):
+            diff = (t_cusp - s_cusp) % 360.0
+            # Lahiri ayanamsa ~22° in 1889; allow generous tolerance
+            assert 20.0 < diff < 25.0, (
+                f"Cusp {i + 1}: tropical={t_cusp:.3f}, sidereal={s_cusp:.3f}, diff={diff:.3f}"
+            )
+
+    def test_sidereal_ascendant_differs_from_tropical(self, jd_nehru: float):
+        """Sidereal Ascendant must differ from tropical Ascendant by the ayanamsa."""
+        swe.set_ephe_path("./ephe")
+        tropical = get_house_cusps(jd_nehru, LAT, LON, "P")
+        sidereal = get_house_cusps_sidereal(jd_nehru, LAT, LON, "P", swe.SIDM_LAHIRI)
+        diff = (tropical.ascendant - sidereal.ascendant) % 360.0
+        assert 20.0 < diff < 25.0, (
+            f"tropical asc={tropical.ascendant:.3f}, sidereal asc={sidereal.ascendant:.3f}, diff={diff:.3f}"
+        )
+
+    def test_sidereal_no_fallback_at_normal_lat(self, jd_nehru: float):
+        """No fallback at Allahabad latitude for sidereal cusps."""
+        swe.set_ephe_path("./ephe")
+        data = get_house_cusps_sidereal(jd_nehru, LAT, LON, "P", swe.SIDM_KRISHNAMURTI)
+        assert data.fallback is False
+        assert data.house_system == "P"
+
+    def test_sidereal_polar_latitude_falls_back(self, jd_nehru: float):
+        """get_house_cusps_sidereal falls back to Whole Sign at polar latitudes."""
+        swe.set_ephe_path("./ephe")
+        data = get_house_cusps_sidereal(jd_nehru, 70.0, 25.0, "P", swe.SIDM_KRISHNAMURTI)
+        assert data.fallback is True
+        assert data.house_system == "W"
+        assert len(data.cusps) == 12
+
+    def test_sidereal_all_cusps_in_range(self, jd_nehru: float):
+        """Each sidereal cusp longitude must be in [0, 360)."""
+        swe.set_ephe_path("./ephe")
+        data = get_house_cusps_sidereal(jd_nehru, LAT, LON, "P", swe.SIDM_KRISHNAMURTI)
+        for i, cusp in enumerate(data.cusps):
+            assert 0.0 <= cusp < 360.0, f"Cusp {i + 1} = {cusp}"
+
+    def test_sidereal_kp_mode_differs_from_lahiri(self, jd_nehru: float):
+        """Krishnamurti and Lahiri ayanamsas produce slightly different sidereal cusps."""
+        swe.set_ephe_path("./ephe")
+        lahiri = get_house_cusps_sidereal(jd_nehru, LAT, LON, "P", swe.SIDM_LAHIRI)
+        kp = get_house_cusps_sidereal(jd_nehru, LAT, LON, "P", swe.SIDM_KRISHNAMURTI)
+        # The two ayanamsas differ by a small fraction of a degree; cusps won't be identical
+        any_diff = any(abs(l - k) > 1e-6 for l, k in zip(lahiri.cusps, kp.cusps))
+        assert any_diff, "Lahiri and KP sidereal cusps should differ due to ayanamsa difference"
 
 
 # ---------------------------------------------------------------------------

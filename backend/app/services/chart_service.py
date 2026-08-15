@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import uuid
 from datetime import datetime, date
 from typing import Any, Dict, Optional
 
@@ -21,6 +22,7 @@ from app.astro.ephemeris import (
     get_julian_day,
     get_planet_positions_with_location,
     get_house_cusps,
+    get_house_cusps_sidereal,
 )
 from app.astro.vedic import (
     compute_divisional_charts,
@@ -37,9 +39,11 @@ from app.services.geocoding import geocode_place
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
-# Cache key type alias: (kundli_id, house_system, transit_key)
+# Chart cache lookup: (kundli_id, house_system, cache_date)
 # ---------------------------------------------------------------------------
-# transit_key is "natal" for natal charts or the ISO date string for transits.
+# cache_date is datetime(1970, 1, 1) for natal charts or the parsed transit
+# date (datetime) for transit charts.  This matches the unique constraint on
+# the chart_cache DB table.
 
 
 def _planet_data_to_dict(planet) -> Dict[str, Any]:
@@ -209,13 +213,20 @@ async def generate_chart(
     # ------------------------------------------------------------------
     # Step 6: House cusps for requested system
     # ------------------------------------------------------------------
+    # Tropical cusps are returned to the caller in the ChartResponse.
     house_cusp_data = get_house_cusps(jd, lat, lon, house_system)
 
-    # Also compute Placidus cusps for KP (even when Whole Sign was requested)
+    # Sidereal (Lahiri) Placidus cusps for Chalit chart computation.
+    # Chalit compares planet longitudes (sidereal) against house boundaries,
+    # so both must be on the same sidereal coordinate system.
     if house_system == "P":
-        placidus_cusp_data = house_cusp_data
+        placidus_cusp_data_sidereal = get_house_cusps_sidereal(
+            jd, lat, lon, "P", swe.SIDM_LAHIRI
+        )
     else:
-        placidus_cusp_data = get_house_cusps(jd, lat, lon, "P")
+        placidus_cusp_data_sidereal = get_house_cusps_sidereal(
+            jd, lat, lon, "P", swe.SIDM_LAHIRI
+        )
 
     # ------------------------------------------------------------------
     # Step 7: Divisional charts
@@ -232,15 +243,22 @@ async def generate_chart(
     # ------------------------------------------------------------------
     # Step 9: Chalit chart
     # ------------------------------------------------------------------
-    chalit = compute_chalit_chart(placidus_cusp_data, planets_lahiri)
+    # Use sidereal Lahiri cusps to match the sidereal planet longitudes in
+    # planets_lahiri (Ascendant included).
+    chalit = compute_chalit_chart(placidus_cusp_data_sidereal, planets_lahiri)
 
     # ------------------------------------------------------------------
     # Step 10: KP — recompute with Krishnamurti ayanamsa
     # ------------------------------------------------------------------
+    # get_planet_positions_with_location now uses get_house_cusps_sidereal
+    # internally, so the Ascendant in planets_kp is already sidereal (KP).
     planets_kp = get_planet_positions_with_location(
         jd, swe.SIDM_KRISHNAMURTI, lat, lon
     )
-    kp_cusp_data = get_house_cusps(jd, lat, lon, "P")
+    # Use sidereal cusps (Krishnamurti ayanamsa) for KP sublord lookups.
+    # get_house_cusps() returns tropical longitudes; get_house_cusps_sidereal()
+    # applies FLG_SIDEREAL so cusps match the sidereal planet longitudes above.
+    kp_cusp_data = get_house_cusps_sidereal(jd, lat, lon, "P", swe.SIDM_KRISHNAMURTI)
 
     kp_cusps = compute_kp_cusps(kp_cusp_data)
     kp_planet_sublords = compute_kp_planet_sublords(planets_kp)
@@ -293,7 +311,6 @@ async def generate_chart(
     # Step 13: Store in chart_cache
     # ------------------------------------------------------------------
     try:
-        import uuid
         cache_entry = ChartCache(
             id=str(uuid.uuid4()),
             kundli_id=kundli_id,

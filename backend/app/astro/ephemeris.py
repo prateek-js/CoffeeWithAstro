@@ -172,7 +172,9 @@ def get_planet_positions_with_location(
 
     This is the preferred function when geographic coordinates are available.
     It delegates to :func:`get_planet_positions` then replaces the Ascendant
-    entry with the value computed by :func:`get_house_cusps`.
+    entry with the sidereal longitude computed by :func:`get_house_cusps_sidereal`
+    when an ayanamsa mode is given, ensuring the Ascendant is on the same
+    coordinate system as all other planet longitudes.
 
     Args:
         jd:            Julian Day Number (UT).
@@ -184,9 +186,11 @@ def get_planet_positions_with_location(
         List of 13 :class:`PlanetData` instances.
     """
     planets = get_planet_positions(jd, ayanamsa_mode)
-    house_data = get_house_cusps(jd, lat, lon, "P")
+    # Use the sidereal variant so the Ascendant longitude is on the same
+    # coordinate system as the planet longitudes (sidereal, ayanamsa_mode).
+    house_data = get_house_cusps_sidereal(jd, lat, lon, "P", ayanamsa_mode)
 
-    # Replace the placeholder Ascendant with the real value.
+    # Replace the placeholder Ascendant with the real sidereal value.
     for i, p in enumerate(planets):
         if p.name == "Ascendant":
             planets[i] = _build_planet_data(-1, "Ascendant", house_data.ascendant, 0.0)
@@ -239,6 +243,72 @@ def get_house_cusps(
         raw_cusps, ascmc = swe.houses(jd, lat, lon, b"W")
 
     # swe.houses() returns a 12-tuple for cusps (house 1 = index 0).
+    cusps = list(raw_cusps)
+    ascendant = ascmc[0]
+    mc = ascmc[1]
+
+    return HouseCuspData(
+        cusps=cusps,
+        ascendant=ascendant,
+        mc=mc,
+        house_system=actual_hsys,
+        fallback=fallback,
+    )
+
+
+def get_house_cusps_sidereal(
+    jd: float,
+    lat: float,
+    lon: float,
+    hsys: str,
+    ayanamsa_mode: int,
+) -> HouseCuspData:
+    """
+    Compute 12 house cusps, Ascendant, and MC in **sidereal** (ayanamsa-adjusted)
+    longitudes.
+
+    Like :func:`get_house_cusps` but uses ``swe.houses_ex`` with
+    ``swe.FLG_SIDEREAL`` so that the returned longitudes are already offset by
+    the ayanamsa.  This is required for KP sublord lookups where cusp longitudes
+    must be sidereal (Krishnamurti ayanamsa), not tropical.
+
+    ``swe.set_sid_mode(ayanamsa_mode)`` must be called before this function (or
+    will be called here).  The same polar-latitude Placidus → Whole Sign fallback
+    logic as :func:`get_house_cusps` is applied.
+
+    Args:
+        jd:            Julian Day Number (UT).
+        lat:           Geographic latitude  (degrees, positive = North).
+        lon:           Geographic longitude (degrees, positive = East).
+        hsys:          House system code: ``'P'`` (Placidus) or ``'W'`` (Whole Sign).
+        ayanamsa_mode: pyswisseph ayanamsa constant, e.g. ``swe.SIDM_KRISHNAMURTI``.
+
+    Returns:
+        :class:`HouseCuspData` with 12 sidereal cusps and sidereal Ascendant + MC.
+    """
+    swe.set_sid_mode(ayanamsa_mode)
+
+    fallback = False
+    actual_hsys = hsys.upper()
+
+    if actual_hsys == "P" and abs(lat) > 66:
+        # Polar latitude — Placidus is undefined; fall back to Whole Sign.
+        actual_hsys = "W"
+        fallback = True
+
+    if actual_hsys == "P":
+        try:
+            raw_cusps, ascmc = swe.houses_ex(jd, lat, lon, b"P", swe.FLG_SIDEREAL)
+        except Exception:
+            # pyswisseph raises an error for some near-polar cases even below
+            # 66°; catch and fall back gracefully.
+            raw_cusps, ascmc = swe.houses_ex(jd, lat, lon, b"W", swe.FLG_SIDEREAL)
+            actual_hsys = "W"
+            fallback = True
+    else:
+        raw_cusps, ascmc = swe.houses_ex(jd, lat, lon, b"W", swe.FLG_SIDEREAL)
+
+    # swe.houses_ex() returns a 12-tuple for cusps (house 1 = index 0).
     cusps = list(raw_cusps)
     ascendant = ascmc[0]
     mc = ascmc[1]

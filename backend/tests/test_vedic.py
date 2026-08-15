@@ -28,6 +28,7 @@ from app.astro.ephemeris import (
     get_planet_positions,
     get_planet_positions_with_location,
     get_house_cusps,
+    get_house_cusps_sidereal,
 )
 from app.astro.vedic import (
     DASHA_YEARS,
@@ -63,7 +64,10 @@ def planets_nehru(jd_nehru: float):
 @pytest.fixture(scope="module")
 def house_cusps_nehru(jd_nehru: float):
     swe.set_ephe_path("./ephe")
-    return get_house_cusps(jd_nehru, LAT, LON, "P")
+    # Use sidereal (Lahiri) cusps to match the sidereal planet positions in
+    # planets_nehru.  Chalit chart computation compares planet longitudes
+    # against house boundaries — both must be on the same coordinate system.
+    return get_house_cusps_sidereal(jd_nehru, LAT, LON, "P", swe.SIDM_LAHIRI)
 
 
 @pytest.fixture(scope="module")
