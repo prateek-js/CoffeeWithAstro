@@ -155,6 +155,13 @@ class TestGetPlanetPositionsStructure:
         for expected_name in PLANET_NAMES_ORDERED:
             assert expected_name in names, f"{expected_name} missing from results"
 
+    def test_planet_output_order_matches_planet_names_ordered(self, planet_positions_nehru):
+        """Output list order must exactly match PLANET_NAMES_ORDERED (index-based contract)."""
+        returned_names = [p.name for p in planet_positions_nehru]
+        assert returned_names == PLANET_NAMES_ORDERED, (
+            f"Order mismatch.\n  Got:      {returned_names}\n  Expected: {PLANET_NAMES_ORDERED}"
+        )
+
     def test_retrograde_is_bool(self, planet_positions_nehru):
         """retrograde field must be a bool."""
         for p in planet_positions_nehru:
@@ -180,6 +187,27 @@ class TestGetPlanetPositionsKnownValues:
         sun = next(p for p in planet_positions_nehru if p.name == "Sun")
         assert sun.sign_index == 7, (
             f"Expected Sun in Scorpio (7), got sign_index={sun.sign_index} ({sun.sign_name})"
+        )
+
+    def test_moon_in_cancer_ashlesha(self, planet_positions_nehru):
+        """
+        Moon should be in Cancer (sign_index=3) in nakshatra Ashlesha (nakshatra_index=8)
+        for Nehru's chart.  Reference: sidereal longitude ~108.15° (Lahiri ayanamsa).
+        """
+        moon = next(p for p in planet_positions_nehru if p.name == "Moon")
+        assert moon.sign_index == 3, (
+            f"Expected Moon in Cancer (sign_index=3), "
+            f"got sign_index={moon.sign_index} ({moon.sign_name})"
+        )
+        assert moon.sign_name == "Cancer", (
+            f"Expected Moon sign_name='Cancer', got {moon.sign_name!r}"
+        )
+        assert moon.nakshatra_index == 8, (
+            f"Expected Moon in Ashlesha (nakshatra_index=8), "
+            f"got nakshatra_index={moon.nakshatra_index} ({moon.nakshatra_name})"
+        )
+        assert moon.nakshatra_name == "Ashlesha", (
+            f"Expected Moon nakshatra_name='Ashlesha', got {moon.nakshatra_name!r}"
         )
 
     def test_ketu_is_rahu_plus_180(self, planet_positions_nehru):

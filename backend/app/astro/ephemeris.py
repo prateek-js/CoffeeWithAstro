@@ -6,7 +6,7 @@ Core pyswisseph wrapper providing:
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import List
 
@@ -98,9 +98,10 @@ def get_planet_positions(jd: float, ayanamsa_mode: int) -> List[PlanetData]:
 
     Bodies: Sun, Moon, Mercury, Venus, Mars, Jupiter, Saturn, Rahu, Ketu,
     Uranus, Neptune, Pluto, Ascendant.  Rahu uses the True Node; Ketu is
-    Rahu + 180°.  The Ascendant is derived from ``swe.houses()`` using the
-    Placidus system internally (its longitude matches ascmc[0] regardless of
-    house system).
+    Rahu + 180°.  **The Ascendant entry is a placeholder** with
+    ``longitude=0.0`` and ``planet_id=-1``; this function has no access to
+    geographic coordinates.  Callers that need a real Ascendant must use
+    :func:`get_planet_positions_with_location` instead.
 
     The ayanamsa mode is applied via ``swe.set_sid_mode(ayanamsa_mode)``
     before every calculation so that callers can mix Lahiri and Krishnamurti
@@ -119,7 +120,7 @@ def get_planet_positions(jd: float, ayanamsa_mode: int) -> List[PlanetData]:
 
     results: List[PlanetData] = []
 
-    # --- Planets with direct pyswisseph body IDs ---
+    # --- Planets with direct pyswisseph body IDs (excluding Ketu and Ascendant) ---
     direct_planets = [
         name for name in PLANET_NAMES_ORDERED
         if name not in ("Ketu", "Ascendant")
@@ -131,12 +132,13 @@ def get_planet_positions(jd: float, ayanamsa_mode: int) -> List[PlanetData]:
         longitude = data[0] % 360.0
         speed = data[3]
         results.append(_build_planet_data(body_id, name, longitude, speed))
-
-    # --- Ketu: Rahu longitude + 180° ---
-    rahu_entry = next(p for p in results if p.name == "Rahu")
-    ketu_lon = (rahu_entry.longitude + 180.0) % 360.0
-    # Ketu inherits Rahu's speed (mean speed is the same, sign depends on convention)
-    results.append(_build_planet_data(-2, "Ketu", ketu_lon, rahu_entry.speed))
+        # --- Ketu: inserted immediately after Rahu to match PLANET_NAMES_ORDERED ---
+        # Ketu is the lunar south node: always exactly 180° opposite Rahu.
+        # It inherits Rahu's speed (True Node is always retrograde; the same
+        # motion applies to both nodes by definition).
+        if name == "Rahu":
+            ketu_lon = (longitude + 180.0) % 360.0
+            results.append(_build_planet_data(-2, "Ketu", ketu_lon, speed))
 
     # --- Ascendant: from swe.houses() ---
     # We use a placeholder lat/lon = 0/0 when called without location context;
