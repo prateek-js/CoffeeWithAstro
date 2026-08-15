@@ -9,3 +9,4 @@ httpx
 python-dotenv
 python-jose[cryptography]
 passlib
+pytest
