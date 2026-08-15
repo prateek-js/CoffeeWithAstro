@@ -151,8 +151,8 @@ def compute_vimshottari_dasha(
         birth_dt:       Birth datetime (UTC, timezone-naive or aware).
 
     Returns:
-        Dict ``{"dashas": [...]}`` where each entry has ``lord``, ``start``,
-        ``end``, and ``antardashas`` (the same structure recursively to 5 levels).
+        Dict ``{"dashas": [...]}`` where each entry has ``lord``, ``start_date``,
+        ``end_date``, and ``antardashas`` (the same structure recursively to 5 levels).
     """
     # Normalise datetime to naive UTC
     if birth_dt.tzinfo is not None:
@@ -216,8 +216,8 @@ def _build_dasha_node(
     """
     entry: dict = {
         "lord": lord,
-        "start": start.date().isoformat(),
-        "end": end.date().isoformat(),
+        "start_date": start.date().isoformat(),
+        "end_date": end.date().isoformat(),
     }
 
     if level >= _MAX_DASHA_LEVELS:

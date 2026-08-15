@@ -208,11 +208,11 @@ class TestVimshottariDashaStructure:
         assert len(dasha_nehru["dashas"]) == 9
 
     def test_each_dasha_has_required_keys(self, dasha_nehru):
-        """Each Mahadasha entry must have lord, start, end, antardashas."""
+        """Each Mahadasha entry must have lord, start_date, end_date, antardashas."""
         for d in dasha_nehru["dashas"]:
             assert "lord" in d
-            assert "start" in d
-            assert "end" in d
+            assert "start_date" in d
+            assert "end_date" in d
             assert "antardashas" in d
 
     def test_each_antardasha_has_pratyantars(self, dasha_nehru):
@@ -255,12 +255,12 @@ class TestVimshottariDashaStructure:
                 )
 
     def test_dasha_dates_are_iso_strings(self, dasha_nehru):
-        """start and end dates must be ISO format strings (YYYY-MM-DD)."""
+        """start_date and end_date must be ISO format strings (YYYY-MM-DD)."""
         from datetime import date
         for d in dasha_nehru["dashas"]:
             # Should parse without exception
-            date.fromisoformat(d["start"])
-            date.fromisoformat(d["end"])
+            date.fromisoformat(d["start_date"])
+            date.fromisoformat(d["end_date"])
 
     def test_each_dasha_has_9_antardashas(self, dasha_nehru):
         """Each Mahadasha must have exactly 9 Antardasha sub-periods."""
@@ -282,7 +282,7 @@ class TestVimshottariDashaStructure:
         Balance fraction ≈ 0.889 × 17 years ≈ 15.1 years after 1889-11-14.
         """
         from datetime import date
-        end_date = date.fromisoformat(dasha_nehru["dashas"][0]["end"])
+        end_date = date.fromisoformat(dasha_nehru["dashas"][0]["end_date"])
         assert end_date.year == 1904, (
             f"Mercury mahadasha expected to end in 1904, got {end_date.year}"
         )
@@ -304,8 +304,8 @@ class TestVimshottariDashaYearSum:
         dashas = result["dashas"]
         assert len(dashas) == 9
 
-        first_start = date.fromisoformat(dashas[0]["start"])
-        last_end = date.fromisoformat(dashas[-1]["end"])
+        first_start = date.fromisoformat(dashas[0]["start_date"])
+        last_end = date.fromisoformat(dashas[-1]["end_date"])
         total_days = (last_end - first_start).days
 
         # 120 years × 365.25 days = 43830 days exactly
@@ -342,11 +342,11 @@ class TestVimshottariDashaYearSum:
 
         md = result["dashas"][0]  # Ketu Mahadasha
         md_days = (
-            date.fromisoformat(md["end"]) - date.fromisoformat(md["start"])
+            date.fromisoformat(md["end_date"]) - date.fromisoformat(md["start_date"])
         ).days
 
         ad_total = sum(
-            (date.fromisoformat(ad["end"]) - date.fromisoformat(ad["start"])).days
+            (date.fromisoformat(ad["end_date"]) - date.fromisoformat(ad["start_date"])).days
             for ad in md["antardashas"]
         )
 
