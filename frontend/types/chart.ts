@@ -31,14 +31,19 @@ export interface RawChartPlanet {
  * A planet augmented with its natal house number.
  *
  * The backend's `planets` array (`ChartResponse.planets`) does not carry a
- * `house_number` field — `chalit`'s `natal_house` is the closest backend
- * equivalent, keyed by planet name rather than embedded on each planet dict.
- * `attachHouseNumbers` (below) derives it directly from each planet's
- * `sign_index` relative to the Ascendant's sign, using the same Whole Sign
- * convention `backend/app/astro/vedic.py::compute_chalit_chart` already uses
- * for `natal_house` (`((planet_sign - asc_sign) % 12) + 1`), so this stays
- * consistent with the backend's own house-numbering rule without requiring
- * any backend change.
+ * `house_number` field directly — `attachHouseNumbers` (below) joins each
+ * planet against `ChartResponse.chalit` (keyed by planet name) to pull in
+ * its `natal_house`.
+ *
+ * This *must* come from `chalit`, not be re-derived on the frontend from
+ * `house_cusps.ascendant`: `backend/app/services/chart_service.py` populates
+ * `house_cusps` from a **tropical** `get_house_cusps()` call, while every
+ * planet's `sign_index` in the same response is **sidereal** (Lahiri).
+ * Comparing a tropical Ascendant sign against sidereal planet signs shifts
+ * the derived house by one for most real charts. `chalit[].natal_house` is
+ * computed backend-side by `compute_chalit_chart`, which is coordinate-
+ * consistent (sidereal Ascendant + sidereal planets throughout), so joining
+ * on it sidesteps the mismatch entirely.
  */
 export interface ChartPlanet extends RawChartPlanet {
   house_number: number; // 1-12
@@ -181,6 +186,13 @@ export function planetAbbreviation(name: string): string {
  * Whole Sign house number of `signIndex` relative to `ascendantSignIndex`,
  * 1-12. Mirrors `backend/app/astro/vedic.py::compute_chalit_chart`'s
  * `natal_house` formula exactly, translated to JS's non-Python modulo.
+ *
+ * Exported for testing/documentation purposes only — `attachHouseNumbers`
+ * (below) does NOT use this to derive `house_number` for real chart data,
+ * because doing so would require an Ascendant sign index computed from the
+ * same (sidereal) coordinate system as `signIndex`, and `HouseCusps` (as
+ * returned by the backend's chart API) is tropical. See `ChartPlanet`'s doc
+ * comment.
  */
 export function wholeSignHouseNumber(
   signIndex: number,
@@ -191,25 +203,37 @@ export function wholeSignHouseNumber(
 }
 
 /**
- * Attach a derived `house_number` to each raw planet, using the Ascendant's
- * sign (from `houseCusps.ascendant`) as house 1's sign — see `ChartPlanet`'s
- * doc comment for why this isn't already present on the backend response.
+ * Attach each raw planet's `house_number` by joining against `chalit`
+ * (`ChartResponse.chalit`), keyed by planet name, rather than re-deriving it
+ * from `house_cusps.ascendant` — see `ChartPlanet`'s doc comment for why.
+ *
+ * Throws if a planet has no matching `chalit` entry: the backend always
+ * builds `chalit` from the same planet list (including "Ascendant") that
+ * populates `planets`, so a missing entry indicates a real data problem
+ * rather than an expected case to silently paper over.
  */
 export function attachHouseNumbers(
   planets: RawChartPlanet[],
-  houseCusps: HouseCusps,
+  chalit: ChalitEntry[],
 ): ChartPlanet[] {
-  const ascendantSignIndex = Math.floor(houseCusps.ascendant / 30) % 12;
-  return planets.map((planet) => ({
-    ...planet,
-    house_number: wholeSignHouseNumber(planet.sign_index, ascendantSignIndex),
-  }));
+  const natalHouseByPlanet = new Map(
+    chalit.map((entry) => [entry.planet, entry.natal_house]),
+  );
+  return planets.map((planet) => {
+    const houseNumber = natalHouseByPlanet.get(planet.name);
+    if (houseNumber === undefined) {
+      throw new Error(
+        `attachHouseNumbers: no chalit entry found for planet "${planet.name}"`,
+      );
+    }
+    return { ...planet, house_number: houseNumber };
+  });
 }
 
 /** Convert a raw `/api/chart/[id]` response into frontend-ready `ChartData`. */
 export function toChartData(raw: RawChartData): ChartData {
   return {
     ...raw,
-    planets: attachHouseNumbers(raw.planets, raw.house_cusps),
+    planets: attachHouseNumbers(raw.planets, raw.chalit),
   };
 }
