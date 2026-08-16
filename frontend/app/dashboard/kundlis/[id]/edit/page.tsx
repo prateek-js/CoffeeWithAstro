@@ -21,6 +21,9 @@ export default async function EditKundliPage({ params }: EditKundliPageProps) {
   const { id } = await params;
   const kundli = await prisma.kundli.findUnique({ where: { id } });
 
+  // Deliberate choice: see app/dashboard/kundlis/[id]/page.tsx — pages
+  // collapse missing-vs-wrong-owner to a single notFound(), unlike the API
+  // routes which distinguish 404 from 403 for API clients.
   if (!kundli || kundli.userId !== session.user.id) {
     notFound();
   }

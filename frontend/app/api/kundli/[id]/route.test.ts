@@ -105,6 +105,35 @@ describe("GET/PATCH/DELETE /api/kundli/[id] ownership enforcement", () => {
     expect(response.status).toBe(200);
   });
 
+  it("PATCH updates and returns 200 when the kundli belongs to the requesting user", async () => {
+    const ownKundli = {
+      ...OTHER_USERS_KUNDLI,
+      id: "kundli-owned-by-user-1",
+      userId: "user-1",
+    };
+    mockedFindUnique.mockResolvedValue(ownKundli);
+    mockedUpdate.mockResolvedValue({ ...ownKundli, name: "Updated Name" });
+
+    const request = new NextRequest(
+      "http://localhost/api/kundli/kundli-owned-by-user-1",
+      {
+        method: "PATCH",
+        body: JSON.stringify({ name: "Updated Name" }),
+        headers: { "Content-Type": "application/json" },
+      },
+    );
+
+    const response = await PATCH(request, routeParams(ownKundli.id));
+    const json = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(mockedUpdate).toHaveBeenCalledWith({
+      where: { id: ownKundli.id },
+      data: { name: "Updated Name" },
+    });
+    expect(json.name).toBe("Updated Name");
+  });
+
   it("PATCH returns 403 for a kundli owned by a different user and does not write to it", async () => {
     const request = new NextRequest(
       "http://localhost/api/kundli/kundli-owned-by-user-2",
@@ -132,6 +161,27 @@ describe("GET/PATCH/DELETE /api/kundli/[id] ownership enforcement", () => {
 
     expect(response.status).toBe(403);
     expect(mockedDelete).not.toHaveBeenCalled();
+  });
+
+  it("DELETE deletes and returns 204 when the kundli belongs to the requesting user", async () => {
+    const ownKundli = {
+      ...OTHER_USERS_KUNDLI,
+      id: "kundli-owned-by-user-1",
+      userId: "user-1",
+    };
+    mockedFindUnique.mockResolvedValue(ownKundli);
+    mockedDelete.mockResolvedValue(ownKundli);
+
+    const response = await DELETE(
+      new NextRequest(
+        "http://localhost/api/kundli/kundli-owned-by-user-1",
+        { method: "DELETE" },
+      ),
+      routeParams(ownKundli.id),
+    );
+
+    expect(response.status).toBe(204);
+    expect(mockedDelete).toHaveBeenCalledWith({ where: { id: ownKundli.id } });
   });
 
   it("returns 401 (before any database access) when there is no authenticated session", async () => {

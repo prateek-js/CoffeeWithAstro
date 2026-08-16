@@ -20,6 +20,10 @@ export default async function KundliDetailPage({
   const { id } = await params;
   const kundli = await prisma.kundli.findUnique({ where: { id } });
 
+  // Deliberate choice: unlike the API routes (which distinguish 404 missing
+  // vs. 403 wrong-owner so API clients can tell the two apart), this page
+  // collapses both cases to a single notFound() so a signed-in user browsing
+  // to another user's kundli id never learns whether that id exists at all.
   if (!kundli || kundli.userId !== session.user.id) {
     notFound();
   }
@@ -31,6 +35,7 @@ export default async function KundliDetailPage({
         year: "numeric",
         month: "long",
         day: "numeric",
+        timeZone: "UTC",
       });
 
   return (
