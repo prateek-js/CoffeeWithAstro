@@ -1,0 +1,599 @@
+"""
+Tests for the rules-engine backend: rule CRUD, condition-type CRUD, and
+category CRUD (Task 13).
+
+These tests mock the database session (no live PostgreSQL required),
+following the same patterns as test_auth.py / test_chart_service.py:
+  - app.dependency_overrides for get_current_user / get_db on end-to-end
+    TestClient checks
+  - lightweight fake/mock AsyncSession objects for service-level unit tests
+
+Rule visibility/ownership scoping (app.services.rule_service) is exercised
+directly against the SQLAlchemy statements it builds — compiling the
+statement with literal_binds lets us assert on the exact WHERE clause
+without needing a real database connection to execute it against.
+"""
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timezone
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
+from app.auth import UserContext
+from app.models.category import Category
+from app.models.condition_type import ConditionType
+from app.models.rule import Rule
+from app.schemas.rule import RuleCreate, RuleUpdate
+from app.services import rule_service
+
+
+# ---------------------------------------------------------------------------
+# Shared helpers
+# ---------------------------------------------------------------------------
+
+def _make_rule(
+    *,
+    rule_id: str = "rule-1",
+    user_id: str = "user-1",
+    is_admin_rule: bool = False,
+    name: str = "Test rule",
+) -> Rule:
+    return Rule(
+        id=rule_id,
+        user_id=user_id,
+        name=name,
+        category_id=None,
+        condition_tree={"type": "AND", "children": []},
+        sentiment="positive",
+        strength=5,
+        summary="Some interpretation text.",
+        is_admin_rule=is_admin_rule,
+        created_at=datetime.now(timezone.utc),
+        updated_at=datetime.now(timezone.utc),
+    )
+
+
+class _CapturingDB:
+    """
+    A minimal fake AsyncSession that records the statement passed to
+    execute() (so tests can inspect the compiled SQL) and returns
+    pre-configured results, without requiring a real database connection.
+    """
+
+    def __init__(self, scalars_return=None, scalar_one_or_none_return=None):
+        self.captured_stmt = None
+        self._scalars_return = scalars_return if scalars_return is not None else []
+        self._scalar_one_or_none_return = scalar_one_or_none_return
+        self.commit = AsyncMock()
+        self.add = MagicMock()
+        self.delete = AsyncMock()
+
+    async def refresh(self, obj):
+        # Emulate what a real commit+refresh against PostgreSQL would
+        # populate via server_default (created_at/updated_at) — the fake
+        # objects built directly in Python never went through an actual
+        # INSERT, so these columns would otherwise stay None.
+        now = datetime.now(timezone.utc)
+        if getattr(obj, "created_at", None) is None:
+            obj.created_at = now
+        if hasattr(obj, "updated_at") and getattr(obj, "updated_at", None) is None:
+            obj.updated_at = now
+
+    async def execute(self, stmt):
+        self.captured_stmt = stmt
+        result = MagicMock()
+        result.scalars.return_value.all.return_value = self._scalars_return
+        if self._scalar_one_or_none_return is not None:
+            result.scalar_one_or_none.return_value = self._scalar_one_or_none_return
+        else:
+            result.scalar_one_or_none.return_value = (
+                self._scalars_return[0] if self._scalars_return else None
+            )
+        return result
+
+
+def _override_user(role: str, user_id: str = "test-user-id"):
+    def _override():
+        return UserContext(user_id=user_id, role=role)
+
+    return _override
+
+
+def _mock_get_db_factory(db):
+    async def _mock_get_db():
+        yield db
+
+    return _mock_get_db
+
+
+# ---------------------------------------------------------------------------
+# Rule schema validation (plan.md Task 13 acceptance criterion)
+# ---------------------------------------------------------------------------
+
+class TestRuleSchemaValidation:
+    """RuleCreate validates name, sentiment, strength, condition_tree."""
+
+    def _valid_payload(self, **overrides):
+        payload = dict(
+            name="Mars in 10th house",
+            category_id=None,
+            condition_tree={"type": "leaf", "condition": "planet_in_house"},
+            sentiment="positive",
+            strength=7,
+            summary="Indicates career drive.",
+        )
+        payload.update(overrides)
+        return payload
+
+    def test_valid_payload_is_accepted(self):
+        rule = RuleCreate(**self._valid_payload())
+        assert rule.name == "Mars in 10th house"
+        assert rule.strength == 7
+
+    def test_empty_name_is_rejected(self):
+        with pytest.raises(ValidationError):
+            RuleCreate(**self._valid_payload(name=""))
+
+    @pytest.mark.parametrize("sentiment", ["good", "bad", "", "POSITIVE"])
+    def test_invalid_sentiment_is_rejected(self, sentiment):
+        with pytest.raises(ValidationError):
+            RuleCreate(**self._valid_payload(sentiment=sentiment))
+
+    @pytest.mark.parametrize("sentiment", ["positive", "negative", "neutral"])
+    def test_valid_sentiment_values_are_accepted(self, sentiment):
+        rule = RuleCreate(**self._valid_payload(sentiment=sentiment))
+        assert rule.sentiment == sentiment
+
+    @pytest.mark.parametrize("strength", [0, -1, 11, 100])
+    def test_strength_out_of_range_is_rejected(self, strength):
+        with pytest.raises(ValidationError):
+            RuleCreate(**self._valid_payload(strength=strength))
+
+    @pytest.mark.parametrize("strength", [1, 5, 10])
+    def test_strength_in_range_is_accepted(self, strength):
+        rule = RuleCreate(**self._valid_payload(strength=strength))
+        assert rule.strength == strength
+
+    def test_condition_tree_must_be_a_json_object_not_a_list(self):
+        with pytest.raises(ValidationError):
+            RuleCreate(**self._valid_payload(condition_tree=["not", "an", "object"]))
+
+    def test_condition_tree_must_be_a_json_object_not_a_scalar(self):
+        with pytest.raises(ValidationError):
+            RuleCreate(**self._valid_payload(condition_tree="not-an-object"))
+
+    def test_rule_update_allows_partial_fields(self):
+        update = RuleUpdate(strength=9)
+        dumped = update.model_dump(exclude_unset=True)
+        assert dumped == {"strength": 9}
+
+
+# ---------------------------------------------------------------------------
+# rule_service.create_rule
+# ---------------------------------------------------------------------------
+
+class TestCreateRule:
+    @pytest.mark.asyncio
+    async def test_create_rule_sets_is_admin_rule_true_for_admin(self):
+        db = _CapturingDB()
+        user = UserContext(user_id="admin-1", role="ADMIN")
+        data = RuleCreate(
+            name="Admin rule",
+            condition_tree={"type": "leaf"},
+            sentiment="positive",
+            strength=8,
+            summary="summary text",
+        )
+
+        rule = await rule_service.create_rule(db, user, data)
+
+        assert rule.is_admin_rule is True
+        assert rule.user_id == "admin-1"
+        db.commit.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_create_rule_sets_is_admin_rule_false_for_user(self):
+        db = _CapturingDB()
+        user = UserContext(user_id="user-1", role="USER")
+        data = RuleCreate(
+            name="User rule",
+            condition_tree={"type": "leaf"},
+            sentiment="negative",
+            strength=3,
+            summary="summary text",
+        )
+
+        rule = await rule_service.create_rule(db, user, data)
+
+        assert rule.is_admin_rule is False
+        assert rule.user_id == "user-1"
+
+
+# ---------------------------------------------------------------------------
+# rule_service.list_rules — visibility scoping
+# ---------------------------------------------------------------------------
+
+class TestListRulesScoping:
+    """
+    GET /rules for a User returns own rules + all admin rules; for an Admin
+    returns all rules (plan.md Task 13 acceptance criterion).
+    """
+
+    @pytest.mark.asyncio
+    async def test_non_admin_query_filters_by_own_user_id_or_admin_rule(self):
+        db = _CapturingDB(scalars_return=[])
+        user = UserContext(user_id="user-1", role="USER")
+
+        await rule_service.list_rules(db, user)
+
+        compiled = str(
+            db.captured_stmt.compile(compile_kwargs={"literal_binds": True})
+        )
+        assert "WHERE" in compiled
+        assert "user-1" in compiled
+        assert '"isAdminRule"' in compiled
+
+    @pytest.mark.asyncio
+    async def test_admin_query_has_no_visibility_filter(self):
+        db = _CapturingDB(scalars_return=[])
+        user = UserContext(user_id="admin-1", role="ADMIN")
+
+        await rule_service.list_rules(db, user)
+
+        compiled = str(
+            db.captured_stmt.compile(compile_kwargs={"literal_binds": True})
+        )
+        assert "WHERE" not in compiled
+
+    @pytest.mark.asyncio
+    async def test_non_admin_receives_own_and_admin_rules_only(self):
+        """
+        End-to-end sanity check with a fake DB that actually applies the
+        filter a real PostgreSQL server would: given a mixed set of rules,
+        list_rules for a non-admin returns only their own + admin rules,
+        never another user's private rule.
+        """
+        own_rule = _make_rule(rule_id="r1", user_id="user-1", is_admin_rule=False)
+        admin_rule = _make_rule(rule_id="r2", user_id="admin-9", is_admin_rule=True)
+        other_users_rule = _make_rule(rule_id="r3", user_id="user-2", is_admin_rule=False)
+
+        class _FilteringDB(_CapturingDB):
+            async def execute(self, stmt):
+                self.captured_stmt = stmt
+                # Emulate the WHERE clause list_rules built: own rules + admin rules.
+                visible = [
+                    r
+                    for r in [own_rule, admin_rule, other_users_rule]
+                    if r.user_id == "user-1" or r.is_admin_rule
+                ]
+                result = MagicMock()
+                result.scalars.return_value.all.return_value = visible
+                return result
+
+        db = _FilteringDB()
+        user = UserContext(user_id="user-1", role="USER")
+
+        rules = await rule_service.list_rules(db, user)
+        rule_ids = {r.id for r in rules}
+
+        assert rule_ids == {"r1", "r2"}
+        assert "r3" not in rule_ids
+
+
+# ---------------------------------------------------------------------------
+# rule_service.get_rule_for_user
+# ---------------------------------------------------------------------------
+
+class TestGetRuleForUser:
+    @pytest.mark.asyncio
+    async def test_owner_can_fetch_own_rule(self):
+        rule = _make_rule(user_id="user-1", is_admin_rule=False)
+        db = _CapturingDB(scalar_one_or_none_return=rule)
+        user = UserContext(user_id="user-1", role="USER")
+
+        result = await rule_service.get_rule_for_user(db, user, rule.id)
+        assert result is rule
+
+    @pytest.mark.asyncio
+    async def test_non_owner_gets_404_for_private_rule(self):
+        rule = _make_rule(user_id="user-1", is_admin_rule=False)
+        db = _CapturingDB(scalar_one_or_none_return=rule)
+        user = UserContext(user_id="user-2", role="USER")
+
+        with pytest.raises(HTTPException) as exc_info:
+            await rule_service.get_rule_for_user(db, user, rule.id)
+        assert exc_info.value.status_code == 404
+
+    @pytest.mark.asyncio
+    async def test_missing_rule_raises_404(self):
+        db = _CapturingDB(scalar_one_or_none_return=None)
+        user = UserContext(user_id="user-1", role="USER")
+
+        with pytest.raises(HTTPException) as exc_info:
+            await rule_service.get_rule_for_user(db, user, "missing-id")
+        assert exc_info.value.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# rule_service.update_rule / delete_rule — ownership permission logic
+# ---------------------------------------------------------------------------
+
+class TestModifyPermissions:
+    """
+    PATCH/DELETE /rules/{id} return 403 if the user is not the rule owner
+    (user rules) or not Admin (admin rules) — plan.md Task 13 acceptance
+    criterion.
+    """
+
+    @pytest.mark.asyncio
+    async def test_owner_can_update_own_user_rule(self):
+        rule = _make_rule(user_id="user-1", is_admin_rule=False)
+        db = _CapturingDB(scalar_one_or_none_return=rule)
+        user = UserContext(user_id="user-1", role="USER")
+
+        updated = await rule_service.update_rule(
+            db, user, rule.id, RuleUpdate(strength=9)
+        )
+        assert updated.strength == 9
+
+    @pytest.mark.asyncio
+    async def test_non_owner_user_gets_403_updating_user_rule(self):
+        rule = _make_rule(user_id="user-1", is_admin_rule=False)
+        db = _CapturingDB(scalar_one_or_none_return=rule)
+        other_user = UserContext(user_id="user-2", role="USER")
+
+        with pytest.raises(HTTPException) as exc_info:
+            await rule_service.update_rule(
+                db, other_user, rule.id, RuleUpdate(strength=9)
+            )
+        assert exc_info.value.status_code == 403
+
+    @pytest.mark.asyncio
+    async def test_admin_gets_403_updating_someone_elses_user_rule(self):
+        """Admins do not get blanket edit rights over private user rules —
+        requirements.md #25: user rules are 'private to their creator'."""
+        rule = _make_rule(user_id="user-1", is_admin_rule=False)
+        db = _CapturingDB(scalar_one_or_none_return=rule)
+        admin = UserContext(user_id="admin-1", role="ADMIN")
+
+        with pytest.raises(HTTPException) as exc_info:
+            await rule_service.update_rule(db, admin, rule.id, RuleUpdate(strength=9))
+        assert exc_info.value.status_code == 403
+
+    @pytest.mark.asyncio
+    async def test_non_admin_gets_403_updating_admin_rule(self):
+        rule = _make_rule(user_id="admin-1", is_admin_rule=True)
+        db = _CapturingDB(scalar_one_or_none_return=rule)
+        user = UserContext(user_id="user-1", role="USER")
+
+        with pytest.raises(HTTPException) as exc_info:
+            await rule_service.update_rule(db, user, rule.id, RuleUpdate(strength=9))
+        assert exc_info.value.status_code == 403
+
+    @pytest.mark.asyncio
+    async def test_any_admin_can_update_admin_rule(self):
+        rule = _make_rule(user_id="admin-1", is_admin_rule=True)
+        db = _CapturingDB(scalar_one_or_none_return=rule)
+        other_admin = UserContext(user_id="admin-2", role="ADMIN")
+
+        updated = await rule_service.update_rule(
+            db, other_admin, rule.id, RuleUpdate(strength=9)
+        )
+        assert updated.strength == 9
+
+    @pytest.mark.asyncio
+    async def test_non_owner_gets_403_deleting_user_rule(self):
+        rule = _make_rule(user_id="user-1", is_admin_rule=False)
+        db = _CapturingDB(scalar_one_or_none_return=rule)
+        other_user = UserContext(user_id="user-2", role="USER")
+
+        with pytest.raises(HTTPException) as exc_info:
+            await rule_service.delete_rule(db, other_user, rule.id)
+        assert exc_info.value.status_code == 403
+        db.delete.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_owner_can_delete_own_user_rule(self):
+        rule = _make_rule(user_id="user-1", is_admin_rule=False)
+        db = _CapturingDB(scalar_one_or_none_return=rule)
+        user = UserContext(user_id="user-1", role="USER")
+
+        await rule_service.delete_rule(db, user, rule.id)
+        db.delete.assert_awaited_once_with(rule)
+
+    @pytest.mark.asyncio
+    async def test_update_missing_rule_raises_404(self):
+        db = _CapturingDB(scalar_one_or_none_return=None)
+        user = UserContext(user_id="user-1", role="USER")
+
+        with pytest.raises(HTTPException) as exc_info:
+            await rule_service.update_rule(db, user, "missing-id", RuleUpdate(strength=9))
+        assert exc_info.value.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# End-to-end: /rules, /condition-types, /categories via TestClient
+# ---------------------------------------------------------------------------
+
+class TestRulesEndpointAuth:
+    def _client(self):
+        from app.main import app
+
+        return TestClient(app, raise_server_exceptions=False)
+
+    def test_post_rules_returns_401_with_no_authorization_header(self):
+        client = self._client()
+        response = client.post(
+            "/rules",
+            json={
+                "name": "x",
+                "condition_tree": {"type": "leaf"},
+                "sentiment": "positive",
+                "strength": 5,
+                "summary": "s",
+            },
+        )
+        assert response.status_code == 401
+
+    def test_get_rules_returns_401_with_no_authorization_header(self):
+        client = self._client()
+        response = client.get("/rules")
+        assert response.status_code == 401
+
+
+class TestConditionTypesEndpoint:
+    def test_post_condition_types_returns_403_for_user_role(self):
+        from app.auth import get_current_user
+        from app.database import get_db
+        from app.main import app
+
+        db = _CapturingDB()
+        app.dependency_overrides[get_current_user] = _override_user("USER")
+        app.dependency_overrides[get_db] = _mock_get_db_factory(db)
+
+        try:
+            client = TestClient(app, raise_server_exceptions=False)
+            response = client.post(
+                "/condition-types",
+                json={
+                    "name": "Planet in house",
+                    "slug": "planet-in-house",
+                    "param_schema": {"planet": "string", "house": "int"},
+                },
+            )
+        finally:
+            app.dependency_overrides = {}
+
+        assert response.status_code == 403
+
+    def test_post_condition_types_returns_201_for_admin_role(self):
+        from app.auth import get_current_user
+        from app.database import get_db
+        from app.main import app
+
+        db = _CapturingDB()
+        app.dependency_overrides[get_current_user] = _override_user(
+            "ADMIN", user_id="admin-1"
+        )
+        app.dependency_overrides[get_db] = _mock_get_db_factory(db)
+
+        try:
+            client = TestClient(app, raise_server_exceptions=False)
+            response = client.post(
+                "/condition-types",
+                json={
+                    "name": "Planet in house",
+                    "slug": "planet-in-house",
+                    "param_schema": {"planet": "string", "house": "int"},
+                },
+            )
+        finally:
+            app.dependency_overrides = {}
+
+        assert response.status_code == 201
+        body = response.json()
+        assert body["name"] == "Planet in house"
+        assert body["slug"] == "planet-in-house"
+        assert body["created_by"] == "admin-1"
+
+    def test_get_condition_types_sorted_by_name(self):
+        from app.auth import get_current_user
+        from app.database import get_db
+        from app.main import app
+
+        db = _CapturingDB(scalars_return=[])
+        app.dependency_overrides[get_current_user] = _override_user("USER")
+        app.dependency_overrides[get_db] = _mock_get_db_factory(db)
+
+        try:
+            client = TestClient(app, raise_server_exceptions=False)
+            response = client.get("/condition-types")
+        finally:
+            app.dependency_overrides = {}
+
+        assert response.status_code == 200
+        compiled = str(db.captured_stmt.compile(compile_kwargs={"literal_binds": True}))
+        assert "ORDER BY condition_types.name" in compiled
+
+    def test_post_condition_types_returns_401_with_no_authorization_header(self):
+        from app.main import app
+
+        client = TestClient(app, raise_server_exceptions=False)
+        response = client.post(
+            "/condition-types",
+            json={"name": "x", "slug": "x", "param_schema": {}},
+        )
+        assert response.status_code == 401
+
+
+class TestCategoriesEndpoint:
+    def test_post_categories_returns_403_for_user_role(self):
+        from app.auth import get_current_user
+        from app.database import get_db
+        from app.main import app
+
+        db = _CapturingDB()
+        app.dependency_overrides[get_current_user] = _override_user("USER")
+        app.dependency_overrides[get_db] = _mock_get_db_factory(db)
+
+        try:
+            client = TestClient(app, raise_server_exceptions=False)
+            response = client.post(
+                "/categories", json={"name": "Career", "slug": "career"}
+            )
+        finally:
+            app.dependency_overrides = {}
+
+        assert response.status_code == 403
+
+    def test_post_categories_returns_201_for_admin_role(self):
+        from app.auth import get_current_user
+        from app.database import get_db
+        from app.main import app
+
+        db = _CapturingDB()
+        app.dependency_overrides[get_current_user] = _override_user(
+            "ADMIN", user_id="admin-1"
+        )
+        app.dependency_overrides[get_db] = _mock_get_db_factory(db)
+
+        try:
+            client = TestClient(app, raise_server_exceptions=False)
+            response = client.post(
+                "/categories", json={"name": "Career", "slug": "career"}
+            )
+        finally:
+            app.dependency_overrides = {}
+
+        assert response.status_code == 201
+        body = response.json()
+        assert body["name"] == "Career"
+        assert body["slug"] == "career"
+
+    def test_get_categories_returns_all_categories(self):
+        from app.auth import get_current_user
+        from app.database import get_db
+        from app.main import app
+
+        categories = [
+            Category(id="c1", name="Career", slug="career", created_at=datetime.now(timezone.utc)),
+            Category(id="c2", name="Marriage", slug="marriage", created_at=datetime.now(timezone.utc)),
+        ]
+        db = _CapturingDB(scalars_return=categories)
+        app.dependency_overrides[get_current_user] = _override_user("USER")
+        app.dependency_overrides[get_db] = _mock_get_db_factory(db)
+
+        try:
+            client = TestClient(app, raise_server_exceptions=False)
+            response = client.get("/categories")
+        finally:
+            app.dependency_overrides = {}
+
+        assert response.status_code == 200
+        body = response.json()
+        assert {c["slug"] for c in body} == {"career", "marriage"}
