@@ -1,0 +1,43 @@
+import { notFound, redirect } from "next/navigation";
+
+import { auth } from "@/auth";
+import { KundliForm } from "@/components/kundli/KundliForm";
+import { prisma } from "@/lib/prisma";
+
+interface EditKundliPageProps {
+  params: Promise<{ id: string }>;
+}
+
+function toDateInputValue(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+export default async function EditKundliPage({ params }: EditKundliPageProps) {
+  const session = await auth();
+  if (!session?.user?.id) {
+    redirect("/signin");
+  }
+
+  const { id } = await params;
+  const kundli = await prisma.kundli.findUnique({ where: { id } });
+
+  if (!kundli || kundli.userId !== session.user.id) {
+    notFound();
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col gap-6 p-8">
+      <h1 className="text-2xl font-semibold">Edit {kundli.name}</h1>
+      <KundliForm
+        mode="edit"
+        kundliId={kundli.id}
+        initialValues={{
+          name: kundli.name,
+          dateOfBirth: toDateInputValue(new Date(kundli.dateOfBirth)),
+          timeOfBirth: kundli.timeOfBirth,
+          placeOfBirth: kundli.placeOfBirth,
+        }}
+      />
+    </div>
+  );
+}

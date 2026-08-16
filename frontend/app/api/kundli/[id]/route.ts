@@ -1,0 +1,129 @@
+/**
+ * Kundli item API.
+ *
+ * GET    /api/kundli/[id] — fetch a single kundli
+ * PATCH  /api/kundli/[id] — update a single kundli
+ * DELETE /api/kundli/[id] — delete a single kundli
+ *
+ * All handlers require an authenticated session via Auth.js v5's `auth()`,
+ * and enforce ownership: a kundli that exists but belongs to a different
+ * user returns 403 (not 404 — a genuinely missing id returns 404).
+ */
+import { NextRequest, NextResponse } from "next/server";
+
+import { auth } from "@/auth";
+import { geocodePlace } from "@/lib/api";
+import { validateKundliInput } from "@/lib/kundli-validation";
+import { prisma } from "@/lib/prisma";
+
+interface RouteParams {
+  params: Promise<{ id: string }>;
+}
+
+export async function GET(_request: NextRequest, { params }: RouteParams) {
+  const session = await auth();
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+
+  const { id } = await params;
+  const kundli = await prisma.kundli.findUnique({ where: { id } });
+
+  if (!kundli) {
+    return NextResponse.json({ error: "not_found" }, { status: 404 });
+  }
+  if (kundli.userId !== session.user.id) {
+    return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  }
+
+  return NextResponse.json(kundli);
+}
+
+export async function PATCH(request: NextRequest, { params }: RouteParams) {
+  const session = await auth();
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+
+  const { id } = await params;
+  const existing = await prisma.kundli.findUnique({ where: { id } });
+
+  if (!existing) {
+    return NextResponse.json({ error: "not_found" }, { status: 404 });
+  }
+  if (existing.userId !== session.user.id) {
+    return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "invalid_json" }, { status: 400 });
+  }
+
+  const payload = (body ?? {}) as Record<string, unknown>;
+  const { valid, errors } = validateKundliInput(payload, { partial: true });
+  if (!valid) {
+    return NextResponse.json(
+      { error: "validation_error", fields: errors },
+      { status: 422 },
+    );
+  }
+
+  const data: {
+    name?: string;
+    dateOfBirth?: Date;
+    timeOfBirth?: string;
+    placeOfBirth?: string;
+    latitude?: number | null;
+    longitude?: number | null;
+  } = {};
+
+  if (typeof payload.name === "string") {
+    data.name = payload.name.trim();
+  }
+  if (typeof payload.dateOfBirth === "string") {
+    data.dateOfBirth = new Date(payload.dateOfBirth);
+  }
+  if (typeof payload.timeOfBirth === "string") {
+    data.timeOfBirth = payload.timeOfBirth;
+  }
+  if (typeof payload.placeOfBirth === "string") {
+    const nextPlace = payload.placeOfBirth.trim();
+    data.placeOfBirth = nextPlace;
+
+    // Only re-geocode when the place actually changed, to avoid an
+    // unnecessary Nominatim call (and its rate limit) on every edit.
+    if (nextPlace !== existing.placeOfBirth) {
+      const geocoded = await geocodePlace(nextPlace);
+      data.latitude = geocoded?.lat ?? null;
+      data.longitude = geocoded?.lng ?? null;
+    }
+  }
+
+  const kundli = await prisma.kundli.update({ where: { id }, data });
+
+  return NextResponse.json(kundli);
+}
+
+export async function DELETE(_request: NextRequest, { params }: RouteParams) {
+  const session = await auth();
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+
+  const { id } = await params;
+  const existing = await prisma.kundli.findUnique({ where: { id } });
+
+  if (!existing) {
+    return NextResponse.json({ error: "not_found" }, { status: 404 });
+  }
+  if (existing.userId !== session.user.id) {
+    return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  }
+
+  await prisma.kundli.delete({ where: { id } });
+
+  return new NextResponse(null, { status: 204 });
+}

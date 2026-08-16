@@ -16,6 +16,12 @@ export default async function DashboardPage() {
         Welcome, {session.user?.name ?? session.user?.email ?? "there"}.
       </p>
       <p className="text-sm text-foreground/70">Role: {session.user?.role}</p>
+      <a
+        href="/dashboard/kundlis"
+        className="text-sm underline underline-offset-4"
+      >
+        My kundlis
+      </a>
       <a href="/signout" className="text-sm underline underline-offset-4">
         Sign out
       </a>
