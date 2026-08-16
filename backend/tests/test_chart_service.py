@@ -33,6 +33,21 @@ TIME_OF_BIRTH = "23:36"
 
 
 # ---------------------------------------------------------------------------
+# Auth override helper
+# ---------------------------------------------------------------------------
+#
+# The chart endpoints require authentication (Task 11's get_current_user
+# dependency). Tests below that exercise endpoint behavior unrelated to auth
+# (404/422 handling, etc.) override get_current_user with this stand-in
+# rather than fabricating a real signed JWT for every request.
+
+def _override_authenticated_user():
+    from app.auth import UserContext
+
+    return UserContext(user_id="test-user-id", role="USER")
+
+
+# ---------------------------------------------------------------------------
 # Helpers: mock kundli and DB session
 # ---------------------------------------------------------------------------
 
@@ -460,12 +475,17 @@ class TestChartEndpoints:
         """POST /chart must return 404 when the kundli does not exist."""
         from app.main import app
         from app.database import get_db
+        from app.auth import get_current_user
 
         # Override get_db with a no-op dependency so it doesn't raise RuntimeError
         async def mock_get_db():
             yield AsyncMock()
 
         app.dependency_overrides[get_db] = mock_get_db
+        # This endpoint now requires authentication (Task 11) — override with
+        # an authenticated user so this test still exercises the 404 logic
+        # rather than being short-circuited by a 401.
+        app.dependency_overrides[get_current_user] = _override_authenticated_user
 
         try:
             with patch(
@@ -487,12 +507,14 @@ class TestChartEndpoints:
         """POST /chart must return 422 when house_system is not 'P' or 'W'."""
         from app.main import app
         from app.database import get_db
+        from app.auth import get_current_user
 
         # Override get_db so it doesn't raise on missing DATABASE_URL
         async def mock_get_db():
             yield AsyncMock()
 
         app.dependency_overrides[get_db] = mock_get_db
+        app.dependency_overrides[get_current_user] = _override_authenticated_user
 
         try:
             client = TestClient(app, raise_server_exceptions=False)
@@ -509,6 +531,7 @@ class TestChartEndpoints:
     def test_get_chart_returns_404_for_missing_kundli(self):
         """GET /chart/{kundli_id} must return 404 when the kundli does not exist."""
         from app.main import app
+        from app.auth import get_current_user
 
         with patch(
             "app.routers.chart.get_db",
@@ -524,6 +547,7 @@ class TestChartEndpoints:
             app.dependency_overrides[__import__(
                 "app.database", fromlist=["get_db"]
             ).get_db] = mock_get_db
+            app.dependency_overrides[get_current_user] = _override_authenticated_user
 
             client = TestClient(app, raise_server_exceptions=False)
             response = client.get("/chart/nonexistent-id")

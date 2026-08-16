@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select, and_, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth import UserContext, get_current_user
 from app.database import get_db
 from app.models.kundli import Kundli
 from app.models.chart_cache import ChartCache
@@ -40,6 +41,7 @@ router = APIRouter(tags=["chart"])
 @router.post("/chart", response_model=ChartResponse)
 async def post_chart(
     request: ChartRequest,
+    user: UserContext = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -76,6 +78,7 @@ async def post_chart(
 async def get_chart(
     kundli_id: str,
     house_system: str = Query(default="P", pattern="^[PW]$"),
+    user: UserContext = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -133,6 +136,7 @@ async def get_divisional_chart(
     kundli_id: str,
     chart_name: str,
     house_system: str = Query(default="P", pattern="^[PW]$"),
+    user: UserContext = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """
