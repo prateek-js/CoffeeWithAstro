@@ -1,7 +1,5 @@
 import type { NextAuthConfig } from "next-auth";
 
-import { decode, encode } from "@/lib/jwt";
-
 /**
  * Edge-safe Auth.js config.
  *
@@ -13,15 +11,9 @@ import { decode, encode } from "@/lib/jwt";
  * object; the full config (providers + Prisma adapter + admin-seeding logic)
  * lives in `auth.ts` and is used by the `[...nextauth]` route handler and by
  * server-side `auth()` calls in Server Components.
- *
- * `jwt: { encode, decode }` overrides Auth.js's default encrypted-JWE
- * session token with a plain HS256-signed JWS — see `lib/jwt.ts` for why
- * (Task 11's FastAPI JWT verification needs a token format decodable with a
- * standard HMAC-SHA256 JWT library via the shared `AUTH_SECRET`).
  */
 export const authConfig: NextAuthConfig = {
   session: { strategy: "jwt" },
-  jwt: { encode, decode },
   pages: {
     signIn: "/signin",
   },
