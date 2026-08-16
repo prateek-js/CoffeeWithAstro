@@ -1,0 +1,69 @@
+/**
+ * @jest-environment jsdom
+ */
+import "@testing-library/jest-dom";
+import { render, screen } from "@testing-library/react";
+
+import type { ChartPlanet } from "@/types/chart";
+
+import { NorthIndianChart } from "./NorthIndianChart";
+
+function fakePlanet(overrides: Partial<ChartPlanet>): ChartPlanet {
+  return {
+    planet_id: 0,
+    name: "Sun",
+    longitude: 0,
+    sign_index: 0,
+    sign_name: "Aries",
+    degree_in_sign: 0,
+    nakshatra_index: 0,
+    nakshatra_name: "Ashwini",
+    pada: 1,
+    retrograde: false,
+    speed: 1,
+    house_number: 1,
+    ...overrides,
+  };
+}
+
+describe("NorthIndianChart", () => {
+  it("renders a valid SVG with all 12 house cells", () => {
+    render(<NorthIndianChart planets={[]} />);
+
+    expect(screen.getByTestId("north-indian-chart")).toBeInTheDocument();
+    for (let house = 1; house <= 12; house++) {
+      expect(screen.getByTestId(`north-house-${house}`)).toBeInTheDocument();
+    }
+  });
+
+  it("renders a planet in house 1 inside the Lagna cell", () => {
+    const planets = [fakePlanet({ name: "Sun", house_number: 1 })];
+
+    render(<NorthIndianChart planets={planets} />);
+
+    const lagnaCell = screen.getByTestId("north-house-1");
+    expect(lagnaCell).toContainElement(screen.getByTestId("planet-Sun"));
+    expect(screen.getByTestId("planet-Sun")).toHaveTextContent("Su");
+  });
+
+  it("does not render a planet in a house it does not belong to", () => {
+    const planets = [fakePlanet({ name: "Moon", house_number: 7 })];
+
+    render(<NorthIndianChart planets={planets} />);
+
+    const lagnaCell = screen.getByTestId("north-house-1");
+    expect(lagnaCell).not.toContainElement(screen.queryByTestId("planet-Moon"));
+    const seventhCell = screen.getByTestId("north-house-7");
+    expect(seventhCell).toContainElement(screen.getByTestId("planet-Moon"));
+  });
+
+  it("marks retrograde planets with (R)", () => {
+    const planets = [
+      fakePlanet({ name: "Saturn", house_number: 5, retrograde: true }),
+    ];
+
+    render(<NorthIndianChart planets={planets} />);
+
+    expect(screen.getByTestId("planet-Saturn")).toHaveTextContent("Sa(R)");
+  });
+});
