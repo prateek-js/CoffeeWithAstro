@@ -11,6 +11,7 @@ from app.database import engine
 from app.routers.categories import router as categories_router
 from app.routers.chart import router as chart_router
 from app.routers.condition_types import router as condition_types_router
+from app.routers.evaluate import router as evaluate_router
 from app.routers.rules import router as rules_router
 
 logger = logging.getLogger(__name__)
@@ -85,6 +86,7 @@ def create_app() -> FastAPI:
     app.include_router(rules_router)
     app.include_router(condition_types_router)
     app.include_router(categories_router)
+    app.include_router(evaluate_router)
 
     return app
 
