@@ -822,3 +822,95 @@ class TestEvaluateEndpoint:
         assert response.status_code == 200
         body = response.json()
         assert [r["id"] for r in body.get("Uncategorized", [])] == ["r1"]
+
+    def test_non_admin_never_sees_matched_admin_rules_condition_tree(self):
+        """
+        requirements.md #19a: the condition tree of admin rules is never
+        exposed to end users. A non-admin caller whose /evaluate call
+        matches an admin rule must get a response with that rule's
+        condition_tree stripped (None), not the real tree.
+        """
+        admin_rule = _make_rule(
+            rule_id="admin-rule",
+            user_id="admin-1",
+            is_admin_rule=True,
+            condition_tree={"type": "AND", "children": []},
+        )
+        db = _EvaluateDB(rules=[admin_rule])
+        chart_data = _make_chart_data()
+        app = self._setup(db, role="USER", user_id="user-1")
+        try:
+            with patch(
+                "app.routers.evaluate.generate_chart", new=AsyncMock(return_value=chart_data)
+            ):
+                response = TestClient(app, raise_server_exceptions=False).post(
+                    "/evaluate", json={"kundli_id": "k1"}
+                )
+        finally:
+            self._teardown()
+
+        assert response.status_code == 200
+        rule_body = response.json()["Uncategorized"][0]
+        assert rule_body["id"] == "admin-rule"
+        assert rule_body["condition_tree"] is None
+        assert "AND" not in str(rule_body)
+
+    def test_admin_caller_still_sees_admin_rules_condition_tree(self):
+        """
+        requirements.md #19a restricts exposure to *end users*, not to
+        admins. An admin caller must still receive the full condition_tree
+        for a matched admin rule.
+        """
+        admin_rule = _make_rule(
+            rule_id="admin-rule",
+            user_id="admin-1",
+            is_admin_rule=True,
+            condition_tree={"type": "AND", "children": []},
+        )
+        db = _EvaluateDB(rules=[admin_rule])
+        chart_data = _make_chart_data()
+        app = self._setup(db, role="ADMIN", user_id="admin-2")
+        try:
+            with patch(
+                "app.routers.evaluate.generate_chart", new=AsyncMock(return_value=chart_data)
+            ):
+                response = TestClient(app, raise_server_exceptions=False).post(
+                    "/evaluate", json={"kundli_id": "k1"}
+                )
+        finally:
+            self._teardown()
+
+        assert response.status_code == 200
+        rule_body = response.json()["Uncategorized"][0]
+        assert rule_body["id"] == "admin-rule"
+        assert rule_body["condition_tree"] == {"type": "AND", "children": []}
+
+    def test_non_admin_still_sees_own_user_rules_condition_tree(self):
+        """
+        The #19a redaction is specific to admin rules — a non-admin caller's
+        own matched user rule (is_admin_rule=False) must not be
+        over-redacted; its condition_tree stays intact.
+        """
+        user_rule = _make_rule(
+            rule_id="user-rule",
+            user_id="user-1",
+            is_admin_rule=False,
+            condition_tree={"type": "AND", "children": []},
+        )
+        db = _EvaluateDB(rules=[user_rule])
+        chart_data = _make_chart_data()
+        app = self._setup(db, role="USER", user_id="user-1")
+        try:
+            with patch(
+                "app.routers.evaluate.generate_chart", new=AsyncMock(return_value=chart_data)
+            ):
+                response = TestClient(app, raise_server_exceptions=False).post(
+                    "/evaluate", json={"kundli_id": "k1"}
+                )
+        finally:
+            self._teardown()
+
+        assert response.status_code == 200
+        rule_body = response.json()["Uncategorized"][0]
+        assert rule_body["id"] == "user-rule"
+        assert rule_body["condition_tree"] == {"type": "AND", "children": []}

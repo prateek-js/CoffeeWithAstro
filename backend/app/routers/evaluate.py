@@ -13,10 +13,33 @@ No dedicated schemas/evaluate.py module exists (not listed among this
 task's files to create) — the small request model is defined locally here,
 mirroring the pattern already used in app/routers/categories.py for
 CategoryCreate/CategoryResponse.
+
+`condition_tree` redaction (fix iteration 1, review finding: Critical #1):
+  requirements.md #19a: "The condition tree of admin rules is never exposed
+  to end users — only name, description, tier, sentiment, strength, and
+  summary are visible." Task 13's `RuleResponse` schema (app/schemas/rule.py)
+  always includes `condition_tree` with no notion of caller identity, so
+  reusing it verbatim here leaked every matched admin rule's full tree to
+  any authenticated non-admin caller — this is precisely the "results"
+  surface #19a is meant to protect (requirements.md #24/#25).
+
+  Fixed locally to this endpoint (not by changing Task 13's `RuleResponse`):
+  `EvaluatedRuleResponse` below is a `RuleResponse` subclass with
+  `condition_tree` made `Optional` (default `None`), and `_serialize_rule`
+  nulls it out iff `rule.is_admin_rule` and the caller is not an admin.
+  A non-admin's own user rule (`is_admin_rule=False`) always keeps its
+  tree — #19a only restricts *admin* rules, and only from *end users*, not
+  from an owner viewing their own rule or from an admin viewing any rule.
+
+  Scope decision: this is Option A (endpoint-local fix) rather than Option B
+  (changing `RuleResponse` itself). `GET /rules` (Task 13, already approved)
+  reuses the same `RuleResponse` and has the identical latent leak for any
+  admin rule it returns — this is a known, explicitly-flagged follow-up, not
+  a silent deferral; see task-14-summary.md's Fix Iteration 1 section.
 """
 from __future__ import annotations
 
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -30,6 +53,7 @@ from app.schemas.rule import RuleResponse
 from app.services import rule_service
 from app.services.chart_service import generate_chart
 from app.services.evaluator import apply_divisional_chart, evaluate_rules
+from app.services.rule_service import ADMIN_ROLE
 
 router = APIRouter(tags=["evaluate"])
 
@@ -42,10 +66,34 @@ class EvaluateRequest(BaseModel):
     divisional_chart: Optional[str] = None
 
 
+class EvaluatedRuleResponse(RuleResponse):
+    """
+    Response shape for a single matched rule returned by POST /evaluate.
+
+    Identical to Task 13's `RuleResponse` except `condition_tree` is
+    `Optional` (default `None`) so it can be redacted for admin rules when
+    the caller is not an admin — see this module's docstring.
+    """
+
+    condition_tree: Optional[Dict[str, Any]] = None
+
+
+def _serialize_rule(rule: Any, user: UserContext) -> EvaluatedRuleResponse:
+    """
+    Build the caller-visible response for one matched rule, redacting
+    `condition_tree` when `rule` is an admin rule and `user` is not an
+    admin (requirements.md #19a).
+    """
+    data = RuleResponse.model_validate(rule).model_dump()
+    if rule.is_admin_rule and user.role != ADMIN_ROLE:
+        data["condition_tree"] = None
+    return EvaluatedRuleResponse(**data)
+
+
 _UNCATEGORIZED = "Uncategorized"
 
 
-@router.post("/evaluate", response_model=Dict[str, List[RuleResponse]])
+@router.post("/evaluate", response_model=Dict[str, List[EvaluatedRuleResponse]])
 async def post_evaluate(
     request: EvaluateRequest,
     user: UserContext = Depends(get_current_user),
@@ -102,7 +150,10 @@ async def post_evaluate(
     for category_name, category_rules in grouped.items():
         category_rules.sort(key=lambda r: (-r.strength, r.is_admin_rule))
 
-    return grouped
+    return {
+        category_name: [_serialize_rule(rule, user) for rule in category_rules]
+        for category_name, category_rules in grouped.items()
+    }
 
 
 async def _resolve_category_names(db: AsyncSession, rules: List) -> Dict[str, str]:
