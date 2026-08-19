@@ -300,14 +300,20 @@ class TestGetRuleForUser:
         assert result is rule
 
     @pytest.mark.asyncio
-    async def test_non_owner_gets_404_for_private_rule(self):
+    async def test_non_owner_gets_403_for_private_rule(self):
+        """
+        Fix iteration 1 (review finding #2): GET now returns 403 for an
+        existing-but-invisible rule, matching PATCH/DELETE's 403 for the
+        identical scenario, instead of 404 — see rule_service's module
+        docstring "Existence-leak design decision" note.
+        """
         rule = _make_rule(user_id="user-1", is_admin_rule=False)
         db = _CapturingDB(scalar_one_or_none_return=rule)
         user = UserContext(user_id="user-2", role="USER")
 
         with pytest.raises(HTTPException) as exc_info:
             await rule_service.get_rule_for_user(db, user, rule.id)
-        assert exc_info.value.status_code == 404
+        assert exc_info.value.status_code == 403
 
     @pytest.mark.asyncio
     async def test_missing_rule_raises_404(self):
@@ -443,6 +449,249 @@ class TestRulesEndpointAuth:
     def test_get_rules_returns_401_with_no_authorization_header(self):
         client = self._client()
         response = client.get("/rules")
+        assert response.status_code == 401
+
+
+class TestRuleDetailEndpoints:
+    """
+    Full TestClient round-trips for GET/PATCH/DELETE /rules/{id} (fix
+    iteration 1, review finding #1). These exercise FastAPI's routing,
+    dependency ordering, path-param binding, and response serialization —
+    not just the underlying rule_service functions, which were already
+    unit-tested directly above (TestGetRuleForUser / TestModifyPermissions).
+    """
+
+    def _override(self, db, role: str, user_id: str = "test-user-id"):
+        from app.auth import get_current_user
+        from app.database import get_db
+        from app.main import app
+
+        app.dependency_overrides[get_current_user] = _override_user(
+            role, user_id=user_id
+        )
+        app.dependency_overrides[get_db] = _mock_get_db_factory(db)
+        return app
+
+    def _clear(self):
+        from app.main import app
+
+        app.dependency_overrides = {}
+
+    # -- GET /rules/{id} ---------------------------------------------------
+
+    def test_get_rule_by_id_returns_200_for_owner(self):
+        rule = _make_rule(rule_id="rule-1", user_id="user-1", is_admin_rule=False)
+        db = _CapturingDB(scalar_one_or_none_return=rule)
+        app = self._override(db, "USER", user_id="user-1")
+        try:
+            response = TestClient(app, raise_server_exceptions=False).get(
+                "/rules/rule-1"
+            )
+        finally:
+            self._clear()
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["id"] == "rule-1"
+        assert body["user_id"] == "user-1"
+
+    def test_get_rule_by_id_returns_403_for_non_owner_on_user_rule(self):
+        rule = _make_rule(rule_id="rule-1", user_id="user-1", is_admin_rule=False)
+        db = _CapturingDB(scalar_one_or_none_return=rule)
+        app = self._override(db, "USER", user_id="user-2")
+        try:
+            response = TestClient(app, raise_server_exceptions=False).get(
+                "/rules/rule-1"
+            )
+        finally:
+            self._clear()
+
+        assert response.status_code == 403
+
+    def test_get_rule_by_id_returns_200_for_admin_on_any_rule(self):
+        rule = _make_rule(rule_id="rule-1", user_id="user-1", is_admin_rule=False)
+        db = _CapturingDB(scalar_one_or_none_return=rule)
+        app = self._override(db, "ADMIN", user_id="admin-1")
+        try:
+            response = TestClient(app, raise_server_exceptions=False).get(
+                "/rules/rule-1"
+            )
+        finally:
+            self._clear()
+
+        assert response.status_code == 200
+
+    def test_get_rule_by_id_returns_404_when_missing(self):
+        db = _CapturingDB(scalar_one_or_none_return=None)
+        app = self._override(db, "USER", user_id="user-1")
+        try:
+            response = TestClient(app, raise_server_exceptions=False).get(
+                "/rules/missing-id"
+            )
+        finally:
+            self._clear()
+
+        assert response.status_code == 404
+
+    def test_get_rule_by_id_returns_401_with_no_authorization_header(self):
+        from app.main import app
+
+        response = TestClient(app, raise_server_exceptions=False).get(
+            "/rules/rule-1"
+        )
+        assert response.status_code == 401
+
+    # -- PATCH /rules/{id} ---------------------------------------------------
+
+    def test_patch_rule_returns_200_for_owner(self):
+        rule = _make_rule(rule_id="rule-1", user_id="user-1", is_admin_rule=False)
+        db = _CapturingDB(scalar_one_or_none_return=rule)
+        app = self._override(db, "USER", user_id="user-1")
+        try:
+            response = TestClient(app, raise_server_exceptions=False).patch(
+                "/rules/rule-1", json={"strength": 9}
+            )
+        finally:
+            self._clear()
+
+        assert response.status_code == 200
+        assert response.json()["strength"] == 9
+
+    def test_patch_rule_returns_403_for_non_owner_on_user_rule(self):
+        rule = _make_rule(rule_id="rule-1", user_id="user-1", is_admin_rule=False)
+        db = _CapturingDB(scalar_one_or_none_return=rule)
+        app = self._override(db, "USER", user_id="user-2")
+        try:
+            response = TestClient(app, raise_server_exceptions=False).patch(
+                "/rules/rule-1", json={"strength": 9}
+            )
+        finally:
+            self._clear()
+
+        assert response.status_code == 403
+
+    def test_patch_rule_returns_403_for_non_admin_on_admin_rule(self):
+        rule = _make_rule(rule_id="rule-1", user_id="admin-1", is_admin_rule=True)
+        db = _CapturingDB(scalar_one_or_none_return=rule)
+        app = self._override(db, "USER", user_id="user-1")
+        try:
+            response = TestClient(app, raise_server_exceptions=False).patch(
+                "/rules/rule-1", json={"strength": 9}
+            )
+        finally:
+            self._clear()
+
+        assert response.status_code == 403
+
+    def test_patch_rule_returns_200_for_admin_on_admin_rule(self):
+        rule = _make_rule(rule_id="rule-1", user_id="admin-1", is_admin_rule=True)
+        db = _CapturingDB(scalar_one_or_none_return=rule)
+        app = self._override(db, "ADMIN", user_id="admin-2")
+        try:
+            response = TestClient(app, raise_server_exceptions=False).patch(
+                "/rules/rule-1", json={"strength": 9}
+            )
+        finally:
+            self._clear()
+
+        assert response.status_code == 200
+
+    def test_patch_rule_returns_404_when_missing(self):
+        db = _CapturingDB(scalar_one_or_none_return=None)
+        app = self._override(db, "USER", user_id="user-1")
+        try:
+            response = TestClient(app, raise_server_exceptions=False).patch(
+                "/rules/missing-id", json={"strength": 9}
+            )
+        finally:
+            self._clear()
+
+        assert response.status_code == 404
+
+    def test_patch_rule_returns_401_with_no_authorization_header(self):
+        from app.main import app
+
+        response = TestClient(app, raise_server_exceptions=False).patch(
+            "/rules/rule-1", json={"strength": 9}
+        )
+        assert response.status_code == 401
+
+    # -- DELETE /rules/{id} ---------------------------------------------------
+
+    def test_delete_rule_returns_204_for_owner(self):
+        rule = _make_rule(rule_id="rule-1", user_id="user-1", is_admin_rule=False)
+        db = _CapturingDB(scalar_one_or_none_return=rule)
+        app = self._override(db, "USER", user_id="user-1")
+        try:
+            response = TestClient(app, raise_server_exceptions=False).delete(
+                "/rules/rule-1"
+            )
+        finally:
+            self._clear()
+
+        assert response.status_code == 204
+        db.delete.assert_awaited_once_with(rule)
+
+    def test_delete_rule_returns_403_for_non_owner_on_user_rule(self):
+        rule = _make_rule(rule_id="rule-1", user_id="user-1", is_admin_rule=False)
+        db = _CapturingDB(scalar_one_or_none_return=rule)
+        app = self._override(db, "USER", user_id="user-2")
+        try:
+            response = TestClient(app, raise_server_exceptions=False).delete(
+                "/rules/rule-1"
+            )
+        finally:
+            self._clear()
+
+        assert response.status_code == 403
+        db.delete.assert_not_awaited()
+
+    def test_delete_rule_returns_403_for_non_admin_on_admin_rule(self):
+        rule = _make_rule(rule_id="rule-1", user_id="admin-1", is_admin_rule=True)
+        db = _CapturingDB(scalar_one_or_none_return=rule)
+        app = self._override(db, "USER", user_id="user-1")
+        try:
+            response = TestClient(app, raise_server_exceptions=False).delete(
+                "/rules/rule-1"
+            )
+        finally:
+            self._clear()
+
+        assert response.status_code == 403
+        db.delete.assert_not_awaited()
+
+    def test_delete_rule_returns_204_for_admin_on_admin_rule(self):
+        rule = _make_rule(rule_id="rule-1", user_id="admin-1", is_admin_rule=True)
+        db = _CapturingDB(scalar_one_or_none_return=rule)
+        app = self._override(db, "ADMIN", user_id="admin-2")
+        try:
+            response = TestClient(app, raise_server_exceptions=False).delete(
+                "/rules/rule-1"
+            )
+        finally:
+            self._clear()
+
+        assert response.status_code == 204
+        db.delete.assert_awaited_once_with(rule)
+
+    def test_delete_rule_returns_404_when_missing(self):
+        db = _CapturingDB(scalar_one_or_none_return=None)
+        app = self._override(db, "USER", user_id="user-1")
+        try:
+            response = TestClient(app, raise_server_exceptions=False).delete(
+                "/rules/missing-id"
+            )
+        finally:
+            self._clear()
+
+        assert response.status_code == 404
+
+    def test_delete_rule_returns_401_with_no_authorization_header(self):
+        from app.main import app
+
+        response = TestClient(app, raise_server_exceptions=False).delete(
+            "/rules/rule-1"
+        )
         assert response.status_code == 401
 
 

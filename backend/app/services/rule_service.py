@@ -16,6 +16,21 @@ Modification rules (plan.md Task 13 acceptance criteria):
 This module deliberately does not validate condition_tree shape (AND/OR/leaf
 node structure) — that is out of scope for Task 13 (CRUD only); rule
 evaluation is Task 14.
+
+Existence-leak design decision (fix iteration 1, review finding #2):
+  `get_rule_for_user` (used by GET /rules/{id}) and `_assert_can_modify`
+  (used by PATCH/DELETE /rules/{id}) both now raise 403 — not 404 — for a
+  rule that exists but is not visible/permitted to the caller. An earlier
+  version had GET return 404 for that case specifically to avoid leaking
+  the existence of another user's private rule. That protection never
+  actually held: plan.md's Task 13 acceptance criteria explicitly require
+  PATCH/DELETE to return 403 for the identical "exists, not mine" scenario,
+  so a caller could always distinguish "doesn't exist" (404) from "exists
+  but private" (403) simply by issuing a PATCH/DELETE instead of a GET.
+  Since the PATCH/DELETE 403 is a fixed AC and cannot change, GET is made
+  consistent with them instead — 404 only means "no such rule id"; 403
+  means "that rule id exists but you can't access it" — across all three
+  /rules/{id} routes.
 """
 from __future__ import annotations
 
@@ -78,13 +93,15 @@ async def get_rule_for_user(db: AsyncSession, user: UserContext, rule_id: str) -
     """
     Return a single rule if it exists and is visible to this user.
 
-    Raises 404 both when the rule does not exist and when it exists but is
-    not visible to the requester (a private rule belonging to someone else)
-    — this avoids leaking the existence of other users' private rules.
+    Raises 404 if no rule with this id exists at all. Raises 403 if the
+    rule exists but is not visible to the requester (a private rule
+    belonging to someone else) — see the module docstring's "Existence-leak
+    design decision" note for why this deliberately matches the 403 that
+    PATCH/DELETE already return for the same scenario, rather than 404.
     """
     rule = await _get_rule_or_404(db, rule_id)
     if not _is_visible(rule, user):
-        raise HTTPException(status_code=404, detail=f"Rule not found: {rule_id}")
+        raise HTTPException(status_code=403, detail="You do not have access to this rule")
     return rule
 
 

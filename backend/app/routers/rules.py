@@ -62,7 +62,15 @@ async def get_rule(
     user: UserContext = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Fetch a single rule. Returns 404 if it does not exist or is not visible."""
+    """
+    Fetch a single rule.
+
+    Returns 404 if no rule with this id exists. Returns 403 if the rule
+    exists but is not visible to the requester (e.g. another user's private
+    rule) — see rule_service's module docstring "Existence-leak design
+    decision" note for why this deliberately matches the 403 that
+    PATCH/DELETE return for the identical scenario, instead of using 404.
+    """
     return await rule_service.get_rule_for_user(db, user, rule_id)
 
 
