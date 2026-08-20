@@ -154,6 +154,28 @@ describe("ConditionForm", () => {
     expect(screen.queryByTestId("param-aspectType")).not.toBeInTheDocument();
   });
 
+  it('re-selecting the blank placeholder on a numeric select clears the param instead of saving 0', () => {
+    let value: ConditionFormValue = {
+      conditionType: "planet_in_house",
+      params: { planet: "Mars", house: 5 },
+    };
+    const onChange = jest.fn((next: ConditionFormValue) => {
+      value = next;
+    });
+    const { rerender } = render(
+      <ConditionForm conditionTypes={CONDITION_TYPES} value={value} onChange={onChange} />,
+    );
+
+    fireEvent.change(screen.getByTestId("param-house"), { target: { value: "" } });
+    rerender(<ConditionForm conditionTypes={CONDITION_TYPES} value={value} onChange={onChange} />);
+
+    expect(value.params.house).toBeUndefined();
+    // The regression this guards against: `Number("")` is `0`, which would
+    // silently serialize as a real (but always-false) house value instead
+    // of omitting the key.
+    expect(JSON.parse(JSON.stringify(value.params))).not.toHaveProperty("house");
+  });
+
   it('resets params when a different condition type is selected', () => {
     let value: ConditionFormValue = {
       conditionType: "planet_in_house",

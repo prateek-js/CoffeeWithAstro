@@ -345,7 +345,7 @@ function renderParamFields(
           ) : (
             <PlanetSelect
               label="Planet"
-              paramKey="target_planet"
+              paramKey="planet"
               value={params.planet}
               onChange={(v) => setParam("planet", v)}
             />
@@ -443,9 +443,19 @@ interface NumberSelectProps {
   paramKey: string;
   options: number[];
   value: unknown;
-  onChange: (value: number) => void;
+  onChange: (value: number | undefined) => void;
 }
 
+/**
+ * Re-selecting the blank "Select…" placeholder MUST clear the param rather
+ * than pass through `Number("")`, which evaluates to `0` in JS — a valid-
+ * looking but wrong value for every one of this form's numeric params
+ * (`house`/`placed_in_house`/`pada`, all 1-based ranges with no `0` case in
+ * any checker). Passing `undefined` here means `setParam` stores `undefined`
+ * for that key, which `JSON.stringify` (used when POSTing/PATCHing the
+ * serialized tree) drops from the object entirely — the key is omitted
+ * rather than silently persisted as `0` (review iteration 1, Important #2).
+ */
 function NumberSelect({ label, paramKey, options, value, onChange }: NumberSelectProps) {
   return (
     <label className={labelClass}>
@@ -453,7 +463,9 @@ function NumberSelect({ label, paramKey, options, value, onChange }: NumberSelec
       <select
         data-testid={`param-${paramKey}`}
         value={value === undefined || value === null ? "" : String(value)}
-        onChange={(event) => onChange(Number(event.target.value))}
+        onChange={(event) =>
+          onChange(event.target.value === "" ? undefined : Number(event.target.value))
+        }
         className={inputClass}
       >
         <option value="">Select…</option>

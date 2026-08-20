@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { useEffect, useState } from "react";
 
 import { EMPTY_RULE_META, RuleMetaForm } from "@/components/rule-builder/RuleMetaForm";
@@ -34,15 +35,26 @@ export interface RuleEditorPageProps {
  */
 export function RuleEditorPage({ mode, ruleId }: RuleEditorPageProps) {
   const router = useRouter();
+  const { data: session, status: sessionStatus } = useSession();
   const builder = useRuleBuilder();
   const [meta, setMeta] = useState<RuleMetaValues>(EMPTY_RULE_META);
   const [loading, setLoading] = useState(mode === "edit");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  // See "not editable" guard below: set instead of calling `builder.loadTree`
+  // when the loaded rule is an admin rule and the caller isn't an admin.
+  const [isReadOnlyAdminRule, setIsReadOnlyAdminRule] = useState(false);
 
   useEffect(() => {
-    if (mode !== "edit" || !ruleId) {
+    // `GET /rules/{id}` (via rule_service._is_visible, backend) returns 200
+    // with the full condition_tree for *any* admin rule regardless of the
+    // caller's role — a known, separately-tracked backend gap (see
+    // memory/security_followups.md). Wait for the session's role to resolve
+    // before deciding whether to decode that tree into the canvas: deciding
+    // while `sessionStatus === "loading"` would treat every caller
+    // (including real admins) as non-admin on the first render.
+    if (mode !== "edit" || !ruleId || sessionStatus === "loading") {
       return;
     }
 
@@ -51,6 +63,7 @@ export function RuleEditorPage({ mode, ruleId }: RuleEditorPageProps) {
     async function loadRule() {
       setLoading(true);
       setLoadError(null);
+      setIsReadOnlyAdminRule(false);
 
       try {
         const response = await fetch(`/api/rules/${ruleId}`);
@@ -77,6 +90,22 @@ export function RuleEditorPage({ mode, ruleId }: RuleEditorPageProps) {
           strength: rule.strength,
           summary: rule.summary,
         });
+
+        // UI-layer guard (review iteration 1, Important #1): never decode
+        // an admin rule's condition_tree into the interactive AND/OR/LEAF
+        // canvas for a non-admin caller — `builder.loadTree` must not be
+        // called in that case, since calling it (even briefly, before
+        // hiding the canvas) already renders every leaf's real params.
+        // This does NOT close the separately-tracked backend-level leak
+        // (the proxy still returns the raw tree in the JSON response);
+        // it only stops this task's UI from rendering it.
+        if (rule.is_admin_rule && session?.user?.role !== "ADMIN") {
+          if (!cancelled) {
+            setIsReadOnlyAdminRule(true);
+          }
+          return;
+        }
+
         builder.loadTree(rule.condition_tree);
       } catch {
         if (!cancelled) {
@@ -94,9 +123,10 @@ export function RuleEditorPage({ mode, ruleId }: RuleEditorPageProps) {
       cancelled = true;
     };
     // `builder.loadTree` is stable across renders (memoized by
-    // `useRuleBuilder`); only re-run when the rule being loaded changes.
+    // `useRuleBuilder`); only re-run when the rule being loaded or the
+    // caller's resolved session role changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, ruleId]);
+  }, [mode, ruleId, sessionStatus, session?.user?.role]);
 
   async function handleSave() {
     setSaveError(null);
@@ -122,7 +152,11 @@ export function RuleEditorPage({ mode, ruleId }: RuleEditorPageProps) {
       });
 
       if (!response.ok) {
-        setSaveError("Something went wrong. Please check the form and try again.");
+        setSaveError(
+          response.status === 403
+            ? "You do not have permission to save changes to this rule."
+            : "Something went wrong. Please check the form and try again.",
+        );
         setIsSaving(false);
         return;
       }
@@ -140,6 +174,19 @@ export function RuleEditorPage({ mode, ruleId }: RuleEditorPageProps) {
 
   if (loadError) {
     return <p className="text-sm text-red-600">{loadError}</p>;
+  }
+
+  // Deliberately renders a blocked/read-only notice instead of the canvas —
+  // never mount `RuleBuilderCanvas` for this case, since `builder`'s node
+  // state was never populated with the admin rule's tree in the first
+  // place (see the load effect's guard above).
+  if (isReadOnlyAdminRule) {
+    return (
+      <p className="text-sm text-foreground/70" data-testid="admin-rule-readonly-notice">
+        This is an admin-defined rule. Its condition logic is only visible to admins, so it
+        cannot be viewed or edited here.
+      </p>
+    );
   }
 
   return (
