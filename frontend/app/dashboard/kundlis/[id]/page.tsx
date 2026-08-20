@@ -74,12 +74,20 @@ export default async function KundliDetailPage({
         </div>
       </dl>
 
-      <Link
-        href={`/dashboard/kundlis/${kundli.id}/chart`}
-        className="w-fit rounded bg-foreground px-4 py-2 text-sm font-medium text-background"
-      >
-        View Chart
-      </Link>
+      <div className="flex gap-4">
+        <Link
+          href={`/dashboard/kundlis/${kundli.id}/chart`}
+          className="w-fit rounded bg-foreground px-4 py-2 text-sm font-medium text-background"
+        >
+          View Chart
+        </Link>
+        <Link
+          href={`/dashboard/kundlis/${kundli.id}/run-rules`}
+          className="w-fit rounded border border-black/10 px-4 py-2 text-sm font-medium dark:border-white/15"
+        >
+          Run Rules
+        </Link>
+      </div>
     </div>
   );
 }

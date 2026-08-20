@@ -1,0 +1,55 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+
+import { auth } from "@/auth";
+import { ResultsView } from "@/components/rules/ResultsView";
+import { prisma } from "@/lib/prisma";
+
+interface ResultsPageProps {
+  params: Promise<{ id: string }>;
+}
+
+/**
+ * Evaluation results page: an async Server Component that only handles
+ * the auth + ownership guard (same collapsed-404 pattern as
+ * `app/dashboard/kundlis/[id]/chart/page.tsx` and `.../run-rules/page.tsx`).
+ * Rendering is delegated to `ResultsView`, which reads the result stashed
+ * in `sessionStorage` by `RunRulesForm` rather than re-fetching it.
+ */
+export default async function ResultsPage({ params }: ResultsPageProps) {
+  const session = await auth();
+  if (!session?.user?.id) {
+    redirect("/signin");
+  }
+
+  const { id } = await params;
+  const kundli = await prisma.kundli.findUnique({ where: { id } });
+
+  if (!kundli || kundli.userId !== session.user.id) {
+    notFound();
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col gap-6 p-8">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-semibold">Results for {kundli.name}</h1>
+        <div className="flex gap-4">
+          <Link
+            href={`/dashboard/kundlis/${kundli.id}/run-rules`}
+            className="text-sm underline underline-offset-4"
+          >
+            Run again
+          </Link>
+          <Link
+            href={`/dashboard/kundlis/${kundli.id}`}
+            className="text-sm underline underline-offset-4"
+          >
+            Back to kundli
+          </Link>
+        </div>
+      </div>
+
+      <ResultsView kundliId={kundli.id} />
+    </div>
+  );
+}
