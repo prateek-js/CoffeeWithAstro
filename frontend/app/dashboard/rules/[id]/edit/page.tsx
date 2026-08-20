@@ -1,0 +1,34 @@
+import { redirect } from "next/navigation";
+
+import { auth } from "@/auth";
+import { RuleEditorPage } from "@/components/rule-builder/RuleEditorPage";
+
+interface EditRulePageProps {
+  params: Promise<{ id: string }>;
+}
+
+/**
+ * Auth guard only — deliberately does not duplicate rule visibility/
+ * ownership checks here via Prisma. Unlike kundlis (a simple, Next-owned
+ * resource), rule visibility is non-trivial business logic already owned
+ * by `backend/app/services/rule_service.py` (own rules + all admin rules
+ * visible; 403 for someone else's private rule) and surfaced through
+ * `GET /api/rules/[id]`. `RuleEditorPage` renders that proxy's 403/404 as
+ * an inline error rather than this page calling `notFound()`/redirecting,
+ * mirroring the `useChart`/`ChartTabs` pattern for chart access errors.
+ */
+export default async function EditRulePage({ params }: EditRulePageProps) {
+  const session = await auth();
+  if (!session?.user?.id) {
+    redirect("/signin");
+  }
+
+  const { id } = await params;
+
+  return (
+    <div className="flex min-h-screen flex-col gap-6 p-8">
+      <h1 className="text-2xl font-semibold">Edit rule</h1>
+      <RuleEditorPage mode="edit" ruleId={id} />
+    </div>
+  );
+}

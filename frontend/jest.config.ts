@@ -14,6 +14,9 @@ const config: Config = {
     "^@/(.*)$": "<rootDir>/$1",
   },
   testPathIgnorePatterns: ["<rootDir>/.next/", "<rootDir>/node_modules/"],
+  // See jest.setup.ts: polyfills `structuredClone` for the `jsdom` test
+  // environment, which @dagrejs/dagre needs internally.
+  setupFiles: ["<rootDir>/jest.setup.ts"],
 };
 
 export default createJestConfig(config);
