@@ -126,6 +126,7 @@ def _make_rule(
     rule_id: str = "rule-1",
     user_id: str = "user-1",
     is_admin_rule: bool = False,
+    tier: str = "FREE",
     category_id: Optional[str] = None,
     condition_tree: Optional[dict] = None,
     strength: int = 5,
@@ -141,8 +142,23 @@ def _make_rule(
         strength=strength,
         summary="Some interpretation text.",
         is_admin_rule=is_admin_rule,
+        tier=tier,
         created_at=datetime.now(timezone.utc),
         updated_at=datetime.now(timezone.utc),
+    )
+
+
+def _make_subscription(*, user_id: str = "user-1", tier: str = "FREE"):
+    from app.models.subscription import Subscription
+
+    return Subscription(
+        id=f"sub-{user_id}",
+        user_id=user_id,
+        tier=tier,
+        token_balance=0,
+        free_questions_used=0,
+        started_at=datetime.now(timezone.utc),
+        expires_at=None,
     )
 
 
@@ -592,21 +608,31 @@ class TestApplyDivisionalChart:
 
 class _EvaluateDB:
     """
-    Fake AsyncSession that returns `rules` for the first execute() call
-    (rule_service.list_rules) and `categories` for every subsequent call
+    Fake AsyncSession dispatched by the compiled statement's target table:
+    `rules` for rule_service.list_rules's Rule select, `subscriptions` for
+    its Task 20 tier lookup, and `categories` for everything else
     (evaluate.py's _resolve_category_names).
+
+    Dispatching by table name (rather than call-count position, as an
+    earlier version of this fake did) keeps this fake correct regardless of
+    how many queries list_rules issues internally — Task 20 added a second
+    one (the subscription lookup) between the original two call sites.
     """
 
-    def __init__(self, rules, categories=None):
+    def __init__(self, rules, categories=None, subscription=None):
         self._rules = rules
         self._categories = categories if categories is not None else []
+        self._subscription = subscription
         self.call_count = 0
 
-    async def execute(self, stmt):  # noqa: ARG002
+    async def execute(self, stmt):
         self.call_count += 1
         result = MagicMock()
-        if self.call_count == 1:
+        compiled = str(stmt)
+        if "FROM rules" in compiled:
             result.scalars.return_value.all.return_value = self._rules
+        elif "FROM subscriptions" in compiled:
+            result.scalar_one_or_none.return_value = self._subscription
         else:
             result.scalars.return_value.all.return_value = self._categories
         return result
@@ -914,3 +940,105 @@ class TestEvaluateEndpoint:
         rule_body = response.json()["Uncategorized"][0]
         assert rule_body["id"] == "user-rule"
         assert rule_body["condition_tree"] == {"type": "AND", "children": []}
+
+
+class TestEvaluateTierFiltering:
+    """
+    POST /evaluate excludes premium (tier=PREMIUM) admin rules from
+    evaluation for free-tier users (plan.md Task 20 acceptance criterion —
+    this is exercised through rule_service.list_rules, which the endpoint
+    calls before evaluate_rules).
+    """
+
+    def _setup(self, db, role="USER", user_id="user-1"):
+        from app.auth import get_current_user
+        from app.database import get_db
+        from app.main import app
+
+        app.dependency_overrides[get_current_user] = _override_user(role, user_id=user_id)
+        app.dependency_overrides[get_db] = _mock_get_db_factory(db)
+        return app
+
+    def _teardown(self):
+        from app.main import app
+
+        app.dependency_overrides = {}
+
+    def test_free_tier_user_never_matches_premium_admin_rule(self):
+        premium_admin_rule = _make_rule(
+            rule_id="premium-admin-rule",
+            user_id="admin-1",
+            is_admin_rule=True,
+            tier="PREMIUM",
+            condition_tree={"type": "AND", "children": []},
+        )
+        db = _EvaluateDB(
+            rules=[premium_admin_rule],
+            subscription=_make_subscription(user_id="user-1", tier="FREE"),
+        )
+        chart_data = _make_chart_data()
+        app = self._setup(db, role="USER", user_id="user-1")
+        try:
+            with patch(
+                "app.routers.evaluate.generate_chart", new=AsyncMock(return_value=chart_data)
+            ):
+                response = TestClient(app, raise_server_exceptions=False).post(
+                    "/evaluate", json={"kundli_id": "k1"}
+                )
+        finally:
+            self._teardown()
+
+        assert response.status_code == 200
+        assert response.json() == {}
+
+    def test_premium_tier_user_matches_premium_admin_rule(self):
+        premium_admin_rule = _make_rule(
+            rule_id="premium-admin-rule",
+            user_id="admin-1",
+            is_admin_rule=True,
+            tier="PREMIUM",
+            condition_tree={"type": "AND", "children": []},
+        )
+        db = _EvaluateDB(
+            rules=[premium_admin_rule],
+            subscription=_make_subscription(user_id="user-1", tier="PREMIUM"),
+        )
+        chart_data = _make_chart_data()
+        app = self._setup(db, role="USER", user_id="user-1")
+        try:
+            with patch(
+                "app.routers.evaluate.generate_chart", new=AsyncMock(return_value=chart_data)
+            ):
+                response = TestClient(app, raise_server_exceptions=False).post(
+                    "/evaluate", json={"kundli_id": "k1"}
+                )
+        finally:
+            self._teardown()
+
+        assert response.status_code == 200
+        ids = [r["id"] for r in response.json().get("Uncategorized", [])]
+        assert ids == ["premium-admin-rule"]
+
+    def test_no_subscription_row_is_treated_as_free_and_excludes_premium_rule(self):
+        premium_admin_rule = _make_rule(
+            rule_id="premium-admin-rule",
+            user_id="admin-1",
+            is_admin_rule=True,
+            tier="PREMIUM",
+            condition_tree={"type": "AND", "children": []},
+        )
+        db = _EvaluateDB(rules=[premium_admin_rule], subscription=None)
+        chart_data = _make_chart_data()
+        app = self._setup(db, role="USER", user_id="user-1")
+        try:
+            with patch(
+                "app.routers.evaluate.generate_chart", new=AsyncMock(return_value=chart_data)
+            ):
+                response = TestClient(app, raise_server_exceptions=False).post(
+                    "/evaluate", json={"kundli_id": "k1"}
+                )
+        finally:
+            self._teardown()
+
+        assert response.status_code == 200
+        assert response.json() == {}

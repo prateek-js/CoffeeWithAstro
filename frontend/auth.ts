@@ -44,6 +44,16 @@ function isAdminEmail(email: string | null | undefined): boolean {
  * - The `jwt` callback re-reads the user's role from the database whenever
  *   a `user` object is present (i.e. at sign-in) so that either seeding
  *   path above is reflected in the session JWT on the very first sign-in.
+ *
+ * Subscription auto-creation (Task 20, plan.md acceptance criterion): the
+ * `events.signIn` hook below upserts a `Subscription(tier: "FREE")` row for
+ * the signed-in user if one doesn't already exist. `events.signIn` (unlike
+ * the `signIn` *callback* above) fires after Auth.js's whole sign-in flow
+ * completes — including the adapter's `createUser` write for a brand-new
+ * signup — so `user.id` is guaranteed to be a real, persisted row on every
+ * invocation, for both first-time and returning users. Using `upsert` makes
+ * this correct and idempotent for both cases without needing to special-case
+ * "new" vs. "existing" the way the admin-seeding logic above has to.
  */
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
@@ -57,6 +67,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           data: { role: "ADMIN" },
         });
       }
+    },
+    async signIn({ user }) {
+      if (!user.id) return;
+      await prisma.subscription.upsert({
+        where: { userId: user.id },
+        create: { userId: user.id, tier: "FREE" },
+        update: {},
+      });
     },
   },
   callbacks: {

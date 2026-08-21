@@ -31,6 +31,19 @@ Existence-leak design decision (fix iteration 1, review finding #2):
   consistent with them instead — 404 only means "no such rule id"; 403
   means "that rule id exists but you can't access it" — across all three
   /rules/{id} routes.
+
+Tier gating (Task 20, plan.md acceptance criteria for GET /rules and
+POST /evaluate):
+  Admin rules marked `tier=PREMIUM` are additionally excluded from
+  `list_rules`'s result unless the caller's own subscription tier is also
+  PREMIUM (`subscription_service.get_subscription_tier` — a caller with no
+  Subscription row yet is treated as FREE). This is applied uniformly
+  regardless of the caller's `role`: the plan's acceptance criterion reads
+  "returns premium admin rules only when user.subscription.tier ==
+  PREMIUM" with no role exception, and there is currently no write path
+  (RuleCreate/RuleUpdate) that lets any caller — admin or otherwise — set
+  `tier=PREMIUM` on a rule via this API, so this cannot yet lock an admin
+  out of a rule they created through the app itself.
 """
 from __future__ import annotations
 
@@ -44,6 +57,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import UserContext
 from app.models.rule import Rule
 from app.schemas.rule import RuleCreate, RuleUpdate
+from app.services import subscription_service
 
 ADMIN_ROLE = "ADMIN"
 
@@ -77,6 +91,10 @@ async def list_rules(db: AsyncSession, user: UserContext) -> List[Rule]:
     Return the rules visible to this user.
 
     Admin: all rules. Non-admin User: own rules + all admin rules.
+
+    Additionally excludes any admin rule with tier=PREMIUM unless the
+    caller's subscription tier is itself PREMIUM — see this module's
+    docstring "Tier gating" note.
     """
     if user.role == ADMIN_ROLE:
         stmt = select(Rule)
@@ -86,7 +104,19 @@ async def list_rules(db: AsyncSession, user: UserContext) -> List[Rule]:
         )
 
     result = await db.execute(stmt.order_by(Rule.created_at.desc()))
-    return list(result.scalars().all())
+    rules = list(result.scalars().all())
+
+    tier = await subscription_service.get_subscription_tier(db, user.user_id)
+    if tier != subscription_service.PREMIUM_TIER:
+        rules = [
+            rule
+            for rule in rules
+            if not (
+                rule.is_admin_rule and rule.tier == subscription_service.PREMIUM_TIER
+            )
+        ]
+
+    return rules
 
 
 async def get_rule_for_user(db: AsyncSession, user: UserContext, rule_id: str) -> Rule:

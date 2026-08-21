@@ -41,6 +41,7 @@ def _make_rule(
     rule_id: str = "rule-1",
     user_id: str = "user-1",
     is_admin_rule: bool = False,
+    tier: str = "FREE",
     name: str = "Test rule",
 ) -> Rule:
     return Rule(
@@ -53,22 +54,53 @@ def _make_rule(
         strength=5,
         summary="Some interpretation text.",
         is_admin_rule=is_admin_rule,
+        tier=tier,
         created_at=datetime.now(timezone.utc),
         updated_at=datetime.now(timezone.utc),
     )
 
 
+def _make_subscription(*, user_id: str = "user-1", tier: str = "FREE"):
+    from app.models.subscription import Subscription
+
+    return Subscription(
+        id=f"sub-{user_id}",
+        user_id=user_id,
+        tier=tier,
+        token_balance=0,
+        free_questions_used=0,
+        started_at=datetime.now(timezone.utc),
+        expires_at=None,
+    )
+
+
 class _CapturingDB:
     """
-    A minimal fake AsyncSession that records the statement passed to
+    A minimal fake AsyncSession that records the statement(s) passed to
     execute() (so tests can inspect the compiled SQL) and returns
     pre-configured results, without requiring a real database connection.
+
+    `list_rules` (Task 20) now issues a second query against `subscriptions`
+    to resolve the caller's tier — dispatched here by inspecting the
+    compiled statement's target table, so the original Rule-query behavior
+    (scalars_return / scalar_one_or_none_return) is untouched for every
+    other call site. `captured_stmt` is kept as an alias for the *last*
+    statement (backward compatible with tests that only issue one query);
+    `captured_stmts` holds every statement in call order for tests that need
+    to inspect the Rule-select specifically once a second query is added.
     """
 
-    def __init__(self, scalars_return=None, scalar_one_or_none_return=None):
+    def __init__(
+        self,
+        scalars_return=None,
+        scalar_one_or_none_return=None,
+        subscription_return=None,
+    ):
         self.captured_stmt = None
+        self.captured_stmts = []
         self._scalars_return = scalars_return if scalars_return is not None else []
         self._scalar_one_or_none_return = scalar_one_or_none_return
+        self._subscription_return = subscription_return
         self.commit = AsyncMock()
         self.add = MagicMock()
         self.delete = AsyncMock()
@@ -86,7 +118,13 @@ class _CapturingDB:
 
     async def execute(self, stmt):
         self.captured_stmt = stmt
+        self.captured_stmts.append(stmt)
         result = MagicMock()
+
+        if "FROM subscriptions" in str(stmt):
+            result.scalar_one_or_none.return_value = self._subscription_return
+            return result
+
         result.scalars.return_value.all.return_value = self._scalars_return
         if self._scalar_one_or_none_return is not None:
             result.scalar_one_or_none.return_value = self._scalar_one_or_none_return
@@ -231,8 +269,10 @@ class TestListRulesScoping:
 
         await rule_service.list_rules(db, user)
 
+        # captured_stmts[0] is the Rule select; a second query (against
+        # `subscriptions`, Task 20's tier lookup) is issued after it.
         compiled = str(
-            db.captured_stmt.compile(compile_kwargs={"literal_binds": True})
+            db.captured_stmts[0].compile(compile_kwargs={"literal_binds": True})
         )
         assert "WHERE" in compiled
         assert "user-1" in compiled
@@ -246,7 +286,7 @@ class TestListRulesScoping:
         await rule_service.list_rules(db, user)
 
         compiled = str(
-            db.captured_stmt.compile(compile_kwargs={"literal_binds": True})
+            db.captured_stmts[0].compile(compile_kwargs={"literal_binds": True})
         )
         assert "WHERE" not in compiled
 
@@ -283,6 +323,76 @@ class TestListRulesScoping:
 
         assert rule_ids == {"r1", "r2"}
         assert "r3" not in rule_ids
+
+
+# ---------------------------------------------------------------------------
+# rule_service.list_rules — subscription tier gating (Task 20)
+# ---------------------------------------------------------------------------
+
+class TestListRulesTierFiltering:
+    """
+    GET /rules excludes premium (tier=PREMIUM) admin rules unless the
+    caller's own subscription tier is PREMIUM (plan.md Task 20 acceptance
+    criterion). A caller with no Subscription row yet is treated as FREE.
+    """
+
+    @pytest.mark.asyncio
+    async def test_free_tier_user_does_not_see_premium_admin_rule(self):
+        free_admin_rule = _make_rule(rule_id="r1", user_id="admin-1", is_admin_rule=True, tier="FREE")
+        premium_admin_rule = _make_rule(rule_id="r2", user_id="admin-1", is_admin_rule=True, tier="PREMIUM")
+        db = _CapturingDB(
+            scalars_return=[free_admin_rule, premium_admin_rule],
+            subscription_return=_make_subscription(user_id="user-1", tier="FREE"),
+        )
+        user = UserContext(user_id="user-1", role="USER")
+
+        rules = await rule_service.list_rules(db, user)
+
+        assert {r.id for r in rules} == {"r1"}
+
+    @pytest.mark.asyncio
+    async def test_premium_tier_user_sees_premium_admin_rule(self):
+        free_admin_rule = _make_rule(rule_id="r1", user_id="admin-1", is_admin_rule=True, tier="FREE")
+        premium_admin_rule = _make_rule(rule_id="r2", user_id="admin-1", is_admin_rule=True, tier="PREMIUM")
+        db = _CapturingDB(
+            scalars_return=[free_admin_rule, premium_admin_rule],
+            subscription_return=_make_subscription(user_id="user-1", tier="PREMIUM"),
+        )
+        user = UserContext(user_id="user-1", role="USER")
+
+        rules = await rule_service.list_rules(db, user)
+
+        assert {r.id for r in rules} == {"r1", "r2"}
+
+    @pytest.mark.asyncio
+    async def test_user_with_no_subscription_row_is_treated_as_free(self):
+        premium_admin_rule = _make_rule(rule_id="r2", user_id="admin-1", is_admin_rule=True, tier="PREMIUM")
+        db = _CapturingDB(scalars_return=[premium_admin_rule], subscription_return=None)
+        user = UserContext(user_id="user-1", role="USER")
+
+        rules = await rule_service.list_rules(db, user)
+
+        assert rules == []
+
+    @pytest.mark.asyncio
+    async def test_own_premium_tier_rule_never_filtered_for_free_user(self):
+        """
+        The PREMIUM-tier gate only applies to *admin* rules (per plan.md's
+        wording — "premium admin rules"); a non-admin user's own rule is
+        never filtered by this check even if its tier happens to be
+        PREMIUM (there is currently no write path setting a user rule's
+        tier, but list_rules's filter is scoped to is_admin_rule regardless).
+        """
+        own_rule = _make_rule(rule_id="r1", user_id="user-1", is_admin_rule=False, tier="PREMIUM")
+        db = _CapturingDB(
+            scalars_return=[own_rule],
+            subscription_return=_make_subscription(user_id="user-1", tier="FREE"),
+        )
+        user = UserContext(user_id="user-1", role="USER")
+
+        rules = await rule_service.list_rules(db, user)
+
+        assert {r.id for r in rules} == {"r1"}
 
 
 # ---------------------------------------------------------------------------

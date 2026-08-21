@@ -17,6 +17,10 @@ jest.mock("@/lib/prisma", () => ({
     kundli: {
       findMany: jest.fn(),
       create: jest.fn(),
+      count: jest.fn(),
+    },
+    subscription: {
+      findUnique: jest.fn(),
     },
   },
 }));
@@ -38,6 +42,8 @@ import { GET, POST } from "./route";
 const mockedAuth = auth as unknown as jest.Mock;
 const mockedFindMany = prisma.kundli.findMany as jest.Mock;
 const mockedCreate = prisma.kundli.create as jest.Mock;
+const mockedCount = prisma.kundli.count as jest.Mock;
+const mockedSubscriptionFindUnique = prisma.subscription.findUnique as jest.Mock;
 const mockedGeocode = geocodePlace as jest.Mock;
 
 function fakeSession(userId: string) {
@@ -87,6 +93,11 @@ describe("GET /api/kundli", () => {
 describe("POST /api/kundli", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    // Default: no Subscription row (treated as FREE) and well under the
+    // free-tier limit — individual tests override these to exercise the
+    // limit-enforcement branch.
+    mockedSubscriptionFindUnique.mockResolvedValue(null);
+    mockedCount.mockResolvedValue(0);
   });
 
   it("returns 401 when there is no authenticated session", async () => {
@@ -183,5 +194,86 @@ describe("POST /api/kundli", () => {
         data: expect.objectContaining({ latitude: null, longitude: null }),
       }),
     );
+  });
+
+  // -- Free-tier kundli limit (plan.md Task 20 acceptance criterion) -----
+
+  it("returns 403 kundli_limit_reached when a free user already has 5 kundlis", async () => {
+    mockedAuth.mockResolvedValue(fakeSession("user-1"));
+    mockedSubscriptionFindUnique.mockResolvedValue({ tier: "FREE" });
+    mockedCount.mockResolvedValue(5);
+
+    const response = await POST(
+      buildPostRequest({
+        name: "Sixth Kundli",
+        dateOfBirth: "1990-01-01",
+        timeOfBirth: "10:30",
+        placeOfBirth: "Bengaluru",
+      }),
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(403);
+    expect(body).toEqual({ error: "kundli_limit_reached", limit: 5 });
+    expect(mockedCreate).not.toHaveBeenCalled();
+    expect(mockedGeocode).not.toHaveBeenCalled();
+  });
+
+  it("returns 403 for a user with no Subscription row (treated as FREE) at the limit", async () => {
+    mockedAuth.mockResolvedValue(fakeSession("user-1"));
+    mockedSubscriptionFindUnique.mockResolvedValue(null);
+    mockedCount.mockResolvedValue(5);
+
+    const response = await POST(
+      buildPostRequest({
+        name: "Sixth Kundli",
+        dateOfBirth: "1990-01-01",
+        timeOfBirth: "10:30",
+        placeOfBirth: "Bengaluru",
+      }),
+    );
+
+    expect(response.status).toBe(403);
+    expect(mockedCreate).not.toHaveBeenCalled();
+  });
+
+  it("allows a free user with fewer than 5 kundlis to create another", async () => {
+    mockedAuth.mockResolvedValue(fakeSession("user-1"));
+    mockedSubscriptionFindUnique.mockResolvedValue({ tier: "FREE" });
+    mockedCount.mockResolvedValue(4);
+    mockedGeocode.mockResolvedValue(null);
+    mockedCreate.mockResolvedValue({ id: "k5", userId: "user-1" });
+
+    const response = await POST(
+      buildPostRequest({
+        name: "Fifth Kundli",
+        dateOfBirth: "1990-01-01",
+        timeOfBirth: "10:30",
+        placeOfBirth: "Bengaluru",
+      }),
+    );
+
+    expect(response.status).toBe(201);
+    expect(mockedCreate).toHaveBeenCalled();
+  });
+
+  it("premium users have no kundli limit even at or above 5 kundlis", async () => {
+    mockedAuth.mockResolvedValue(fakeSession("user-1"));
+    mockedSubscriptionFindUnique.mockResolvedValue({ tier: "PREMIUM" });
+    mockedGeocode.mockResolvedValue(null);
+    mockedCreate.mockResolvedValue({ id: "k9", userId: "user-1" });
+
+    const response = await POST(
+      buildPostRequest({
+        name: "Ninth Kundli",
+        dateOfBirth: "1990-01-01",
+        timeOfBirth: "10:30",
+        placeOfBirth: "Bengaluru",
+      }),
+    );
+
+    expect(response.status).toBe(201);
+    expect(mockedCount).not.toHaveBeenCalled();
+    expect(mockedCreate).toHaveBeenCalled();
   });
 });
