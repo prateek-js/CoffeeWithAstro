@@ -10,6 +10,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 
+import { Prisma } from "@/app/generated/prisma/client";
 import { auth } from "@/auth";
 import { geocodePlace } from "@/lib/api";
 import { validateKundliInput } from "@/lib/kundli-validation";
@@ -17,6 +18,23 @@ import { prisma } from "@/lib/prisma";
 
 /** plan.md Task 20 acceptance criterion: free tier is capped at 5 kundlis. */
 const FREE_TIER_KUNDLI_LIMIT = 5;
+
+/**
+ * Postgres error code Prisma surfaces (as `PrismaClientKnownRequestError`
+ * with code `P2034`) when a `Serializable` transaction is aborted because it
+ * would have violated serializability against a concurrent transaction —
+ * i.e. the two-request race this limit check guards against. Retrying re-
+ * runs the count check against the now-committed state of the other
+ * transaction, so the retry sees an accurate count.
+ */
+const MAX_LIMIT_CHECK_RETRIES = 3;
+
+function isSerializationFailure(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === "P2034"
+  );
+}
 
 export async function GET() {
   const session = await auth();
@@ -68,11 +86,19 @@ export async function POST(request: NextRequest) {
     where: { userId: session.user.id },
   });
   const tier = subscription?.tier ?? "FREE";
+
+  // Cheap, non-atomic pre-check: skip geocoding (an external network call)
+  // and the transaction below entirely for the common case of a free-tier
+  // caller who is already at/over the limit before this request. This is
+  // purely a fast-path optimization — it is *not* what enforces the limit
+  // (see the atomic recheck inside the transaction below) and is safe to
+  // race, since a caller who slips past it still gets the authoritative,
+  // race-safe check a few lines down.
   if (tier !== "PREMIUM") {
-    const kundliCount = await prisma.kundli.count({
+    const precheckCount = await prisma.kundli.count({
       where: { userId: session.user.id },
     });
-    if (kundliCount >= FREE_TIER_KUNDLI_LIMIT) {
+    if (precheckCount >= FREE_TIER_KUNDLI_LIMIT) {
       return NextResponse.json(
         { error: "kundli_limit_reached", limit: FREE_TIER_KUNDLI_LIMIT },
         { status: 403 },
@@ -81,20 +107,68 @@ export async function POST(request: NextRequest) {
   }
 
   // Best-effort geocoding — a failure here (Nominatim unreachable, no
-  // results) must not block kundli creation. See `geocodePlace`.
+  // results) must not block kundli creation. See `geocodePlace`. Done
+  // *before* the limit-check transaction below so a slow/unreachable
+  // geocoder never holds that transaction open.
   const geocoded = await geocodePlace(placeOfBirth);
 
-  const kundli = await prisma.kundli.create({
-    data: {
-      userId: session.user.id,
-      name,
-      dateOfBirth: new Date(dateOfBirth),
-      timeOfBirth,
-      placeOfBirth,
-      latitude: geocoded?.lat ?? null,
-      longitude: geocoded?.lng ?? null,
-    },
-  });
+  // Authoritative, race-safe limit check: the count-check-create sequence
+  // below runs inside a single Serializable transaction so the limit is
+  // enforced atomically. Two concurrent POST requests from the same
+  // free-tier user (e.g. a double-click or retry, both landing at 4
+  // existing kundlis after the pre-check above) cannot both observe
+  // `count === 4` and both insert here. Postgres's SERIALIZABLE isolation
+  // detects that outcome as a serialization anomaly and aborts one of the
+  // two transactions with error code P2034; that transaction is retried
+  // here, at which point it re-reads the count against the now-committed
+  // insert from the other request and correctly hits the limit. This is a
+  // real guarantee from Postgres's isolation level, not a "make it less
+  // likely" mitigation — unlike the pre-check above, or the pre-fix
+  // count()-then-create() sequence this replaces, which had no such
+  // guarantee at all.
+  let kundli = null;
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      kundli = await prisma.$transaction(
+        async (tx) => {
+          if (tier !== "PREMIUM") {
+            const kundliCount = await tx.kundli.count({
+              where: { userId: session.user.id! },
+            });
+            if (kundliCount >= FREE_TIER_KUNDLI_LIMIT) {
+              return null;
+            }
+          }
+
+          return tx.kundli.create({
+            data: {
+              userId: session.user.id!,
+              name,
+              dateOfBirth: new Date(dateOfBirth),
+              timeOfBirth,
+              placeOfBirth,
+              latitude: geocoded?.lat ?? null,
+              longitude: geocoded?.lng ?? null,
+            },
+          });
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
+      break;
+    } catch (error) {
+      if (isSerializationFailure(error) && attempt < MAX_LIMIT_CHECK_RETRIES) {
+        continue;
+      }
+      throw error;
+    }
+  }
+
+  if (kundli === null) {
+    return NextResponse.json(
+      { error: "kundli_limit_reached", limit: FREE_TIER_KUNDLI_LIMIT },
+      { status: 403 },
+    );
+  }
 
   return NextResponse.json(kundli, { status: 201 });
 }

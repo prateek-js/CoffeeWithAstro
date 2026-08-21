@@ -22,6 +22,7 @@ jest.mock("@/lib/prisma", () => ({
     subscription: {
       findUnique: jest.fn(),
     },
+    $transaction: jest.fn(),
   },
 }));
 
@@ -44,6 +45,7 @@ const mockedFindMany = prisma.kundli.findMany as jest.Mock;
 const mockedCreate = prisma.kundli.create as jest.Mock;
 const mockedCount = prisma.kundli.count as jest.Mock;
 const mockedSubscriptionFindUnique = prisma.subscription.findUnique as jest.Mock;
+const mockedTransaction = prisma.$transaction as jest.Mock;
 const mockedGeocode = geocodePlace as jest.Mock;
 
 function fakeSession(userId: string) {
@@ -59,6 +61,70 @@ function buildPostRequest(body: unknown) {
     body: JSON.stringify(body),
     headers: { "Content-Type": "application/json" },
   });
+}
+
+/**
+ * A small stateful fake used only by the concurrency regression test below.
+ * Unlike the stateless `mockedCount`/`mockedCreate` used elsewhere in this
+ * file (which just return whatever a single test hard-codes), this fake
+ * tracks a real, shared list of kundlis and deliberately yields to the
+ * microtask queue inside `count`/`create` — reopening the exact TOCTOU
+ * window the pre-fix `count()` then `create()` sequence left open — so two
+ * concurrent route invocations actually interleave instead of running one
+ * fully to completion before the other starts.
+ *
+ * `transaction` serializes access to the callback the route passes to
+ * `prisma.$transaction`, modelling the real guarantee a Postgres
+ * `Serializable` transaction gives the fixed route: two concurrent
+ * count-check-create bodies cannot both observe the same pre-insert count.
+ * If the route under test stopped routing its count/create calls through
+ * `prisma.$transaction` (i.e. regressed to the pre-fix behavior), this lock
+ * would simply never be engaged and the race below would reproduce.
+ */
+function createConcurrencyTestStore(initialCount: number) {
+  const kundlis: Array<{ id: string; userId: string }> = Array.from(
+    { length: initialCount },
+    (_, i) => ({ id: `seed-${i}`, userId: "user-1" }),
+  );
+  let nextId = 0;
+  let locked = false;
+  const waiters: Array<() => void> = [];
+
+  const count = jest.fn(async ({ where }: { where: { userId: string } }) => {
+    await Promise.resolve();
+    return kundlis.filter((k) => k.userId === where.userId).length;
+  });
+
+  const create = jest.fn(
+    async ({ data }: { data: { userId: string } & Record<string, unknown> }) => {
+      await Promise.resolve();
+      nextId += 1;
+      const kundli = { id: `new-${nextId}`, ...data };
+      kundlis.push(kundli);
+      return kundli;
+    },
+  );
+
+  const transaction = jest.fn(
+    async (
+      fn: (tx: {
+        kundli: { count: typeof count; create: typeof create };
+      }) => Promise<unknown>,
+    ) => {
+      if (locked) {
+        await new Promise<void>((resolve) => waiters.push(resolve));
+      }
+      locked = true;
+      try {
+        return await fn({ kundli: { count, create } });
+      } finally {
+        locked = false;
+        waiters.shift()?.();
+      }
+    },
+  );
+
+  return { kundlis, count, create, transaction };
 }
 
 describe("GET /api/kundli", () => {
@@ -98,6 +164,16 @@ describe("POST /api/kundli", () => {
     // limit-enforcement branch.
     mockedSubscriptionFindUnique.mockResolvedValue(null);
     mockedCount.mockResolvedValue(0);
+    // Default `$transaction` just runs the callback against the same mocked
+    // `prisma` object, so `tx.kundli.count`/`tx.kundli.create` inside the
+    // route resolve to `mockedCount`/`mockedCreate` — existing tests below
+    // assert against those mocks directly and don't need to know the route
+    // wraps them in a transaction. The dedicated concurrency test further
+    // down replaces this with a stateful fake that actually models the
+    // race.
+    mockedTransaction.mockImplementation(
+      async (fn: (tx: typeof prisma) => Promise<unknown>) => fn(prisma),
+    );
   });
 
   it("returns 401 when there is no authenticated session", async () => {
@@ -275,5 +351,60 @@ describe("POST /api/kundli", () => {
     expect(response.status).toBe(201);
     expect(mockedCount).not.toHaveBeenCalled();
     expect(mockedCreate).toHaveBeenCalled();
+  });
+
+  // -- Concurrency regression (Task 20 review fix: TOCTOU race) ----------
+
+  it("enforces the free-tier limit when two requests race at 4 existing kundlis", async () => {
+    mockedAuth.mockResolvedValue(fakeSession("user-1"));
+    mockedSubscriptionFindUnique.mockResolvedValue({ tier: "FREE" });
+    mockedGeocode.mockResolvedValue(null);
+
+    // A free user sitting at 4 kundlis — one slot left under the limit of
+    // 5. Both concurrent requests below race to claim that last slot.
+    const store = createConcurrencyTestStore(4);
+    mockedCount.mockImplementation(store.count);
+    mockedCreate.mockImplementation(store.create);
+    mockedTransaction.mockImplementation(store.transaction);
+
+    const request1 = buildPostRequest({
+      name: "Fifth Kundli",
+      dateOfBirth: "1990-01-01",
+      timeOfBirth: "10:30",
+      placeOfBirth: "Bengaluru",
+    });
+    const request2 = buildPostRequest({
+      name: "Sixth Kundli",
+      dateOfBirth: "1990-01-01",
+      timeOfBirth: "10:30",
+      placeOfBirth: "Bengaluru",
+    });
+
+    // Fire both requests concurrently — the double-click/retry scenario
+    // from the review finding: two POSTs land while the user is at 4
+    // kundlis, both racing to read the count before either inserts.
+    const [response1, response2] = await Promise.all([
+      POST(request1),
+      POST(request2),
+    ]);
+
+    const statuses = [response1.status, response2.status].sort(
+      (a, b) => a - b,
+    );
+    // Exactly one request wins the last slot; the other is correctly
+    // rejected. Before the fix, both requests could observe `count === 4`
+    // and both pass, yielding [201, 201].
+    expect(statuses).toEqual([201, 403]);
+
+    const rejected = response1.status === 403 ? response1 : response2;
+    expect(await rejected.json()).toEqual({
+      error: "kundli_limit_reached",
+      limit: 5,
+    });
+
+    // The crux of the fix: at most 5 kundlis exist afterwards — never 6.
+    expect(
+      store.kundlis.filter((k) => k.userId === "user-1"),
+    ).toHaveLength(5);
   });
 });
