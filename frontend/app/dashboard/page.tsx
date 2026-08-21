@@ -22,6 +22,11 @@ export default async function DashboardPage() {
       >
         My kundlis
       </a>
+      {session.user?.role === "ADMIN" && (
+        <a href="/admin" className="text-sm underline underline-offset-4">
+          Admin control panel
+        </a>
+      )}
       <a href="/signout" className="text-sm underline underline-offset-4">
         Sign out
       </a>
