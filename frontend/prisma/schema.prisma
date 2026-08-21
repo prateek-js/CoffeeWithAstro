@@ -29,10 +29,11 @@ model User {
   role          Role      @default(USER)
   createdAt     DateTime  @default(now())
 
-  accounts Account[]
-  sessions Session[]
-  kundlis  Kundli[]
-  rules    Rule[]
+  accounts     Account[]
+  sessions     Session[]
+  kundlis      Kundli[]
+  rules        Rule[]
+  subscription Subscription?
 
   @@map("users")
 }
@@ -156,6 +157,11 @@ model Category {
 // A GIN index with jsonb_path_ops is added in the migration SQL for @> queries.
 // ---------------------------------------------------------------------------
 
+enum RuleTier {
+  FREE
+  PREMIUM
+}
+
 model Rule {
   id            String   @id @default(cuid())
   userId        String
@@ -166,6 +172,8 @@ model Rule {
   strength      Int
   summary       String
   isAdminRule   Boolean  @default(false)
+  tier          RuleTier @default(FREE)
+  description   String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -173,4 +181,29 @@ model Rule {
   category Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
 
   @@map("rules")
+}
+
+// ---------------------------------------------------------------------------
+// Subscription
+// Tracks a user's Free/Premium tier, AI token balance, and free-question usage.
+// One-to-one with User.
+// ---------------------------------------------------------------------------
+
+enum SubscriptionTier {
+  FREE
+  PREMIUM
+}
+
+model Subscription {
+  id                String           @id @default(cuid())
+  userId            String           @unique
+  tier              SubscriptionTier @default(FREE)
+  tokenBalance      Int              @default(0)
+  freeQuestionsUsed Int              @default(0)
+  startedAt         DateTime         @default(now())
+  expiresAt         DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("subscriptions")
 }

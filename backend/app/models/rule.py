@@ -11,6 +11,8 @@ Mirrors the Prisma Rule model:
   - strength      Int
   - summary       String
   - isAdminRule   Boolean  @default(false)        → "isAdminRule"
+  - tier          RuleTier @default(FREE)         → "tier" (mapped as plain String)
+  - description   String?
   - createdAt     DateTime @default(now())        → "createdAt"
   - updatedAt     DateTime @updatedAt             → "updatedAt"
 
@@ -53,6 +55,8 @@ class Rule(Base):
     is_admin_rule: Mapped[bool] = mapped_column(
         "isAdminRule", Boolean, nullable=False, default=False
     )
+    tier: Mapped[str] = mapped_column(String, nullable=False, default="FREE")
+    description: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         "createdAt",
         DateTime(timezone=True),
