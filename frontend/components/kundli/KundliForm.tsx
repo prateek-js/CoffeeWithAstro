@@ -64,6 +64,20 @@ export function KundliForm({ mode, kundliId, initialValues }: KundliFormProps) {
 
       if (!response.ok) {
         const data = await response.json().catch(() => null);
+
+        // Free-tier kundli cap (plan.md Task 20's `POST /api/kundli` 403
+        // response) gets its own redirect rather than an inline error —
+        // Task 21's acceptance criterion is that hitting the limit sends
+        // the user to `/dashboard/upgrade` with an explanation, not that
+        // they see a dead-end error on this form.
+        if (
+          response.status === 403 &&
+          data?.error === "kundli_limit_reached"
+        ) {
+          router.push("/dashboard/upgrade?reason=kundli_limit");
+          return;
+        }
+
         setSubmitError(
           data?.error === "validation_error"
             ? "Please fix the highlighted fields."
