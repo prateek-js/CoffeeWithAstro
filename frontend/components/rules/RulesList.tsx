@@ -27,24 +27,41 @@ function toCardData(rule: RawRule, categoryNamesById: Map<string, string>): Rule
 
 /**
  * Client-side orchestrator for the rules list page: fetches the caller's
- * visible rules (`GET /api/rules` — own rules + all admin rules, per
- * `rule_service.list_rules`) and categories (`GET /api/categories`) in
+ * visible rules (`GET /api/rules` — own rules + all admin rules for a
+ * non-admin caller, but *every* rule in the system for an admin caller,
+ * per `rule_service.list_rules`) and categories (`GET /api/categories`) in
  * parallel, splits rules into "Your rules" / "Admin rules" sections, and
  * renders a `RuleCard` grid for each.
+ *
+ * Bucketing (fix iteration 1 — mirrors `rule_service._assert_can_modify`'s
+ * actual logic, not just `is_admin_rule`):
+ *   - "Your rules"  = `!rule.is_admin_rule && rule.user_id === session.user.id`.
+ *     `create_rule` sets `is_admin_rule = (creator.role === "ADMIN")` at
+ *     creation time, so an admin's *own* rules already have
+ *     `is_admin_rule = true` and fall into the "Admin rules" bucket below —
+ *     this bucket only ever holds a caller's own non-admin-flagged rules.
+ *   - "Admin rules" = `rule.is_admin_rule` (regardless of who created it —
+ *     `_assert_can_modify` lets *any* admin modify *any* admin rule, not
+ *     just its creator).
+ *   - A non-admin caller's `GET /rules` response never contains another
+ *     user's personal rule, so this split is a no-op for them. An admin
+ *     caller's response contains every rule in the system; rules that are
+ *     neither the admin's own nor admin-flagged (i.e. another user's
+ *     private rule) are deliberately excluded from both sections — showing
+ *     them mislabeled as "yours" was the bug this fix addresses.
  */
 export function RulesList() {
-  const { data: session } = useSession();
-  const [ownRules, setOwnRules] = useState<RawRule[]>([]);
-  const [adminRules, setAdminRules] = useState<RawRule[]>([]);
+  const { data: session, status: sessionStatus } = useSession();
+  const [rules, setRules] = useState<RawRule[]>([]);
   const [categoryNamesById, setCategoryNamesById] = useState<Map<string, string>>(new Map());
-  const [isLoading, setIsLoading] = useState(true);
+  const [isFetching, setIsFetching] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
 
     async function load() {
-      setIsLoading(true);
+      setIsFetching(true);
       setError(null);
 
       try {
@@ -60,7 +77,7 @@ export function RulesList() {
           return;
         }
 
-        const rules = (await rulesResponse.json()) as RawRule[];
+        const fetchedRules = (await rulesResponse.json()) as RawRule[];
         const categories = categoriesResponse.ok
           ? ((await categoriesResponse.json()) as CategoryOption[])
           : [];
@@ -68,15 +85,14 @@ export function RulesList() {
         if (cancelled) return;
 
         setCategoryNamesById(new Map(categories.map((category) => [category.id, category.name])));
-        setOwnRules(rules.filter((rule) => !rule.is_admin_rule));
-        setAdminRules(rules.filter((rule) => rule.is_admin_rule));
+        setRules(fetchedRules);
       } catch {
         if (!cancelled) {
           setError("Failed to load rules. Please try again.");
         }
       } finally {
         if (!cancelled) {
-          setIsLoading(false);
+          setIsFetching(false);
         }
       }
     }
@@ -88,9 +104,14 @@ export function RulesList() {
   }, []);
 
   function handleDeleted(id: string) {
-    setOwnRules((rules) => rules.filter((rule) => rule.id !== id));
-    setAdminRules((rules) => rules.filter((rule) => rule.id !== id));
+    setRules((current) => current.filter((rule) => rule.id !== id));
   }
+
+  // Wait for the session's role/id to resolve, too — bucketing below reads
+  // `session.user.id`, and deciding while it's still `undefined` (session
+  // "loading") would incorrectly show an empty "Your rules" section on the
+  // first render, even for the eventual owner.
+  const isLoading = isFetching || sessionStatus === "loading";
 
   if (isLoading) {
     return <p className="text-sm text-foreground/70">Loading rules…</p>;
@@ -101,6 +122,9 @@ export function RulesList() {
   }
 
   const isAdmin = session?.user?.role === "ADMIN";
+  const currentUserId = session?.user?.id;
+  const ownRules = rules.filter((rule) => !rule.is_admin_rule && rule.user_id === currentUserId);
+  const adminRules = rules.filter((rule) => rule.is_admin_rule);
 
   return (
     <div className="flex flex-col gap-8">
@@ -120,6 +144,10 @@ export function RulesList() {
               <RuleCard
                 key={rule.id}
                 rule={toCardData(rule, categoryNamesById)}
+                // Safe to hardcode `true`: bucket membership above already
+                // guarantees `rule.user_id === currentUserId && !is_admin_rule`,
+                // which is exactly `_assert_can_modify`'s non-admin-rule
+                // ownership check.
                 canModify
                 onDeleted={handleDeleted}
               />
