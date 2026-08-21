@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 
 import { EMPTY_RULE_META, RuleMetaForm } from "@/components/rule-builder/RuleMetaForm";
 import { useRuleBuilder } from "@/hooks/useRuleBuilder";
-import type { RawRule, RuleMetaValues, RuleWritePayload } from "@/types/rule-builder";
+import type { CategoryOption, RawRule, RuleMetaValues, RuleWritePayload } from "@/types/rule-builder";
 
 // React Flow relies on browser-only layout measurement (ResizeObserver) —
 // see plan.md Task 15's acceptance criterion "the canvas component is
@@ -45,6 +45,51 @@ export function RuleEditorPage({ mode, ruleId }: RuleEditorPageProps) {
   // See "not editable" guard below: set instead of calling `builder.loadTree`
   // when the loaded rule is an admin rule and the caller isn't an admin.
   const [isReadOnlyAdminRule, setIsReadOnlyAdminRule] = useState(false);
+  // Categories for `RuleMetaForm`'s dropdown (fix iteration 1: review
+  // flagged that this component never fetched/passed real categories, so
+  // the dropdown always showed only "Uncategorized" — see
+  // task-17-review-iter-1.md). Fetched the same way `RulesList` fetches
+  // `/api/categories`. Starts `true` (not gated on `mode`, unlike `loading`
+  // above) so the form never flashes "Uncategorized" before real options
+  // arrive, for both create and edit modes.
+  const [categories, setCategories] = useState<CategoryOption[]>([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
+
+  useEffect(() => {
+    // Independent of `mode`/session/role — any authenticated caller may
+    // read `/api/categories` (Task 16), and the rule builder's category
+    // dropdown must reflect every existing category regardless of who
+    // created it or whether the current caller is an admin.
+    let cancelled = false;
+
+    async function loadCategories() {
+      try {
+        const response = await fetch("/api/categories");
+        if (!response.ok) {
+          return;
+        }
+        const data = await response.json();
+        // Defensive: only accept a real array of category options. Guards
+        // against a malformed/unexpected upstream response without ever
+        // throwing and blocking the rest of the page from rendering.
+        if (!cancelled && Array.isArray(data)) {
+          setCategories(data as CategoryOption[]);
+        }
+      } catch {
+        // Non-fatal: the dropdown simply falls back to "Uncategorized"
+        // only, mirroring `RuleMetaForm`'s own default-prop fallback.
+      } finally {
+        if (!cancelled) {
+          setCategoriesLoading(false);
+        }
+      }
+    }
+
+    loadCategories();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     // `GET /rules/{id}` (via rule_service._is_visible, backend) returns 200
@@ -168,7 +213,7 @@ export function RuleEditorPage({ mode, ruleId }: RuleEditorPageProps) {
     }
   }
 
-  if (loading) {
+  if (loading || categoriesLoading) {
     return <p className="text-sm text-foreground/70">Loading rule…</p>;
   }
 
@@ -191,7 +236,7 @@ export function RuleEditorPage({ mode, ruleId }: RuleEditorPageProps) {
 
   return (
     <div className="flex flex-col gap-6">
-      <RuleMetaForm value={meta} onChange={setMeta} />
+      <RuleMetaForm value={meta} onChange={setMeta} categories={categories} />
 
       <RuleBuilderCanvas
         nodes={builder.nodes}

@@ -3,12 +3,15 @@
 import { useEffect, useState, type FormEvent } from "react";
 
 import { slugify } from "@/lib/slugify";
-import type { CategoryOption } from "@/types/rule-builder";
+import type { CategoryWithSlug } from "@/types/rule-builder";
 
-/** A category as returned by `GET /api/admin/categories` (includes `slug`, unlike `CategoryOption`). */
-interface CategoryItem extends CategoryOption {
-  slug: string;
-}
+/**
+ * A category as returned by `GET /api/admin/categories` (includes `slug`,
+ * unlike the narrower `CategoryOption` used by the rule builder's dropdown).
+ * Reuses the shared `CategoryWithSlug` shape (review iteration 1
+ * Suggestion) instead of locally redeclaring `slug: string`.
+ */
+type CategoryItem = CategoryWithSlug;
 
 const inputClass = "rounded border border-black/15 px-3 py-2 dark:border-white/20";
 

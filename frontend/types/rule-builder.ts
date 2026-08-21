@@ -54,6 +54,17 @@ export interface CategoryOption {
   name: string;
 }
 
+/**
+ * Full category shape as returned by `GET/POST /api/admin/categories`
+ * (mirrors backend `CategoryResponse`, which is `CategoryOption` plus
+ * `slug`). Shared here so admin pages needing `slug` extend this instead of
+ * each locally redeclaring it (review iteration 1 Suggestion,
+ * task-17-review-iter-1.md).
+ */
+export interface CategoryWithSlug extends CategoryOption {
+  slug: string;
+}
+
 /** Full rule shape as returned by `GET/POST/PATCH /api/rules[/id]` (mirrors backend `RuleResponse`). */
 export interface RawRule {
   id: string;
