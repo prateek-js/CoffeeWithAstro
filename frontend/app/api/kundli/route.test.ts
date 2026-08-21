@@ -30,6 +30,7 @@ jest.mock("@/lib/api", () => ({
   geocodePlace: jest.fn(),
 }));
 
+import { Prisma } from "@/app/generated/prisma/client";
 import { auth } from "@/auth";
 import { geocodePlace } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
@@ -81,6 +82,20 @@ function buildPostRequest(body: unknown) {
  * `prisma.$transaction` (i.e. regressed to the pre-fix behavior), this lock
  * would simply never be engaged and the race below would reproduce.
  */
+/**
+ * A real `PrismaClientKnownRequestError` shaped like the serialization
+ * failure Postgres raises when a `Serializable` transaction is aborted
+ * (code `P2034`). `isSerializationFailure` in the route under test does an
+ * `instanceof` check, so a plain object literal would not satisfy it — this
+ * must be a genuine instance of the class the route imports.
+ */
+function serializationFailureError() {
+  return new Prisma.PrismaClientKnownRequestError("Transaction failed", {
+    code: "P2034",
+    clientVersion: "test",
+  });
+}
+
 function createConcurrencyTestStore(initialCount: number) {
   const kundlis: Array<{ id: string; userId: string }> = Array.from(
     { length: initialCount },
@@ -406,5 +421,110 @@ describe("POST /api/kundli", () => {
     expect(
       store.kundlis.filter((k) => k.userId === "user-1"),
     ).toHaveLength(5);
+  });
+
+  // -- Retry-on-serialization-failure (Task 20 review iteration 2 finding) --
+  //
+  // The concurrency test above models Postgres's Serializable guarantee via a
+  // JS mutex that never throws, so it never exercises `isSerializationFailure`
+  // or the retry loop themselves. These tests mock `$transaction` to reject
+  // with a real P2034 error directly, proving the retry path itself works.
+
+  it("retries the transaction and succeeds after a single P2034 serialization failure", async () => {
+    mockedAuth.mockResolvedValue(fakeSession("user-1"));
+    mockedSubscriptionFindUnique.mockResolvedValue({ tier: "FREE" });
+    mockedGeocode.mockResolvedValue(null);
+    mockedCreate.mockResolvedValue({ id: "k5", userId: "user-1" });
+
+    mockedTransaction
+      .mockImplementationOnce(async () => {
+        throw serializationFailureError();
+      })
+      .mockImplementationOnce(
+        async (fn: (tx: typeof prisma) => Promise<unknown>) => fn(prisma),
+      );
+
+    const response = await POST(
+      buildPostRequest({
+        name: "Fifth Kundli",
+        dateOfBirth: "1990-01-01",
+        timeOfBirth: "10:30",
+        placeOfBirth: "Bengaluru",
+      }),
+    );
+
+    expect(response.status).toBe(201);
+    expect(mockedTransaction).toHaveBeenCalledTimes(2);
+    // Geocoding happens once, outside the retry loop — a retried transaction
+    // must not re-trigger the external geocode call.
+    expect(mockedGeocode).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops retrying and rejects once P2034 failures exceed MAX_LIMIT_CHECK_RETRIES", async () => {
+    mockedAuth.mockResolvedValue(fakeSession("user-1"));
+    mockedSubscriptionFindUnique.mockResolvedValue({ tier: "FREE" });
+    mockedGeocode.mockResolvedValue(null);
+
+    mockedTransaction.mockImplementation(async () => {
+      throw serializationFailureError();
+    });
+
+    await expect(
+      POST(
+        buildPostRequest({
+          name: "Fifth Kundli",
+          dateOfBirth: "1990-01-01",
+          timeOfBirth: "10:30",
+          placeOfBirth: "Bengaluru",
+        }),
+      ),
+    ).rejects.toMatchObject({ code: "P2034" });
+
+    // MAX_LIMIT_CHECK_RETRIES = 3 retries after the initial attempt = 4 total.
+    expect(mockedTransaction).toHaveBeenCalledTimes(4);
+  });
+
+  it("does not retry and rethrows immediately for a non-serialization-failure error", async () => {
+    mockedAuth.mockResolvedValue(fakeSession("user-1"));
+    mockedSubscriptionFindUnique.mockResolvedValue({ tier: "FREE" });
+    mockedGeocode.mockResolvedValue(null);
+
+    const unrelatedError = new Error("connection reset");
+    mockedTransaction.mockImplementation(async () => {
+      throw unrelatedError;
+    });
+
+    await expect(
+      POST(
+        buildPostRequest({
+          name: "Fifth Kundli",
+          dateOfBirth: "1990-01-01",
+          timeOfBirth: "10:30",
+          placeOfBirth: "Bengaluru",
+        }),
+      ),
+    ).rejects.toBe(unrelatedError);
+
+    expect(mockedTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs the limit-check transaction with Serializable isolation", async () => {
+    mockedAuth.mockResolvedValue(fakeSession("user-1"));
+    mockedSubscriptionFindUnique.mockResolvedValue({ tier: "FREE" });
+    mockedGeocode.mockResolvedValue(null);
+    mockedCreate.mockResolvedValue({ id: "k5", userId: "user-1" });
+
+    await POST(
+      buildPostRequest({
+        name: "Fifth Kundli",
+        dateOfBirth: "1990-01-01",
+        timeOfBirth: "10:30",
+        placeOfBirth: "Bengaluru",
+      }),
+    );
+
+    expect(mockedTransaction).toHaveBeenCalledWith(expect.any(Function), {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+    });
   });
 });
