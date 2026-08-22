@@ -45,6 +45,18 @@ function toSecretKey(secret: string): Uint8Array {
   return new TextEncoder().encode(secret);
 }
 
+async function signBackendToken(userId: string, role: string): Promise<string> {
+  const nowSeconds = Math.floor(Date.now() / 1000);
+
+  return await new SignJWT({ role })
+    .setProtectedHeader({ alg: JWT_ALGORITHM })
+    .setSubject(userId)
+    .setIssuedAt(nowSeconds)
+    .setExpirationTime(nowSeconds + BACKEND_TOKEN_TTL_SECONDS)
+    .setJti(crypto.randomUUID())
+    .sign(toSecretKey(getAuthSecret()));
+}
+
 /**
  * Resolve the current Auth.js session and mint a short-lived backend token
  * from it, or return `null` if there is no authenticated session.
@@ -65,13 +77,24 @@ export async function getBackendToken(
     return null;
   }
 
-  const nowSeconds = Math.floor(Date.now() / 1000);
+  return await signBackendToken(userId, role);
+}
 
-  return await new SignJWT({ role })
-    .setProtectedHeader({ alg: JWT_ALGORITHM })
-    .setSubject(userId)
-    .setIssuedAt(nowSeconds)
-    .setExpirationTime(nowSeconds + BACKEND_TOKEN_TTL_SECONDS)
-    .setJti(crypto.randomUUID())
-    .sign(toSecretKey(getAuthSecret()));
+/**
+ * Mints the exact same short-lived backend token as `getBackendToken`, for
+ * callers that have already authenticated a user *without* going through an
+ * Auth.js `Session` (e.g. `POST /api/auth/mobile-token`, added for Task 22 —
+ * the Expo mobile app performs its own native Google sign-in and verifies
+ * the resulting Google ID token itself, then calls this to mint the same
+ * token shape `backend/app/auth.py::get_current_user` already verifies).
+ *
+ * Exported separately (rather than having mobile-token minting duplicate
+ * the signing logic above) so there is exactly one place that knows the
+ * token's claim shape, algorithm, and TTL.
+ */
+export async function mintBackendTokenForUser(
+  userId: string,
+  role: string,
+): Promise<string> {
+  return signBackendToken(userId, role);
 }

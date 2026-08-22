@@ -1,0 +1,159 @@
+/**
+ * API client (Task 22).
+ *
+ * Two upstream services, both authenticated with the same short-lived
+ * backend JWT minted at sign-in (`mobile/lib/auth.tsx`), sent as
+ * `Authorization: Bearer <token>`:
+ *
+ *   - The Next.js web app (`WEB_API_URL`) for kundli CRUD — `/api/kundli`,
+ *     `/api/kundli/[id]` (`frontend/app/api/kundli/route.ts`,
+ *     `frontend/app/api/kundli/[id]/route.ts`). These routes now accept
+ *     this header via `resolveSession` (`frontend/lib/resolve-session.ts`)
+ *     in addition to the web app's own cookie session, so their existing
+ *     ownership checks (`kundli.userId !== session.user.id` → 403) and
+ *     free-tier limit (`kundli_limit_reached` 403, plan.md Task 20) apply
+ *     identically to mobile callers.
+ *
+ *   - FastAPI (`FASTAPI_URL`) for chart data — called *directly*, with no
+ *     Next.js proxy in between (unlike the web app's `/api/chart/[id]`
+ *     proxy route, `frontend/app/api/chart/[id]/route.ts`).
+ *
+ *     IMPORTANT — known, deliberately-not-fixed gap: FastAPI's
+ *     `GET /chart/{kundli_id}` (`backend/app/routers/chart.py`) checks only
+ *     that the kundli exists, not that it belongs to the calling user — the
+ *     web app's proxy route enforces that ownership check itself
+ *     (`kundli.userId !== session?.user?.id` → 403) before ever calling
+ *     FastAPI. Calling FastAPI directly from mobile, as required by
+ *     plan.md Task 22 ("mobile talks to the same FastAPI backend as web,
+ *     passing a bearer token for auth"), bypasses that check entirely: any
+ *     authenticated mobile user can fetch any other user's chart by kundli
+ *     id (IDs are opaque `cuid()`s, not sequential, but this is still a
+ *     BOLA/IDOR gap, not merely security-by-obscurity that should be relied
+ *     upon). This is the same gap already flagged in `frontend/lib/`'s
+ *     history as scheduled for a dedicated fix (see plan.md's BOLA
+ *     follow-up task); it is NOT fixed here — fixing it would mean either
+ *     adding an ownership check to FastAPI itself or routing this call
+ *     through a new Next.js proxy, both of which are out of scope for this
+ *     task. Flagged explicitly in this task's summary as well.
+ */
+import { FASTAPI_URL, WEB_API_URL } from "@/lib/config";
+import { toChartData, type ChartData, type HouseSystem, type RawChartData } from "@/types/chart";
+
+export interface Kundli {
+  id: string;
+  userId: string;
+  name: string;
+  dateOfBirth: string;
+  timeOfBirth: string;
+  placeOfBirth: string;
+  latitude: number | null;
+  longitude: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface KundliInput {
+  name: string;
+  dateOfBirth: string;
+  timeOfBirth: string;
+  placeOfBirth: string;
+}
+
+export class ApiError extends Error {
+  status: number;
+  body: unknown;
+
+  constructor(status: number, body: unknown, message?: string) {
+    super(message ?? `Request failed with status ${status}`);
+    this.status = status;
+    this.body = body;
+  }
+}
+
+/** `kundli_limit_reached` is surfaced as this error's `body.error`, matching `frontend/app/api/kundli/route.ts`. */
+export function isKundliLimitReached(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status === 403 &&
+    typeof error.body === "object" &&
+    error.body !== null &&
+    (error.body as Record<string, unknown>).error === "kundli_limit_reached"
+  );
+}
+
+async function requestJson<T>(
+  url: string,
+  token: string,
+  init?: RequestInit,
+): Promise<T> {
+  const response = await fetch(url, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(init?.body ? { "Content-Type": "application/json" } : {}),
+      ...init?.headers,
+    },
+  });
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new ApiError(response.status, body);
+  }
+  return body as T;
+}
+
+// ---------------------------------------------------------------------------
+// Kundli CRUD — Next.js web app
+// ---------------------------------------------------------------------------
+
+export function listKundlis(token: string): Promise<Kundli[]> {
+  return requestJson<Kundli[]>(`${WEB_API_URL}/api/kundli`, token);
+}
+
+export function getKundli(token: string, id: string): Promise<Kundli> {
+  return requestJson<Kundli>(`${WEB_API_URL}/api/kundli/${id}`, token);
+}
+
+export function createKundli(token: string, input: KundliInput): Promise<Kundli> {
+  return requestJson<Kundli>(`${WEB_API_URL}/api/kundli`, token, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function updateKundli(
+  token: string,
+  id: string,
+  input: Partial<KundliInput>,
+): Promise<Kundli> {
+  return requestJson<Kundli>(`${WEB_API_URL}/api/kundli/${id}`, token, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function deleteKundli(token: string, id: string): Promise<void> {
+  await requestJson<void>(`${WEB_API_URL}/api/kundli/${id}`, token, {
+    method: "DELETE",
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Chart — FastAPI, direct (see this file's top-level doc comment)
+// ---------------------------------------------------------------------------
+
+export async function fetchChart(
+  token: string,
+  kundliId: string,
+  houseSystem: HouseSystem = "P",
+): Promise<ChartData> {
+  const raw = await requestJson<RawChartData>(
+    `${FASTAPI_URL}/chart/${kundliId}?house_system=${houseSystem}`,
+    token,
+  );
+  return toChartData(raw);
+}

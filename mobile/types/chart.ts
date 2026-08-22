@@ -1,0 +1,219 @@
+/**
+ * Chart data types for the mobile app.
+ *
+ * Ported verbatim from `frontend/types/chart.ts` — these mirror the shapes
+ * produced by `backend/app/services/chart_service.py` (see
+ * `backend/app/schemas/chart.py`'s `ChartResponse`), since mobile calls the
+ * same FastAPI backend directly (see `mobile/lib/api.ts`'s `fetchChart`).
+ * Keep in sync with the web copy if the backend's response shape changes.
+ */
+
+// ---------------------------------------------------------------------------
+// Planets
+// ---------------------------------------------------------------------------
+
+/** A single body's position exactly as returned by the FastAPI chart API. */
+export interface RawChartPlanet {
+  planet_id: number;
+  name: string;
+  longitude: number;
+  sign_index: number;
+  sign_name: string;
+  degree_in_sign: number;
+  nakshatra_index: number;
+  nakshatra_name: string;
+  pada: number;
+  retrograde: boolean;
+  speed: number;
+}
+
+/**
+ * A planet augmented with its natal house number.
+ *
+ * The backend's `planets` array (`ChartResponse.planets`) does not carry a
+ * `house_number` field directly — `attachHouseNumbers` (below) joins each
+ * planet against `ChartResponse.chalit` (keyed by planet name) to pull in
+ * its `natal_house`.
+ *
+ * This *must* come from `chalit`, not be re-derived from
+ * `house_cusps.ascendant`: `house_cusps` is populated from a **tropical**
+ * `get_house_cusps()` call, while every planet's `sign_index` in the same
+ * response is **sidereal** (Lahiri). Comparing a tropical Ascendant sign
+ * against sidereal planet signs shifts the derived house by one for most
+ * real charts. `chalit[].natal_house` is computed backend-side by
+ * `compute_chalit_chart`, which is coordinate-consistent (sidereal Ascendant
+ * + sidereal planets throughout), so joining on it sidesteps the mismatch
+ * entirely. See `frontend/types/chart.ts` for the full explanation.
+ */
+export interface ChartPlanet extends RawChartPlanet {
+  house_number: number; // 1-12
+}
+
+// ---------------------------------------------------------------------------
+// House cusps
+// ---------------------------------------------------------------------------
+
+export interface HouseCusps {
+  cusps: number[]; // 12 cusp longitudes, house 1 = index 0
+  ascendant: number;
+  mc: number;
+  house_system: string;
+  fallback: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Dashas (Vimshottari)
+// ---------------------------------------------------------------------------
+
+export interface DashaNode {
+  lord: string;
+  start_date: string; // ISO date, e.g. "2024-01-15"
+  end_date: string;
+  antardashas?: DashaNode[];
+  pratyantars?: DashaNode[];
+  suksmas?: DashaNode[];
+  pranas?: DashaNode[];
+}
+
+export interface DashaTree {
+  dashas: DashaNode[];
+}
+
+// ---------------------------------------------------------------------------
+// KP (Krishnamurti Paddhati)
+// ---------------------------------------------------------------------------
+
+export interface KPCusp {
+  cusp_number: number; // 1-12
+  cusp_longitude: number;
+  star_lord: string;
+  sub_lord: string;
+  sub_sub_lord: string;
+}
+
+export interface KPPlanetSublord {
+  planet: string;
+  longitude: number;
+  star_lord: string;
+  sub_lord: string;
+  sub_sub_lord: string;
+}
+
+// ---------------------------------------------------------------------------
+// Chalit
+// ---------------------------------------------------------------------------
+
+export interface ChalitEntry {
+  planet: string;
+  natal_house: number;
+  chalit_house: number;
+}
+
+// ---------------------------------------------------------------------------
+// House system + top-level chart data
+// ---------------------------------------------------------------------------
+
+export type HouseSystem = "P" | "W";
+
+/** Raw shape returned by `GET {FASTAPI_URL}/chart/{id}` (see `mobile/lib/api.ts`). */
+export interface RawChartData {
+  kundli_id: string;
+  house_system: string;
+  planets: RawChartPlanet[];
+  house_cusps: HouseCusps;
+  divisional_charts: Record<string, RawChartPlanet[]>;
+  dashas: DashaTree;
+  kp_cusps: KPCusp[];
+  kp_planet_sublords: KPPlanetSublord[];
+  kp_significators: Record<string, string[]>;
+  chalit: ChalitEntry[];
+  transit_planets?: RawChartPlanet[] | null;
+  warning?: string | null;
+  actual_house_system?: string | null;
+}
+
+/** Normalised chart data used throughout the app: `planets` carries `house_number`. */
+export interface ChartData extends Omit<RawChartData, "planets"> {
+  planets: ChartPlanet[];
+}
+
+// ---------------------------------------------------------------------------
+// Display constants
+// ---------------------------------------------------------------------------
+
+/** Zodiac sign names, index 0-11 starting from Aries — mirrors `backend/app/astro/constants.py::SIGN_NAMES`. */
+export const SIGN_NAMES: readonly string[] = [
+  "Aries",
+  "Taurus",
+  "Gemini",
+  "Cancer",
+  "Leo",
+  "Virgo",
+  "Libra",
+  "Scorpio",
+  "Sagittarius",
+  "Capricorn",
+  "Aquarius",
+  "Pisces",
+];
+
+/** Standard 2-letter Vedic astrology abbreviations, used as compact chart labels. */
+export const PLANET_ABBREVIATIONS: Readonly<Record<string, string>> = {
+  Sun: "Su",
+  Moon: "Mo",
+  Mercury: "Me",
+  Venus: "Ve",
+  Mars: "Ma",
+  Jupiter: "Ju",
+  Saturn: "Sa",
+  Rahu: "Ra",
+  Ketu: "Ke",
+  Uranus: "Ur",
+  Neptune: "Ne",
+  Pluto: "Pl",
+  Ascendant: "As",
+};
+
+export function planetAbbreviation(name: string): string {
+  return PLANET_ABBREVIATIONS[name] ?? name.slice(0, 2);
+}
+
+// ---------------------------------------------------------------------------
+// Derivation helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Attach each raw planet's `house_number` by joining against `chalit`
+ * (`ChartResponse.chalit`), keyed by planet name, rather than re-deriving it
+ * from `house_cusps.ascendant` — see `ChartPlanet`'s doc comment for why.
+ *
+ * Throws if a planet has no matching `chalit` entry: the backend always
+ * builds `chalit` from the same planet list (including "Ascendant") that
+ * populates `planets`, so a missing entry indicates a real data problem
+ * rather than an expected case to silently paper over.
+ */
+export function attachHouseNumbers(
+  planets: RawChartPlanet[],
+  chalit: ChalitEntry[],
+): ChartPlanet[] {
+  const natalHouseByPlanet = new Map(
+    chalit.map((entry) => [entry.planet, entry.natal_house]),
+  );
+  return planets.map((planet) => {
+    const houseNumber = natalHouseByPlanet.get(planet.name);
+    if (houseNumber === undefined) {
+      throw new Error(
+        `attachHouseNumbers: no chalit entry found for planet "${planet.name}"`,
+      );
+    }
+    return { ...planet, house_number: houseNumber };
+  });
+}
+
+/** Convert a raw chart API response into app-ready `ChartData`. */
+export function toChartData(raw: RawChartData): ChartData {
+  return {
+    ...raw,
+    planets: attachHouseNumbers(raw.planets, raw.chalit),
+  };
+}

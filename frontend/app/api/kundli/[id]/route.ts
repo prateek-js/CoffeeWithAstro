@@ -5,23 +5,25 @@
  * PATCH  /api/kundli/[id] — update a single kundli
  * DELETE /api/kundli/[id] — delete a single kundli
  *
- * All handlers require an authenticated session via Auth.js v5's `auth()`,
- * and enforce ownership: a kundli that exists but belongs to a different
- * user returns 403 (not 404 — a genuinely missing id returns 404).
+ * All handlers require an authenticated caller — either an Auth.js v5
+ * cookie session, or (for the Expo mobile app, Task 22) an
+ * `Authorization: Bearer <token>` header, resolved by `resolveSession` — and
+ * enforce ownership: a kundli that exists but belongs to a different user
+ * returns 403 (not 404 — a genuinely missing id returns 404).
  */
 import { NextRequest, NextResponse } from "next/server";
 
-import { auth } from "@/auth";
 import { geocodePlace } from "@/lib/api";
 import { validateKundliInput } from "@/lib/kundli-validation";
 import { prisma } from "@/lib/prisma";
+import { resolveSession } from "@/lib/resolve-session";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
 }
 
-export async function GET(_request: NextRequest, { params }: RouteParams) {
-  const session = await auth();
+export async function GET(request: NextRequest, { params }: RouteParams) {
+  const session = await resolveSession(request);
   if (!session?.user?.id) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
@@ -40,7 +42,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
 }
 
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
-  const session = await auth();
+  const session = await resolveSession(request);
   if (!session?.user?.id) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
@@ -107,8 +109,8 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
   return NextResponse.json(kundli);
 }
 
-export async function DELETE(_request: NextRequest, { params }: RouteParams) {
-  const session = await auth();
+export async function DELETE(request: NextRequest, { params }: RouteParams) {
+  const session = await resolveSession(request);
   if (!session?.user?.id) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }

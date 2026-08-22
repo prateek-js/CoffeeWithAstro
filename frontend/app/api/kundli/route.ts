@@ -6,15 +6,19 @@
  *                     free-tier callers are capped at
  *                     `FREE_TIER_KUNDLI_LIMIT` kundlis (plan.md Task 20).
  *
- * Both handlers require an authenticated session via Auth.js v5's `auth()`.
+ * Both handlers require an authenticated caller — either an Auth.js v5
+ * cookie session, or (for the Expo mobile app, Task 22) an
+ * `Authorization: Bearer <token>` header carrying the short-lived backend
+ * token minted by `POST /api/auth/mobile-token`. See `resolveSession` for
+ * how the two are reconciled.
  */
 import { NextRequest, NextResponse } from "next/server";
 
 import { Prisma } from "@/app/generated/prisma/client";
-import { auth } from "@/auth";
 import { geocodePlace } from "@/lib/api";
 import { validateKundliInput } from "@/lib/kundli-validation";
 import { prisma } from "@/lib/prisma";
+import { resolveSession } from "@/lib/resolve-session";
 
 /** plan.md Task 20 acceptance criterion: free tier is capped at 5 kundlis. */
 const FREE_TIER_KUNDLI_LIMIT = 5;
@@ -36,8 +40,17 @@ function isSerializationFailure(error: unknown): boolean {
   );
 }
 
-export async function GET() {
-  const session = await auth();
+// `request` defaults to a request with no `Authorization` header (rather
+// than being typed as optional) so this handler's exported type still
+// satisfies Next.js's generated route-handler signature check
+// (`.next/types/app/api/kundli/route.ts`), which requires a plain
+// `NextRequest` parameter, not `NextRequest | undefined`. Next.js's runtime
+// always calls this with a real request; the default only matters for
+// this route's own tests, which call `GET()` with no arguments.
+export async function GET(
+  request: NextRequest = new NextRequest("http://localhost/api/kundli"),
+) {
+  const session = await resolveSession(request);
   if (!session?.user?.id) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
@@ -51,7 +64,7 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const session = await auth();
+  const session = await resolveSession(request);
   if (!session?.user?.id) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
