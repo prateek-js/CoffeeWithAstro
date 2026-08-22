@@ -45,5 +45,3 @@ Thumbs.db
 backend/ephe/*.se1
 backend/ephe/*.swe
 
-# Polaris
-.polaris/
