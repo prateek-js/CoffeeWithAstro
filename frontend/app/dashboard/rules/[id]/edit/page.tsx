@@ -26,7 +26,7 @@ export default async function EditRulePage({ params }: EditRulePageProps) {
   const { id } = await params;
 
   return (
-    <div className="flex min-h-screen flex-col gap-6 p-8">
+    <div className="flex flex-col gap-6 p-8">
       <h1 className="text-2xl font-semibold">Edit rule</h1>
       <RuleEditorPage mode="edit" ruleId={id} />
     </div>

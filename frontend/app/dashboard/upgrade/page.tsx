@@ -37,7 +37,7 @@ export default async function UpgradePage({
     "Upgrade to Premium to unlock more of CoffeeWithAstro.";
 
   return (
-    <div className="flex min-h-screen flex-col gap-8 p-8">
+    <div className="flex flex-col gap-8 p-8">
       <div className="flex flex-col gap-3">
         <h1 className="text-2xl font-semibold">Upgrade to Premium</h1>
         <p className="rounded border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-200">

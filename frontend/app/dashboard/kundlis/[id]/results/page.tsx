@@ -30,7 +30,7 @@ export default async function ResultsPage({ params }: ResultsPageProps) {
   }
 
   return (
-    <div className="flex min-h-screen flex-col gap-6 p-8">
+    <div className="flex flex-col gap-6 p-8">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Results for {kundli.name}</h1>
         <div className="flex gap-4">

@@ -10,7 +10,7 @@ export default async function DashboardPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col gap-4 p-8">
+    <div className="flex flex-col gap-4 p-8">
       <h1 className="text-2xl font-semibold">Dashboard</h1>
       <p>
         Welcome, {session.user?.name ?? session.user?.email ?? "there"}.
