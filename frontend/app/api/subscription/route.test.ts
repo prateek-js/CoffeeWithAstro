@@ -1,7 +1,17 @@
 /**
  * Unit tests for the subscription proxy route. Mirrors
  * `app/api/categories/route.test.ts`'s conventions (GET-only proxy).
+ *
+ * `@/lib/resolve-session` itself is intentionally left unmocked here — only
+ * the `auth()` it wraps is mocked below — so the "bearer token auth (mobile)"
+ * tests near the bottom of this file exercise the real bearer-JWT
+ * verification path end to end through the route, not just a mocked
+ * stand-in for it. See `app/api/kundli/route.test.ts` for the same
+ * convention.
  */
+import { SignJWT } from "jose";
+import { NextRequest } from "next/server";
+
 jest.mock("@/auth", () => ({
   auth: jest.fn(),
 }));
@@ -71,5 +81,90 @@ describe("GET /api/subscription", () => {
     const response = await GET();
 
     expect(response.status).toBe(502);
+  });
+});
+
+// -- Bearer token auth (mobile, `resolveSession` fallback) -----------------
+//
+// `resolveSession` (unmocked here — only `auth()` is mocked) tries the
+// cookie session first and only falls back to verifying an `Authorization:
+// Bearer <token>` header when that's absent. These tests mock `auth()` to
+// return `null` (the Expo mobile app has no cookie jar) and prove this route
+// actually authenticates — end to end, through real JWT verification — via
+// a bearer token instead, which is the production surface the Expo app's AI
+// Assistant screen relies on for its subscription/token display
+// (`mobile/app/(tabs)/kundlis/[id]/ai-chat.tsx`).
+describe("GET /api/subscription — bearer token auth (mobile)", () => {
+  const BEARER_TEST_SECRET = "test-auth-secret-for-subscription-route-bearer-tests";
+  const originalSecret = process.env.AUTH_SECRET;
+
+  async function signBearerToken(
+    userId: string,
+    role: string,
+    expiresInSeconds = 5 * 60,
+  ): Promise<string> {
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    return await new SignJWT({ role })
+      .setProtectedHeader({ alg: "HS256" })
+      .setSubject(userId)
+      .setIssuedAt(nowSeconds)
+      .setExpirationTime(nowSeconds + expiresInSeconds)
+      .sign(new TextEncoder().encode(BEARER_TEST_SECRET));
+  }
+
+  function bearerGetRequest(token: string) {
+    return new NextRequest("http://localhost/api/subscription", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    process.env.AUTH_SECRET = BEARER_TEST_SECRET;
+    mockedAuth.mockResolvedValue(null);
+    mockedGetBackendToken.mockResolvedValue("minted-backend-token");
+    global.fetch = jest.fn().mockResolvedValue({
+      status: 200,
+      json: async () => ({ tier: "FREE", tokenBalance: 3, freeQuestionsUsed: 2 }),
+    }) as unknown as typeof fetch;
+  });
+
+  afterAll(() => {
+    process.env.AUTH_SECRET = originalSecret;
+  });
+
+  it("authenticates via a valid bearer token and calls FastAPI", async () => {
+    const token = await signBearerToken("user-mobile-1", "USER");
+
+    const response = await GET(bearerGetRequest(token));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(mockedGetBackendToken).toHaveBeenCalledWith(
+      expect.objectContaining({
+        user: expect.objectContaining({ id: "user-mobile-1" }),
+      }),
+    );
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(body).toEqual({ tier: "FREE", tokenBalance: 3, freeQuestionsUsed: 2 });
+  });
+
+  it("returns 401 when the bearer token is expired", async () => {
+    const token = await signBearerToken("user-mobile-1", "USER", -60);
+    mockedGetBackendToken.mockResolvedValue(null);
+
+    const response = await GET(bearerGetRequest(token));
+
+    expect(response.status).toBe(401);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it("returns 401 when there is neither a cookie session nor an Authorization header", async () => {
+    mockedGetBackendToken.mockResolvedValue(null);
+
+    const response = await GET(new NextRequest("http://localhost/api/subscription"));
+
+    expect(response.status).toBe(401);
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 });

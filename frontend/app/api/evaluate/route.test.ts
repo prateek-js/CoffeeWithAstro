@@ -4,7 +4,15 @@
  * ownership 403/404 checks, since this route applies the same
  * Prisma-based ownership guard before ever calling FastAPI (see
  * route.ts's docstring for why that's in-scope for this new route).
+ *
+ * `@/lib/resolve-session` itself is intentionally left unmocked here — only
+ * the `auth()` it wraps is mocked below — so the "bearer token auth (mobile)"
+ * tests near the bottom of this file exercise the real bearer-JWT
+ * verification path end to end through the route, not just a mocked
+ * stand-in for it. See `app/api/kundli/route.test.ts` for the same
+ * convention.
  */
+import { SignJWT } from "jose";
 import { NextRequest } from "next/server";
 
 jest.mock("@/auth", () => ({
@@ -137,5 +145,102 @@ describe("POST /api/evaluate", () => {
     const response = await POST(postRequest({ kundli_id: OWN_KUNDLI.id }));
 
     expect(response.status).toBe(502);
+  });
+});
+
+// -- Bearer token auth (mobile, `resolveSession` fallback) -----------------
+//
+// `resolveSession` (unmocked here — only `auth()` is mocked) tries the
+// cookie session first and only falls back to verifying an `Authorization:
+// Bearer <token>` header when that's absent. These tests mock `auth()` to
+// return `null` (the Expo mobile app has no cookie jar) and prove this route
+// actually authenticates — end to end, through real JWT verification — via
+// a bearer token instead, which is the production surface the Expo app's
+// Run Rules screen relies on (`mobile/app/(tabs)/kundlis/[id]/run-rules.tsx`).
+describe("POST /api/evaluate — bearer token auth (mobile)", () => {
+  const BEARER_TEST_SECRET = "test-auth-secret-for-evaluate-route-bearer-tests";
+  const originalSecret = process.env.AUTH_SECRET;
+
+  async function signBearerToken(
+    userId: string,
+    role: string,
+    expiresInSeconds = 5 * 60,
+  ): Promise<string> {
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    return await new SignJWT({ role })
+      .setProtectedHeader({ alg: "HS256" })
+      .setSubject(userId)
+      .setIssuedAt(nowSeconds)
+      .setExpirationTime(nowSeconds + expiresInSeconds)
+      .sign(new TextEncoder().encode(BEARER_TEST_SECRET));
+  }
+
+  function bearerPostRequest(body: unknown, token: string) {
+    return new NextRequest("http://localhost/api/evaluate", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(body),
+    });
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    process.env.AUTH_SECRET = BEARER_TEST_SECRET;
+    mockedAuth.mockResolvedValue(null);
+    mockedGetBackendToken.mockResolvedValue("minted-backend-token");
+    mockedFindUnique.mockResolvedValue(OWN_KUNDLI);
+    global.fetch = jest.fn().mockResolvedValue({
+      status: 200,
+      json: async () => ({ Career: [] }),
+    }) as unknown as typeof fetch;
+  });
+
+  afterAll(() => {
+    process.env.AUTH_SECRET = originalSecret;
+  });
+
+  it("authenticates via a valid bearer token and calls FastAPI for a kundli owned by that user", async () => {
+    const token = await signBearerToken(OWN_KUNDLI.userId, "USER");
+
+    const response = await POST(
+      bearerPostRequest({ kundli_id: OWN_KUNDLI.id }, token),
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockedGetBackendToken).toHaveBeenCalledWith(
+      expect.objectContaining({
+        user: expect.objectContaining({ id: OWN_KUNDLI.userId }),
+      }),
+    );
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns 403 for a bearer-authenticated user who does not own the kundli", async () => {
+    const token = await signBearerToken("user-2", "USER");
+
+    const response = await POST(
+      bearerPostRequest({ kundli_id: OWN_KUNDLI.id }, token),
+    );
+
+    expect(response.status).toBe(403);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it("returns 401 when there is neither a cookie session nor an Authorization header", async () => {
+    mockedGetBackendToken.mockResolvedValue(null);
+
+    const response = await POST(
+      new NextRequest("http://localhost/api/evaluate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kundli_id: OWN_KUNDLI.id }),
+      }),
+    );
+
+    expect(response.status).toBe(401);
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 });

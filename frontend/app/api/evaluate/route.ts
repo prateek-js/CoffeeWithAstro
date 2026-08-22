@@ -16,6 +16,13 @@
  * mirroring the established convention in `app/api/rules/route.ts` and
  * `app/api/chart/[id]/route.ts`.
  *
+ * The session itself is resolved via `resolveSession(request)` rather than
+ * `auth()` directly, so this route is reachable from both the web app
+ * (Auth.js cookie session) and the Expo mobile app (Task 22), which has no
+ * cookie jar and instead sends an `Authorization: Bearer <token>` header —
+ * see `frontend/lib/resolve-session.ts` and its existing use in
+ * `app/api/kundli/route.ts`.
+ *
  * Kundli ownership enforcement (design decision, not a Task 38 fix):
  * FastAPI's `/evaluate` endpoint resolves `kundli_id` via
  * `chart_service.generate_chart` with no ownership check of its own — the
@@ -34,14 +41,14 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 
-import { auth } from "@/auth";
 import { getBackendToken } from "@/lib/backend-token";
 import { prisma } from "@/lib/prisma";
+import { resolveSession } from "@/lib/resolve-session";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export async function POST(request: NextRequest) {
-  const session = await auth();
+  const session = await resolveSession(request);
   const token = await getBackendToken(session);
   if (!token) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });

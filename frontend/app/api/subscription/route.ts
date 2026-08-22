@@ -9,16 +9,32 @@
  * Auth.js's own session cookie is never forwarded to FastAPI (per Amendment
  * 2 / Task 11) — see `app/api/rules/route.ts`'s docstring for the full
  * rationale; the same `getBackendToken(session)` pattern is used here.
+ *
+ * The session itself is resolved via `resolveSession(request)` rather than
+ * `auth()` directly, so this route is reachable from both the web app
+ * (Auth.js cookie session) and the Expo mobile app (Task 22), which has no
+ * cookie jar and instead sends an `Authorization: Bearer <token>` header —
+ * see `frontend/lib/resolve-session.ts` and its existing use in
+ * `app/api/kundli/route.ts`.
  */
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
-import { auth } from "@/auth";
 import { getBackendToken } from "@/lib/backend-token";
+import { resolveSession } from "@/lib/resolve-session";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
-export async function GET() {
-  const session = await auth();
+// `request` defaults to a request with no `Authorization` header (rather
+// than being typed as optional) so this handler's exported type still
+// satisfies Next.js's generated route-handler signature check, which
+// requires a plain `NextRequest` parameter, not `NextRequest | undefined`.
+// Next.js's runtime always calls this with a real request; the default only
+// matters for this route's own tests, which call `GET()` with no arguments —
+// see `app/api/kundli/route.ts` for the same convention.
+export async function GET(
+  request: NextRequest = new NextRequest("http://localhost/api/subscription"),
+) {
+  const session = await resolveSession(request);
   const token = await getBackendToken(session);
   if (!token) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
