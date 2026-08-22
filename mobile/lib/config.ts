@@ -35,3 +35,13 @@ export const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID
 
 /** plan.md Task 20's free-tier kundli cap, mirrored here only for the upgrade-prompt copy — the server remains the source of truth (`app/api/kundli/route.ts`'s `kundli_limit_reached` 403). */
 export const FREE_TIER_KUNDLI_LIMIT = 5;
+
+/**
+ * plan.md Task 23's AI-assistant free-question quota ("after 10 messages,
+ * an upgrade/token purchase prompt is shown"). Unlike `FREE_TIER_KUNDLI_LIMIT`
+ * above, there is no backend endpoint yet that enforces or tracks this
+ * threshold (Tasks 30/31) — the mobile AI chat screen
+ * (`app/(tabs)/kundlis/[id]/ai-chat.tsx`) applies it entirely client-side as
+ * a UI-only placeholder simulation.
+ */
+export const FREE_AI_QUESTION_LIMIT = 10;

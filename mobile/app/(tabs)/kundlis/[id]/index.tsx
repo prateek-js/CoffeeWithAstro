@@ -100,6 +100,27 @@ export default function KundliDetailScreen() {
         <Text style={styles.buttonText}>View Birth Chart</Text>
       </TouchableOpacity>
 
+      {/* Task 23: discoverability links into the new run-rules/results and
+          AI-chat screens — without these, a user would have to type the
+          route directly. Mirrors the precedent Task 16 set on web for the
+          analogous gap (`frontend/app/dashboard/kundlis/[id]/page.tsx`'s
+          "Run Rules" link). */}
+      <TouchableOpacity
+        style={styles.button}
+        onPress={() => router.push(`/(tabs)/kundlis/${kundli.id}/run-rules`)}
+        testID="run-rules-link"
+      >
+        <Text style={styles.buttonText}>Run Rules</Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={styles.button}
+        onPress={() => router.push(`/(tabs)/kundlis/${kundli.id}/ai-chat`)}
+        testID="ai-chat-link"
+      >
+        <Text style={styles.buttonText}>Ask AI Assistant</Text>
+      </TouchableOpacity>
+
       <TouchableOpacity
         style={[styles.button, styles.deleteButton]}
         onPress={onDelete}

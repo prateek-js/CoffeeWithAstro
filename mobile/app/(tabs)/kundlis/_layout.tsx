@@ -7,6 +7,10 @@ export default function KundlisLayout() {
       <Stack.Screen name="new" options={{ title: "New Kundli", presentation: "modal" }} />
       <Stack.Screen name="[id]/index" options={{ title: "Kundli" }} />
       <Stack.Screen name="[id]/chart" options={{ title: "Birth Chart" }} />
+      {/* Task 23 */}
+      <Stack.Screen name="[id]/run-rules" options={{ title: "Run Rules" }} />
+      <Stack.Screen name="[id]/results" options={{ title: "Results" }} />
+      <Stack.Screen name="[id]/ai-chat" options={{ title: "AI Assistant" }} />
     </Stack>
   );
 }

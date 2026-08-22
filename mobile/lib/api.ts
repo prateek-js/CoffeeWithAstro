@@ -38,6 +38,7 @@
  */
 import { FASTAPI_URL, WEB_API_URL } from "@/lib/config";
 import { toChartData, type ChartData, type HouseSystem, type RawChartData } from "@/types/chart";
+import type { EvaluateResults } from "@/types/evaluate";
 
 export interface Kundli {
   id: string;
@@ -174,4 +175,47 @@ export async function fetchChart(
     token,
   );
   return toChartData(raw);
+}
+
+// ---------------------------------------------------------------------------
+// Rule evaluation — Next.js web app proxy (Task 23)
+// ---------------------------------------------------------------------------
+
+/**
+ * Calls the Next.js proxy route (`frontend/app/api/evaluate/route.ts`),
+ * *not* FastAPI's `/evaluate` directly — unlike `fetchChart` above, this
+ * proxy already enforces kundli ownership locally (404/403, resolved via
+ * Prisma before ever calling FastAPI; see the route's own docstring), so
+ * calling it here avoids introducing the same BOLA/IDOR-shaped gap
+ * `fetchChart` is documented as inheriting from calling FastAPI directly.
+ */
+export function evaluateRules(
+  token: string,
+  kundliId: string,
+  divisionalChart: string,
+): Promise<EvaluateResults> {
+  return requestJson<EvaluateResults>(`${WEB_API_URL}/api/evaluate`, token, {
+    method: "POST",
+    body: JSON.stringify({ kundli_id: kundliId, divisional_chart: divisionalChart }),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Subscription — Next.js web app proxy (Task 23)
+// ---------------------------------------------------------------------------
+
+/**
+ * Mirrors `frontend/app/api/subscription/route.ts`'s response shape exactly
+ * (camelCase — see `backend/app/schemas/subscription.py`'s
+ * `SubscriptionResponse`, which deliberately aliases to camelCase for this
+ * one endpoint).
+ */
+export interface SubscriptionData {
+  tier: "FREE" | "PREMIUM";
+  tokenBalance: number;
+  freeQuestionsUsed: number;
+}
+
+export function getSubscription(token: string): Promise<SubscriptionData> {
+  return requestJson<SubscriptionData>(`${WEB_API_URL}/api/subscription`, token);
 }
