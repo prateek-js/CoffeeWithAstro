@@ -5,7 +5,16 @@
  * exercise only the route handler's own logic (auth gate, validation,
  * scoping the query to the session's user id, geocode failure handling) —
  * not real database or network calls.
+ *
+ * `@/lib/resolve-session` itself is intentionally left unmocked — only the
+ * `auth()` it wraps is mocked above — so the "Bearer token auth" tests near
+ * the bottom of this file exercise the real bearer-JWT verification path
+ * (signature check, expiry, claim shape) end-to-end through the route, not
+ * just a mocked stand-in for it. Real cookie-session coverage for the rest
+ * of this file is unaffected, since `resolveSession` tries `auth()` first
+ * and returns immediately when it resolves a session.
  */
+import { SignJWT } from "jose";
 import { NextRequest } from "next/server";
 
 jest.mock("@/auth", () => ({
@@ -56,12 +65,38 @@ function fakeSession(userId: string) {
   } as never;
 }
 
-function buildPostRequest(body: unknown) {
+function buildPostRequest(body: unknown, headers?: Record<string, string>) {
   return new NextRequest("http://localhost/api/kundli", {
     method: "POST",
     body: JSON.stringify(body),
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...headers },
   });
+}
+
+// -- Bearer-token auth (mobile, `resolveSession` fallback) test helpers ----
+//
+// These sign a real HS256 JWT the same shape `mintBackendTokenForUser`/
+// `getBackendToken` produce (`frontend/lib/backend-token.ts`), so the tests
+// below exercise `resolveSession`'s actual `jwtVerify` call, not a mock.
+
+const BEARER_TEST_SECRET = "test-auth-secret-for-kundli-route-bearer-tests";
+
+async function signBearerToken(
+  userId: string,
+  role: string,
+  expiresInSeconds = 5 * 60,
+): Promise<string> {
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  return await new SignJWT({ role })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(userId)
+    .setIssuedAt(nowSeconds)
+    .setExpirationTime(nowSeconds + expiresInSeconds)
+    .sign(new TextEncoder().encode(BEARER_TEST_SECRET));
+}
+
+function bearerHeader(token: string): Record<string, string> {
+  return { Authorization: `Bearer ${token}` };
 }
 
 /**
@@ -526,5 +561,121 @@ describe("POST /api/kundli", () => {
     expect(mockedTransaction).toHaveBeenCalledWith(expect.any(Function), {
       isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
     });
+  });
+});
+
+// -- Bearer token auth (mobile, `resolveSession` fallback) -----------------
+//
+// `resolveSession` (unmocked here — only `auth()` is mocked) tries the
+// cookie session first and only falls back to verifying an `Authorization:
+// Bearer <token>` header when that's absent. These tests mock `auth()` to
+// return `null` (the Expo mobile app has no cookie jar) and prove these
+// routes actually authenticate — end to end, through real JWT verification
+// — via a bearer token instead, which is the production surface the Expo
+// app relies on (`mobile/lib/api.ts`).
+describe("bearer token auth (mobile)", () => {
+  const originalSecret = process.env.AUTH_SECRET;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    process.env.AUTH_SECRET = BEARER_TEST_SECRET;
+    mockedAuth.mockResolvedValue(null);
+    mockedSubscriptionFindUnique.mockResolvedValue(null);
+    mockedCount.mockResolvedValue(0);
+    mockedTransaction.mockImplementation(
+      async (fn: (tx: typeof prisma) => Promise<unknown>) => fn(prisma),
+    );
+  });
+
+  afterAll(() => {
+    process.env.AUTH_SECRET = originalSecret;
+  });
+
+  it("GET authenticates via a valid bearer token and scopes results to that user", async () => {
+    const token = await signBearerToken("user-mobile-1", "USER");
+    mockedFindMany.mockResolvedValue([{ id: "k1", userId: "user-mobile-1" }]);
+
+    const response = await GET(
+      new NextRequest("http://localhost/api/kundli", {
+        headers: bearerHeader(token),
+      }),
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(mockedFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId: "user-mobile-1" } }),
+    );
+    expect(body).toEqual([{ id: "k1", userId: "user-mobile-1" }]);
+  });
+
+  it("GET returns 401 when the bearer token is expired", async () => {
+    const token = await signBearerToken("user-mobile-1", "USER", -60);
+
+    const response = await GET(
+      new NextRequest("http://localhost/api/kundli", {
+        headers: bearerHeader(token),
+      }),
+    );
+
+    expect(response.status).toBe(401);
+    expect(mockedFindMany).not.toHaveBeenCalled();
+  });
+
+  it("GET returns 401 when there is neither a cookie session nor an Authorization header", async () => {
+    const response = await GET(new NextRequest("http://localhost/api/kundli"));
+
+    expect(response.status).toBe(401);
+    expect(mockedFindMany).not.toHaveBeenCalled();
+  });
+
+  it("POST creates a kundli owned by the bearer token's user", async () => {
+    const token = await signBearerToken("user-mobile-2", "USER");
+    mockedGeocode.mockResolvedValue(null);
+    mockedCreate.mockResolvedValue({ id: "k1", userId: "user-mobile-2" });
+
+    const response = await POST(
+      buildPostRequest(
+        {
+          name: "Alice",
+          dateOfBirth: "1990-01-01",
+          timeOfBirth: "10:30",
+          placeOfBirth: "Bengaluru",
+        },
+        bearerHeader(token),
+      ),
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(201);
+    expect(mockedCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ userId: "user-mobile-2" }),
+      }),
+    );
+    expect(body.userId).toBe("user-mobile-2");
+  });
+
+  it("POST returns 403 kundli_limit_reached for a free-tier bearer-authenticated user at the limit", async () => {
+    const token = await signBearerToken("user-mobile-3", "USER");
+    mockedSubscriptionFindUnique.mockResolvedValue({ tier: "FREE" });
+    mockedCount.mockResolvedValue(5);
+
+    const response = await POST(
+      buildPostRequest(
+        {
+          name: "Sixth Kundli",
+          dateOfBirth: "1990-01-01",
+          timeOfBirth: "10:30",
+          placeOfBirth: "Bengaluru",
+        },
+        bearerHeader(token),
+      ),
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(403);
+    expect(body).toEqual({ error: "kundli_limit_reached", limit: 5 });
+    expect(mockedCreate).not.toHaveBeenCalled();
   });
 });

@@ -25,11 +25,25 @@
  *      app's own `/api/kundli*` routes (via `resolveSession`,
  *      `frontend/lib/resolve-session.ts`) and directly to FastAPI.
  *
- * The token is short-lived (5 minutes, matching `getBackendToken`) — it is
- * intentionally *not* refreshed automatically here, matching the web app's
- * behavior of minting a fresh token per proxied request. `signIn` must be
- * called again once it expires; call sites that get a 401 back from the API
- * (`mobile/lib/api.ts`) should route the user back to the sign-in screen.
+ * The token is short-lived (5 minutes, matching `getBackendToken`). This app
+ * has no refresh token or long-lived Google credential to silently re-mint
+ * a new one — `expo-auth-session`'s `useIdTokenAuthRequest` performs a full
+ * interactive flow each time and nothing here persists a Google refresh
+ * token — so `signIn` must be called again (interactively) once it expires.
+ * Two things keep that 5-minute window from silently breaking the app
+ * (Task 22 review iteration 1, Critical finding):
+ *
+ *   1. On restore (below), a persisted token is only trusted if its `exp`
+ *      claim (`mobile/lib/jwt.ts`, decoded client-side, not verified — real
+ *      verification is server-side) is still in the future. A token that
+ *      expired while the app was closed is treated as "signed out" rather
+ *      than routing the user into `(tabs)` with a token every API call will
+ *      immediately reject.
+ *   2. `mobile/lib/api.ts`'s `setUnauthorizedHandler` is wired below to a
+ *      forced sign-out the moment any call gets a 401 back mid-session —
+ *      the token expiring *while the app is open* is caught on the next
+ *      request rather than leaving the user stuck on a generic error with
+ *      no path back to sign-in.
  */
 import * as AuthSession from "expo-auth-session";
 import * as Google from "expo-auth-session/providers/google";
@@ -51,6 +65,8 @@ import {
   GOOGLE_WEB_CLIENT_ID,
   WEB_API_URL,
 } from "@/lib/config";
+import { setUnauthorizedHandler } from "@/lib/api";
+import { isJwtExpired } from "@/lib/jwt";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -93,7 +109,19 @@ export function AuthProvider({ children }: PropsWithChildren) {
     webClientId: GOOGLE_WEB_CLIENT_ID,
   });
 
-  // Restore a previously-stored session on launch.
+  const clearStoredSession = useCallback(async () => {
+    await Promise.all([
+      SecureStore.deleteItemAsync(TOKEN_STORAGE_KEY),
+      SecureStore.deleteItemAsync(USER_STORAGE_KEY),
+    ]);
+  }, []);
+
+  // Restore a previously-stored session on launch — but only if the
+  // persisted token's `exp` claim is still in the future. Restoring purely
+  // on *presence* would route a user who reopens the app more than 5
+  // minutes after signing in straight into `(tabs)` with a token every API
+  // call will immediately 401 on (Task 22 review iteration 1, Critical
+  // finding).
   useEffect(() => {
     (async () => {
       try {
@@ -101,15 +129,19 @@ export function AuthProvider({ children }: PropsWithChildren) {
           SecureStore.getItemAsync(TOKEN_STORAGE_KEY),
           SecureStore.getItemAsync(USER_STORAGE_KEY),
         ]);
-        if (storedToken && storedUser) {
+        if (storedToken && storedUser && !isJwtExpired(storedToken)) {
           setToken(storedToken);
           setUser(JSON.parse(storedUser) as AuthUser);
+        } else if (storedToken || storedUser) {
+          // Expired or partial session — drop it rather than restoring a
+          // token every request would reject anyway.
+          await clearStoredSession();
         }
       } finally {
         setLoading(false);
       }
     })();
-  }, []);
+  }, [clearStoredSession]);
 
   const exchangeGoogleIdToken = useCallback(async (idToken: string) => {
     const res = await fetch(`${WEB_API_URL}/api/auth/mobile-token`, {
@@ -175,13 +207,34 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [request, promptAsync]);
 
   const signOut = useCallback(async () => {
-    await Promise.all([
-      SecureStore.deleteItemAsync(TOKEN_STORAGE_KEY),
-      SecureStore.deleteItemAsync(USER_STORAGE_KEY),
-    ]);
+    await clearStoredSession();
     setToken(null);
     setUser(null);
-  }, []);
+  }, [clearStoredSession]);
+
+  /**
+   * Forces a sign-out with an explanatory message, distinct from the
+   * user-initiated `signOut` above. Used when the backend token expires
+   * mid-session (see `setUnauthorizedHandler` wiring below) — an abrupt
+   * "you're signed out now" is a lot more confusing without saying why.
+   */
+  const handleSessionExpired = useCallback(async () => {
+    await clearStoredSession();
+    setToken(null);
+    setUser(null);
+    setError("Your session expired. Please sign in again.");
+  }, [clearStoredSession]);
+
+  // Any API call (to the web app or directly to FastAPI, both via
+  // `mobile/lib/api.ts`) that gets a 401 back means this token is no longer
+  // valid — force the user back to sign-in immediately rather than leaving
+  // every screen stuck retrying/erroring against a dead token.
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      void handleSessionExpired();
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [handleSessionExpired]);
 
   const value = useMemo<AuthContextValue>(
     () => ({ token, user, loading, signingIn, error, signIn, signOut }),

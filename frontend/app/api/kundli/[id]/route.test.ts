@@ -2,7 +2,14 @@
  * Unit tests for the kundli item route handlers, focused on ownership
  * enforcement: a signed-in user must not be able to read, update, or delete
  * a kundli that belongs to a different user.
+ *
+ * `@/lib/resolve-session` is intentionally left unmocked (only the `auth()`
+ * it wraps is mocked below) — see the "bearer token auth (mobile)" block
+ * near the bottom of this file, which exercises the real bearer-JWT
+ * fallback path this route now accepts (Task 22 review iteration 1,
+ * Important finding).
  */
+import { SignJWT } from "jose";
 import { NextRequest } from "next/server";
 
 jest.mock("@/auth", () => ({
@@ -187,6 +194,74 @@ describe("GET/PATCH/DELETE /api/kundli/[id] ownership enforcement", () => {
   it("returns 401 (before any database access) when there is no authenticated session", async () => {
     mockedAuth.mockResolvedValue(null);
 
+    const response = await GET(
+      new NextRequest("http://localhost/api/kundli/some-id"),
+      routeParams("some-id"),
+    );
+
+    expect(response.status).toBe(401);
+    expect(mockedFindUnique).not.toHaveBeenCalled();
+  });
+});
+
+// -- Bearer token auth (mobile, `resolveSession` fallback) -----------------
+describe("GET /api/kundli/[id] via bearer token (mobile)", () => {
+  const BEARER_TEST_SECRET = "test-auth-secret-for-kundli-id-route-bearer-tests";
+  const originalSecret = process.env.AUTH_SECRET;
+
+  async function signBearerToken(userId: string, role: string): Promise<string> {
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    return await new SignJWT({ role })
+      .setProtectedHeader({ alg: "HS256" })
+      .setSubject(userId)
+      .setIssuedAt(nowSeconds)
+      .setExpirationTime(nowSeconds + 5 * 60)
+      .sign(new TextEncoder().encode(BEARER_TEST_SECRET));
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    process.env.AUTH_SECRET = BEARER_TEST_SECRET;
+    mockedAuth.mockResolvedValue(null);
+  });
+
+  afterAll(() => {
+    process.env.AUTH_SECRET = originalSecret;
+  });
+
+  it("returns 200 for a kundli owned by the bearer token's user", async () => {
+    const token = await signBearerToken("user-mobile-1", "USER");
+    mockedFindUnique.mockResolvedValue({
+      ...OTHER_USERS_KUNDLI,
+      id: "kundli-owned-by-user-mobile-1",
+      userId: "user-mobile-1",
+    });
+
+    const response = await GET(
+      new NextRequest("http://localhost/api/kundli/kundli-owned-by-user-mobile-1", {
+        headers: { Authorization: `Bearer ${token}` },
+      }),
+      routeParams("kundli-owned-by-user-mobile-1"),
+    );
+
+    expect(response.status).toBe(200);
+  });
+
+  it("returns 403 for another user's kundli even with a valid bearer token", async () => {
+    const token = await signBearerToken("user-mobile-1", "USER");
+    mockedFindUnique.mockResolvedValue(OTHER_USERS_KUNDLI);
+
+    const response = await GET(
+      new NextRequest("http://localhost/api/kundli/kundli-owned-by-user-2", {
+        headers: { Authorization: `Bearer ${token}` },
+      }),
+      routeParams(OTHER_USERS_KUNDLI.id),
+    );
+
+    expect(response.status).toBe(403);
+  });
+
+  it("returns 401 when the bearer token is absent and there is no cookie session", async () => {
     const response = await GET(
       new NextRequest("http://localhost/api/kundli/some-id"),
       routeParams("some-id"),

@@ -81,6 +81,21 @@ export function isKundliLimitReached(error: unknown): boolean {
   );
 }
 
+/**
+ * Registered by `AuthProvider` (`mobile/lib/auth.tsx`) so that a 401 from
+ * *any* call through `requestJson` — the short-lived backend token having
+ * expired mid-session, not just at launch — forces the app back to the
+ * sign-in screen instead of leaving every screen stuck on a generic "Failed
+ * to load" error with no path back in. This is the promised-but-previously-
+ * unimplemented behavior `auth.tsx`'s doc comment referred to (Task 22
+ * review iteration 1, Critical finding).
+ */
+let onUnauthorized: (() => void) | null = null;
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  onUnauthorized = handler;
+}
+
 async function requestJson<T>(
   url: string,
   token: string,
@@ -101,6 +116,9 @@ async function requestJson<T>(
 
   const body = await response.json().catch(() => null);
   if (!response.ok) {
+    if (response.status === 401) {
+      onUnauthorized?.();
+    }
     throw new ApiError(response.status, body);
   }
   return body as T;
