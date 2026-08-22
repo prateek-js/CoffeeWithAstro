@@ -185,7 +185,7 @@ describe("GET /api/kundli", () => {
   it("returns 401 when there is no authenticated session", async () => {
     mockedAuth.mockResolvedValue(null);
 
-    const response = await GET();
+    const response = await GET(new NextRequest("http://localhost/api/kundli"));
 
     expect(response.status).toBe(401);
     expect(mockedFindMany).not.toHaveBeenCalled();
@@ -195,7 +195,7 @@ describe("GET /api/kundli", () => {
     mockedAuth.mockResolvedValue(fakeSession("user-1"));
     mockedFindMany.mockResolvedValue([{ id: "k1", userId: "user-1" }]);
 
-    const response = await GET();
+    const response = await GET(new NextRequest("http://localhost/api/kundli"));
     const body = await response.json();
 
     expect(response.status).toBe(200);

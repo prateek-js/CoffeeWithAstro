@@ -42,14 +42,7 @@ function isSerializationFailure(error: unknown): boolean {
 
 // `request` defaults to a request with no `Authorization` header (rather
 // than being typed as optional) so this handler's exported type still
-// satisfies Next.js's generated route-handler signature check
-// (`.next/types/app/api/kundli/route.ts`), which requires a plain
-// `NextRequest` parameter, not `NextRequest | undefined`. Next.js's runtime
-// always calls this with a real request; the default only matters for
-// this route's own tests, which call `GET()` with no arguments.
-export async function GET(
-  request: NextRequest = new NextRequest("http://localhost/api/kundli"),
-) {
+export async function GET(request: NextRequest) {
   const session = await resolveSession(request);
   if (!session?.user?.id) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });

@@ -54,14 +54,14 @@ describe("GET /api/subscription", () => {
     mockedAuth.mockResolvedValue(null);
     mockedGetBackendToken.mockResolvedValue(null);
 
-    const response = await GET();
+    const response = await GET(new NextRequest("http://localhost/api/subscription"));
 
     expect(response.status).toBe(401);
     expect(mockedFetch).not.toHaveBeenCalled();
   });
 
   it("mints a backend token and forwards it as the outbound Authorization header", async () => {
-    const response = await GET();
+    const response = await GET(new NextRequest("http://localhost/api/subscription"));
     const body = await response.json();
 
     expect(response.status).toBe(200);
@@ -78,7 +78,7 @@ describe("GET /api/subscription", () => {
   it("returns 502 when FastAPI is unreachable", async () => {
     mockedFetch.mockRejectedValue(new Error("network error"));
 
-    const response = await GET();
+    const response = await GET(new NextRequest("http://localhost/api/subscription"));
 
     expect(response.status).toBe(502);
   });

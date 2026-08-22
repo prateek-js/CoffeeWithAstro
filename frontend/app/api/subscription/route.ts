@@ -24,16 +24,7 @@ import { resolveSession } from "@/lib/resolve-session";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
-// `request` defaults to a request with no `Authorization` header (rather
-// than being typed as optional) so this handler's exported type still
-// satisfies Next.js's generated route-handler signature check, which
-// requires a plain `NextRequest` parameter, not `NextRequest | undefined`.
-// Next.js's runtime always calls this with a real request; the default only
-// matters for this route's own tests, which call `GET()` with no arguments —
-// see `app/api/kundli/route.ts` for the same convention.
-export async function GET(
-  request: NextRequest = new NextRequest("http://localhost/api/subscription"),
-) {
+export async function GET(request: NextRequest) {
   const session = await resolveSession(request);
   const token = await getBackendToken(session);
   if (!token) {
