@@ -14,7 +14,7 @@
     "planning": { "status": "completed" },
     "implementation": {
       "status": "in_progress",
-      "currentTask": 22,
+      "currentTask": 24,
       "totalTasks": 42,
       "deferredTasks": {
         "18": "Sequenced last per plan.md — depends on Tasks 3, 9, 16, 17, 19-24, 29, 32, 35, 37, 38, 40. Implement after Task 40, before Task 41 (which is a placeholder, not implemented)."
@@ -41,8 +41,8 @@
         "19": { "status": "completed", "review": { "status": "approved", "iterations": 1 } },
         "20": { "status": "completed", "review": { "status": "approved", "iterations": 2, "resolvedBy": "orchestrator_direct_fix" } },
         "21": { "status": "completed", "review": { "status": "approved", "iterations": 2 } },
-        "22": { "status": "in_progress", "review": { "status": "request_changes", "iterations": 1 } },
-        "23": { "status": "pending" },
+        "22": { "status": "completed", "review": { "status": "approved", "iterations": 2 } },
+        "23": { "status": "completed", "review": { "status": "approved", "iterations": 2 } },
         "24": { "status": "pending" },
         "25": { "status": "pending" },
         "26": { "status": "pending" },
@@ -69,7 +69,7 @@
     "finalization": { "status": "pending" }
   },
   "rejectionLoops": {
-    "perTaskReview": { "max": 2, "tasks": { "3": { "count": 1 }, "5": { "count": 1 }, "6": { "count": 1 }, "8": { "count": 1 }, "9": { "count": 1 }, "10": { "count": 1 }, "12": { "count": 1 }, "13": { "count": 1 }, "14": { "count": 1 }, "15": { "count": 1 }, "16": { "count": 1 }, "17": { "count": 1 }, "20": { "count": 2 }, "21": { "count": 1 } } },
+    "perTaskReview": { "max": 2, "tasks": { "3": { "count": 1 }, "5": { "count": 1 }, "6": { "count": 1 }, "8": { "count": 1 }, "9": { "count": 1 }, "10": { "count": 1 }, "12": { "count": 1 }, "13": { "count": 1 }, "14": { "count": 1 }, "15": { "count": 1 }, "16": { "count": 1 }, "17": { "count": 1 }, "20": { "count": 2 }, "21": { "count": 1 }, "22": { "count": 1 }, "23": { "count": 1 } } },
     "qa": { "count": 0, "max": 2 },
     "holisticReview": { "count": 0, "max": 2 }
   }
