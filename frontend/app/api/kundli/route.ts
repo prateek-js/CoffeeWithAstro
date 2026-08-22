@@ -40,8 +40,6 @@ function isSerializationFailure(error: unknown): boolean {
   );
 }
 
-// `request` defaults to a request with no `Authorization` header (rather
-// than being typed as optional) so this handler's exported type still
 export async function GET(request: NextRequest) {
   const session = await resolveSession(request);
   if (!session?.user?.id) {
