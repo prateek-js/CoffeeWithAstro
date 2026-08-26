@@ -8,6 +8,7 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.database import engine
+from app.routers.admin import router as admin_router
 from app.routers.categories import router as categories_router
 from app.routers.chart import router as chart_router
 from app.routers.condition_types import router as condition_types_router
@@ -89,6 +90,7 @@ def create_app() -> FastAPI:
     app.include_router(categories_router)
     app.include_router(evaluate_router)
     app.include_router(subscription_router)
+    app.include_router(admin_router)
 
     return app
 

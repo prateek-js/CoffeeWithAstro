@@ -28,3 +28,18 @@ export interface AdminRuleSummary {
    */
   user_email: string | null;
 }
+
+/**
+ * Row shape for the admin user-management table (Task 24), as returned by
+ * `GET /api/admin/users`. `tier` is read directly from Prisma's
+ * `Subscription` relation (nullable — a brand-new user's row may not exist
+ * yet, see `app/services/subscription_service.py`'s docstring for why),
+ * defaulting to "FREE" the same way the backend's
+ * `subscription_service.get_subscription_tier` does when no row exists.
+ */
+export interface AdminUserSummary {
+  id: string;
+  email: string;
+  role: "USER" | "ADMIN";
+  tier: "FREE" | "PREMIUM";
+}

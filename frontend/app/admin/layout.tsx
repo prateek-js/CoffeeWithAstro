@@ -8,6 +8,7 @@ const NAV_LINKS = [
   { href: "/admin/condition-types", label: "Condition Types" },
   { href: "/admin/categories", label: "Categories" },
   { href: "/admin/rules", label: "All Rules" },
+  { href: "/admin/users", label: "Users" },
 ];
 
 /**
