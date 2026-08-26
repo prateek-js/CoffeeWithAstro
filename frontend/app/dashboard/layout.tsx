@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { ThemeSwitcher } from "@/components/chrome/ThemeSwitcher";
 import { SubscriptionBadge } from "@/components/subscription/SubscriptionBadge";
 
 /**
@@ -13,6 +14,11 @@ import { SubscriptionBadge } from "@/components/subscription/SubscriptionBadge";
  * home across all dashboard pages, per the plan's acceptance criterion.
  * It intentionally stays minimal (brand link + badge) rather than
  * introducing new nav links, which is out of this task's scope.
+ *
+ * `ThemeSwitcher` (plan.md Task 25) was added to this same header — the
+ * plan's acceptance criterion is explicit that it's "mounted in the
+ * dashboard nav", and this is the only shared nav/chrome surface that
+ * exists in the app so far.
  */
 export default function DashboardLayout({
   children,
@@ -25,7 +31,10 @@ export default function DashboardLayout({
         <Link href="/dashboard" className="text-lg font-semibold">
           CoffeeWithAstro
         </Link>
-        <SubscriptionBadge />
+        <div className="flex items-center gap-4">
+          <ThemeSwitcher />
+          <SubscriptionBadge />
+        </div>
       </header>
 
       <div className="flex-1">{children}</div>

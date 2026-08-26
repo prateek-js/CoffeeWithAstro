@@ -28,6 +28,17 @@ model User {
   image         String?
   role          Role      @default(USER)
   createdAt     DateTime  @default(now())
+  /// Nullable: `null` means no preference has been chosen yet, in which
+  /// case callers fall back to `DEFAULT_THEME_NAME`
+  /// (`frontend/lib/design-tokens.ts`). Set via
+  /// `PATCH /api/preferences/theme` (plan.md Task 25). Intentionally a
+  /// plain `String?` rather than a Postgres enum — the palette is still
+  /// unfinalized (per Task 25's product context) and themes may be
+  /// renamed/added before launch; validation against the current known
+  /// set happens in application code (`lib/design-tokens.ts`'s
+  /// `isThemeName`), not the schema, so adding a 5th theme later never
+  /// requires a migration.
+  themePreference String?
 
   accounts     Account[]
   sessions     Session[]
