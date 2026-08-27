@@ -3,6 +3,8 @@
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 
 import { useRuleBuilderActions } from "@/components/rule-builder/RuleBuilderContext";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import type { RuleBuilderNode } from "@/hooks/useRuleBuilder";
 
 /**
@@ -17,45 +19,34 @@ export function ORNode({ id }: NodeProps<RuleBuilderNode>) {
   return (
     <div
       data-testid={`or-node-${id}`}
-      className="flex min-w-[140px] flex-col items-center gap-2 rounded-lg border-2 border-amber-600 bg-amber-50 px-4 py-3 text-sm dark:bg-amber-950"
+      className="flex min-w-[140px] flex-col items-center gap-2 rounded-lg border-2 border-accent bg-surface px-4 py-3 text-sm"
     >
       <Handle type="target" position={Position.Top} />
 
-      <span className="font-semibold tracking-wide text-amber-700 dark:text-amber-300">OR</span>
+      <Badge variant="accent">OR</Badge>
 
       <div className="flex flex-wrap justify-center gap-1">
-        <button
-          type="button"
-          onClick={() => addChild(id, "AND")}
-          className="rounded border border-amber-600 px-2 py-0.5 text-xs"
-        >
+        <Button type="button" size="sm" variant="secondary" onClick={() => addChild(id, "AND")}>
           + AND
-        </button>
-        <button
-          type="button"
-          onClick={() => addChild(id, "OR")}
-          className="rounded border border-amber-600 px-2 py-0.5 text-xs"
-        >
+        </Button>
+        <Button type="button" size="sm" variant="secondary" onClick={() => addChild(id, "OR")}>
           + OR
-        </button>
-        <button
-          type="button"
-          onClick={() => addChild(id, "LEAF")}
-          className="rounded border border-amber-600 px-2 py-0.5 text-xs"
-        >
+        </Button>
+        <Button type="button" size="sm" variant="secondary" onClick={() => addChild(id, "LEAF")}>
           + Condition
-        </button>
+        </Button>
       </div>
 
       {!isRoot && (
-        <button
+        <Button
           type="button"
+          size="sm"
+          variant="dangerGhost"
           onClick={() => deleteNode(id)}
           aria-label="Delete node"
-          className="text-xs text-red-600 underline underline-offset-2"
         >
           Delete
-        </button>
+        </Button>
       )}
 
       <Handle type="source" position={Position.Bottom} />

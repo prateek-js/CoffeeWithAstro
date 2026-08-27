@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { Card } from "@/components/ui/Card";
+
 export interface KundliCardData {
   id: string;
   name: string;
@@ -23,15 +25,14 @@ function formatDate(dateOfBirth: Date | string): string {
 
 export function KundliCard({ kundli }: { kundli: KundliCardData }) {
   return (
-    <Link
-      href={`/dashboard/kundlis/${kundli.id}`}
-      className="block rounded-lg border border-black/10 p-4 transition hover:border-black/30 hover:shadow-sm dark:border-white/15 dark:hover:border-white/30"
-    >
-      <h3 className="text-lg font-medium">{kundli.name}</h3>
-      <p className="text-sm text-foreground/70">
-        {formatDate(kundli.dateOfBirth)} at {kundli.timeOfBirth}
-      </p>
-      <p className="text-sm text-foreground/70">{kundli.placeOfBirth}</p>
+    <Link href={`/dashboard/kundlis/${kundli.id}`} className="block">
+      <Card hoverable>
+        <h3 className="text-lg font-medium">{kundli.name}</h3>
+        <p className="text-sm text-foreground/70">
+          {formatDate(kundli.dateOfBirth)} at {kundli.timeOfBirth}
+        </p>
+        <p className="text-sm text-foreground/70">{kundli.placeOfBirth}</p>
+      </Card>
     </Link>
   );
 }

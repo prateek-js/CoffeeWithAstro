@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { RulesList } from "@/components/rules/RulesList";
+import { buttonVariants } from "@/components/ui/Button";
+import { SectionHeading } from "@/components/ui/SectionHeading";
 
 export default async function RulesListPage() {
   const session = await auth();
@@ -12,15 +14,14 @@ export default async function RulesListPage() {
 
   return (
     <div className="flex flex-col gap-6 p-8">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Rules</h1>
-        <Link
-          href="/dashboard/rules/new"
-          className="rounded bg-foreground px-4 py-2 text-sm font-medium text-background"
-        >
-          New rule
-        </Link>
-      </div>
+      <SectionHeading
+        title="Rules"
+        action={
+          <Link href="/dashboard/rules/new" className={buttonVariants()}>
+            New rule
+          </Link>
+        }
+      />
 
       <RulesList />
     </div>

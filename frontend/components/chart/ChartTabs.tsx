@@ -7,6 +7,8 @@ import { KPTable } from "@/components/chart/KPTable";
 import { NorthIndianChart } from "@/components/chart/NorthIndianChart";
 import { PlanetTable } from "@/components/chart/PlanetTable";
 import { SouthIndianChart } from "@/components/chart/SouthIndianChart";
+import { buttonVariants } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
 import { useChart } from "@/hooks/useChart";
 import type { HouseSystem } from "@/types/chart";
 
@@ -48,11 +50,10 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
               role="tab"
               aria-selected={activeView === view.id}
               onClick={() => setActiveView(view.id)}
-              className={
-                activeView === view.id
-                  ? "rounded bg-foreground px-3 py-1.5 text-sm font-medium text-background"
-                  : "rounded border border-black/15 px-3 py-1.5 text-sm font-medium dark:border-white/20"
-              }
+              className={buttonVariants({
+                variant: activeView === view.id ? "primary" : "outline",
+                size: "sm",
+              })}
               data-testid={`chart-tab-${view.id}`}
             >
               {view.label}
@@ -67,7 +68,7 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
             onChange={(event) =>
               setHouseSystem(event.target.value as HouseSystem)
             }
-            className="rounded border border-black/15 px-2 py-1 dark:border-white/20"
+            className="rounded-md border border-border bg-surface px-2 py-1"
             data-testid="house-system-select"
           >
             <option value="P">Placidus</option>
@@ -77,19 +78,19 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
       </div>
 
       {loading && <p className="text-sm text-foreground/70">Loading chart…</p>}
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p className="text-sm text-danger">{error}</p>}
 
       {chart && !loading && !error && (
         <div className="flex flex-col gap-6">
           {(activeView === "north" || activeView === "south") && (
-            <div className="aspect-square max-w-md">
+            <Card className="aspect-square max-w-md">
               {activeView === "north" && (
                 <NorthIndianChart planets={chart.planets} />
               )}
               {activeView === "south" && (
                 <SouthIndianChart planets={chart.planets} />
               )}
-            </div>
+            </Card>
           )}
           {activeView === "dasha" && <DashaTimeline dashas={chart.dashas} />}
           {activeView === "kp" && <KPTable cusps={chart.kp_cusps} />}

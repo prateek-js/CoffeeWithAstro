@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { useState } from "react";
 
-import { SENTIMENT_LABEL, sentimentBadgeClass } from "@/lib/sentiment";
+import { Badge } from "@/components/ui/Badge";
+import { Button, buttonVariants } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { SENTIMENT_LABEL, sentimentBadgeVariant } from "@/lib/sentiment";
 import type { Sentiment } from "@/types/rule-builder";
 
 /**
@@ -63,46 +66,32 @@ export function RuleCard({ rule, canModify, onDeleted }: RuleCardProps) {
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-black/10 p-4 dark:border-white/15">
+    <Card className="flex flex-col gap-2">
       <div className="flex items-start justify-between gap-2">
         <h3 className="text-lg font-medium">{rule.name}</h3>
-        {rule.isAdminRule && (
-          <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800 dark:bg-blue-900/40 dark:text-blue-300">
-            Admin
-          </span>
-        )}
+        {rule.isAdminRule && <Badge variant="primary">Admin</Badge>}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <span className="rounded-full bg-black/5 px-2 py-0.5 text-xs font-medium text-foreground/80 dark:bg-white/10">
-          {rule.categoryName ?? "Uncategorized"}
-        </span>
-        <span className={sentimentBadgeClass(rule.sentiment)}>
+        <Badge variant="neutral">{rule.categoryName ?? "Uncategorized"}</Badge>
+        <Badge variant={sentimentBadgeVariant(rule.sentiment)}>
           {SENTIMENT_LABEL[rule.sentiment]}
-        </span>
+        </Badge>
         <span className="text-xs text-foreground/70">Strength: {rule.strength}</span>
       </div>
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p className="text-sm text-danger">{error}</p>}
 
       {canModify && (
         <div className="mt-1 flex gap-3">
-          <Link
-            href={`/dashboard/rules/${rule.id}/edit`}
-            className="text-sm underline underline-offset-4"
-          >
+          <Link href={`/dashboard/rules/${rule.id}/edit`} className={buttonVariants({ variant: "ghost", size: "sm" })}>
             Edit
           </Link>
-          <button
-            type="button"
-            onClick={handleDelete}
-            disabled={isDeleting}
-            className="text-sm text-red-600 underline underline-offset-4 disabled:opacity-50"
-          >
+          <Button type="button" variant="dangerGhost" size="sm" isLoading={isDeleting} onClick={handleDelete}>
             {isDeleting ? "Deleting..." : "Delete"}
-          </button>
+          </Button>
         </div>
       )}
-    </div>
+    </Card>
   );
 }

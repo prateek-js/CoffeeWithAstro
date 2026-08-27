@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { SENTIMENT_LABEL, sentimentBadgeClass } from "@/lib/sentiment";
+import { Badge } from "@/components/ui/Badge";
+import { Card } from "@/components/ui/Card";
+import { SectionHeading } from "@/components/ui/SectionHeading";
+import { SENTIMENT_LABEL, sentimentBadgeVariant } from "@/lib/sentiment";
 import { evaluateResultStorageKey, type MatchedRule, type StoredEvaluateResult } from "@/types/evaluate";
 
 export interface ResultsViewProps {
@@ -12,21 +15,17 @@ export interface ResultsViewProps {
 
 function MatchedRuleCard({ rule }: { rule: MatchedRule }) {
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-black/10 p-4 dark:border-white/15">
+    <Card className="flex flex-col gap-2">
       <div className="flex items-start justify-between gap-2">
         <h3 className="text-base font-medium">{rule.name}</h3>
-        {rule.is_admin_rule && (
-          <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800 dark:bg-blue-900/40 dark:text-blue-300">
-            Admin
-          </span>
-        )}
+        {rule.is_admin_rule && <Badge variant="primary">Admin</Badge>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <span className={sentimentBadgeClass(rule.sentiment)}>{SENTIMENT_LABEL[rule.sentiment]}</span>
+        <Badge variant={sentimentBadgeVariant(rule.sentiment)}>{SENTIMENT_LABEL[rule.sentiment]}</Badge>
         <span className="text-xs text-foreground/70">Strength: {rule.strength}</span>
       </div>
       <p className="text-sm text-foreground/80">{rule.summary}</p>
-    </div>
+    </Card>
   );
 }
 
@@ -64,7 +63,10 @@ export function ResultsView({ kundliId }: ResultsViewProps) {
     return (
       <p className="text-sm text-foreground/70">
         No results to show yet.{" "}
-        <Link href={`/dashboard/kundlis/${kundliId}/run-rules`} className="underline underline-offset-4">
+        <Link
+          href={`/dashboard/kundlis/${kundliId}/run-rules`}
+          className="text-primary underline underline-offset-4 hover:opacity-80"
+        >
           Run the rules first
         </Link>
         .
@@ -85,7 +87,7 @@ export function ResultsView({ kundliId }: ResultsViewProps) {
       ) : (
         categoryEntries.map(([categoryName, rules]) => (
           <section key={categoryName} className="flex flex-col gap-4">
-            <h2 className="text-lg font-semibold">{categoryName}</h2>
+            <SectionHeading as="h2" title={categoryName} />
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {[...rules]
                 .sort((a, b) => b.strength - a.strength)

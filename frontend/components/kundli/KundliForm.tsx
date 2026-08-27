@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type ChangeEvent, type FormEvent } from "react";
 
+import { Button } from "@/components/ui/Button";
 import {
   validateKundliInput,
   type KundliInput,
@@ -95,6 +96,8 @@ export function KundliForm({ mode, kundliId, initialValues }: KundliFormProps) {
     }
   }
 
+  const inputClassName = "rounded-md border border-border bg-surface px-3 py-2 text-foreground";
+
   return (
     <form onSubmit={handleSubmit} className="flex max-w-md flex-col gap-4">
       <div className="flex flex-col gap-1">
@@ -107,9 +110,9 @@ export function KundliForm({ mode, kundliId, initialValues }: KundliFormProps) {
           type="text"
           value={values.name}
           onChange={handleChange("name")}
-          className="rounded border border-black/15 px-3 py-2 dark:border-white/20"
+          className={inputClassName}
         />
-        {errors.name && <p className="text-sm text-red-600">{errors.name}</p>}
+        {errors.name && <p className="text-sm text-danger">{errors.name}</p>}
       </div>
 
       <div className="flex flex-col gap-1">
@@ -122,10 +125,10 @@ export function KundliForm({ mode, kundliId, initialValues }: KundliFormProps) {
           type="date"
           value={values.dateOfBirth}
           onChange={handleChange("dateOfBirth")}
-          className="rounded border border-black/15 px-3 py-2 dark:border-white/20"
+          className={inputClassName}
         />
         {errors.dateOfBirth && (
-          <p className="text-sm text-red-600">{errors.dateOfBirth}</p>
+          <p className="text-sm text-danger">{errors.dateOfBirth}</p>
         )}
       </div>
 
@@ -139,10 +142,10 @@ export function KundliForm({ mode, kundliId, initialValues }: KundliFormProps) {
           type="time"
           value={values.timeOfBirth}
           onChange={handleChange("timeOfBirth")}
-          className="rounded border border-black/15 px-3 py-2 dark:border-white/20"
+          className={inputClassName}
         />
         {errors.timeOfBirth && (
-          <p className="text-sm text-red-600">{errors.timeOfBirth}</p>
+          <p className="text-sm text-danger">{errors.timeOfBirth}</p>
         )}
       </div>
 
@@ -156,26 +159,22 @@ export function KundliForm({ mode, kundliId, initialValues }: KundliFormProps) {
           type="text"
           value={values.placeOfBirth}
           onChange={handleChange("placeOfBirth")}
-          className="rounded border border-black/15 px-3 py-2 dark:border-white/20"
+          className={inputClassName}
         />
         {errors.placeOfBirth && (
-          <p className="text-sm text-red-600">{errors.placeOfBirth}</p>
+          <p className="text-sm text-danger">{errors.placeOfBirth}</p>
         )}
       </div>
 
-      {submitError && <p className="text-sm text-red-600">{submitError}</p>}
+      {submitError && <p className="text-sm text-danger">{submitError}</p>}
 
-      <button
-        type="submit"
-        disabled={isSubmitting}
-        className="rounded bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-50"
-      >
+      <Button type="submit" isLoading={isSubmitting}>
         {isSubmitting
           ? "Saving..."
           : mode === "create"
             ? "Create kundli"
             : "Save changes"}
-      </button>
+      </Button>
     </form>
   );
 }

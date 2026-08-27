@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { KundliCard } from "@/components/kundli/KundliCard";
+import { buttonVariants } from "@/components/ui/Button";
+import { SectionHeading } from "@/components/ui/SectionHeading";
 import { prisma } from "@/lib/prisma";
 
 export default async function KundliListPage() {
@@ -18,15 +20,14 @@ export default async function KundliListPage() {
 
   return (
     <div className="flex flex-col gap-6 p-8">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Your kundlis</h1>
-        <Link
-          href="/dashboard/kundlis/new"
-          className="rounded bg-foreground px-4 py-2 text-sm font-medium text-background"
-        >
-          New kundli
-        </Link>
-      </div>
+      <SectionHeading
+        title="Your kundlis"
+        action={
+          <Link href="/dashboard/kundlis/new" className={buttonVariants()}>
+            New kundli
+          </Link>
+        }
+      />
 
       {kundlis.length === 0 ? (
         <p className="text-sm text-foreground/70">

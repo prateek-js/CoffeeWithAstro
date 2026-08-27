@@ -4,6 +4,8 @@ import { Handle, Position, type NodeProps } from "@xyflow/react";
 
 import { ConditionForm } from "@/components/rule-builder/ConditionForm";
 import { useRuleBuilderActions } from "@/components/rule-builder/RuleBuilderContext";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import type { RuleBuilderNode } from "@/hooks/useRuleBuilder";
 
 /**
@@ -17,22 +19,21 @@ export function LeafConditionNode({ id, data }: NodeProps<RuleBuilderNode>) {
   return (
     <div
       data-testid={`leaf-node-${id}`}
-      className="flex w-[280px] flex-col gap-2 rounded-lg border-2 border-emerald-600 bg-emerald-50 px-4 py-3 text-sm dark:bg-emerald-950"
+      className="flex w-[280px] flex-col gap-2 rounded-lg border-2 border-success bg-surface px-4 py-3 text-sm"
     >
       <Handle type="target" position={Position.Top} />
 
       <div className="flex items-center justify-between">
-        <span className="font-semibold tracking-wide text-emerald-700 dark:text-emerald-300">
-          Condition
-        </span>
-        <button
+        <Badge variant="success">Condition</Badge>
+        <Button
           type="button"
+          size="sm"
+          variant="dangerGhost"
           onClick={() => deleteNode(id)}
           aria-label="Delete node"
-          className="text-xs text-red-600 underline underline-offset-2"
         >
           Delete
-        </button>
+        </Button>
       </div>
 
       <ConditionForm

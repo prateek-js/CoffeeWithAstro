@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 
+import { Card } from "@/components/ui/Card";
 import type { DashaTree } from "@/types/chart";
 
 /**
@@ -15,39 +16,41 @@ export interface DashaTimelineProps {
 
 export function DashaTimeline({ dashas }: DashaTimelineProps) {
   return (
-    <table className="w-full text-left text-sm" data-testid="dasha-timeline">
-      <thead>
-        <tr className="border-b border-current/20">
-          <th className="py-1 pr-2 font-medium">Lord</th>
-          <th className="py-1 pr-2 font-medium">Start</th>
-          <th className="py-1 pr-2 font-medium">End</th>
-        </tr>
-      </thead>
-      <tbody>
-        {dashas.dashas.map((mahadasha) => (
-          <Fragment key={`maha-${mahadasha.lord}-${mahadasha.start_date}`}>
-            <tr
-              className="border-b border-current/10 font-semibold"
-              data-testid={`mahadasha-row-${mahadasha.lord}`}
-            >
-              <td className="py-1 pr-2">{mahadasha.lord}</td>
-              <td className="py-1 pr-2">{mahadasha.start_date}</td>
-              <td className="py-1 pr-2">{mahadasha.end_date}</td>
-            </tr>
-            {mahadasha.antardashas?.map((antardasha) => (
+    <Card className="overflow-x-auto p-0">
+      <table className="w-full text-left text-sm" data-testid="dasha-timeline">
+        <thead>
+          <tr className="border-b border-border">
+            <th className="px-4 py-2 font-medium">Lord</th>
+            <th className="px-4 py-2 font-medium">Start</th>
+            <th className="px-4 py-2 font-medium">End</th>
+          </tr>
+        </thead>
+        <tbody>
+          {dashas.dashas.map((mahadasha) => (
+            <Fragment key={`maha-${mahadasha.lord}-${mahadasha.start_date}`}>
               <tr
-                key={`antar-${mahadasha.lord}-${antardasha.lord}-${antardasha.start_date}`}
-                className="border-b border-current/10"
-                data-testid={`antardasha-row-${mahadasha.lord}-${antardasha.lord}`}
+                className="border-b border-border/60 font-semibold"
+                data-testid={`mahadasha-row-${mahadasha.lord}`}
               >
-                <td className="py-1 pr-2 pl-4">{antardasha.lord}</td>
-                <td className="py-1 pr-2">{antardasha.start_date}</td>
-                <td className="py-1 pr-2">{antardasha.end_date}</td>
+                <td className="px-4 py-2">{mahadasha.lord}</td>
+                <td className="px-4 py-2">{mahadasha.start_date}</td>
+                <td className="px-4 py-2">{mahadasha.end_date}</td>
               </tr>
-            ))}
-          </Fragment>
-        ))}
-      </tbody>
-    </table>
+              {mahadasha.antardashas?.map((antardasha) => (
+                <tr
+                  key={`antar-${mahadasha.lord}-${antardasha.lord}-${antardasha.start_date}`}
+                  className="border-b border-border/60"
+                  data-testid={`antardasha-row-${mahadasha.lord}-${antardasha.lord}`}
+                >
+                  <td className="px-4 py-2 pl-8">{antardasha.lord}</td>
+                  <td className="px-4 py-2">{antardasha.start_date}</td>
+                  <td className="px-4 py-2">{antardasha.end_date}</td>
+                </tr>
+              ))}
+            </Fragment>
+          ))}
+        </tbody>
+      </table>
+    </Card>
   );
 }
