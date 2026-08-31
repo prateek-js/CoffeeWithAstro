@@ -168,6 +168,46 @@ class TestHoraSequence:
         assert window.start == datetime(2026, 6, 21, 1, 0, 0)
         assert window.end == datetime(2026, 6, 21, 2, 0, 0)
 
+    @pytest.mark.parametrize(
+        "city, lat, lon",
+        [
+            ("Tokyo", 35.6895, 139.6917),
+            ("Sydney", -33.8688, 151.2093),
+        ],
+    )
+    def test_weekday_ruler_uses_local_calendar_date_east_of_utc(self, city, lat, lon):
+        """
+        Regression test: for locations east of UTC, local sunrise can fall on
+        the *next* UTC calendar date. The weekday seeding the Hora sequence
+        must come from the local calendar date at (lat, lon), not the UTC
+        date of the sunrise instant. 2026-09-07 is a Monday, whose ruler is
+        Moon; the UTC-date bug reported 'Sun'.
+        """
+        swe.set_ephe_path("./ephe")
+        geopos = (lon, lat, 0.0)
+        # For Tokyo/Sydney the sunrise of local Monday (Sept 7) falls on
+        # Sept 6 UT — search from one day earlier to capture it.
+        jd0 = swe.julday(2026, 9, 6, 0.0)
+        res, tret = swe.rise_trans(jd0, swe.SUN, swe.CALC_RISE, geopos)
+        assert res == 0
+        sunrise = self._jd_to_dt(tret[0])
+        now = sunrise + timedelta(minutes=5)
+
+        result = hora.get_current_hora(now, lat, lon)
+
+        assert result.weekday_ruler == "Moon"
+        assert result.planet == "Moon"  # first day hora is the weekday's ruler
+        assert result.is_day is True
+
+    @staticmethod
+    def _jd_to_dt(jd: float) -> datetime:
+        y, m, d, hour_frac = swe.revjul(jd)
+        hour = int(hour_frac)
+        minute_frac = (hour_frac - hour) * 60
+        minute = int(minute_frac)
+        second = int(round((minute_frac - minute) * 60))
+        return datetime(y, m, d, hour, minute, second)
+
 
 # ---------------------------------------------------------------------------
 # _current_dasha_lords unit tests
@@ -212,6 +252,12 @@ class TestCurrentDashaLords:
         # rather than raising.
         maha, antar = _current_dasha_lords(self.MAHADASHAS, datetime(2100, 1, 1))
         assert maha == "Venus"
+
+    def test_falls_back_to_first_period_before_tree_range(self):
+        # now before every mahadasha's start_date: falls back to the FIRST
+        # (nearest) period, not the last, per the docstring contract.
+        maha, antar = _current_dasha_lords(self.MAHADASHAS, datetime(1990, 1, 1))
+        assert (maha, antar) == ("Ketu", "Ketu")
 
 
 # ---------------------------------------------------------------------------

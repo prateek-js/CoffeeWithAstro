@@ -181,23 +181,24 @@ def _current_dasha_lords(mahadashas: List[dict], now: datetime) -> tuple[str, st
     """
     now_date = now.date().isoformat()
 
-    chosen = mahadashas[0]
-    for maha in mahadashas:
-        if maha["start_date"] <= now_date < maha["end_date"]:
-            chosen = maha
-            break
-        chosen = maha  # fall through to last if now is beyond every window
+    def _select(chapters: List[dict]) -> dict:
+        # In-range match wins; otherwise clamp to the nearest boundary
+        # period — the first if ``now`` precedes the whole list, the last
+        # if ``now`` is beyond every window.
+        for chapter in chapters:
+            if chapter["start_date"] <= now_date < chapter["end_date"]:
+                return chapter
+        if now_date < chapters[0]["start_date"]:
+            return chapters[0]
+        return chapters[-1]
+
+    chosen = _select(mahadashas)
 
     antardashas = chosen.get("antardashas", [])
     if not antardashas:
         return chosen["lord"], chosen["lord"]
 
-    chosen_antar = antardashas[0]
-    for antar in antardashas:
-        if antar["start_date"] <= now_date < antar["end_date"]:
-            chosen_antar = antar
-            break
-        chosen_antar = antar
+    chosen_antar = _select(antardashas)
 
     return chosen["lord"], chosen_antar["lord"]
 

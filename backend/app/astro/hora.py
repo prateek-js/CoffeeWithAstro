@@ -157,13 +157,32 @@ def _sun_events(jd_reference: float, lat: float, lon: float, n_events: int) -> O
     return events
 
 
-def _fallback_hora_slots(now: datetime) -> List[dict]:
+def _local_mean_solar_weekday(jd_ut: float, lon: float) -> int:
+    """
+    Return the Python ``date.weekday()`` index (Monday=0 ... Sunday=6) of the
+    local mean solar calendar day at longitude ``lon`` for a UT Julian Day.
+
+    The weekday that seeds the Hora sequence is the weekday *experienced at
+    the location*, not the UTC calendar date of the sunrise instant. Local
+    mean solar time differs from UT by ``lon / 15`` hours (east positive),
+    so shifting the JD by ``lon / 360`` days before reading the calendar
+    date gives the local date.
+    """
+    year, month, day, _ = swe.revjul(jd_ut + lon / 360.0)
+    return datetime(year, month, day).weekday()
+
+
+def _fallback_hora_slots(now: datetime, lon: float = 0.0) -> List[dict]:
     """
     Equal-hour fallback for circumpolar latitudes: 24 one-hour slots per
-    UTC calendar day, first slot ruled by the weekday's own planet.
+    UTC calendar day, first slot ruled by the weekday's own planet —
+    using the local mean solar weekday at ``lon``, consistent with the
+    sunrise-anchored path.
     """
     day_start = datetime(now.year, now.month, now.day)
-    weekday_ruler = WEEKDAY_RULERS[day_start.weekday()]
+    jd_day_start = _naive_utc_to_jd(day_start)
+    weekday = _local_mean_solar_weekday(jd_day_start, lon)
+    weekday_ruler = WEEKDAY_RULERS[weekday]
     start_index = HORA_CHALDEAN_ORDER.index(weekday_ruler)
 
     slots = []
@@ -184,7 +203,7 @@ def _fallback_hora_slots(now: datetime) -> List[dict]:
     return slots
 
 
-def _build_hora_slots(events: List[tuple]) -> List[dict]:
+def _build_hora_slots(events: List[tuple], lon: float = 0.0) -> List[dict]:
     """
     Turn an alternating rise/set event list into a flat, chronologically
     ordered list of hora slot dicts, each carrying its assigned planet.
@@ -203,8 +222,12 @@ def _build_hora_slots(events: List[tuple]) -> List[dict]:
         if is_day:
             day_index += 1
             running_k = 0
-            day_start_dt = _jd_to_naive_utc(jd_a)
-            weekday_ruler = WEEKDAY_RULERS[day_start_dt.weekday()]
+            # Seed from the weekday experienced at the location (local mean
+            # solar date), not the UTC calendar date of the sunrise instant —
+            # for longitudes east of UTC the sunrise instant can fall on the
+            # previous UTC date while it is locally still "today".
+            weekday = _local_mean_solar_weekday(jd_a, lon)
+            weekday_ruler = WEEKDAY_RULERS[weekday]
             start_index = HORA_CHALDEAN_ORDER.index(weekday_ruler)
 
         duration = (jd_b - jd_a) / _HORAS_PER_PERIOD
@@ -245,9 +268,9 @@ def get_current_hora(now: datetime, lat: float, lon: float) -> HoraInfo:
 
     events = _sun_events(jd_now, lat, lon, n_events=4)
     if events is None:
-        slots = _fallback_hora_slots(now_naive)
+        slots = _fallback_hora_slots(now_naive, lon=lon)
     else:
-        slots = _build_hora_slots(events)
+        slots = _build_hora_slots(events, lon=lon)
 
     for slot in slots:
         if slot["start"] <= now_naive < slot["end"]:
@@ -314,9 +337,11 @@ def get_next_auspicious_window(
         # Circumpolar fallback: build enough equal-hour days to cover the search window.
         slots: List[dict] = []
         for day_offset in range(search_days + 1):
-            slots.extend(_fallback_hora_slots(now_naive + timedelta(days=day_offset)))
+            slots.extend(
+                _fallback_hora_slots(now_naive + timedelta(days=day_offset), lon=lon)
+            )
     else:
-        slots = _build_hora_slots(events)
+        slots = _build_hora_slots(events, lon=lon)
 
     for slot in slots:
         if slot["end"] <= now_naive:
