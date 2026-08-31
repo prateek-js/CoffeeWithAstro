@@ -99,6 +99,12 @@ export default async function KundliDetailPage({
         >
           Synastry
         </Link>
+        <Link
+          href={`/dashboard/kundlis/${kundli.id}/barista-chat`}
+          className="w-fit rounded border border-black/10 px-4 py-2 text-sm font-medium dark:border-white/15"
+        >
+          Barista Chat
+        </Link>
       </div>
     </div>
   );
