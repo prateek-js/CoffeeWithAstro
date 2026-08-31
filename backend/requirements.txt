@@ -6,6 +6,7 @@ sqlalchemy[asyncio]
 pydantic
 pydantic-settings
 httpx
+google-genai
 python-dotenv
 python-jose[cryptography]
 passlib

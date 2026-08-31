@@ -9,6 +9,12 @@ class Settings(BaseSettings):
     ALLOWED_ORIGINS: str = "http://localhost:3000"
     SECRET_KEY: str = "change-me-in-production"
 
+    # Google Gemini AI provider (Task 30). When GEMINI_API_KEY is unset the
+    # AI provider falls back to a deterministic canned response so local
+    # dev / CI never requires a live key.
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-2.0-flash"
+
     @field_validator("ALLOWED_ORIGINS", mode="before")
     @classmethod
     def parse_allowed_origins(cls, v: str) -> str:
