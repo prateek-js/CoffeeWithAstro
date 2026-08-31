@@ -12,6 +12,7 @@ from app.routers.admin import router as admin_router
 from app.routers.categories import router as categories_router
 from app.routers.chart import router as chart_router
 from app.routers.condition_types import router as condition_types_router
+from app.routers.daily_brew import router as daily_brew_router
 from app.routers.evaluate import router as evaluate_router
 from app.routers.rules import router as rules_router
 from app.routers.subscription import router as subscription_router
@@ -93,6 +94,7 @@ def create_app() -> FastAPI:
     app.include_router(subscription_router)
     app.include_router(admin_router)
     app.include_router(synastry_router)
+    app.include_router(daily_brew_router)
 
     return app
 
