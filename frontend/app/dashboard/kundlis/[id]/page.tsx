@@ -105,6 +105,12 @@ export default async function KundliDetailPage({
         >
           Barista Chat
         </Link>
+        <Link
+          href={`/dashboard/kundlis/${kundli.id}/coffee-reader`}
+          className="w-fit rounded border border-black/10 px-4 py-2 text-sm font-medium dark:border-white/15"
+        >
+          Coffee Reader
+        </Link>
       </div>
     </div>
   );
