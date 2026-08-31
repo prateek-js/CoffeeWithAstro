@@ -87,6 +87,18 @@ export default async function KundliDetailPage({
         >
           Run Rules
         </Link>
+        <Link
+          href={`/dashboard/kundlis/${kundli.id}/daily-brew`}
+          className="w-fit rounded border border-black/10 px-4 py-2 text-sm font-medium dark:border-white/15"
+        >
+          Daily Brew
+        </Link>
+        <Link
+          href={`/dashboard/kundlis/${kundli.id}/synastry`}
+          className="w-fit rounded border border-black/10 px-4 py-2 text-sm font-medium dark:border-white/15"
+        >
+          Synastry
+        </Link>
       </div>
     </div>
   );
