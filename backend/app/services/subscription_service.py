@@ -24,11 +24,20 @@ FREE_TIER = "FREE"
 PREMIUM_TIER = "PREMIUM"
 
 
-async def get_subscription(db: AsyncSession, user_id: str) -> Optional[Subscription]:
-    """Return the caller's Subscription row, or None if it doesn't exist yet."""
-    result = await db.execute(
-        select(Subscription).where(Subscription.user_id == user_id)
-    )
+async def get_subscription(
+    db: AsyncSession, user_id: str, *, for_update: bool = False
+) -> Optional[Subscription]:
+    """
+    Return the caller's Subscription row, or None if it doesn't exist yet.
+
+    With `for_update=True` the row is read with SELECT ... FOR UPDATE so a
+    subsequent read-modify-write (e.g. quota consumption) is serialized
+    against concurrent requests for the same user.
+    """
+    stmt = select(Subscription).where(Subscription.user_id == user_id)
+    if for_update:
+        stmt = stmt.with_for_update()
+    result = await db.execute(stmt)
     return result.scalar_one_or_none()
 
 

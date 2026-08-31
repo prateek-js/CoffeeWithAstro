@@ -87,13 +87,19 @@ class TestCheckAndConsumeQuota:
         assert sub.token_balance == 0
         assert sub.free_questions_used == 10
 
-    async def test_missing_subscription_row_treated_as_free_with_full_allowance(self):
+    async def test_missing_subscription_row_fails_closed_with_402(self):
+        # Fix iteration 1 Finding 1: a row-less user must never get a
+        # repeatable untracked free allowance — signIn (Task 20) creates
+        # the row, so absence here is an anomaly and we fail closed.
         db = _CapturingDB(None)
-        result = await ai_quota.check_and_consume_quota("user-1", db)
-        assert result.free_questions_remaining == ai_quota.FREE_QUESTIONS_LIMIT
-        assert result.token_balance == 0
-        # Helper never creates a Subscription row itself
-        assert db.captured_stmt is not None  # only the SELECT ran
+        with pytest.raises(HTTPException) as exc:
+            await ai_quota.check_and_consume_quota("user-1", db)
+        assert exc.value.status_code == 402
+        assert exc.value.detail == {"error": "quota_exhausted"}
+        # Helper never creates a Subscription row itself: only a SELECT ran
+        # and nothing was committed.
+        assert db.captured_stmt is not None
+        assert db.commit_count == 0
 
     async def test_state_change_is_committed_transactionally(self):
         sub = _make_subscription(free_questions_used=10, token_balance=2)

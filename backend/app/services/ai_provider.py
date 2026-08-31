@@ -12,7 +12,12 @@ reference prototype's `server.ts` pattern:
     raising, so local dev and CI never require a live API key.
 
 Callers decide how to interpret the returned string (JSON parsing,
-quota messaging, etc.).
+quota messaging, etc.). Degradation (no key configured, or the API call
+failed) is signalled by the `FALLBACK_MARKER` prefix — callers should
+check for it rather than serving canned content as if it were a real
+model response. Note also that `_extract_text` may return an empty
+string for a well-formed but empty Gemini response; callers must handle
+"" defensively.
 """
 from __future__ import annotations
 
