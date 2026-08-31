@@ -1,0 +1,470 @@
+"""
+Tests for the Barista Chat service (app/services/chat_service.py) and the
+POST /ai/chat endpoint (app/routers/ai_chat.py).
+
+Covers the Task 31 acceptance criteria:
+  - ownership enforcement (403 non-owner, 404 missing kundli)
+  - quota exhaustion short-circuits BEFORE the (mocked) AI call
+  - a successful call returns {reply, free_questions_remaining, token_balance}
+  - the system prompt contains real chart data, not placeholder text
+
+AI calls are mocked via ai_provider.generate_text; quota is mocked via
+ai_quota.check_and_consume_quota so tests are independent of DB quota state.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.services.ai_quota import QuotaResult
+
+
+def _override_authenticated_user():
+    from app.auth import UserContext
+
+    return UserContext(user_id="test-user-id", role="USER")
+
+
+# ---------------------------------------------------------------------------
+# Service-level tests (get_barista_reply)
+# ---------------------------------------------------------------------------
+
+class TestGetBaristaReply:
+    """Service-level tests with mocked chart, quota, and AI provider."""
+
+    def _make_db(self):
+        db = AsyncMock()
+        return db
+
+    @pytest.mark.asyncio
+    async def test_returns_reply_and_updated_quota_state(self):
+        from app.services import chat_service
+
+        fake_chart = {
+            "planets": [
+                {
+                    "name": "Sun",
+                    "sign_name": "Scorpio",
+                    "degree_in_sign": 28.33,
+                    "nakshatra_name": "Jyeshtha",
+                    "pada": 4,
+                },
+                {
+                    "name": "Moon",
+                    "sign_name": "Leo",
+                    "degree_in_sign": 10.5,
+                    "nakshatra_name": "Magha",
+                    "pada": 1,
+                },
+                {
+                    "name": "Ascendant",
+                    "sign_name": "Libra",
+                    "degree_in_sign": 5.0,
+                    "nakshatra_name": "Chitra",
+                    "pada": 3,
+                },
+            ],
+            "dashas": [],
+            "kp_significators": {"1": ["Sun", "Mars"], "10": ["Venus"]},
+        }
+        quota = QuotaResult(free_questions_remaining=7, token_balance=42)
+
+        with (
+            patch.object(
+                chat_service, "check_and_consume_quota", new_callable=AsyncMock,
+                return_value=quota,
+            ) as mock_quota,
+            patch.object(
+                chat_service, "generate_chart", new_callable=AsyncMock,
+                return_value=fake_chart,
+            ) as mock_chart,
+            patch.object(
+                chat_service, "generate_text", new_callable=AsyncMock,
+                return_value='{"reply": "Here is your reading, friend."}',
+            ) as mock_generate,
+        ):
+            result = await chat_service.get_barista_reply(
+                kundli_id="k-1",
+                message="What does my chart say about work?",
+                conversation_history=None,
+                user_id="test-user-id",
+                db=self._make_db(),
+                now=datetime(2026, 1, 1, 6, 0, 0),
+            )
+
+        assert result["reply"] == "Here is your reading, friend."
+        assert result["free_questions_remaining"] == 7
+        assert result["token_balance"] == 42
+
+        # Quota consumed before chart resolution and the AI call.
+        assert mock_quota.await_count == 1
+        assert mock_chart.await_count == 1
+        assert mock_generate.await_count == 1
+
+        # The system prompt must carry real chart data, not placeholders.
+        system_prompt = mock_generate.await_args.args[0]
+        assert "Scorpio" in system_prompt
+        assert "Jyeshtha" in system_prompt
+        assert "Leo" in system_prompt
+        assert "Magha" in system_prompt
+        assert "Libra" in system_prompt
+        assert "Barista" in system_prompt
+        # KP significators resolved from the real chart.
+        assert "Sun, Mars" in system_prompt or "Sun, Mars" in str(system_prompt)
+
+    @pytest.mark.asyncio
+    async def test_quota_exhausted_short_circuits_before_ai_call(self):
+        from fastapi import HTTPException
+
+        from app.services import chat_service
+
+        with (
+            patch.object(
+                chat_service, "check_and_consume_quota", new_callable=AsyncMock,
+                side_effect=HTTPException(
+                    status_code=402, detail={"error": "quota_exhausted"}
+                ),
+            ) as mock_quota,
+            patch.object(
+                chat_service, "generate_chart", new_callable=AsyncMock
+            ) as mock_chart,
+            patch.object(
+                chat_service, "generate_text", new_callable=AsyncMock
+            ) as mock_generate,
+        ):
+            with pytest.raises(HTTPException) as exc_info:
+                await chat_service.get_barista_reply(
+                    kundli_id="k-1",
+                    message="hi",
+                    conversation_history=None,
+                    user_id="test-user-id",
+                    db=self._make_db(),
+                )
+
+        assert exc_info.value.status_code == 402
+        assert exc_info.value.detail == {"error": "quota_exhausted"}
+        # No chart resolution and no AI provider call happened.
+        assert mock_chart.await_count == 0
+        assert mock_generate.await_count == 0
+
+    @pytest.mark.asyncio
+    async def test_non_json_model_output_is_served_as_raw_text(self):
+        from app.services import chat_service
+
+        fake_chart = {
+            "planets": [
+                {"name": "Sun", "sign_name": "Aries", "degree_in_sign": 1.0,
+                 "nakshatra_name": "Ashwini", "pada": 1},
+            ],
+            "dashas": [],
+            "kp_significators": {},
+        }
+        with (
+            patch.object(
+                chat_service, "check_and_consume_quota", new_callable=AsyncMock,
+                return_value=QuotaResult(free_questions_remaining=0, token_balance=5),
+            ),
+            patch.object(
+                chat_service, "generate_chart", new_callable=AsyncMock,
+                return_value=fake_chart,
+            ),
+            patch.object(
+                chat_service, "generate_text", new_callable=AsyncMock,
+                return_value="plain text, not JSON",
+            ),
+        ):
+            result = await chat_service.get_barista_reply(
+                kundli_id="k-1",
+                message="hi",
+                conversation_history=None,
+                user_id="test-user-id",
+                db=self._make_db(),
+            )
+
+        assert result["reply"] == "plain text, not JSON"
+
+    @pytest.mark.asyncio
+    async def test_user_prompt_includes_conversation_history(self):
+        from app.services import chat_service
+
+        fake_chart = {"planets": [], "dashas": [], "kp_significators": {}}
+        history = [
+            {"role": "user", "content": "first question"},
+            {"role": "assistant", "content": "first answer"},
+        ]
+        with (
+            patch.object(
+                chat_service, "check_and_consume_quota", new_callable=AsyncMock,
+                return_value=QuotaResult(free_questions_remaining=0, token_balance=5),
+            ),
+            patch.object(
+                chat_service, "generate_chart", new_callable=AsyncMock,
+                return_value=fake_chart,
+            ),
+            patch.object(
+                chat_service, "generate_text", new_callable=AsyncMock,
+                return_value='{"reply": "ok"}',
+            ) as mock_generate,
+        ):
+            await chat_service.get_barista_reply(
+                kundli_id="k-1",
+                message="second question",
+                conversation_history=history,
+                user_id="test-user-id",
+                db=self._make_db(),
+            )
+
+        import json
+
+        user_prompt = mock_generate.await_args.args[1]
+        payload = json.loads(user_prompt)
+        assert payload["message"] == "second question"
+        assert payload["conversation_history"][0]["content"] == "first question"
+        assert payload["conversation_history"][1]["role"] == "assistant"
+
+
+# ---------------------------------------------------------------------------
+# Prompt-construction unit tests
+# ---------------------------------------------------------------------------
+
+class TestPromptConstruction:
+    def test_summarize_chart_includes_sun_moon_ascendant_dasha_and_kp(self):
+        from datetime import timezone
+
+        from app.services.chat_service import _summarize_chart
+
+        chart = {
+            "planets": [
+                {"name": "Sun", "sign_name": "Scorpio", "degree_in_sign": 28.33,
+                 "nakshatra_name": "Jyeshtha", "pada": 4},
+                {"name": "Moon", "sign_name": "Leo", "degree_in_sign": 10.5,
+                 "nakshatra_name": "Magha", "pada": 1},
+                {"name": "Ascendant", "sign_name": "Libra", "degree_in_sign": 5.0,
+                 "nakshatra_name": "Chitra", "pada": 3},
+            ],
+            "dashas": [
+                {
+                    "lord": "Rahu",
+                    "start_date": "1900-01-01",
+                    "end_date": "2020-01-01",
+                    "antardashas": [],
+                },
+                {
+                    "lord": "Jupiter",
+                    "start_date": "2020-01-01",
+                    "end_date": "2036-01-01",
+                    "antardashas": [
+                        {
+                            "lord": "Venus",
+                            "start_date": "2025-01-01",
+                            "end_date": "2027-06-01",
+                        },
+                    ],
+                },
+            ],
+            "kp_significators": {"10": ["Sun", "Mars", "Venus"], "1": ["Moon"]},
+        }
+
+        summary = _summarize_chart(chart, datetime(2026, 8, 1, tzinfo=timezone.utc))
+
+        assert "Sun: Scorpio" in summary
+        assert "Jyeshtha" in summary
+        assert "Moon: Leo" in summary
+        assert "Magha" in summary
+        assert "Ascendant: Libra" in summary
+        assert "Jupiter Mahadasha" in summary
+        assert "Venus Antardasha" in summary
+        # Strongest house first among top-3 KP significators.
+        assert "house 10: Sun, Mars, Venus" in summary
+
+    def test_parse_reply_handles_fallback_canned_text(self):
+        from app.services.ai_provider import FALLBACK_MARKER
+        from app.services.chat_service import _parse_reply
+
+        canned = FALLBACK_MARKER + '\n{"fallback": true, "reply": "machine"}'
+        parsed = _parse_reply(canned)
+        # The marker prefix survives (callers can detect degradation) and the
+        # canned reply text is present in the served reply.
+        assert FALLBACK_MARKER in parsed
+        assert "machine" in parsed
+
+    def test_parse_reply_handles_empty_and_garbage(self):
+        from app.services.chat_service import _parse_reply
+
+        assert _parse_reply("") != ""
+        assert _parse_reply("}}}not json") == "}}}not json"
+
+
+# ---------------------------------------------------------------------------
+# Endpoint tests (POST /ai/chat)
+# ---------------------------------------------------------------------------
+
+class TestAiChatEndpoint:
+    def _make_kundli(self, kundli_id: str, owner: str = "test-user-id"):
+        kundli = MagicMock()
+        kundli.id = kundli_id
+        kundli.user_id = owner
+        return kundli
+
+    def _setup_overrides(self, app, kundli):
+        from app.auth import get_current_user
+        from app.database import get_db
+
+        async def mock_get_db():
+            db = AsyncMock()
+
+            async def mock_execute(stmt, *args, **kwargs):
+                mock_result = MagicMock()
+                mock_result.scalar_one_or_none.return_value = kundli
+                return mock_result
+
+            db.execute = mock_execute
+            yield db
+
+        app.dependency_overrides[get_db] = mock_get_db
+        app.dependency_overrides[get_current_user] = _override_authenticated_user
+
+    def _clear_overrides(self, app):
+        app.dependency_overrides = {}
+
+    def test_missing_kundli_returns_404(self):
+        from app.main import app
+
+        self._setup_overrides(app, kundli=None)
+        try:
+            client = TestClient(app, raise_server_exceptions=False)
+            response = client.post(
+                "/ai/chat",
+                json={"kundli_id": "missing-kundli", "message": "hello"},
+            )
+        finally:
+            self._clear_overrides(app)
+
+        assert response.status_code == 404
+
+    def test_non_owner_kundli_returns_403(self):
+        from app.main import app
+
+        kundli = self._make_kundli("k-a", owner="someone-else")
+        self._setup_overrides(app, kundli=kundli)
+        try:
+            client = TestClient(app, raise_server_exceptions=False)
+            response = client.post(
+                "/ai/chat",
+                json={"kundli_id": "k-a", "message": "hello"},
+            )
+        finally:
+            self._clear_overrides(app)
+
+        assert response.status_code == 403
+
+    def test_quota_exhausted_returns_402_without_ai_call(self):
+        from fastapi import HTTPException
+
+        from app.main import app
+
+        kundli = self._make_kundli("k-a")
+        self._setup_overrides(app, kundli=kundli)
+
+        with (
+            patch(
+                "app.services.chat_service.check_and_consume_quota",
+                new_callable=AsyncMock,
+                side_effect=HTTPException(
+                    status_code=402, detail={"error": "quota_exhausted"}
+                ),
+            ) as mock_quota,
+            patch(
+                "app.services.chat_service.generate_chart",
+                new_callable=AsyncMock,
+            ) as mock_chart,
+            patch(
+                "app.services.chat_service.generate_text",
+                new_callable=AsyncMock,
+            ) as mock_generate,
+        ):
+            try:
+                client = TestClient(app, raise_server_exceptions=False)
+                response = client.post(
+                    "/ai/chat",
+                    json={"kundli_id": "k-a", "message": "hello"},
+                )
+            finally:
+                self._clear_overrides(app)
+
+        assert response.status_code == 402
+        assert response.json()["detail"] == {"error": "quota_exhausted"}
+        # Quota short-circuited before chart resolution or the AI provider.
+        assert mock_quota.await_count == 1
+        assert mock_chart.await_count == 0
+        assert mock_generate.await_count == 0
+
+    def test_success_returns_reply_and_quota_state(self):
+        from app.main import app
+
+        kundli = self._make_kundli("k-a")
+        self._setup_overrides(app, kundli=kundli)
+
+        with patch(
+            "app.routers.ai_chat.get_barista_reply",
+            new_callable=AsyncMock,
+            return_value={
+                "reply": "Your Moon in Leo likes a strong brew.",
+                "free_questions_remaining": 8,
+                "token_balance": 3,
+            },
+        ) as mock_reply:
+            try:
+                client = TestClient(app, raise_server_exceptions=False)
+                response = client.post(
+                    "/ai/chat",
+                    json={
+                        "kundli_id": "k-a",
+                        "message": "Tell me about my Moon.",
+                        "conversation_history": [
+                            {"role": "user", "content": "Hi"},
+                            {"role": "assistant", "content": "Welcome back."},
+                        ],
+                    },
+                )
+            finally:
+                self._clear_overrides(app)
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["reply"] == "Your Moon in Leo likes a strong brew."
+        assert data["free_questions_remaining"] == 8
+        assert data["token_balance"] == 3
+
+        # History forwarded to the service.
+        kwargs = mock_reply.await_args.kwargs
+        assert kwargs["message"] == "Tell me about my Moon."
+        assert kwargs["conversation_history"] == [
+            {"role": "user", "content": "Hi"},
+            {"role": "assistant", "content": "Welcome back."},
+        ]
+        assert kwargs["user_id"] == "test-user-id"
+
+    def test_service_not_found_error_is_mapped_to_404(self):
+        from app.main import app
+
+        kundli = self._make_kundli("k-a")
+        self._setup_overrides(app, kundli=kundli)
+
+        with patch(
+            "app.routers.ai_chat.get_barista_reply",
+            new_callable=AsyncMock,
+            side_effect=ValueError("Kundli not found: k-a"),
+        ):
+            try:
+                client = TestClient(app, raise_server_exceptions=False)
+                response = client.post(
+                    "/ai/chat", json={"kundli_id": "k-a", "message": "hello"}
+                )
+            finally:
+                self._clear_overrides(app)
+
+        assert response.status_code == 404
