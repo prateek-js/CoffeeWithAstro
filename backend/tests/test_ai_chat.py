@@ -19,7 +19,21 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi.testclient import TestClient
 
+from app.astro.vedic import compute_vimshottari_dasha
 from app.services.ai_quota import QuotaResult
+
+
+def _real_dasha_tree() -> dict:
+    """
+    Build a genuine Vimshottari dasha tree via compute_vimshottari_dasha
+    (Nehru's chart: Moon at 108.1515° → Ashlesha), in the exact wrapper shape
+    chart_service.generate_chart puts under chart["dashas"]: {"dashas": [...]}.
+    Using the real producer shape locks the chart contract so a regression in
+    either the producer or the consumer fails loudly here.
+    """
+    return compute_vimshottari_dasha(
+        108.1515, datetime(1889, 11, 14, 18, 8, 37, tzinfo=None)
+    )
 
 
 def _override_authenticated_user():
@@ -67,7 +81,7 @@ class TestGetBaristaReply:
                     "pada": 3,
                 },
             ],
-            "dashas": [],
+            "dashas": _real_dasha_tree(),
             "kp_significators": {"1": ["Sun", "Mars"], "10": ["Venus"]},
         }
         quota = QuotaResult(free_questions_remaining=7, token_balance=42)
@@ -236,6 +250,16 @@ class TestPromptConstruction:
 
         from app.services.chat_service import _summarize_chart
 
+        # The dashas fixture is a REAL compute_vimshottari_dasha tree in the
+        # exact wrapper shape chart_service.generate_chart produces — this
+        # locks the chart contract (a regression in either side fails here).
+        tree = _real_dasha_tree()
+        # Cross-check the tree against the producer's own contract: a wrapper
+        # dict of 9 mahadashas, each with nested antardashas.
+        assert set(tree.keys()) == {"dashas"}
+        assert len(tree["dashas"]) == 9
+        assert all(entry.get("antardashas") for entry in tree["dashas"])
+
         chart = {
             "planets": [
                 {"name": "Sun", "sign_name": "Scorpio", "degree_in_sign": 28.33,
@@ -245,26 +269,7 @@ class TestPromptConstruction:
                 {"name": "Ascendant", "sign_name": "Libra", "degree_in_sign": 5.0,
                  "nakshatra_name": "Chitra", "pada": 3},
             ],
-            "dashas": [
-                {
-                    "lord": "Rahu",
-                    "start_date": "1900-01-01",
-                    "end_date": "2020-01-01",
-                    "antardashas": [],
-                },
-                {
-                    "lord": "Jupiter",
-                    "start_date": "2020-01-01",
-                    "end_date": "2036-01-01",
-                    "antardashas": [
-                        {
-                            "lord": "Venus",
-                            "start_date": "2025-01-01",
-                            "end_date": "2027-06-01",
-                        },
-                    ],
-                },
-            ],
+            "dashas": tree,
             "kp_significators": {"10": ["Sun", "Mars", "Venus"], "1": ["Moon"]},
         }
 
@@ -275,10 +280,29 @@ class TestPromptConstruction:
         assert "Moon: Leo" in summary
         assert "Magha" in summary
         assert "Ascendant: Libra" in summary
-        assert "Jupiter Mahadasha" in summary
-        assert "Venus Antardasha" in summary
+        # From the real Nehru tree: at 2026-08-01 the active period is
+        # Saturn Mahadasha, Jupiter Antardasha (verified against
+        # compute_vimshottari_dasha's own output).
+        assert "Saturn Mahadasha" in summary
+        assert "Jupiter Antardasha" in summary
         # Strongest house first among top-3 KP significators.
         assert "house 10: Sun, Mars, Venus" in summary
+
+    def test_summarize_chart_handles_missing_or_empty_dashas(self):
+        from datetime import timezone
+
+        from app.services.chat_service import _summarize_chart
+
+        # Empty wrapper dict and absent key must both degrade to "not
+        # available" rather than crash (mirrors the real pipeline's fallback).
+        for chart in (
+            {"planets": [], "dashas": {"dashas": []}, "kp_significators": {}},
+            {"planets": [], "kp_significators": {}},
+        ):
+            summary = _summarize_chart(
+                chart, datetime(2026, 8, 1, tzinfo=timezone.utc)
+            )
+            assert "Current Vimshottari dasha: not available" in summary
 
     def test_parse_reply_handles_fallback_canned_text(self):
         from app.services.ai_provider import FALLBACK_MARKER

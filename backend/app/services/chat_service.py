@@ -77,7 +77,10 @@ def _summarize_chart(chart: Dict[str, Any], now: datetime) -> str:
         else:
             lines.append(f"{label}: not available")
 
-    dashas = chart.get("dashas") or []
+    # The chart contract (chart_service.generate_chart → compute_vimshottari_dasha)
+    # carries "dashas" as a wrapper dict {"dashas": [...]}, the same shape
+    # daily_brew_service unwraps below.
+    dashas = (chart.get("dashas") or {}).get("dashas", [])
     mahadasha, antardasha = _current_dasha_lords(dashas, now) if dashas else (None, None)
     if mahadasha:
         lines.append(
