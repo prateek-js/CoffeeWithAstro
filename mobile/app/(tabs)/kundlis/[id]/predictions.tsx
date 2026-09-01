@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   ScrollView,
@@ -49,6 +49,9 @@ export default function PredictionsScreen() {
       if (!token || !id) return;
       setLoading(true);
       setError(null);
+      // Reset on each attempt so the upgrade prompt doesn't stick after a
+      // later successful fetch (e.g. quota replenished by a purchase).
+      setQuotaExhausted(false);
       try {
         setResult(await postPrediction(token, id, nextCategory, nextQuestion));
       } catch (err) {
@@ -66,20 +69,6 @@ export default function PredictionsScreen() {
     },
     [token, id],
   );
-
-  useEffect(() => {
-    // Auto-fetch the first prediction for the default category on mount —
-    // the deterministic transit scan is quota-free, so this costs nothing
-    // (only the AI narrative debits quota, mirroring web's
-    // PredictionView which waits for submit; mobile preloads the timeline
-    // so the real ingress list is visible immediately). Deferred via a
-    // microtask so no setState runs synchronously inside the effect body
-    // (react-hooks/set-state-in-effect).
-    const timer = setTimeout(() => {
-      void getPrediction(PREDICTION_CATEGORIES[0]);
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [getPrediction]);
 
   const onSubmit = useCallback(() => {
     if (loading) return;
