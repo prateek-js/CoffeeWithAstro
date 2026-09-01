@@ -9,6 +9,8 @@ const NAV_LINKS = [
   { href: "/admin/categories", label: "Categories" },
   { href: "/admin/rules", label: "All Rules" },
   { href: "/admin/users", label: "Users" },
+  { href: "/admin/verify", label: "Rule Verification" },
+  { href: "/admin/deployment", label: "Deployment Hub" },
 ];
 
 /**
