@@ -123,3 +123,35 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/*
+ * Print stylesheet for the Export Dossier feature (plan.md Task 36).
+ *
+ * `ExportDossierModal` renders the generated Markdown inside an element
+ * carrying the `.print-dossier` class. `window.print()` is the entire
+ * "export to PDF" mechanism (per NFR #7's Amendment 3 — no new
+ * PDF-generation dependency): the browser's own print-to-PDF flow does the
+ * rendering, so this block's only job is to hide everything on the page
+ * EXCEPT `.print-dossier` when printing, using the same
+ * visibility-toggling pattern as the reference prototype this task is
+ * modeled on (rather than `display: none`, which would also collapse the
+ * dossier's own layout if nested inside a hidden ancestor).
+ */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .print-dossier,
+  .print-dossier * {
+    visibility: visible;
+  }
+
+  .print-dossier {
+    position: absolute;
+    inset: 0;
+    padding: 1.5rem;
+    color: #000;
+    background: #fff;
+  }
+}

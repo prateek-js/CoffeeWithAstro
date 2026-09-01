@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { DesignSystemNavLink } from "@/components/chrome/DesignSystemNavLink";
 import { ThemeSwitcher } from "@/components/chrome/ThemeSwitcher";
 import { SubscriptionBadge } from "@/components/subscription/SubscriptionBadge";
 
@@ -19,6 +20,11 @@ import { SubscriptionBadge } from "@/components/subscription/SubscriptionBadge";
  * plan's acceptance criterion is explicit that it's "mounted in the
  * dashboard nav", and this is the only shared nav/chrome surface that
  * exists in the app so far.
+ *
+ * `DesignSystemNavLink` (plan.md Task 36) opens the Design System modal
+ * from here per that task's "modal opened from dashboard nav" acceptance
+ * criterion — not in Task 36's explicit file list, but the task's own
+ * instructions permit adding a minimal nav entry point using judgment.
  */
 export default function DashboardLayout({
   children,
@@ -32,6 +38,7 @@ export default function DashboardLayout({
           CoffeeWithAstro
         </Link>
         <div className="flex items-center gap-4">
+          <DesignSystemNavLink />
           <ThemeSwitcher />
           <SubscriptionBadge />
         </div>

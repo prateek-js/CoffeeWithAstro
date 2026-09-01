@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { DeleteKundliButton } from "@/components/kundli/DeleteKundliButton";
+import { ExportDossierButton } from "@/components/kundli/ExportDossierButton";
 import { prisma } from "@/lib/prisma";
 
 interface KundliDetailPageProps {
@@ -111,6 +112,7 @@ export default async function KundliDetailPage({
         >
           Coffee Reader
         </Link>
+        <ExportDossierButton kundliId={kundli.id} />
       </div>
     </div>
   );
