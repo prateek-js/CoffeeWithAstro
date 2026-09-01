@@ -77,7 +77,7 @@ export const SPEC_CATALOG: SpecEntry[] = [
       "Conversational astrology assistant with a barista persona. Free questions first, then token spend; quota exhaustion routes into the token purchase flow instead of an error.",
     apiBinding: [
       "POST /api/ai/chat (useBaristaChat)",
-      "GET /api/ai/quota (free questions + token balance)",
+      "Quota state (free_questions_remaining, token_balance) returned in each POST /api/ai/chat response body — no separate quota endpoint",
     ],
     propsSchema: [
       { name: "kundliId", type: "string", required: true, description: "Chat context kundli." },
@@ -91,7 +91,7 @@ export const SPEC_CATALOG: SpecEntry[] = [
       "On-demand category-scoped predictions (career, relationships, health, finances, spirituality) generated from the kundli, with a transit timeline and the same quota/token economics as Barista Chat.",
     apiBinding: [
       "POST /api/prediction (usePrediction)",
-      "GET /api/ai/quota (via QuotaCounter)",
+      "Quota state (free_questions_remaining, token_balance) returned in each POST /api/prediction response body — no separate quota endpoint",
     ],
     propsSchema: [
       { name: "kundliId", type: "string", required: true, description: "Kundli predictions are generated from." },
@@ -105,7 +105,7 @@ export const SPEC_CATALOG: SpecEntry[] = [
       "Upload a photo of a drank coffee cup and get a tasseography-style reading: detected symbols and an interpretation summary. The app's whimsical, image-driven differentiator.",
     apiBinding: [
       "POST /api/coffee-reading (multipart image upload, via useCoffeeReading)",
-      "GET /api/ai/quota (via QuotaCounter)",
+      "Quota state (free_questions_remaining, token_balance) returned in each POST /api/coffee-reading response body — no separate quota endpoint",
     ],
     propsSchema: [
       { name: "kundliId", type: "string", required: true, description: "Reading is attached to this kundli." },
