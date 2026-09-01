@@ -51,7 +51,7 @@ services:
       - DATABASE_URL=postgresql://astro_user:astro_password@postgres:5432/coffeewithastro_db
       - FASTAPI_BACKEND_URL=http://backend:8000
       - NEXTAUTH_URL=http://localhost:3000
-      - NEXTAUTH_SECRET=coffeewithastro_super_secret_jwt_key
+      - NEXTAUTH_SECRET=CHANGE_ME_reference_only_generate_your_own
     depends_on:
       - backend
       - postgres
