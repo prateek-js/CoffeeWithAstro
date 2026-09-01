@@ -11,6 +11,10 @@ export default function KundlisLayout() {
       <Stack.Screen name="[id]/run-rules" options={{ title: "Run Rules" }} />
       <Stack.Screen name="[id]/results" options={{ title: "Results" }} />
       <Stack.Screen name="[id]/ai-chat" options={{ title: "AI Assistant" }} />
+      {/* Task 39 */}
+      <Stack.Screen name="[id]/daily-brew" options={{ title: "Daily Brew" }} />
+      <Stack.Screen name="[id]/synastry" options={{ title: "Synastry" }} />
+      <Stack.Screen name="[id]/predictions" options={{ title: "Predictions" }} />
     </Stack>
   );
 }

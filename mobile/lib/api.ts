@@ -219,3 +219,136 @@ export interface SubscriptionData {
 export function getSubscription(token: string): Promise<SubscriptionData> {
   return requestJson<SubscriptionData>(`${WEB_API_URL}/api/subscription`, token);
 }
+
+// ---------------------------------------------------------------------------
+// Daily Brew / Synastry / Prediction — FastAPI, direct (Task 39)
+// ---------------------------------------------------------------------------
+
+/**
+ * GET /daily-brew/{kundli_id} — Task 28's deterministic roast profile.
+ * Mirrors `frontend/hooks/useDailyBrew.ts`'s `DailyBrewData` shape
+ * (snake_case, exactly as FastAPI's `DailyBrewResponse` serializes it).
+ * Note this is a **GET**, not a POST — the dispatch summary said POST, but
+ * the backend router (`backend/app/routers/daily_brew.py`) only defines
+ * GET.
+ */
+export interface DailyBrewData {
+  kundli_id: string;
+  generated_at: string;
+
+  sun_sign: string;
+  roast_archetype: string;
+  flavor_notes: string[];
+
+  moon_sign: string;
+  energy_weather: string;
+
+  mahadasha_lord: string;
+  antardasha_lord: string;
+  planetary_governor: string;
+
+  current_hora_planet: string;
+  current_hora_start: string;
+  current_hora_end: string;
+  hora_is_day: boolean;
+  hora_fallback: boolean;
+
+  auspicious_planet: string;
+  auspicious_window_start: string;
+  auspicious_window_end: string;
+  auspicious_window_is_current: boolean;
+}
+
+export function getDailyBrew(token: string, kundliId: string): Promise<DailyBrewData> {
+  return requestJson<DailyBrewData>(`${FASTAPI_URL}/daily-brew/${kundliId}`, token);
+}
+
+/**
+ * POST /synastry — Task 27's Ashta Koota (Guna Milan) computation between
+ * two of the caller's own kundlis (`{kundli_id_a, kundli_id_b}`), matching
+ * `frontend/hooks/useSynastry.ts`'s request shape.
+ */
+export interface SynastryFactor {
+  score: number;
+  max_score: number;
+  insight: string;
+}
+
+export interface SynastryMoon {
+  sign_name: string | null;
+  nakshatra_name: string | null;
+  pada: number | null;
+}
+
+export interface SynastryData {
+  kundli_id_a: string;
+  kundli_id_b: string;
+  moon_a: SynastryMoon;
+  moon_b: SynastryMoon;
+  breakdown: Record<string, SynastryFactor>;
+  total_score: number;
+  max_score: number;
+  percentage: number;
+}
+
+export function postSynastry(
+  token: string,
+  kundliIdA: string,
+  kundliIdB: string,
+): Promise<SynastryData> {
+  return requestJson<SynastryData>(`${FASTAPI_URL}/synastry`, token, {
+    method: "POST",
+    body: JSON.stringify({ kundli_id_a: kundliIdA, kundli_id_b: kundliIdB }),
+  });
+}
+
+/**
+ * POST /prediction — Task 33's Prediction Engine: the deterministic transit
+ * timeline (real ingress list) plus the quota-gated AI narrative. A 402
+ * `quota_exhausted` is thrown as `ApiError` and must be handled by the
+ * caller (mobile's `UpgradePrompt`, matching web's TokenPurchaseModal
+ * pattern — see `isQuotaExhausted`).
+ */
+export interface IngressEvent {
+  planet: string;
+  from_sign: string;
+  to_sign: string;
+  date: string;
+}
+
+export interface PredictionData {
+  kundli_id: string;
+  category: string;
+  narrative: string;
+  ingresses: IngressEvent[];
+  highlights: string[];
+  free_questions_remaining: number;
+  token_balance: number;
+}
+
+export function postPrediction(
+  token: string,
+  kundliId: string,
+  category: string,
+  question?: string,
+): Promise<PredictionData> {
+  return requestJson<PredictionData>(`${FASTAPI_URL}/prediction`, token, {
+    method: "POST",
+    body: JSON.stringify({
+      kundli_id: kundliId,
+      category,
+      ...(question?.trim() ? { question: question.trim() } : {}),
+    }),
+  });
+}
+
+/** True when an `ApiError` is FastAPI's 402 quota-exhausted response (`HTTPException` serializes as `{"detail": ...}`). */
+export function isQuotaExhausted(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status === 402 &&
+    typeof error.body === "object" &&
+    error.body !== null &&
+    String((error.body as Record<string, unknown>).detail ?? "").includes("quota_exhausted")
+  );
+}

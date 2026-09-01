@@ -12,20 +12,30 @@ import {
 
 import { listKundlis, type Kundli } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { ThemeSwitcherNative } from "@/components/chrome/ThemeSwitcherNative";
+import { useTheme } from "@/lib/theme";
 
 /**
  * Kundli list screen (Task 22 acceptance criterion: "Kundli list screen
- * shows all kundlis for the authenticated user"). Fetches via
+ * shows all kundlis for the authenticated user"; reskinned in Task 39 to
+ * pull every color from the active theme via `useTheme()`, matching the
+ * web reskin's token-driven palette — Task 25/26 parity). Fetches via
  * `GET /api/kundli` (`frontend/app/api/kundli/route.ts`), which already
  * scopes results to the caller (`where: { userId: session.user.id }`).
+ *
+ * The `ThemeSwitcherNative` pill-row in the header is the mobile home for
+ * the app-wide 4-theme switcher (Task 39).
  */
 export default function KundliListScreen() {
   const { token, user, signOut } = useAuth();
+  const { theme } = useTheme();
   const router = useRouter();
   const [kundlis, setKundlis] = useState<Kundli[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const styles = getStyles(theme.colors);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -53,14 +63,14 @@ export default function KundliListScreen() {
 
   if (loading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator />
+      <View style={[styles.center, { backgroundColor: theme.colors.background }]}>
+        <ActivityIndicator color={theme.colors.primary} />
       </View>
     );
   }
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
       <View style={styles.header}>
         <Text style={styles.headerText}>{user?.email}</Text>
         <TouchableOpacity onPress={signOut} testID="signout-button">
@@ -68,13 +78,21 @@ export default function KundliListScreen() {
         </TouchableOpacity>
       </View>
 
+      <ThemeSwitcherNative />
+
       {error && <Text style={styles.error}>{error}</Text>}
 
       <FlatList
         data={kundlis}
         keyExtractor={(item) => item.id}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-        contentContainerStyle={kundlis.length === 0 ? styles.emptyList : undefined}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={theme.colors.foreground}
+          />
+        }
+        contentContainerStyle={kundlis.length === 0 ? styles.emptyList : styles.list}
         ListEmptyComponent={
           <Text style={styles.emptyText}>
             No kundlis yet. Tap &quot;+ New Kundli&quot; to create your first one.
@@ -105,27 +123,32 @@ export default function KundliListScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, padding: 16, gap: 12 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  headerText: { fontSize: 13, opacity: 0.7 },
-  signOut: { color: "#dc2626", fontSize: 13, fontWeight: "600" },
-  error: { color: "#dc2626", fontSize: 13 },
-  row: {
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(0,0,0,0.1)",
-  },
-  rowTitle: { fontSize: 16, fontWeight: "600" },
-  rowSubtitle: { fontSize: 13, opacity: 0.7, marginTop: 2 },
-  emptyList: { flex: 1, alignItems: "center", justifyContent: "center" },
-  emptyText: { fontSize: 14, opacity: 0.6, textAlign: "center" },
-  newButton: {
-    backgroundColor: "#208AEF",
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: "center",
-  },
-  newButtonText: { color: "#fff", fontWeight: "600", fontSize: 15 },
-});
+const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
+  StyleSheet.create({
+    container: { flex: 1, padding: 16, gap: 12 },
+    center: { flex: 1, alignItems: "center", justifyContent: "center" },
+    header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+    headerText: { fontSize: 13, color: c.foreground, opacity: 0.7 },
+    signOut: { color: c.danger, fontSize: 13, fontWeight: "600" },
+    error: { color: c.danger, fontSize: 13 },
+    list: { gap: 8 },
+    row: {
+      paddingVertical: 12,
+      paddingHorizontal: 12,
+      borderRadius: 8,
+      backgroundColor: c.surface,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: c.border,
+    },
+    rowTitle: { fontSize: 16, fontWeight: "600", color: c.foreground },
+    rowSubtitle: { fontSize: 13, color: c.foreground, opacity: 0.7, marginTop: 2 },
+    emptyList: { flex: 1, alignItems: "center", justifyContent: "center" },
+    emptyText: { fontSize: 14, color: c.foreground, opacity: 0.6, textAlign: "center" },
+    newButton: {
+      backgroundColor: c.primary,
+      paddingVertical: 12,
+      borderRadius: 8,
+      alignItems: "center",
+    },
+    newButtonText: { color: c.primaryForeground, fontWeight: "600", fontSize: 15 },
+  });

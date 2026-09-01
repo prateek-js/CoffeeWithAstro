@@ -1,20 +1,40 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import {
+  ActivityIndicator,
+  Alert,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 
 import { deleteKundli, getKundli, type Kundli } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useTheme } from "@/lib/theme";
 
-/** Kundli detail screen (Task 22): view a single kundli and navigate to its chart. */
+/**
+ * Kundli detail screen (Task 22; reskinned in Task 39 with theme tokens —
+ * surfaces use `surface`/`border`, actions use `primary`, destructive uses
+ * `danger`, all following the web reskin's role mapping). View a single
+ * kundli and navigate to its chart, run-rules, AI assistant, and the three
+ * new Task 39 feature screens (Daily Brew, Synastry, Predictions).
+ */
 export default function KundliDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { token } = useAuth();
+  const { theme } = useTheme();
   const router = useRouter();
+
+  const c = theme.colors;
 
   const [kundli, setKundli] = useState<Kundli | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  const styles = getStyles(c);
 
   const load = useCallback(async () => {
     if (!token || !id) return;
@@ -62,92 +82,118 @@ export default function KundliDetailScreen() {
 
   if (loading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator />
+      <View style={[styles.center, { backgroundColor: c.background }]}>
+        <ActivityIndicator color={c.primary} />
       </View>
     );
   }
 
   if (error || !kundli) {
     return (
-      <View style={styles.center}>
+      <View style={[styles.center, { backgroundColor: c.background }]}>
         <Text style={styles.error}>{error ?? "Kundli not found."}</Text>
       </View>
     );
   }
 
+  const links: { label: string; route: string; testID: string }[] = [
+    {
+      label: "View Birth Chart",
+      route: `/(tabs)/kundlis/${kundli.id}/chart`,
+      testID: "view-chart-button",
+    },
+    {
+      label: "Run Rules",
+      route: `/(tabs)/kundlis/${kundli.id}/run-rules`,
+      testID: "run-rules-link",
+    },
+    {
+      label: "Daily Brew",
+      route: `/(tabs)/kundlis/${kundli.id}/daily-brew`,
+      testID: "daily-brew-link",
+    },
+    {
+      label: "Synastry",
+      route: `/(tabs)/kundlis/${kundli.id}/synastry`,
+      testID: "synastry-link",
+    },
+    {
+      label: "Predictions",
+      route: `/(tabs)/kundlis/${kundli.id}/predictions`,
+      testID: "predictions-link",
+    },
+    {
+      label: "Ask AI Assistant",
+      route: `/(tabs)/kundlis/${kundli.id}/ai-chat`,
+      testID: "ai-chat-link",
+    },
+  ];
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.name}>{kundli.name}</Text>
-      <View style={styles.field}>
-        <Text style={styles.label}>Date of birth</Text>
-        <Text style={styles.value}>{kundli.dateOfBirth.slice(0, 10)}</Text>
-      </View>
-      <View style={styles.field}>
-        <Text style={styles.label}>Time of birth</Text>
-        <Text style={styles.value}>{kundli.timeOfBirth}</Text>
-      </View>
-      <View style={styles.field}>
-        <Text style={styles.label}>Place of birth</Text>
-        <Text style={styles.value}>{kundli.placeOfBirth}</Text>
-      </View>
+    <View style={[styles.container, { backgroundColor: c.background }]}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text style={styles.name}>{kundli.name}</Text>
+        <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+          <View style={styles.field}>
+            <Text style={styles.label}>Date of birth</Text>
+            <Text style={styles.value}>{kundli.dateOfBirth.slice(0, 10)}</Text>
+          </View>
+          <View style={styles.field}>
+            <Text style={styles.label}>Time of birth</Text>
+            <Text style={styles.value}>{kundli.timeOfBirth}</Text>
+          </View>
+          <View style={styles.field}>
+            <Text style={styles.label}>Place of birth</Text>
+            <Text style={styles.value}>{kundli.placeOfBirth}</Text>
+          </View>
+        </View>
 
-      <TouchableOpacity
-        style={styles.button}
-        onPress={() => router.push(`/(tabs)/kundlis/${kundli.id}/chart`)}
-        testID="view-chart-button"
-      >
-        <Text style={styles.buttonText}>View Birth Chart</Text>
-      </TouchableOpacity>
+        {links.map(({ label, route, testID }) => (
+          <TouchableOpacity
+            key={testID}
+            style={styles.button}
+            onPress={() => router.push(route)}
+            testID={testID}
+          >
+            <Text style={styles.buttonText}>{label}</Text>
+          </TouchableOpacity>
+        ))}
 
-      {/* Task 23: discoverability links into the new run-rules/results and
-          AI-chat screens — without these, a user would have to type the
-          route directly. Mirrors the precedent Task 16 set on web for the
-          analogous gap (`frontend/app/dashboard/kundlis/[id]/page.tsx`'s
-          "Run Rules" link). */}
-      <TouchableOpacity
-        style={styles.button}
-        onPress={() => router.push(`/(tabs)/kundlis/${kundli.id}/run-rules`)}
-        testID="run-rules-link"
-      >
-        <Text style={styles.buttonText}>Run Rules</Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        style={styles.button}
-        onPress={() => router.push(`/(tabs)/kundlis/${kundli.id}/ai-chat`)}
-        testID="ai-chat-link"
-      >
-        <Text style={styles.buttonText}>Ask AI Assistant</Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        style={[styles.button, styles.deleteButton]}
-        onPress={onDelete}
-        disabled={deleting}
-        testID="delete-kundli-button"
-      >
-        <Text style={styles.buttonText}>{deleting ? "Deleting…" : "Delete Kundli"}</Text>
-      </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.button, styles.deleteButton]}
+          onPress={onDelete}
+          disabled={deleting}
+          testID="delete-kundli-button"
+        >
+          <Text style={styles.buttonText}>{deleting ? "Deleting…" : "Delete Kundli"}</Text>
+        </TouchableOpacity>
+      </ScrollView>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, padding: 16, gap: 16 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  name: { fontSize: 22, fontWeight: "700" },
-  field: { gap: 4 },
-  label: { fontSize: 12, opacity: 0.6 },
-  value: { fontSize: 16 },
-  error: { color: "#dc2626" },
-  button: {
-    backgroundColor: "#208AEF",
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: "center",
-    marginTop: 8,
-  },
-  deleteButton: { backgroundColor: "#dc2626" },
-  buttonText: { color: "#fff", fontWeight: "600", fontSize: 15 },
-});
+const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
+  StyleSheet.create({
+    container: { flex: 1 },
+    content: { padding: 16, gap: 12 },
+    center: { flex: 1, alignItems: "center", justifyContent: "center" },
+    name: { fontSize: 22, fontWeight: "700", color: c.foreground },
+    card: {
+      padding: 14,
+      borderRadius: 10,
+      borderWidth: StyleSheet.hairlineWidth,
+      gap: 10,
+    },
+    field: { gap: 2 },
+    label: { fontSize: 12, color: c.foreground, opacity: 0.6 },
+    value: { fontSize: 16, color: c.foreground },
+    error: { color: c.danger },
+    button: {
+      backgroundColor: c.primary,
+      paddingVertical: 12,
+      borderRadius: 8,
+      alignItems: "center",
+    },
+    deleteButton: { backgroundColor: c.danger },
+    buttonText: { color: c.primaryForeground, fontWeight: "600", fontSize: 15 },
+  });

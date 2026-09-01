@@ -11,6 +11,7 @@ import {
 
 import { fetchChart } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useTheme } from "@/lib/theme";
 import { DashaListNative } from "@/components/chart/DashaListNative";
 import { KPTableNative } from "@/components/chart/KPTableNative";
 import { NorthIndianChartNative } from "@/components/chart/NorthIndianChartNative";
@@ -27,11 +28,14 @@ const CHART_VIEWS: { id: ChartView; label: string }[] = [
 ];
 
 /**
- * Birth chart viewer (Task 22): North/South Indian chart toggle (SVG via
- * `react-native-svg`), Dasha list, and KP sublord table, all within a
- * single `ScrollView` — matching `frontend/components/chart/ChartTabs.tsx`'s
- * pattern of switching *views* being a purely local, non-fetching action;
- * only the house-system selector below re-fetches.
+ * Birth chart viewer (Task 22; reskinned in Task 39 — the view tabs and
+ * house-system selector now use the theme's `primary`/`surface`/`border`
+ * roles, matching the web reskin's ChartTabs presentation). North/South
+ * Indian chart toggle (SVG via `react-native-svg`), Dasha list, and KP
+ * sublord table, all within a single `ScrollView` — matching
+ * `frontend/components/chart/ChartTabs.tsx`'s pattern of switching *views*
+ * being a purely local, non-fetching action; only the house-system selector
+ * below re-fetches.
  *
  * Calls FastAPI directly via `fetchChart` (`mobile/lib/api.ts`) — see that
  * file's top-level doc comment for the known kundli-ownership-check gap
@@ -41,12 +45,17 @@ const CHART_VIEWS: { id: ChartView; label: string }[] = [
 export default function ChartScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { token } = useAuth();
+  const { theme } = useTheme();
+
+  const c = theme.colors;
 
   const [houseSystem, setHouseSystem] = useState<HouseSystem>("P");
   const [chart, setChart] = useState<ChartData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<ChartView>("north");
+
+  const styles = getStyles(c);
 
   const load = useCallback(async () => {
     if (!token || !id) return;
@@ -71,7 +80,10 @@ export default function ChartScreen() {
   }, [load]);
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <ScrollView
+      contentContainerStyle={styles.container}
+      style={{ backgroundColor: c.background }}
+    >
       <View style={styles.tabRow}>
         {CHART_VIEWS.map((view) => (
           <TouchableOpacity
@@ -93,7 +105,10 @@ export default function ChartScreen() {
           <TouchableOpacity
             key={system}
             onPress={() => setHouseSystem(system)}
-            style={[styles.houseSystemButton, houseSystem === system && styles.houseSystemButtonActive]}
+            style={[
+              styles.houseSystemButton,
+              houseSystem === system && styles.houseSystemButtonActive,
+            ]}
             testID={`house-system-${system}`}
           >
             <Text
@@ -108,7 +123,7 @@ export default function ChartScreen() {
         ))}
       </View>
 
-      {loading && <ActivityIndicator style={styles.spinner} />}
+      {loading && <ActivityIndicator style={styles.spinner} color={c.primary} />}
       {error && <Text style={styles.error}>{error}</Text>}
 
       {chart && !loading && !error && (
@@ -130,33 +145,36 @@ export default function ChartScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { padding: 16, gap: 16 },
-  tabRow: { flexDirection: "row", gap: 8 },
-  tab: {
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: "rgba(0,0,0,0.15)",
-  },
-  tabActive: { backgroundColor: "#208AEF", borderColor: "#208AEF" },
-  tabText: { fontSize: 13, fontWeight: "600" },
-  tabTextActive: { color: "#fff" },
-  houseSystemRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  houseSystemLabel: { fontSize: 13 },
-  houseSystemButton: {
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: "rgba(0,0,0,0.15)",
-  },
-  houseSystemButtonActive: { backgroundColor: "#111", borderColor: "#111" },
-  houseSystemButtonText: { fontSize: 12 },
-  houseSystemButtonTextActive: { color: "#fff" },
-  spinner: { marginTop: 24 },
-  error: { color: "#dc2626" },
-  content: { gap: 20 },
-  chartBox: { width: "100%", aspectRatio: 1, maxWidth: 420, alignSelf: "center" },
-});
+const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
+  StyleSheet.create({
+    container: { padding: 16, gap: 16 },
+    tabRow: { flexDirection: "row", gap: 8 },
+    tab: {
+      paddingVertical: 8,
+      paddingHorizontal: 12,
+      borderRadius: 6,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: c.border,
+      backgroundColor: c.surface,
+    },
+    tabActive: { backgroundColor: c.primary, borderColor: c.primary },
+    tabText: { fontSize: 13, fontWeight: "600", color: c.foreground },
+    tabTextActive: { color: c.primaryForeground },
+    houseSystemRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    houseSystemLabel: { fontSize: 13, color: c.foreground },
+    houseSystemButton: {
+      paddingVertical: 6,
+      paddingHorizontal: 10,
+      borderRadius: 6,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: c.border,
+      backgroundColor: c.surface,
+    },
+    houseSystemButtonActive: { backgroundColor: c.accent, borderColor: c.accent },
+    houseSystemButtonText: { fontSize: 12, color: c.foreground },
+    houseSystemButtonTextActive: { color: c.primaryForeground },
+    spinner: { marginTop: 24 },
+    error: { color: c.danger },
+    content: { gap: 20 },
+    chartBox: { width: "100%", aspectRatio: 1, maxWidth: 420, alignSelf: "center" },
+  });

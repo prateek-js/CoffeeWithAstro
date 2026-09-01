@@ -3,14 +3,20 @@ import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, View } from "react-native";
 
 import { AuthProvider, useAuth } from "@/lib/auth";
+import { ThemeProvider, useTheme } from "@/lib/theme";
 
 /**
- * Auth-gated root navigator (Task 22).
+ * Auth-gated root navigator (Task 22, themed in Task 39).
  *
  * `Stack.Protected`'s `guard` decides which top-level group is reachable:
  * signed-out users only ever see `(auth)`, signed-in users only `(tabs)` —
  * mirroring the web app's middleware-based route protection, but expressed
  * declaratively since Expo Router has no server middleware equivalent.
+ *
+ * Task 39 wraps the navigator in `ThemeProvider` (`mobile/lib/theme.ts`),
+ * so every screen can consume the active theme via `useTheme()` and the
+ * status bar follows the theme's light/dark scheme — all without a restart
+ * (Task 39 acceptance criterion 1).
  */
 function RootNavigator() {
   const { token, loading } = useAuth();
@@ -35,11 +41,18 @@ function RootNavigator() {
   );
 }
 
+function ThemedStatusBar() {
+  const { theme } = useTheme();
+  return <StatusBar style={theme.colorScheme === "dark" ? "light" : "dark"} />;
+}
+
 export default function RootLayout() {
   return (
-    <AuthProvider>
-      <StatusBar style="auto" />
-      <RootNavigator />
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <ThemedStatusBar />
+        <RootNavigator />
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
