@@ -143,15 +143,22 @@ export function ExportDossierModal({
   }
 
   return (
+    // NOTE: the overlay must NOT carry `print:hidden`. `display: none` on an
+    // ancestor removes all descendants from the print layout entirely, so the
+    // `@media print` visibility-toggle in `app/globals.css` could never
+    // restore `.print-dossier` (print / Save-as-PDF would come out blank).
+    // Instead, the modal chrome (backdrop, centering, card chrome, scroll
+    // clipping) is neutralized with print: variants below and globals.css
+    // repositions `.print-dossier` for the printed page.
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 print:hidden"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 print:static print:block print:overflow-visible print:bg-transparent print:p-0"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="export-dossier-modal-title"
-        className="flex max-h-[85vh] w-full max-w-2xl flex-col gap-4 rounded-lg border border-border bg-surface p-6 text-foreground shadow-lg"
+        className="flex max-h-[85vh] w-full max-w-2xl flex-col gap-4 rounded-lg border border-border bg-surface p-6 text-foreground shadow-lg print:max-h-none print:w-auto print:max-w-none print:border-0 print:bg-transparent print:p-0 print:shadow-none"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between">
@@ -178,7 +185,7 @@ export function ExportDossierModal({
 
         {state.status === "ready" && (
           <>
-            <div className="flex-1 overflow-y-auto rounded-md border border-border bg-surface-muted p-4">
+            <div className="flex-1 overflow-y-auto rounded-md border border-border bg-surface-muted p-4 print:overflow-visible print:rounded-none print:border-0 print:bg-transparent print:p-0">
               <pre className="print-dossier whitespace-pre-wrap text-sm">
                 {state.markdown}
               </pre>

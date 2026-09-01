@@ -136,6 +136,13 @@ body {
  * visibility-toggling pattern as the reference prototype this task is
  * modeled on (rather than `display: none`, which would also collapse the
  * dossier's own layout if nested inside a hidden ancestor).
+ *
+ * IMPORTANT: this pattern only works if NO ancestor of `.print-dossier`
+ * gets `display: none` at print time — `display: none` on an ancestor
+ * removes all descendants from the print layout and cannot be undone by
+ * these rules. The modal overlay/dialog in `ExportDossierModal` therefore
+ * uses `print:static` / `print:overflow-visible` / backdrop-neutralizing
+ * print variants instead of `print:hidden`.
  */
 @media print {
   body * {
