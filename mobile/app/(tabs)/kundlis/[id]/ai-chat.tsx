@@ -4,43 +4,40 @@ import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
 import { ChatInterface, type ChatMessage } from "@/components/ai/ChatInterface";
 import { UpgradePrompt } from "@/components/subscription/UpgradePrompt";
-import { getSubscription, type SubscriptionData } from "@/lib/api";
+import {
+  getSubscription,
+  isQuotaExhausted,
+  postAiChat,
+  type ChatHistoryMessage,
+  type SubscriptionData,
+} from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useTheme } from "@/lib/theme";
 import { FREE_AI_QUESTION_LIMIT } from "@/lib/config";
 
 /**
- * AI chart-assistant chat screen (Task 23 — "AI chart assistant" per
- * plan.md; the "Barista Astro AI" naming referenced in
- * memory/progress.md's Task 42 is a later chunk's rename/expansion, not
- * this task's scope). No real AI provider exists yet (Tasks 30/31): every
- * send appends the user's message and a fixed placeholder assistant reply,
- * "AI integration coming soon."
+ * Barista Chat screen (Task 40 — supersedes Task 23's placeholder).
  *
- * Token balance and tier are **real** data — fetched from
- * `GET /api/subscription` via `getSubscription` (`mobile/lib/api.ts`), the
- * same proxy route `frontend/components/subscription/SubscriptionBadge.tsx`
- * (Task 21) uses. Only the AI response itself is fabricated.
+ * Every send makes a **real** call to Task 31's `POST /ai/chat`
+ * (`backend/app/routers/ai_chat.py`) via `postAiChat` (`mobile/lib/api.ts`),
+ * passing the conversation history built from this screen's message list
+ * so the model sees prior turns. The reply and the response's updated
+ * `{free_questions_remaining, token_balance}` are rendered directly — no
+ * more UI-only counter simulation. The counter shown is the *remaining*
+ * free questions from the server, derived on load from
+ * `getSubscription`'s `freeQuestionsUsed` (same proxy route as before) and
+ * thereafter from each chat response's authoritative value.
  *
- * The free-questions-used counter and token decrement are **UI-only**:
- * there is no backend endpoint yet that debits tokens or increments
- * `free_questions_used` (that's Tasks 30/31), so nothing computed here is
- * ever sent to any API. Design decision (plan.md left this to engineer
- * judgment): the counter initializes from the real
- * `subscription.freeQuestionsUsed` on load (so a user who already has
- * real prior usage sees an accurate starting count), then increments in
- * local component state for each message sent during this screen visit.
- * It is **not** persisted (no `AsyncStorage`/`SecureStore` write) — closing
- * this screen, navigating away and back, or restarting the app re-fetches
- * the real, unaffected server value and the local counter starts over from
- * it. This "resets per screen visit" behavior is intentional: since the
- * decrement/increment here is a simulation with no backend truth to persist
- * against, persisting it locally would risk the mobile app's displayed
- * balance silently drifting from the real server value over time with no
- * way to reconcile until Tasks 30/31 land a real endpoint.
+ * Quota handling mirrors web's Barista Chat (Task 32) and mobile's
+ * Predictions screen (Task 39): a 402 `quota_exhausted` opens Task 23's
+ * `UpgradePrompt` banner instead of a generic error. 403/404 (ownership)
+ * surface as inline error text.
  */
 export default function AiChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { token } = useAuth();
+  const { theme } = useTheme();
+  const c = theme.colors;
 
   const [subscription, setSubscription] = useState<SubscriptionData | null>(null);
   const [loadingSubscription, setLoadingSubscription] = useState(true);
@@ -48,8 +45,11 @@ export default function AiChatScreen() {
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputValue, setInputValue] = useState("");
-  const [questionsAsked, setQuestionsAsked] = useState(0);
+  const [freeQuestionsRemaining, setFreeQuestionsRemaining] = useState<number | null>(null);
   const [tokenBalance, setTokenBalance] = useState(0);
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [quotaExhausted, setQuotaExhausted] = useState(false);
   const nextMessageId = useRef(0);
 
   useEffect(() => {
@@ -60,7 +60,9 @@ export default function AiChatScreen() {
       try {
         const data = await getSubscription(token);
         setSubscription(data);
-        setQuestionsAsked(data.freeQuestionsUsed);
+        setFreeQuestionsRemaining(
+          Math.max(FREE_AI_QUESTION_LIMIT - data.freeQuestionsUsed, 0),
+        );
         setTokenBalance(data.tokenBalance);
       } catch {
         setSubscriptionError("Failed to load your subscription. Token balance may be inaccurate.");
@@ -70,61 +72,96 @@ export default function AiChatScreen() {
     })();
   }, [token]);
 
-  const handleSend = useCallback(() => {
+  const handleSend = useCallback(async () => {
     const text = inputValue.trim();
-    if (!text) return;
+    if (!text || !token || !id || sending) return;
 
     nextMessageId.current += 1;
     const userMessage: ChatMessage = { id: `${id}-${nextMessageId.current}`, role: "user", text };
-
-    nextMessageId.current += 1;
-    const assistantMessage: ChatMessage = {
-      id: `${id}-${nextMessageId.current}`,
-      role: "assistant",
-      text: "AI integration coming soon.",
-    };
-
-    setMessages((prev) => [...prev, userMessage, assistantMessage]);
+    setMessages((prev) => [...prev, userMessage]);
     setInputValue("");
+    setSendError(null);
+    setQuotaExhausted(false);
+    setSending(true);
 
-    setQuestionsAsked((prev) => {
-      const next = prev + 1;
-      // UI-only simulation: once the free quota is exceeded, each further
-      // question "costs" 1 token from the displayed balance. This is never
-      // charged against any real backend balance — see this screen's top
-      // doc comment.
-      if (next > FREE_AI_QUESTION_LIMIT) {
-        setTokenBalance((balance) => Math.max(balance - 1, 0));
+    // Conversation history = every turn before this message, in order.
+    const conversationHistory: ChatHistoryMessage[] = messages.map((m) => ({
+      role: m.role,
+      content: m.text,
+    }));
+
+    try {
+      const response = await postAiChat(token, id, text, conversationHistory);
+      nextMessageId.current += 1;
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `${id}-${nextMessageId.current}`,
+          role: "assistant",
+          text: response.reply,
+        },
+      ]);
+      // The server's authoritative quota state — not a local simulation.
+      setFreeQuestionsRemaining(response.free_questions_remaining);
+      setTokenBalance(response.token_balance);
+    } catch (err) {
+      nextMessageId.current += 1;
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `${id}-${nextMessageId.current}`,
+          role: "assistant",
+          text: "Sorry — the Barista couldn't answer right now. Please try again.",
+        },
+      ]);
+      if (isQuotaExhausted(err)) {
+        // 402 quota_exhausted → upgrade flow, not a generic error
+        // (same pattern as the Predictions screen / web TokenPurchaseModal).
+        setQuotaExhausted(true);
+      } else if (err instanceof Error && "status" in err) {
+        const status = (err as { status: number }).status;
+        setSendError(
+          status === 403
+            ? "You do not have access to this kundli."
+            : status === 404
+              ? "Kundli not found."
+              : null,
+        );
       }
-      return next;
-    });
-  }, [inputValue, id]);
-
-  const quotaReached = questionsAsked >= FREE_AI_QUESTION_LIMIT;
+    } finally {
+      setSending(false);
+    }
+  }, [inputValue, token, id, sending, messages]);
 
   return (
-    <View style={styles.container}>
-      <View style={styles.statusBar} testID="ai-chat-status-bar">
+    <View style={[styles.container, { backgroundColor: c.background }]}>
+      <View style={[styles.statusBar, { borderBottomColor: c.border }]} testID="ai-chat-status-bar">
         {loadingSubscription ? (
-          <ActivityIndicator size="small" />
+          <ActivityIndicator size="small" color={c.primary} />
         ) : (
           <>
-            <Text style={styles.statusText}>{subscription?.tier ?? "FREE"}</Text>
-            <Text style={styles.statusText} testID="ai-chat-token-balance">
+            <Text style={[styles.statusText, { color: c.foreground }]}>
+              {subscription?.tier ?? "FREE"}
+            </Text>
+            <Text style={[styles.statusText, { color: c.foreground }]} testID="ai-chat-token-balance">
               {tokenBalance} tokens
             </Text>
-            <Text style={styles.statusText} testID="ai-chat-question-counter">
-              {Math.min(questionsAsked, FREE_AI_QUESTION_LIMIT)}/{FREE_AI_QUESTION_LIMIT} free questions
+            <Text
+              style={[styles.statusText, { color: c.foreground }]}
+              testID="ai-chat-question-counter"
+            >
+              {freeQuestionsRemaining ?? FREE_AI_QUESTION_LIMIT} free questions left
             </Text>
           </>
         )}
       </View>
-      {subscriptionError && <Text style={styles.error}>{subscriptionError}</Text>}
+      {subscriptionError && <Text style={[styles.error, { color: c.danger }]}>{subscriptionError}</Text>}
+      {sendError && <Text style={[styles.error, { color: c.danger }]}>{sendError}</Text>}
 
-      {quotaReached && (
+      {quotaExhausted && (
         <UpgradePrompt
           title="Free questions used up"
-          message={`You've used all ${FREE_AI_QUESTION_LIMIT} free questions. Further questions use tokens from your balance — buy more any time.`}
+          message="You've used all your free AI questions and token balance. Buy more tokens to keep chatting with the Barista."
           testID="ai-chat-upgrade-prompt"
         />
       )}
@@ -133,7 +170,10 @@ export default function AiChatScreen() {
         messages={messages}
         inputValue={inputValue}
         onChangeInput={setInputValue}
-        onSend={handleSend}
+        onSend={() => {
+          void handleSend();
+        }}
+        sendDisabled={sending}
       />
     </View>
   );
@@ -147,9 +187,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(0,0,0,0.1)",
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   statusText: { fontSize: 12, fontWeight: "600", opacity: 0.8 },
-  error: { color: "#dc2626", fontSize: 12, paddingHorizontal: 16, paddingTop: 4 },
+  error: { fontSize: 12, paddingHorizontal: 16, paddingTop: 4 },
 });

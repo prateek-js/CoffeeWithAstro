@@ -37,6 +37,13 @@ function RootNavigator() {
       <Stack.Protected guard={!!token}>
         <Stack.Screen name="(tabs)" />
       </Stack.Protected>
+      {/* Task 40: top-level chrome routes (non-tab, authenticated alongside
+          the tabs group — the design-system reference and the Export
+          Dossier modal's host entry live here, mirroring web's
+          `app/design-system/page.tsx` placement). */}
+      <Stack.Protected guard={!!token}>
+        <Stack.Screen name="design-system" options={{ headerShown: true, title: "Design System" }} />
+      </Stack.Protected>
     </Stack>
   );
 }

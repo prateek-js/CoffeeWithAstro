@@ -80,6 +80,18 @@ export default function KundliListScreen() {
 
       <ThemeSwitcherNative />
 
+      {/* Task 40: native chrome-parity entry points, matching web's
+          dashboard-nav placement of the Design System modal. */}
+      <View style={styles.chromeRow}>
+        <TouchableOpacity
+          style={styles.chromeLink}
+          onPress={() => router.push("/design-system")}
+          testID="design-system-link"
+        >
+          <Text style={styles.chromeLinkText}>Design System</Text>
+        </TouchableOpacity>
+      </View>
+
       {error && <Text style={styles.error}>{error}</Text>}
 
       <FlatList
@@ -130,6 +142,15 @@ const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
     header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
     headerText: { fontSize: 13, color: c.foreground, opacity: 0.7 },
     signOut: { color: c.danger, fontSize: 13, fontWeight: "600" },
+    chromeRow: { flexDirection: "row", gap: 8 },
+    chromeLink: {
+      paddingVertical: 8,
+      paddingHorizontal: 12,
+      borderRadius: 8,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: c.border,
+    },
+    chromeLinkText: { color: c.foreground, fontSize: 13, fontWeight: "500" },
     error: { color: c.danger, fontSize: 13 },
     list: { gap: 8 },
     row: {

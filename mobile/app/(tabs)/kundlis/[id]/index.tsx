@@ -127,6 +127,11 @@ export default function KundliDetailScreen() {
       route: `/(tabs)/kundlis/${kundli.id}/ai-chat`,
       testID: "ai-chat-link",
     },
+    {
+      label: "Coffee Cup Reader",
+      route: `/(tabs)/kundlis/${kundli.id}/coffee-reader`,
+      testID: "coffee-reader-link",
+    },
   ];
 
   return (

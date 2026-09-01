@@ -342,6 +342,98 @@ export function postPrediction(
   });
 }
 
+/**
+ * POST /ai/chat — Task 31's Barista Chat. Request `{kundli_id, message,
+ * conversation_history?}` (see `backend/app/schemas/ai_chat.py`); response
+ * carries the reply plus the updated quota state. A 402 `quota_exhausted`
+ * (or 403/404) is thrown as `ApiError` — the caller must handle
+ * `isQuotaExhausted` and show the `UpgradePrompt` (mobile parity with web).
+ */
+export interface ChatHistoryMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface ChatResponseData {
+  reply: string;
+  free_questions_remaining: number;
+  token_balance: number;
+}
+
+export function postAiChat(
+  token: string,
+  kundliId: string,
+  message: string,
+  conversationHistory?: ChatHistoryMessage[],
+): Promise<ChatResponseData> {
+  return requestJson<ChatResponseData>(`${FASTAPI_URL}/ai/chat`, token, {
+    method: "POST",
+    body: JSON.stringify({
+      kundli_id: kundliId,
+      message,
+      ...(conversationHistory?.length ? { conversation_history: conversationHistory } : {}),
+    }),
+  });
+}
+
+/**
+ * POST /coffee-reading — Task 34's Coffee Cup Reader: multipart upload of
+ * `kundli_id` (form field) + an image file (JPEG/PNG, ≤5MB — 422 on
+ * violation), answered with the vision model's tasseography reading plus
+ * the updated quota state. The image is memory-only end to end: it is read
+ * into a local `blob:` URI by expo-image-picker, read into a `Uint8Array`
+ * here, and never persisted anywhere on the device.
+ */
+export interface CoffeeSymbolReading {
+  symbol: string;
+  meaning: string;
+}
+
+export interface CoffeeReadingData {
+  kundli_id: string;
+  symbols: CoffeeSymbolReading[];
+  summary: string;
+  free_questions_remaining: number;
+  token_balance: number;
+}
+
+export function postCoffeeReading(
+  token: string,
+  kundliId: string,
+  imageUri: string,
+  mimeType: "image/jpeg" | "image/png",
+  fileName: string,
+): Promise<CoffeeReadingData> {
+  // RN's FormData uses `{ uri, name, type }` for file parts — same shape
+  // the web proxy's multipart upload uses. `requestJson` would set a
+  // JSON Content-Type header, so this call uses raw `fetch` instead to let
+  // RN generate the multipart boundary automatically.
+  const formData = new FormData();
+  formData.append("kundli_id", kundliId);
+  // RN's Blob-less FormData file part — the standard expo-image-picker →
+  // multipart upload pattern (uri + name + type).
+  formData.append("image", {
+    uri: imageUri,
+    name: fileName,
+    type: mimeType,
+  } as unknown as Blob);
+
+  return fetch(`${FASTAPI_URL}/coffee-reading`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: formData,
+  }).then(async (response) => {
+    if (response.status === 401) {
+      onUnauthorized?.();
+    }
+    const body = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new ApiError(response.status, body);
+    }
+    return body as CoffeeReadingData;
+  });
+}
+
 /** True when an `ApiError` is FastAPI's 402 quota-exhausted response (`HTTPException` serializes as `{"detail": ...}`). */
 export function isQuotaExhausted(error: unknown): boolean {
   return (
