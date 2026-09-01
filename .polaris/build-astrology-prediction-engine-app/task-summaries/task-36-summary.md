@@ -50,3 +50,25 @@ Two independent, always-available product features — neither admin-gated, neit
 
 - `ExportDossierModal`'s matched-rules section depends on `sessionStorage` populated by Task 16's `RunRulesForm`; if a user has never run rule evaluation for a kundli in the current browser session (or cleared storage), the dossier correctly falls back to the "no rule evaluation results are available yet" note rather than fabricating data — this is expected behavior per the client-side-only persistence design established in Task 16, not a gap in this task.
 - The color placeholders in `design-tokens.ts` remain unchanged (per that file's own docstring, they're pending final Figma mockups) — the Design System view intentionally surfaces those placeholder values as-is rather than proposing new ones, consistent with the "don't over-polish" guidance for this task.
+
+## Fix Iteration 2
+
+**Commit:** `b759cd6` — fixes review iter 1 Critical F1 (blank print output).
+
+### What changed
+- `frontend/components/chrome/ExportDossierModal.tsx` — removed `print:hidden` from the modal overlay (it was an ancestor of `.print-dossier`; `display: none` at print time stripped all descendants from the print layout, making "Print / Save as PDF" print a blank page). Replaced with print variants that neutralize the modal chrome instead:
+  - Overlay: `print:static print:block print:overflow-visible print:bg-transparent print:p-0`.
+  - Dialog card: `print:max-h-none print:w-auto print:max-w-none print:border-0 print:bg-transparent print:p-0 print:shadow-none`.
+  - Scroll-clipping container: `print:overflow-visible print:rounded-none print:border-0 print:bg-transparent print:p-0`.
+  Added a code comment documenting why the overlay must not carry `print:hidden` (ancestor `display: none` cannot be counteracted by the visibility-toggle).
+- `frontend/app/globals.css` — no rule changes; extended the print-block docstring to state the invariant the pattern depends on (no ancestor of `.print-dossier` may be `display: none` at print time) so a future editor doesn't reintroduce the bug. The `.print-dossier { position: absolute; inset: 0; ... }` rule repositions the content for the printed page as before.
+- `frontend/components/chrome/ExportDossierModal.test.tsx` (new) — regression test pinning the print-layout contract: (1) the ready state renders the dossier inside a `.print-dossier` element, (2) the overlay's className contains no `print:hidden`, contains the neutralizing `print:static`/`print:overflow-visible` variants, and contains the `.print-dossier` content as a DOM descendant.
+
+### Why this approach
+The reviewer offered two directions (neutralize at print vs. portal). Neutralizing in place is the smallest change — no portal restructuring, no change to the modal's interaction code, and it keeps the existing `@media print` visibility-toggle pattern in globals.css working as designed. Verification was done against the actual DOM: the overlay and dialog are plain siblings/ancestors of `.print-dossier` (no React portal), so print-variant neutralization is sufficient.
+
+### Verification
+- `npx tsc --noEmit` — PASS
+- `npm test` — PASS: 30 suites / 196 tests (up from 29/194; +1 new suite, +2 new tests), all green
+- `npm run build` — PASS
+- No changes to dossier.ts, DesignSystemModal, design tokens, backend, or `.polaris/` state. Non-blocking reviewer suggestions (UTC dasha nuance, typography literals) intentionally not addressed per scope.

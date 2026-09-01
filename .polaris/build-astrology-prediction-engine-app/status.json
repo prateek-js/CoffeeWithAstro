@@ -14,7 +14,7 @@
     "planning": { "status": "completed" },
     "implementation": {
       "status": "in_progress",
-      "currentTask": 35,
+      "currentTask": 40,
       "totalTasks": 42,
       "deferredTasks": {
         "18": "Sequenced last per plan.md — depends on Tasks 3, 9, 16, 17, 19-24, 29, 32, 35, 37, 38, 40. Implement after Task 40, before Task 41 (which is a placeholder, not implemented)."
@@ -54,12 +54,12 @@
         "32": { "status": "completed", "review": { "status": "approved", "iterations": 1 } },
         "33": { "status": "completed", "review": { "status": "approved", "iterations": 1 } },
         "34": { "status": "completed", "review": { "status": "approved", "iterations": 1 } },
-        "35": { "status": "in_progress", "review": { "status": "pending", "iterations": 1 } },
-        "36": { "status": "pending" },
-        "37": { "status": "pending" },
-        "38": { "status": "pending" },
-        "39": { "status": "pending" },
-        "40": { "status": "pending" },
+        "35": { "status": "completed", "review": { "status": "approved", "iterations": 1 } },
+        "36": { "status": "completed", "review": { "status": "approved", "iterations": 2 } },
+        "37": { "status": "completed", "review": { "status": "approved", "iterations": 2 } },
+        "38": { "status": "completed", "review": { "status": "approved", "iterations": 1 } },
+        "39": { "status": "completed", "review": { "status": "approved", "iterations": 2 } },
+        "40": { "status": "in_progress", "review": { "status": "pending", "iterations": 1 } },
         "41": { "status": "pending" },
         "42": { "status": "pending" }
       }
