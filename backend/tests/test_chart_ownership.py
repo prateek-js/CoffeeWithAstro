@@ -1,0 +1,161 @@
+"""
+Tests for chart-endpoint ownership enforcement (Task 38).
+
+Gap closed: GET /chart/{kundli_id} and GET /divisional/{kundli_id}/{chart}
+previously checked kundli existence but not ownership, so any authenticated
+user could read another user's charts. They now follow the same
+404-before-403 convention as the other ownership-checked routers
+(prediction.py, ai_chat.py):
+  - 404 for a genuinely nonexistent kundli
+  - 403 when the kundli exists but belongs to a different user
+
+DB/auth mocking follows the test_chart_service.py pattern:
+app.dependency_overrides for get_current_user / get_db on TestClient
+checks, with a lightweight fake AsyncSession returning pre-configured
+results per query.
+"""
+from __future__ import annotations
+
+from unittest.mock import AsyncMock, MagicMock, patch
+
+from fastapi.testclient import TestClient
+
+
+def _make_kundli(user_id: str, kundli_id: str = "kundli-b"):
+    kundli = MagicMock()
+    kundli.id = kundli_id
+    kundli.user_id = user_id
+    return kundli
+
+
+class _FakeResult:
+    def __init__(self, value):
+        self._value = value
+
+    def scalar_one_or_none(self):
+        return self._value
+
+
+class _FakeDB:
+    """Fake AsyncSession returning a scripted sequence of query results."""
+
+    def __init__(self, *results):
+        self._results = list(results)
+
+    async def execute(self, stmt):
+        return _FakeDB._Result(self._results.pop(0))
+
+    class _Result:
+        def __init__(self, value):
+            self._value = value
+
+        def scalar_one_or_none(self):
+            return self._value
+
+
+def _override(user_id: str, db):
+    from app.auth import get_current_user
+    from app.database import get_db
+    from app.main import app
+
+    app.dependency_overrides[get_current_user] = lambda: type(
+        "UC", (), {"user_id": user_id, "role": "USER"}
+    )()
+    app.dependency_overrides[get_db] = _fake_get_db_factory(db)
+
+
+def _fake_get_db_factory(db):
+    async def _fake_get_db():
+        yield db
+
+    return _fake_get_db
+
+
+def _clear():
+    from app.main import app
+
+    app.dependency_overrides = {}
+
+
+class TestChartOwnership:
+    """Cross-user attempts: User A's token against User B's kundli."""
+
+    def test_get_chart_returns_403_for_non_owner(self):
+        from app.main import app
+
+        db = _FakeDB(_make_kundli(user_id="user-b", kundli_id="kundli-b"))
+        _override("user-a", db)
+        try:
+            client = TestClient(app, raise_server_exceptions=False)
+            response = client.get("/chart/kundli-b")
+        finally:
+            _clear()
+
+        assert response.status_code == 403
+        assert "does not belong" in response.json()["detail"]
+
+    def test_get_divisional_returns_403_for_non_owner(self):
+        from app.main import app
+
+        db = _FakeDB(_make_kundli(user_id="user-b", kundli_id="kundli-b"))
+        _override("user-a", db)
+        try:
+            client = TestClient(app, raise_server_exceptions=False)
+            response = client.get("/divisional/kundli-b/D9")
+        finally:
+            _clear()
+
+        assert response.status_code == 403
+        assert "does not belong" in response.json()["detail"]
+
+    def test_get_chart_returns_404_for_nonexistent_kundli(self):
+        from app.main import app
+
+        db = _FakeDB(None)
+        _override("user-a", db)
+        try:
+            client = TestClient(app, raise_server_exceptions=False)
+            response = client.get("/chart/no-such-kundli")
+        finally:
+            _clear()
+
+        assert response.status_code == 404
+
+    def test_get_divisional_returns_404_for_nonexistent_kundli(self):
+        from app.main import app
+
+        db = _FakeDB(None)
+        _override("user-a", db)
+        try:
+            client = TestClient(app, raise_server_exceptions=False)
+            response = client.get("/divisional/no-such-kundli/D9")
+        finally:
+            _clear()
+
+        assert response.status_code == 404
+
+
+class TestChartOwnershipAdminRole:
+    """
+    Admins are NOT granted cross-kundli chart access by this check —
+    chart ownership is strictly per-owner (matching prediction.py /
+    ai_chat.py, which make no role exception). Documented via test.
+    """
+
+    def test_admin_gets_403_for_other_users_kundli(self):
+        from app.auth import get_current_user
+        from app.database import get_db
+        from app.main import app
+
+        db = _FakeDB(_make_kundli(user_id="user-b", kundli_id="kundli-b"))
+        app.dependency_overrides[get_current_user] = lambda: type(
+            "UC", (), {"user_id": "admin-1", "role": "ADMIN"}
+        )()
+        app.dependency_overrides[get_db] = _fake_get_db_factory(db)
+        try:
+            client = TestClient(app, raise_server_exceptions=False)
+            response = client.get("/chart/kundli-b")
+        finally:
+            _clear()
+
+        assert response.status_code == 403

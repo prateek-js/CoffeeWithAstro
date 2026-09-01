@@ -65,3 +65,14 @@ class RuleResponse(RuleBase):
     is_admin_rule: bool
     created_at: datetime
     updated_at: datetime
+
+
+class RuleRedactedResponse(RuleResponse):
+    """
+    Response shape for GET /rules and GET /rules/{id} with
+    `condition_tree` made `Optional` (default `None`) so it can be
+    redacted for admin rules when the caller is not an admin — see
+    app/routers/rules.py. Mirrors evaluate.py's EvaluatedRuleResponse.
+    """
+
+    condition_tree: Optional[Dict[str, Any]] = None

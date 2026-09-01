@@ -86,12 +86,18 @@ async def get_chart(
 
     If no cache entry exists, generates the chart fresh.
     Returns 404 if the kundli does not exist.
+    Returns 403 if the kundli belongs to another user.
     """
     # Check if kundli exists
     result = await db.execute(select(Kundli).where(Kundli.id == kundli_id))
     kundli = result.scalar_one_or_none()
     if kundli is None:
         raise HTTPException(status_code=404, detail=f"Kundli not found: {kundli_id}")
+    if kundli.user_id != user.user_id:
+        raise HTTPException(
+            status_code=403,
+            detail=f"Kundli {kundli_id} does not belong to the requesting user",
+        )
 
     # Try to find the most recent cache entry for this kundli + house_system
     cache_result = await db.execute(
@@ -147,12 +153,18 @@ async def get_divisional_chart(
 
     Returns 404 if the kundli does not exist or no cache exists.
     Returns 404 if the requested chart_name is not in the cached data.
+    Returns 403 if the kundli belongs to another user.
     """
     # Check kundli exists
     kundli_result = await db.execute(select(Kundli).where(Kundli.id == kundli_id))
     kundli = kundli_result.scalar_one_or_none()
     if kundli is None:
         raise HTTPException(status_code=404, detail=f"Kundli not found: {kundli_id}")
+    if kundli.user_id != user.user_id:
+        raise HTTPException(
+            status_code=403,
+            detail=f"Kundli {kundli_id} does not belong to the requesting user",
+        )
 
     # Fetch most recent natal cache entry
     cache_result = await db.execute(

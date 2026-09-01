@@ -19,15 +19,21 @@ not configured).
 """
 from __future__ import annotations
 
-from typing import List
+from typing import Any, List
 
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import UserContext, get_current_user
 from app.database import get_db
-from app.schemas.rule import RuleCreate, RuleResponse, RuleUpdate
+from app.schemas.rule import (
+    RuleCreate,
+    RuleRedactedResponse,
+    RuleResponse,
+    RuleUpdate,
+)
 from app.services import rule_service
+from app.services.rule_service import ADMIN_ROLE
 
 router = APIRouter(tags=["rules"])
 
@@ -42,7 +48,20 @@ async def post_rule(
     return await rule_service.create_rule(db, user, data)
 
 
-@router.get("/rules", response_model=List[RuleResponse])
+def _redact(rule: Any, user: UserContext) -> RuleRedactedResponse:
+    """
+    Build the caller-visible response for one rule, nulling `condition_tree`
+    when the rule is an admin rule and the caller is not an admin
+    (requirements.md #19a) — the same pattern POST /evaluate uses via
+    evaluate._serialize_rule.
+    """
+    data = RuleResponse.model_validate(rule).model_dump()
+    if rule.is_admin_rule and user.role != ADMIN_ROLE:
+        data["condition_tree"] = None
+    return RuleRedactedResponse(**data)
+
+
+@router.get("/rules", response_model=List[RuleRedactedResponse])
 async def get_rules(
     user: UserContext = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -52,11 +71,15 @@ async def get_rules(
 
     Non-admin User: own rules + all admin rules.
     Admin: every rule in the system.
+
+    `condition_tree` is redacted (null) for admin rules when the caller
+    is not an ADMIN — see this module's `_redact`.
     """
-    return await rule_service.list_rules(db, user)
+    rules = await rule_service.list_rules(db, user)
+    return [_redact(rule, user) for rule in rules]
 
 
-@router.get("/rules/{rule_id}", response_model=RuleResponse)
+@router.get("/rules/{rule_id}", response_model=RuleRedactedResponse)
 async def get_rule(
     rule_id: str,
     user: UserContext = Depends(get_current_user),
@@ -70,8 +93,11 @@ async def get_rule(
     rule) — see rule_service's module docstring "Existence-leak design
     decision" note for why this deliberately matches the 403 that
     PATCH/DELETE return for the identical scenario, instead of using 404.
+
+    `condition_tree` is redacted (null) for admin rules when the caller
+    is not an ADMIN — see this module's `_redact`.
     """
-    return await rule_service.get_rule_for_user(db, user, rule_id)
+    return _redact(await rule_service.get_rule_for_user(db, user, rule_id), user)
 
 
 @router.patch("/rules/{rule_id}", response_model=RuleResponse)

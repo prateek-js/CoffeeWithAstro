@@ -956,3 +956,95 @@ class TestCategoriesEndpoint:
         assert response.status_code == 200
         body = response.json()
         assert {c["slug"] for c in body} == {"career", "marriage"}
+
+
+# ---------------------------------------------------------------------------
+# condition_tree redaction on GET /rules and GET /rules/{id} (Task 38)
+# ---------------------------------------------------------------------------
+#
+# requirements.md #19a: admin rules' condition trees are never exposed to
+# end users. Task 14's POST /evaluate redacted via EvaluatedRuleResponse /
+# _serialize_rule; Task 38 applies the same pattern to GET /rules and
+# GET /rules/{id} via RuleRedactedResponse / routers.rules._redact.
+
+class TestRuleConditionTreeRedaction:
+    def _override(self, db, role: str, user_id: str):
+        from app.auth import get_current_user
+        from app.database import get_db
+        from app.main import app
+
+        app.dependency_overrides[get_current_user] = _override_user(
+            role, user_id=user_id
+        )
+        app.dependency_overrides[get_db] = _mock_get_db_factory(db)
+        return app
+
+    def _clear(self):
+        from app.main import app
+
+        app.dependency_overrides = {}
+
+    def test_get_rules_redacts_admin_rule_tree_for_non_admin(self):
+        admin_rule = _make_rule(rule_id="admin-rule", user_id="admin-1", is_admin_rule=True)
+        own_rule = _make_rule(rule_id="own-rule", user_id="user-1", is_admin_rule=False)
+        db = _CapturingDB(scalars_return=[admin_rule, own_rule])
+        app = self._override(db, "USER", user_id="user-1")
+        try:
+            response = TestClient(app, raise_server_exceptions=False).get("/rules")
+        finally:
+            self._clear()
+
+        assert response.status_code == 200
+        body = {r["id"]: r for r in response.json()}
+        assert body["admin-rule"]["condition_tree"] is None
+        assert body["own-rule"]["condition_tree"] == {"type": "AND", "children": []}
+
+    def test_get_rules_keeps_admin_rule_tree_for_admin_caller(self):
+        admin_rule = _make_rule(rule_id="admin-rule", user_id="admin-1", is_admin_rule=True)
+        db = _CapturingDB(scalars_return=[admin_rule])
+        app = self._override(db, "ADMIN", user_id="admin-1")
+        try:
+            response = TestClient(app, raise_server_exceptions=False).get("/rules")
+        finally:
+            self._clear()
+
+        assert response.status_code == 200
+        assert response.json()[0]["condition_tree"] == {"type": "AND", "children": []}
+
+    def test_get_rule_by_id_redacts_admin_rule_tree_for_non_admin(self):
+        admin_rule = _make_rule(rule_id="admin-rule", user_id="admin-1", is_admin_rule=True)
+        db = _CapturingDB(scalar_one_or_none_return=admin_rule)
+        app = self._override(db, "USER", user_id="user-1")
+        try:
+            response = TestClient(app, raise_server_exceptions=False).get("/rules/admin-rule")
+        finally:
+            self._clear()
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["is_admin_rule"] is True
+        assert body["condition_tree"] is None
+
+    def test_get_rule_by_id_keeps_admin_rule_tree_for_admin_caller(self):
+        admin_rule = _make_rule(rule_id="admin-rule", user_id="admin-1", is_admin_rule=True)
+        db = _CapturingDB(scalar_one_or_none_return=admin_rule)
+        app = self._override(db, "ADMIN", user_id="admin-1")
+        try:
+            response = TestClient(app, raise_server_exceptions=False).get("/rules/admin-rule")
+        finally:
+            self._clear()
+
+        assert response.status_code == 200
+        assert response.json()["condition_tree"] == {"type": "AND", "children": []}
+
+    def test_get_rule_by_id_keeps_tree_for_non_admin_own_user_rule(self):
+        own_rule = _make_rule(rule_id="own-rule", user_id="user-1", is_admin_rule=False)
+        db = _CapturingDB(scalar_one_or_none_return=own_rule)
+        app = self._override(db, "USER", user_id="user-1")
+        try:
+            response = TestClient(app, raise_server_exceptions=False).get("/rules/own-rule")
+        finally:
+            self._clear()
+
+        assert response.status_code == 200
+        assert response.json()["condition_tree"] == {"type": "AND", "children": []}
