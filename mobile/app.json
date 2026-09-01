@@ -9,7 +9,11 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
-      "bundleIdentifier": "com.coffeewithastro.mobile"
+      "bundleIdentifier": "com.coffeewithastro.mobile",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Allows the app to use the camera to capture a photo of a coffee cup for a reading.",
+        "NSPhotoLibraryUsageDescription": "Allows the app to select a coffee cup photo from your photo library for a reading."
+      }
     },
     "android": {
       "package": "com.coffeewithastro.mobile",
@@ -31,8 +35,7 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
-      ],
-      "expo-sharing"
+      ]
     ],
     "experiments": {
       "typedRoutes": true

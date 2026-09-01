@@ -10,6 +10,7 @@ import {
   View,
 } from "react-native";
 
+import { ExportDossierModalNative } from "@/components/chrome/ExportDossierModalNative";
 import { deleteKundli, getKundli, type Kundli } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
@@ -33,6 +34,7 @@ export default function KundliDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
 
   const styles = getStyles(c);
 
@@ -163,6 +165,21 @@ export default function KundliDetailScreen() {
             <Text style={styles.buttonText}>{label}</Text>
           </TouchableOpacity>
         ))}
+
+        {/* Export Dossier entry (Task 40 fix) — mirrors web's
+            `ExportDossierButton` placement on the kundli detail page. */}
+        <TouchableOpacity
+          style={styles.button}
+          onPress={() => setExportOpen(true)}
+          testID="export-dossier-button"
+        >
+          <Text style={styles.buttonText}>Export Dossier</Text>
+        </TouchableOpacity>
+        <ExportDossierModalNative
+          kundliId={kundli.id}
+          isOpen={exportOpen}
+          onClose={() => setExportOpen(false)}
+        />
 
         <TouchableOpacity
           style={[styles.button, styles.deleteButton]}
