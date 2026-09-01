@@ -29,7 +29,7 @@ export function SynastryView({ kundliId }: SynastryViewProps) {
   } = useSynastry(kundliId);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div data-spec-id="synastry" data-spec-label="Synastry (Ashta Koota)" className="flex flex-col gap-6">
       {partnersLoading && (
         <p className="text-sm text-foreground/70">Loading your kundlis…</p>
       )}

@@ -31,7 +31,9 @@ export function Card({ hoverable = false, className = "", children, ...rest }: C
   const hover = hoverable ? " transition-colors hover:border-primary/60 hover:shadow-md" : "";
 
   return (
-    <div className={`${base}${hover} ${className}`.trim()} {...rest}>
+    // `lofi-target` opts this primitive into the lo-fi dashed treatment
+    // (app/globals.css's [data-fidelity="lo-fi"] block, plan.md Task 37).
+    <div className={`lofi-target ${base}${hover} ${className}`.trim()} {...rest}>
       {children}
     </div>
   );

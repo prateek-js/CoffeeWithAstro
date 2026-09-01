@@ -46,7 +46,7 @@ export function ChatInterface({ kundliId }: ChatInterfaceProps) {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div data-spec-id="barista-chat" data-spec-label="Barista Chat" className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <QuotaCounter
           freeQuestionsRemaining={quota?.freeQuestionsRemaining ?? null}

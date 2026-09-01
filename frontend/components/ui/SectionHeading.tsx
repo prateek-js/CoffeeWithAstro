@@ -25,7 +25,7 @@ export function SectionHeading({ title, subtitle, action, as = "h1", className =
   const Heading = as;
 
   return (
-    <div className={`flex items-center justify-between gap-4 ${className}`.trim()}>
+    <div className={`lofi-target flex items-center justify-between gap-4 ${className}`.trim()}>
       <div className="flex flex-col gap-1">
         <Heading className={SIZE_CLASSES[as]}>{title}</Heading>
         {subtitle && <p className="text-sm text-foreground/70">{subtitle}</p>}

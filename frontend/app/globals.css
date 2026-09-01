@@ -162,3 +162,75 @@ body {
     background: #fff;
   }
 }
+
+/*
+ * Fidelity mode treatment (plan.md Task 37).
+ *
+ * `FidelityProvider` (lib/fidelity-provider.tsx) sets `data-fidelity` on
+ * <html>; only the admin-gated `FidelityToggle` can change it, so end
+ * users always see the plain "hi-fi" rendering (no attribute-driven
+ * treatment — these selectors simply never match for them).
+ *
+ *   - lo-fi: the reference prototype's dashed-border "wireframe" treatment.
+ *     Every element carrying the `.lofi-target` class (Task 26's UI
+ *     primitives: Card, Button, Badge, SectionHeading) or any element with
+ *     a `data-spec-id` attribute (the Task 29/32/33/35 screen orchestrators
+ *     and other annotated surfaces) gets a dashed outline plus its spec
+ *     name. Pure CSS keyed off the root attribute — no per-component JS.
+ *
+ *   - mid-fi: the real rendering with a subtle amber review cue, so
+ *     screenshots taken while a surface is being evaluated are
+ *     self-describing.
+ */
+[data-fidelity="lo-fi"] .lofi-target,
+[data-fidelity="lo-fi"] [data-spec-id] {
+  outline: 1px dashed var(--border);
+  outline-offset: -1px;
+  border-radius: 4px;
+}
+
+[data-fidelity="lo-fi"] [data-spec-id]::before {
+  content: attr(data-spec-label);
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0 4px;
+  border-radius: 0 0 4px 0;
+  background: var(--surface-muted);
+  color: var(--foreground);
+  opacity: 0.75;
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 10px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+[data-spec-id] {
+  position: relative;
+}
+
+[data-fidelity="mid-fi"] [data-spec-id] {
+  outline: 1px solid color-mix(in srgb, var(--warning) 50%, transparent);
+  outline-offset: -1px;
+}
+
+/* Hide the spec label annotation outside lo-fi mode (e.g. a leftover
+ * attribute on a component under hi-fi/mid-fi). */
+[data-fidelity="hi-fi"] [data-spec-id]::before,
+[data-fidelity="mid-fi"] [data-spec-id]::before {
+  display: none;
+}
+
+@media print {
+  [data-fidelity] .lofi-target,
+  [data-fidelity] [data-spec-id] {
+    outline: none;
+  }
+
+  [data-fidelity] [data-spec-id]::before {
+    display: none;
+  }
+}

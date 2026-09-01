@@ -38,7 +38,7 @@ export function CoffeeReaderView({ kundliId }: CoffeeReaderViewProps) {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div data-spec-id="coffee-reader" data-spec-label="Coffee Cup Reader" className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <QuotaCounter
           freeQuestionsRemaining={quota?.freeQuestionsRemaining ?? null}

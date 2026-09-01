@@ -78,7 +78,7 @@ export function Button({
 }: ButtonProps) {
   return (
     <button
-      className={buttonVariants({ variant, size, className })}
+      className={`lofi-target ${buttonVariants({ variant, size, className })}`}
       disabled={disabled || isLoading}
       aria-busy={isLoading || undefined}
       {...rest}

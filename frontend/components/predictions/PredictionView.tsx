@@ -45,7 +45,7 @@ export function PredictionView({ kundliId }: PredictionViewProps) {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div data-spec-id="prediction-engine" data-spec-label="Prediction Engine" className="flex flex-col gap-6">
       <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
         <div className="flex flex-col gap-1">
           <label htmlFor="prediction-category" className="text-sm font-medium">

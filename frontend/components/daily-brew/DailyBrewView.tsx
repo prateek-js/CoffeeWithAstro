@@ -32,7 +32,7 @@ export function DailyBrewView({ kundliId }: DailyBrewViewProps) {
   const { brew, loading, error } = useDailyBrew(kundliId);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div data-spec-id="daily-brew" data-spec-label="Daily Brew" className="flex flex-col gap-6">
       {loading && <p className="text-sm text-foreground/70">Brewing today&rsquo;s profile…</p>}
       {error && <p className="text-sm text-danger">{error}</p>}
 

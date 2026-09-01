@@ -2,8 +2,11 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { DesignSystemNavLink } from "@/components/chrome/DesignSystemNavLink";
+import { FidelityToggle } from "@/components/chrome/FidelityToggle";
+import { SpecInspectorOverlay } from "@/components/chrome/SpecInspectorOverlay";
 import { ThemeSwitcher } from "@/components/chrome/ThemeSwitcher";
 import { SubscriptionBadge } from "@/components/subscription/SubscriptionBadge";
+import { FidelityProvider } from "@/lib/fidelity-provider";
 
 /**
  * Shared layout for every `/dashboard/*` route (plan.md Task 21).
@@ -33,18 +36,28 @@ export default function DashboardLayout({
 }) {
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="flex items-center justify-between border-b border-black/10 px-8 py-4 dark:border-white/15">
-        <Link href="/dashboard" className="text-lg font-semibold">
-          CoffeeWithAstro
-        </Link>
-        <div className="flex items-center gap-4">
-          <DesignSystemNavLink />
-          <ThemeSwitcher />
-          <SubscriptionBadge />
-        </div>
-      </header>
+      {/*
+       * FidelityProvider (plan.md Task 37) is mounted unconditionally and
+       * inert at its "hi-fi" default; only the admin-gated FidelityToggle
+       * can change the value, so non-admins always see the production
+       * rendering. SpecInspectorOverlay self-gates on the admin role.
+       */}
+      <FidelityProvider>
+        <header className="flex items-center justify-between border-b border-black/10 px-8 py-4 dark:border-white/15">
+          <Link href="/dashboard" className="text-lg font-semibold">
+            CoffeeWithAstro
+          </Link>
+          <div className="flex items-center gap-4">
+            <FidelityToggle />
+            <SpecInspectorOverlay />
+            <DesignSystemNavLink />
+            <ThemeSwitcher />
+            <SubscriptionBadge />
+          </div>
+        </header>
 
-      <div className="flex-1">{children}</div>
+        <div className="flex-1">{children}</div>
+      </FidelityProvider>
     </div>
   );
 }
