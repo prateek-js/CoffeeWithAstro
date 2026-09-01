@@ -984,30 +984,135 @@ Added after a reference UI prototype (`CoffeeWithAstroGeminiUI`) supplied a targ
 
 ---
 
-### Task 41: Placeholder — Private Ops Admin UI (Rule Builder + Deployment Management)
-- **Description**: **Placeholder task, deliberately under-specified.** The human has indicated they've added an `admin` folder intended to be reachable only over a private/restricted network path (not gated purely by the existing `ADMIN` role check used elsewhere in this codebase — see Task 17's `admin-guard.ts`), distinct in security model from the role-based `/admin` panel already built in Task 17. The intended surface has two tabs: (1) a rule builder for admins, including the ability to verify rules against previously-saved birth charts (not just the ad-hoc "Run Rules" flow from Task 16); (2) a deployment-management tab covering the backend (FastAPI/Railway), frontend (Next.js/Vercel), and mobile (Expo) apps. Per the human's explicit instruction, this task is being recorded now purely as a placeholder — no implementation, network-restriction mechanism, deployment tooling choice, or detailed UX is decided yet. Full requirements will be gathered and this task replanned once the rest of the plan (Tasks 18-40) is complete.
-- **Scope**: Recording the existence and rough shape of this future work only. Explicitly does not cover: the exact network/IP-restriction mechanism (e.g., allowlist, VPN, reverse-proxy rule), the relationship between this surface and Task 17's existing role-gated `/admin` panel (replace, extend, or run alongside), the specific rule-verification-against-saved-charts UX, or any deployment-orchestration tooling/credentials. All of the above are open questions deferred to a future planning pass.
-- **Files**: None yet — to be determined during replanning.
+### Task 41: Private Ops Admin UI — Rule Verification + Deployment Hub (extends /admin)
+
+- **Description**: **Fully specified 2026-09-01 (Amendment 6).** The "private ops admin UI" is implemented as an **extension of the existing role-gated `/admin` panel (Task 17)** — not a separate application. The existing `ADMIN` role check is the sole enforcement mechanism for the surface; the "private/restricted network" requirement is satisfied by documentation (a runbook section covering optional IP-allowlist / VPN / reverse-proxy deployment patterns), not by new code paths. The untracked `admin/` scaffold at the repo root is committed to the repo as **reference material only** (design inspiration for UX; not built or deployed). Two new tabs are added to `/admin`:
+  1. **Rule Verification tab** — lets an admin select a Rule and run it against previously-saved kundlis (real `GET /kundli` data), reusing Task 16's real rule-evaluation pipeline (`POST /evaluate` semantics) rather than the scaffold's sample-profile mock evaluation. Results render per-kundli (matched / not matched with reason), so admins can sanity-check rules against real charts before enabling them.
+  2. **Deployment Hub tab** — links + runbooks only: cards for the three deploy targets (backend FastAPI on Railway, frontend Next.js on Vercel, mobile Expo via EAS) linking to their respective dashboards, plus embedded runbook content (env vars, migrations, health checks — extending Task 18's README deployment docs into the UI). **No deploy triggering, no stored credentials, no provider API integrations.**
+- **Scope**: In: the two `/admin` tabs above, the docs/runbook section, committing the `admin/` scaffold as reference. Out (explicitly): network-restriction middleware (role gate + docs only, per human decision), live deploy triggering or any provider API tokens in the app, any behavior change to existing Task 16/17 rule-builder/evaluation flows.
+- **Files**:
+  - CREATE: `frontend/app/admin/verify/page.tsx` (Rule Verification tab)
+  - CREATE: `frontend/app/admin/deployment/page.tsx` (Deployment Hub tab)
+  - CREATE: supporting client components under `frontend/components/admin/` (e.g. `RuleVerifier.tsx`, `DeploymentHub.tsx`) following the established page → client-orchestrator → hook pattern
+  - CREATE: `frontend/app/api/admin/verify/route.ts` (proxy: admin-authenticated rule evaluation against a saved kundli, backend JWT via `frontend/lib/backend-token.ts`)
+  - CREATE: `docs/admin-runbook.md` (private-network deployment patterns: IP allowlist / VPN / reverse proxy, plus the existing deployment env/migration/health-check runbook)
+  - ADD (untracked → tracked): the `admin/` scaffold directory committed as `reference/admin-scaffold/` (verified secret-free; node_modules absent) with a README note marking it reference-only
+  - MODIFY: `frontend/app/admin/page.tsx` + `frontend/app/admin/layout.tsx` (nav links for the two new tabs)
 - **Acceptance Criteria**:
-  - [ ] Deferred — to be defined when this task is replanned with full requirements.
-- **Testing**: Deferred — to be defined when this task is replanned.
-- **Dependencies**: To be determined during replanning; likely overlaps with Task 16 (rule evaluation) and Task 17 (existing admin panel), but the exact relationship is an open question.
+  - [ ] `/admin/verify` lets an ADMIN pick a rule and one or more saved kundlis, runs the real evaluation pipeline, and renders per-kundli match results; non-ADMIN sessions are denied (403) at both page guard and API route
+  - [ ] `/admin/deployment` renders the three deploy-target cards with working external links and runbook content; contains no credentials and no deploy-trigger capability
+  - [ ] `docs/admin-runbook.md` documents at least one concrete private-network exposure pattern (IP allowlist, VPN, or reverse-proxy) with steps
+  - [ ] The `admin/` scaffold is committed under `reference/admin-scaffold/` and builds touch none of its files
+  - [ ] Existing `/admin` tabs (rules, condition-types, categories, users) remain functional; `tsc --noEmit`, jest, and `next build` pass
+- **Testing**: frontend jest for the new API proxy route's auth/status passthrough; page/component tests only where the pattern has them (Tasks 17/37 convention). Manual browser verification of both tabs as an ADMIN session.
+- **Dependencies**: Task 16 (rule evaluation pipeline), Task 17 (admin panel + guards), Task 10 (kundli list API), Task 18 (deployment runbook content to embed).
 
 ---
 
-### Task 42: Placeholder — "Barista Astro AI" Credit-Based Chat (Mobile Only)
+### Task 42: Barista Astro AI — Mobile-Only Rebranded Chat, Instant/Thinking Modes, Credit Packs
 
-- **Description**: **Placeholder task, deliberately under-specified.** The human wants an in-app AI chat feature, mobile-only (explicitly *not* on the web UI), branded "Barista Astro AI", backed by the Gemini Flash model. Users start with 100 free credits; once exhausted, they buy more credits via 3-4 purchasable pack options (e.g. "buy 1000 credits, get 10% credits free" as one tier). Questions may be about the user's own birth chart or general astrology topics. The credit cost per question/chat message should be kept configurable (not hardcoded to a fixed 1-credit-per-question rate). Per the human's explicit instruction, this is recorded now purely as a placeholder — no pricing tiers, credit-mapping mechanism, or detailed UX are decided yet: *"once this task starts we can discuss it more in details."*
-- **Scope**: Recording the existence and rough shape of this future work only. Explicitly does not cover: the exact credit pack tiers/prices, the configurable credit-per-question mapping mechanism (flat rate vs. per-question-type vs. admin-configurable), or detailed chat UX. **Significant open question for the eventual replanning pass**: this app already has a planned (not yet implemented) AI chat lineage under a very similar name — Task 30 (Gemini `google-genai` provider + quota helper, currently modeling quota as 10 free questions then 1:1 token deduction), Task 31 (backend `POST /ai/chat`, persona literally named "Barista Chat"), Task 32 (web Barista Chat UI — out of scope here since this new task is mobile-only), and Task 40 (mobile real Barista Chat, superseding Task 23's placeholder). Whether "Barista Astro AI" **replaces/rebrands** this existing Barista Chat lineage on mobile, **extends** it with the credit-pack/configurable-mapping requirements described here, or is meant to be a **distinct** feature alongside it, is unresolved and must be decided during replanning — do not assume any of these without asking the human first.
-- **Files**: None yet — to be determined during replanning.
+- **Description**: **Fully specified 2026-09-01 (Amendment 6); amended 2026-09-02 (Amendment 7 — see below).** "Barista Astro AI" is the **rebrand and extension of the existing Barista Chat lineage** (Tasks 30/31/32/40) — not a distinct feature. Per Amendment 7 it is **mobile-only**: the chat exists in the Expo app, and the web Barista Chat surface shipped by Task 32 is **removed** (web keeps its other AI surfaces — Prediction Engine narrative and Coffee Cup Reader). The existing quota engine (`backend/app/services/ai_quota.py`, currently hardcoded `FREE_QUESTIONS_LIMIT = 10` and flat 1:1 token deduction) is extended with:
+  1. **Configurable free-tier limit**: the free chat allowance becomes configuration (default Y = 10) rather than a hardcoded constant. After the free allowance, a free user is prompted to **either subscribe or buy tokens** — free users CAN buy (simulated) token packs, but purchased tokens are valid **only for Instant mode**.
+  2. **Per-feature credits-per-use config**: each AI feature — chat, prediction, coffee reading — gets its own configurable credits-per-use value (replacing the implicit flat 1:1), with defaults of 1 preserving current behavior.
+  3. **Instant vs. Thinking modes (chat only)**: the mobile "Barista Astro AI" chat exposes two modes. **Instant** = current behavior (direct Gemini call), available to free users (free allowance, then purchased tokens). **Thinking** = **premium-only, regardless of token balance**: FREE-tier users requesting Thinking get a clear up-sell rejection even if they hold purchased tokens. Premium Thinking requests: the backend augments the chat prompt with the user's stored rule-evaluation context (rules matching their chart from the rules engine) in addition to the chart summary, and marks the response `"mode": "thinking"`.
+  4. **Subscription-based charging**: consumption continues to debit `Subscription.tokenBalance`; premium subscribers receive their token allowance via their subscription (granted on tier upgrade / renewal — admin grant flow from Task 24 remains the provisioning mechanism for the prototype).
+  5. **Credit packs (simulated)**: 3 purchasable packs — 500 / 1000 (+10% bonus = 1100) / 5000 (+20% bonus = 6000) — defined as backend-validated configuration with fixed placeholder prices. "Purchase" adds the pack's credits (+bonus) to `tokenBalance` with no real payment, clearly labeled as a simulated checkout. Packs remain purchasable on **both web and mobile** (web features — prediction, coffee reading — also consume tokens), while the chat itself is mobile-only. Real payment integration is deferred to placeholder **Task 43**.
+- **Scope**: In: quota-engine configuration (free limit + per-feature rates), Thinking mode with rules-context augmentation and premium-only gate, rebranding the mobile chat to "Barista Astro AI", **removal of the web chat surface** (page, nav link, client components/hook dedicated to it — backend `POST /ai/chat` and its proxy stay, since mobile calls them), simulated credit packs with purchase UI on both platforms. Out (explicitly): real payment providers (Apple IAP / Stripe) — deferred to Task 43; any change to the Gemini provider plumbing (Task 30) beyond mode selection; any new standalone web chat feature.
+- **Files**:
+  - MODIFY: `backend/app/services/ai_quota.py` (config-driven free limit + per-feature rates; keep fail-closed + row-lock semantics)
+  - MODIFY: `backend/app/services/chat_service.py` (Thinking mode: rules-context augmentation + mode marker in response)
+  - MODIFY: `backend/app/routers/ai.py` + `backend/app/routers/subscription.py` (mode parameter; simulated pack purchase endpoint `POST /subscription/purchase-pack`; Thinking premium gate)
+  - CREATE: `backend/app/config/ai_quota_config.py` (or equivalent module: free limit Y, per-feature rates, pack definitions) with env-overridable values
+  - MODIFY: `mobile/app/(tabs)/kundlis/[id]/ai-chat.tsx` + `mobile/lib/api.ts` (rebrand, mode selector, Thinking up-sell for free users, pack purchase UI)
+  - CREATE: `frontend/app/api/subscription/purchase-pack/route.ts` (web proxy for pack purchase)
+  - MODIFY: `frontend/app/api/ai/chat/route.ts` — retain for mobile-adjacent flows only if still referenced; otherwise remove
+  - REMOVE: web Barista Chat surface — `frontend/components/ai/ChatInterface.tsx`, `frontend/hooks/useBaristaChat.ts` (if unused after removal), the barista-chat page under `frontend/app/dashboard/kundlis/[id]/`, its nav link, and associated tests (verify no other consumer before deleting each)
+  - MODIFY: admin subscription surfaces if needed for pack/rate visibility (read-only; no new admin CRUD requirement)
 - **Acceptance Criteria**:
-  - [ ] Deferred — to be defined when this task is replanned with full requirements.
-- **Testing**: Deferred — to be defined when this task is replanned.
-- **Dependencies**: To be determined during replanning; likely overlaps with Task 30 (AI provider + quota), Task 31 (backend chat endpoint), and Task 40 (mobile real chat swap) — exact relationship is an open question (see Scope above).
+  - [ ] Free chat allowance and per-feature credits-per-use are read from config (defaults: Y = 10, all feature rates 1) and changing them changes actual consumption without code edits to call sites
+  - [ ] Web chat surface is fully removed (no route, no nav link, no orphaned components; web build passes)
+  - [ ] Thinking mode is rejected for FREE-tier users with a clear up-sell error **even when they have a positive token balance**; PREMIUM Thinking responses include rules-context-informed personalization and are marked as Thinking in the response payload
+  - [ ] After the free allowance, a free user's mobile chat shows the subscribe-or-buy-tokens prompt; purchased tokens enable Instant mode
+  - [ ] Simulated pack purchase (`POST /subscription/purchase-pack`) credits the pack amount + bonus to `tokenBalance` atomically (row-locked like the existing quota helper), validates pack ids, and rejects unknown packs with 422; purchase UI present on web and mobile, labeled as simulation
+  - [ ] Prediction and coffee-reading consumption rates respect the per-feature config (default 1 = behavior unchanged today)
+  - [ ] Backend pytest and frontend jest suites pass; mobile `tsc`/lint pass
+- **Testing**: backend pytest for quota config, pack purchase (success/unknown-pack/race), Thinking premium gate (including free-user-with-tokens rejection), and unchanged-default equivalence (existing quota tests must pass unmodified with defaults); frontend jest for purchase-pack proxy route; mobile validated in Expo Go per convention.
+- **Dependencies**: Task 30 (AI provider + quota engine), Task 31 (chat endpoint), Task 32 (web chat — now removed by this task), Task 40 (mobile chat), Task 20 (subscription service), Task 24 (admin subscription management).
 
 ---
 
-## Amendments
+### Task 43: Placeholder — Real Payment Integration for Credit Packs
+
+- **Description**: **Placeholder task, deliberately under-specified.** Replace Task 42's simulated credit-pack checkout with a real payment provider — Apple In-App Purchase for the mobile app (required by App Store policy for digital credits) and Stripe (or equivalent) for web — while keeping the backend pack definitions, bonus math, and `tokenBalance` crediting from Task 42 unchanged. Per the human's explicit instruction this is deferred until the prototype is validated and near production deploy: *"for payment integration we will add later once we test out everything and are near to deploy live/production but lets keep a placeholder + placeholder task for same where packs can be purchased via mobile, web both."*
+- **Scope**: Recording future work only. Explicitly does not cover: provider choice finalization, pricing/currency, store compliance (Apple IAP review guidelines), webhooks/receipt validation, or refund handling. All deferred to a future planning pass.
+- **Files**: None yet — to be determined during replanning.
+- **Acceptance Criteria**:
+  - [ ] Deferred — to be defined when this task is replanned with full requirements.
+- **Testing**: Deferred.
+- **Dependencies**: Task 42 (pack definitions + crediting endpoint to replace the simulation behind).
+
+---
+
+### Task 44: Admin UI Hardening — Username/Password Admin Login
+
+- **Description**: **Fully specified 2026-09-02 (Amendment 7).** The `/admin` panel (Tasks 17/41) is additionally **locked via a dedicated admin username + password** — a second, app-internal credential layer on top of the existing ADMIN-role session gate. Concretely: an admin login screen at `/admin/login` that authenticates against dedicated admin credentials (username + password stored server-side / in env, e.g. `ADMIN_UI_USERNAME` / `ADMIN_UI_PASSWORD_HASH`), establishes a short-lived admin-UI session (cookie or token distinct from the Google-OAuth user session), and gates ALL `/admin` routes (existing rules/condition-types/categories/users tabs + Task 41's verify/deployment tabs) and ALL `frontend/app/api/admin/*` proxy routes behind it. Non-password access is denied even for a valid ADMIN-role Google session; password access is impossible without the ADMIN role.
+- **Scope**: In: admin login page, credential store + verification (bcrypt/argon2 hash, never plaintext), admin-UI session establishment + middleware guarding every admin page and admin API proxy route, logout, lockout/rate-limit on failed attempts (basic). Out (explicitly): user-facing username/password auth for non-admin users (end users keep Google OAuth only); 2FA; credential rotation tooling; audit logging beyond what exists.
+- **Files**:
+  - CREATE: `frontend/app/admin/login/page.tsx` (+ supporting component)
+  - CREATE: `frontend/lib/admin-auth.ts` (credential verification, session issuance/validation)
+  - MODIFY: `frontend/middleware.ts` or `auth.config.ts` (route-protection addition for `/admin/*`)
+  - MODIFY: every `frontend/app/api/admin/*/route.ts` (enforce the admin-UI session in addition to role)
+  - MODIFY: `backend/app/config.py` or env docs (new admin-UI credential env vars; update README env inventory from Task 18)
+- **Acceptance Criteria**:
+  - [ ] `/admin` pages and `/api/admin/*` proxies reject requests without a valid admin-UI password session, including valid ADMIN-role Google sessions lacking the password login
+  - [ ] Admin login accepts the configured username/password, issues a short-lived admin session, and provides logout
+  - [ ] Credentials are stored hashed (never plaintext-compare in code), and failed-attempt rate limiting exists (basic counter/lockout)
+  - [ ] Non-admin users with stolen admin password still cannot access (role check retained)
+  - [ ] tsc/jest/next build pass; new jest tests cover the login route + guard
+- **Testing**: jest for credential verification (hash match/mismatch, lockout), admin-API gating with/without admin-UI session; manual verification of the login flow deferred to QA.
+- **Dependencies**: Task 17 (admin panel + role gate), Task 41 (verify/deployment tabs to cover).
+
+---
+
+### Task 45: Mobile Biometric Login
+
+- **Description**: **Fully specified 2026-09-02 (Amendment 7).** The Expo mobile app gains **biometric login**: after a successful first sign-in, the user can enable biometric unlock (Face ID / fingerprint via the device's secure enclave) so subsequent app launches skip the OAuth flow. Implementation via `expo-local-authentication` with credentials/tokens stored in `expo-secure-store`. Enabling is user-initiated (toggle in app settings or post-login prompt); disabling revokes the stored credential. Fallback path: biometric failure or unenrolled device falls back to the normal sign-in flow. Google OAuth itself (Task 22) is unchanged — biometrics gate access to the stored session, they do not replace it.
+- **Scope**: In: biometric capability detection, enable/disable toggle, secure token storage, unlock gate on app launch, graceful fallback. Out (explicitly): passcode-only fallback beyond what the OS provides, replacing OAuth, desktop/web behavior.
+- **Files**:
+  - ADD dependency: `expo-local-authentication` (+ `expo-secure-store` if not already present)
+  - MODIFY: `mobile/app.json` (Face ID usage description — same permission-string discipline Task 40's review enforced)
+  - CREATE: biometric unlock gate component (app-launch guard) + settings toggle
+  - MODIFY: mobile auth/session storage to persist refresh material in secure storage
+- **Acceptance Criteria**:
+  - [ ] After enabling biometrics and relaunching, app presents the biometric prompt before any authenticated screen; on success the user lands signed-in
+  - [ ] Failing biometric auth (or unenrolled device) falls back to the normal sign-in flow without crashing or dangling session state
+  - [ ] Disabling the toggle removes stored secure-session material
+  - [ ] `npx tsc --noEmit` + `npx expo lint` pass; app.json permission strings present
+- **Testing**: none automated — Expo Go validation per Tasks 22/40 convention (biometrics can't be exercised in CI); noted honestly in the summary.
+- **Dependencies**: Task 22 (mobile scaffold + auth), Task 40 (mobile chrome parity).
+
+---
+
+### Task 46: Personalized Prediction Engine — Tier-Based Model + Rules Gating
+
+- **Description**: **Fully specified 2026-09-02 (Amendment 7).** The prediction report (Task 33's engine + web/mobile Prediction screens) becomes **tier-personalized**: the generated report is composed from (a) the rules added by admins via the rules engine, and (b) a generic Gemini-generated narrative — and WHICH Gemini model + WHICH rules apply depends on the user's subscription tier:
+  - **Premium users**: Gemini **Thinking model**; the prompt's rules context includes only rules **marked for premium users** (rule-tier flag already exists on the Rule model from Task 19's tiered-rules work — verify exact field/semantics in `backend/app/models/rule.py`).
+  - **Free users**: Gemini **instant/lite model**; rules context includes only rules **marked for free users**.
+  - Both tiers: the report remains grounded in the real transit forecast (Task 33's `transit_forecast.py`) + chart summary + applicable admin rules — the tier changes model choice and rule visibility, not the underlying astro math. `GEMINI_API_KEY` stays backend-only; the server routes tier-appropriate requests.
+- **Scope**: In: backend prediction pipeline tier branch (model selection + rules filtering by rule tier), prompt assembly changes, response marker (`"engine": "premium_thinking" | "free_lite"` or equivalent), frontend/mobile display of the tier basis, tests. Out (explicitly): changing quota consumption (Task 42's per-feature config governs rates); changing the rules-engine evaluation itself; new endpoints.
+- **Files**:
+  - MODIFY: `backend/app/services/prediction_service.py` (tier branch: model + rules filter)
+  - MODIFY: `backend/app/services/ai_provider.py` (expose the thinking-tier model alongside the existing flash default, if not already parameterized)
+  - MODIFY: `backend/app/routers/prediction.py` (pass tier; extend response payload)
+  - MODIFY: web `frontend/` Prediction view + `mobile/app/(tabs)/kundlis/[id]/predictions.tsx` (surface the tier basis / model label where the report renders)
+- **Acceptance Criteria**:
+  - [ ] Premium users' reports are generated with the thinking model and include only premium-marked rules in the context; free users' reports use the lite model and free-marked rules
+  - [ ] Response payload marks which engine/tier produced the report, and the UI surfaces it
+  - [ ] Quota consumption continues via Task 42's per-feature config (prediction rate), unchanged flow otherwise
+  - [ ] Rules with no tier marking resolve sensibly (defined behavior — e.g. visible to both — documented in code and tests)
+  - [ ] Backend pytest covers both tiers incl. model-choice and rules-filter assertions; frontend jest + mobile tsc/lint pass
+- **Testing**: backend pytest with tier fixtures (free/premium × rules-marked-free/premium/unmarked); verify prompt-construction receives the correct filtered ruleset (mock the provider); frontend jest for display; mobile Expo Go per convention.
+- **Dependencies**: Task 33 (prediction engine), Task 19 (tier field), Task 30 (AI provider), Task 42 (per-feature quota config).
 
 ### Amendment 1 — 2026-08-15: Mobile app, Free/Premium tiers, AI assistant placeholder added
 
@@ -1082,6 +1187,55 @@ Added after a reference UI prototype (`CoffeeWithAstroGeminiUI`) supplied a targ
 **Tasks affected:**
 - Added: Task 42 (placeholder only). Total task count: 41 → 42.
 - No existing tasks modified — Tasks 30/31/32/40 are unchanged; their possible relationship to Task 42 is the open question deferred to replanning.
+
+---
+
+### Amendment 6 — 2026-09-01: Tasks 41/42 fully specified from placeholder status; Task 43 payment placeholder added
+
+**Trigger:** Implementation phase reached Tasks 41/42 (the two placeholders from Amendments 4/5). Per the established convention for placeholders, requirements were gathered from the human before implementation, via structured questions on both tasks.
+
+**Task 41 decisions (human-locked):**
+1. The ops UI is an **extension of the existing role-gated `/admin` panel**, not a separate app (the Amendment 4 "distinct security model" premise is retired).
+2. The "private/restricted network" requirement is enforced by the existing `ADMIN` role gate **plus documentation only** — no IP-allowlist middleware, no private deployment. A runbook (`docs/admin-runbook.md`) covers optional IP-allowlist / VPN / reverse-proxy patterns.
+3. The deployment tab is **links + runbooks** for Railway/Vercel/EAS — no deploy triggering, no stored provider tokens.
+4. The untracked `admin/` scaffold is **merged into the repo** (as reference-only material, secret-swept, under `reference/admin-scaffold/`).
+
+**Task 42 decisions (human-locked):**
+1. "Barista Astro AI" is the **rebrand + extension of the existing Barista Chat lineage** (Tasks 30/31/32/40) — the Amendment 5 open question is resolved in favor of extension; no distinct second chat feature is built.
+2. Free-tier limit becomes configurable (default X=10, replacing the hardcoded `FREE_QUESTIONS_LIMIT`).
+3. **Per-feature credits-per-use config** for chat / prediction / coffee-reading (defaults 1, preserving current behavior).
+4. Chat gains **Instant vs. Thinking modes**: Thinking is premium-only, routes through the backend with the Gemini key, and augments the prompt with the user's stored rules-engine context alongside the chart summary for personalized results. Charging remains subscription-token-based, with a token **top-up** path via simulated credit packs.
+5. Credit packs are **simulated** (e.g. 500 / 1000 (+10%) / 5000 (+20%)), available on **both web and mobile**; real payment integration is deferred to a new placeholder.
+
+**Tasks affected:**
+- Rewritten: Task 41 (placeholder → fully specified implementation task), Task 42 (placeholder → fully specified implementation task).
+- Added: Task 43 (payment placeholder). Total task count: 42 → 43.
+- No other tasks modified. Tasks 30/31/32/40 are extended by Task 42 but not rewritten.
+
+---
+
+### Amendment 7 — 2026-09-02: Five new human requirements → Tasks 42 amended, 44/45/46 added
+
+**Trigger:** At the session pause after Task 41's approval, the human supplied five new requirements verbatim. Grouped by the orchestrator as: one amendment to the already-specified Task 42, two new tasks, and one new task — recorded here as Amendment 7.
+
+**The five requirements (human's words, condensed):**
+1. "Barista Astro AI will be on mobile only, no chat on web ui."
+2. "in barista ai free chat also will be limited to some Y numbers only. lets keep that to 10 now, and after that ask user to either subscribe or buy tokens. so free user can also take tokens but that will be only valid for instant answer model and not thinking model. thinking model is only for premium user."
+3. "Admin ui will be used for rules and manage the deployments and will be locked via admin user name and password."
+4. "mobile app will also have normal biometric login as well"
+5. "when we show prediction to user the report generated will be based on rules we add and generic predictor using our gemini key... personalized prediction based on free tier user vs premium user. premium user we will use gemini thinking model which along with its analysis will go through admin added rules marked for premium user. for free user gemini instant/lite model with admin added rules for free user."
+
+**Grouping decisions:**
+- Req 1 + Req 2 → **Task 42 amended** (was already fully specified in Amendment 6 on 2026-09-01): chat becomes **mobile-only** (web Barista Chat surface from Task 32 removed; backend `POST /ai/chat` stays — mobile calls it directly), free chat allowance Y=10 configurable, free users may buy (simulated) token packs that are valid **for Instant only**, Thinking remains **premium-only even with a positive token balance**.
+- Req 3 → **Task 44 added** (Admin UI username/password lock, layered on top of the ADMIN role gate for every /admin page + admin API proxy).
+- Req 4 → **Task 45 added** (mobile biometric login: `expo-local-authentication` + `expo-secure-store`, user-enabled toggle, fallback to normal sign-in).
+- Req 5 → **Task 46 added** (tier-personalized prediction: premium → Gemini Thinking + premium-marked rules; free → Gemini instant/lite + free-marked rules; response engine marker surfaced in UI).
+- Task 43 (payments placeholder) unchanged.
+
+**Tasks affected:**
+- Amended: Task 42 (mobile-only + free-tier buy-tokens nuance).
+- Added: Tasks 44, 45, 46. Total task count: 43 → 46.
+- No other tasks modified. Task 32's web chat surface is explicitly marked removed-by-Task-42 rather than rewritten.
 
 ---
 
