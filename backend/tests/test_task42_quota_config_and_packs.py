@@ -462,7 +462,7 @@ class TestThinkingPremiumGate:
             patch.object(
                 chat_service.rule_service, "list_rules", new_callable=AsyncMock,
                 return_value=[],
-            ),
+            ) as mock_list_rules,
             patch.object(
                 chat_service, "evaluate_rules", return_value=_matched_rules(),
             ) as mock_eval,
@@ -480,6 +480,66 @@ class TestThinkingPremiumGate:
         assert "Saturn deep-dive" in system_prompt
         assert "Delayed partnerships" in system_prompt
         assert mock_eval.call_count == 1
+        # The rules context is scoped to the REAL requesting user (Task 42
+        # review iteration 1, Important #2) — own rules + admin rules with
+        # the caller's actual tier, not a synthetic FREE-tier context.
+        from app.auth import UserContext
+
+        eval_ctx = mock_list_rules.await_args.args[1]
+        assert isinstance(eval_ctx, UserContext)
+        assert eval_ctx.user_id == "u"
+        assert eval_ctx.role == "USER"
+
+    async def test_premium_thinking_rules_context_uses_real_tier(self):
+        """Integration: list_rules receives the real user, so its own tier
+        re-derivation (premium-marked admin rules) applies — unlike the
+        synthetic FREE-tier context this previously used."""
+        from app.services import chat_service
+        from app.services import rule_service
+        from app.services.ai_quota import QuotaResult
+
+        rules = _matched_rules()  # any non-empty list; evaluator is mocked
+
+        async def fake_list_rules(db, user):
+            # Mirrors rule_service.list_rules' tier re-derivation from
+            # user.user_id: premium-marked rules are only visible when the
+            # context's user resolves to PREMIUM.
+            if user.user_id == "premium-user":
+                return rules
+            return []
+
+        with (
+            patch.object(
+                chat_service, "check_and_consume_quota", new_callable=AsyncMock,
+                return_value=QuotaResult(0, 95),
+            ),
+            patch.object(
+                chat_service, "generate_chart", new_callable=AsyncMock,
+                return_value=_fake_chart(),
+            ),
+            patch.object(
+                chat_service, "generate_text", new_callable=AsyncMock,
+                return_value='{"reply": "Deep reading"}',
+            ) as mock_generate,
+            patch.object(
+                rule_service.subscription_service, "get_subscription_tier",
+                new_callable=AsyncMock, return_value="PREMIUM",
+            ),
+            patch.object(
+                chat_service.rule_service, "list_rules",
+                side_effect=fake_list_rules,
+            ),
+            patch.object(chat_service, "evaluate_rules", return_value=_matched_rules()),
+        ):
+            result = await chat_service.get_barista_reply(
+                kundli_id="k-1", message="hi", conversation_history=None,
+                user_id="premium-user", db=AsyncMock(),
+                mode="thinking", tier="PREMIUM",
+            )
+        assert result["mode"] == "thinking"
+        # The premium user's rules (incl. premium-marked admin rules) reach
+        # the prompt.
+        assert "Saturn deep-dive" in mock_generate.await_args.args[0]
 
     async def test_thinking_rules_context_failure_degrades_gracefully(self):
         from app.services import chat_service

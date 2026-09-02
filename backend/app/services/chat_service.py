@@ -45,11 +45,14 @@ class ThinkingUpgradeRequiredError(Exception):
     """
 
 
-# rule_service.list_rules(db, user) expects a UserContext; for the Thinking
-# prompt we want the same rule visibility a non-admin user would see (own
-# rules + all admin rules). The context's user_id is not used for scoping
-# beyond that ADMIN check, so a stable synthetic id suffices.
-_RULE_EVAL_USER_CONTEXT = UserContext(user_id="barista-thinking-rules", role="USER")
+# rule_service.list_rules(db, user) scopes by the context's user_id (own
+# rules + all admin rules) and re-derives the caller's tier from that
+# user_id — so for the Thinking prompt we build the context from the *real*
+# requesting user, not a synthetic id. A PREMIUM user's Thinking prompt
+# therefore sees premium-marked admin rules and their own rules (Task 42
+# review iteration 1, Important finding #2).
+def _rule_eval_user_context(user_id: str) -> UserContext:
+    return UserContext(user_id=user_id, role="USER")
 
 BARISTA_SYSTEM_PERSONA = (
     "You are the Barista — a warm, witty coffee-shop astrologer. You read "
@@ -277,7 +280,7 @@ async def get_barista_reply(
         # stored rule-evaluation context — rules matching their chart from
         # the rules engine — in addition to the chart summary.
         try:
-            rules = await rule_service.list_rules(db, _RULE_EVAL_USER_CONTEXT)
+            rules = await rule_service.list_rules(db, _rule_eval_user_context(user_id))
             matched_rules = evaluate_rules(rules, chart)
             rules_context = _build_rules_context(matched_rules) or None
         except Exception:

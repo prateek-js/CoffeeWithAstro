@@ -143,16 +143,21 @@ export default function AiChatScreen() {
         if (status === 403) {
           // Thinking premium gate (403 thinking_upgrade_required) vs. a
           // regular ownership 403 — distinguish via the error body.
-          const detail = (err as { detail?: unknown }).detail;
-          const errorText = typeof detail === "string" ? detail : "";
-          const detailMessage =
+          // `ApiError` exposes the parsed response as `body`; FastAPI's
+          // HTTPException envelope is {"detail": ...} — an object carrying
+          // `error: "thinking_upgrade_required"` for the gate, a plain
+          // string for an ownership denial. ONLY the explicit gate marker
+          // triggers the up-sell; any other 403 is a generic error.
+          const body = (err as { body?: unknown }).body;
+          const detail =
+            body && typeof body === "object"
+              ? (body as { detail?: unknown }).detail
+              : undefined;
+          const gateError =
             detail && typeof detail === "object"
-              ? String((detail as { error?: unknown }).error ?? "")
-              : "";
-          if (
-            detailMessage === "thinking_upgrade_required" ||
-            (!detailMessage && !errorText)
-          ) {
+              ? (detail as { error?: unknown }).error
+              : undefined;
+          if (gateError === "thinking_upgrade_required") {
             setThinkingUpgradeRequired(true);
           } else {
             setSendError("You do not have access to this kundli.");
