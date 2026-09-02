@@ -26,6 +26,7 @@ from app.database import get_db
 from app.models.kundli import Kundli
 from app.schemas.coffee_reading import CoffeeReadingResponse, SymbolReading
 from app.services.ai_provider import FALLBACK_MARKER, generate_vision
+from app.ai_quota_config import FEATURE_COFFEE_READING
 from app.services.ai_quota import check_and_consume_quota
 from app.services.chart_service import generate_chart
 from app.services.chat_service import _summarize_chart
@@ -146,7 +147,9 @@ async def post_coffee_reading(
         )
 
     # Quota first — fail closed before chart resolution or the AI call.
-    quota = await check_and_consume_quota(user.user_id, db)
+    quota = await check_and_consume_quota(
+        user.user_id, db, feature=FEATURE_COFFEE_READING
+    )
 
     chart = await generate_chart(
         kundli_id=kundli_id,

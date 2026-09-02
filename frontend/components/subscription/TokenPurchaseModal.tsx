@@ -3,23 +3,41 @@
 import { useState } from "react";
 
 /**
- * Placeholder token-purchase modal (plan.md Task 21). Shows at least two
- * token pack options priced in ₹; clicking "Buy" never calls any payment
- * gateway — it just swaps the pack's button for a "Coming soon" message,
- * since real payment integration is explicitly out of scope for this
- * task.
+ * Simulated credit-pack purchase modal (plan.md Task 42).
+ *
+ * Supersedes the Task 21 placeholder ("Coming soon"): each pack now calls
+ * `POST /api/subscription/purchase-pack` (proxied to FastAPI's
+ * `POST /subscription/purchase-pack`), which credits the pack's base amount
+ * + bonus to the caller's `tokenBalance` — a clearly-labeled SIMULATED
+ * checkout; no payment provider is contacted (real payments are Task 43).
+ *
+ * Pack ids/amounts/bonuses mirror the backend catalog in
+ * `backend/app/ai_quota_config.py` (validation lives there — an unknown id
+ * is rejected 422 upstream and surfaces as an inline error here).
  */
 
 interface TokenPack {
   id: string;
-  tokens: number;
   priceInRupees: number;
+  label: string;
 }
 
 const TOKEN_PACKS: TokenPack[] = [
-  { id: "pack-100", tokens: 100, priceInRupees: 1000 },
-  { id: "pack-300", tokens: 300, priceInRupees: 2500 },
-  { id: "pack-1000", tokens: 1000, priceInRupees: 7000 },
+  {
+    id: "pack-500",
+    priceInRupees: 1000,
+    label: "500 credits",
+  },
+  {
+    id: "pack-1000",
+    priceInRupees: 2000,
+    label: "1000 credits + 10% bonus (1100 total)",
+  },
+  {
+    id: "pack-5000",
+    priceInRupees: 7000,
+    label: "5000 credits + 20% bonus (6000 total)",
+  },
 ];
 
 interface TokenPurchaseModalProps {
@@ -27,18 +45,60 @@ interface TokenPurchaseModalProps {
   onClose: () => void;
 }
 
+type PurchaseState =
+  | { kind: "idle" }
+  | { kind: "purchasing"; packId: string }
+  | { kind: "done"; packId: string; creditsAdded: number }
+  | { kind: "error"; packId: string; message: string };
+
 export function TokenPurchaseModal({
   isOpen,
   onClose,
 }: TokenPurchaseModalProps) {
-  const [purchasedPackId, setPurchasedPackId] = useState<string | null>(null);
+  const [state, setState] = useState<PurchaseState>({ kind: "idle" });
 
   if (!isOpen) {
     return null;
   }
 
+  async function handleBuy(packId: string) {
+    setState({ kind: "purchasing", packId });
+    try {
+      const response = await fetch("/api/subscription/purchase-pack", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pack_id: packId }),
+      });
+      const data = (await response.json().catch(() => null)) as {
+        credits_added?: number;
+      } | null;
+      if (!response.ok) {
+        setState({
+          kind: "error",
+          packId,
+          message:
+            response.status === 422
+              ? "That pack is not available. Please pick one of the listed packs."
+              : "Purchase failed. Please try again.",
+        });
+        return;
+      }
+      setState({
+        kind: "done",
+        packId,
+        creditsAdded: data?.credits_added ?? 0,
+      });
+    } catch {
+      setState({
+        kind: "error",
+        packId,
+        message: "Could not reach the server. Please try again.",
+      });
+    }
+  }
+
   function handleClose() {
-    setPurchasedPackId(null);
+    setState({ kind: "idle" });
     onClose();
   }
 
@@ -72,7 +132,13 @@ export function TokenPurchaseModal({
         </div>
 
         <p className="mt-1 text-sm text-foreground/70">
-          Tokens power AI assistant questions. Pick a pack below.
+          Tokens power AI features. Pick a pack below.
+        </p>
+        <p
+          className="mt-1 text-xs font-medium text-foreground/60"
+          data-testid="token-purchase-simulated-note"
+        >
+          Simulated checkout — no real payment is taken (coming in a later release).
         </p>
 
         <div className="mt-4 flex flex-col gap-3">
@@ -82,23 +148,34 @@ export function TokenPurchaseModal({
               className="flex items-center justify-between rounded border border-black/10 px-4 py-3 dark:border-white/15"
             >
               <div>
-                <p className="font-medium">{pack.tokens} tokens</p>
+                <p className="font-medium">{pack.label}</p>
                 <p className="text-sm text-foreground/70">
                   ₹{pack.priceInRupees.toLocaleString("en-IN")}
                 </p>
               </div>
 
-              {purchasedPackId === pack.id ? (
-                <span className="text-sm font-medium text-foreground/70">
-                  Coming soon
+              {state.kind === "done" && state.packId === pack.id ? (
+                <span
+                  className="text-sm font-medium text-foreground/70"
+                  data-testid={`pack-${pack.id}-success`}
+                >
+                  +{state.creditsAdded} credits added
+                </span>
+              ) : state.kind === "error" && state.packId === pack.id ? (
+                <span className="text-sm text-red-600 dark:text-red-400">
+                  {state.message}
                 </span>
               ) : (
                 <button
                   type="button"
-                  onClick={() => setPurchasedPackId(pack.id)}
-                  className="rounded bg-foreground px-3 py-1.5 text-sm font-medium text-background"
+                  disabled={state.kind === "purchasing"}
+                  onClick={() => handleBuy(pack.id)}
+                  data-testid={`pack-${pack.id}-buy`}
+                  className="rounded bg-foreground px-3 py-1.5 text-sm font-medium text-background disabled:opacity-60"
                 >
-                  Buy
+                  {state.kind === "purchasing" && state.packId === pack.id
+                    ? "Buying…"
+                    : "Buy"}
                 </button>
               )}
             </div>

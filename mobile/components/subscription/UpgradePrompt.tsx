@@ -5,21 +5,27 @@ export interface UpgradePromptProps {
   title: string;
   message: string;
   ctaLabel?: string;
+  /** Optional handler; when absent the CTA keeps the "Coming soon" placeholder behavior (Task 21/23). */
+  onCtaPress?: () => void;
   testID?: string;
 }
 
 /**
- * Reusable upgrade/token-purchase prompt banner (Task 23). The CTA is a
- * non-functional placeholder — tapping it swaps the button for a "Coming
- * soon" message rather than opening any real purchase flow, mirroring
- * `frontend/components/subscription/TokenPurchaseModal.tsx`'s (Task 21)
- * identical "Coming soon" pattern; no payment gateway exists yet on either
- * platform. Styled after the inline "free-tier limit reached" banner
- * `mobile/app/(tabs)/kundlis/new.tsx` introduced in Task 22, factored out
- * here so the AI chat screen (and any future mobile surface hitting a
- * subscription limit) can reuse it instead of duplicating the markup.
+ * Reusable upgrade/token-purchase prompt banner (Task 23; extended by
+ * Task 42). With no `onCtaPress`, the CTA is a non-functional placeholder —
+ * tapping it swaps the button for a "Coming soon" message (the original
+ * Task 21 pattern). With `onCtaPress` (e.g. the AI chat screen's simulated
+ * credit-pack sheet, Task 42), the handler runs instead. Styled after the
+ * inline "free-tier limit reached" banner
+ * `mobile/app/(tabs)/kundlis/new.tsx` introduced in Task 22.
  */
-export function UpgradePrompt({ title, message, ctaLabel = "Buy tokens", testID }: UpgradePromptProps) {
+export function UpgradePrompt({
+  title,
+  message,
+  ctaLabel = "Buy tokens",
+  onCtaPress,
+  testID,
+}: UpgradePromptProps) {
   const [tapped, setTapped] = useState(false);
 
   return (
@@ -31,7 +37,13 @@ export function UpgradePrompt({ title, message, ctaLabel = "Buy tokens", testID 
       ) : (
         <TouchableOpacity
           style={styles.button}
-          onPress={() => setTapped(true)}
+          onPress={() => {
+            if (onCtaPress) {
+              onCtaPress();
+            } else {
+              setTapped(true);
+            }
+          }}
           testID={testID ? `${testID}-cta` : undefined}
         >
           <Text style={styles.buttonText}>{ctaLabel}</Text>

@@ -100,12 +100,9 @@ export default async function KundliDetailPage({
         >
           Synastry
         </Link>
-        <Link
-          href={`/dashboard/kundlis/${kundli.id}/barista-chat`}
-          className="w-fit rounded border border-black/10 px-4 py-2 text-sm font-medium dark:border-white/15"
-        >
-          Barista Chat
-        </Link>
+        {/* Barista Chat removed — "Barista Astro AI" chat is mobile-only
+            (plan.md Task 42 / Amendment 7); web keeps Prediction Engine and
+            Coffee Cup Reader. */}
         <Link
           href={`/dashboard/kundlis/${kundli.id}/coffee-reader`}
           className="w-fit rounded border border-black/10 px-4 py-2 text-sm font-medium dark:border-white/15"

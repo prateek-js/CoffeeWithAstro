@@ -439,6 +439,7 @@ class TestAiChatEndpoint:
                 "reply": "Your Moon in Leo likes a strong brew.",
                 "free_questions_remaining": 8,
                 "token_balance": 3,
+                "mode": "instant",
             },
         ) as mock_reply:
             try:

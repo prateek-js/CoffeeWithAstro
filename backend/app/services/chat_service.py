@@ -26,12 +26,30 @@ from typing import Any, Dict, List, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth import UserContext
 from app.services.ai_provider import generate_text
 from app.services.ai_quota import check_and_consume_quota
 from app.services.chart_service import generate_chart
 from app.services.daily_brew_service import _current_dasha_lords
+from app.services.evaluator import evaluate_rules
+from app.services import rule_service
 
 logger = logging.getLogger(__name__)
+
+
+class ThinkingUpgradeRequiredError(Exception):
+    """
+    Raised when a FREE-tier user requests Thinking mode (Task 42 /
+    Amendment 7 requirement 2). The router maps this to a 403 with a clear
+    up-sell payload. Thinking is premium-only regardless of token balance.
+    """
+
+
+# rule_service.list_rules(db, user) expects a UserContext; for the Thinking
+# prompt we want the same rule visibility a non-admin user would see (own
+# rules + all admin rules). The context's user_id is not used for scoping
+# beyond that ADMIN check, so a stable synthetic id suffices.
+_RULE_EVAL_USER_CONTEXT = UserContext(user_id="barista-thinking-rules", role="USER")
 
 BARISTA_SYSTEM_PERSONA = (
     "You are the Barista — a warm, witty coffee-shop astrologer. You read "
@@ -109,15 +127,56 @@ def _summarize_chart(chart: Dict[str, Any], now: datetime) -> str:
     return "\n".join(lines)
 
 
-def build_system_prompt(chart_summary: str) -> str:
-    """Combine the barista persona with the real chart summary."""
-    return (
+def build_system_prompt(
+    chart_summary: str, rules_context: Optional[str] = None
+) -> str:
+    """Combine the barista persona with the real chart summary.
+
+    ``rules_context`` (Task 42, Thinking mode): plain-text rendering of the
+    rule-evaluation results matched against this user's chart — appended so
+    the Thinking model can personalize its analysis with the rules engine's
+    findings.
+    """
+    prompt = (
         f"{BARISTA_SYSTEM_PERSONA}\n\n"
         "Here is the customer's birth chart (computed, real data):\n"
         f"{chart_summary}\n\n"
+    )
+    if rules_context:
+        prompt += (
+            "Rules-engine analysis for this customer's chart (from our "
+            "rules engine — treat as verified findings to lean on):\n"
+            f"{rules_context}\n\n"
+        )
+    prompt += (
         "Ground every reading in these facts. If asked something the chart "
         "data cannot answer, say so honestly."
     )
+    return prompt
+
+
+def _build_rules_context(matched_rules: List[Any]) -> str:
+    """
+    Render matched rules (Task 16's evaluator output) as plain text for the
+    Thinking-mode system prompt. Only end-user-visible fields are used —
+    never ``condition_tree`` (Task 38's redaction discipline).
+    """
+    if not matched_rules:
+        return ""
+    lines = []
+    for rule in matched_rules:
+        strength = getattr(rule, "strength", None)
+        parts = [f"- {getattr(rule, 'name', 'Unnamed rule')}"]
+        if getattr(rule, "sentiment", None):
+            parts.append(f"({rule.sentiment}")
+            if strength is not None:
+                parts.append(f", strength {strength}")
+            parts.append(")")
+        summary = getattr(rule, "summary", None)
+        if summary:
+            parts.append(f": {summary}")
+        lines.append("".join(parts))
+    return "\n".join(lines)
 
 
 def _build_user_prompt(
@@ -159,27 +218,43 @@ async def get_barista_reply(
     user_id: str,
     db: AsyncSession,
     now: Optional[datetime] = None,
+    mode: str = "instant",
+    tier: str = "FREE",
 ) -> Dict[str, Any]:
     """
-    Serve one Barista Chat turn for ``kundli_id`` owned by ``user_id``.
+    Serve one Barista Astro AI turn for ``kundli_id`` owned by ``user_id``.
 
-    Order of operations (per Task 31 acceptance criteria):
-      1. Quota is checked and consumed BEFORE any chart resolution or AI call
-         — a 402 quota_exhausted short-circuits without calling the provider.
-      2. The real chart is resolved via chart_service.generate_chart.
-      3. The system prompt (persona + real chart data) and user prompt
-         (conversation history + message) are sent to ai_provider.generate_text.
-      4. The reply plus updated quota state are returned so the client can
-         render an updated counter without a second request.
+    Order of operations (per Task 31 acceptance criteria, extended by
+    Task 42):
+      1. Thinking premium gate FIRST — a FREE-tier user requesting
+         "thinking" is rejected with a 403 up-sell error even when they
+         hold a positive token balance (Amendment 7 requirement 2).
+      2. Quota is checked and consumed BEFORE any chart resolution or AI
+         call — a 402 quota_exhausted short-circuits without calling the
+         provider.
+      3. The real chart is resolved via chart_service.generate_chart.
+      4. Instant mode: system prompt = persona + chart summary (unchanged
+         Task 31 behavior). Thinking mode (premium-only): the prompt is
+         augmented with the user's stored rule-evaluation context (rules
+         matching their chart from the rules engine) in addition to the
+         chart summary.
+      5. The reply, mode marker, and updated quota state are returned.
 
-    Returns a dict: {reply, free_questions_remaining, token_balance}.
-    Raises ValueError("Kundli not found: ...") for a missing kundli and
-    propagates HTTPException(402) from quota enforcement.
+    Returns a dict: {reply, mode, free_questions_remaining, token_balance}.
+    Raises PermissionError for the Thinking up-sell rejection (the router
+    maps it to 403), ValueError("Kundli not found: ...") for a missing
+    kundli, and propagates HTTPException(402) from quota enforcement.
 
     ``now`` is injectable for deterministic dasha selection in tests
     (defaults to the current UTC time), mirroring generate_chart's
     ``transit_date`` pattern.
     """
+    # Step 0: Thinking is premium-only regardless of token balance
+    # (Amendment 7 requirement 2). Checked before quota so a free user is
+    # never charged a token for a mode they cannot use.
+    if mode == "thinking" and tier != "PREMIUM":
+        raise ThinkingUpgradeRequiredError()
+
     # Step 1: quota first — fail closed before doing any work.
     quota = await check_and_consume_quota(user_id, db)
 
@@ -195,7 +270,24 @@ async def get_barista_reply(
     if now is None:
         now = datetime.now(timezone.utc)
     chart_summary = _summarize_chart(chart, now)
-    system_prompt = build_system_prompt(chart_summary)
+
+    rules_context: Optional[str] = None
+    if mode == "thinking":
+        # Thinking mode (premium-only): augment the prompt with the user's
+        # stored rule-evaluation context — rules matching their chart from
+        # the rules engine — in addition to the chart summary.
+        try:
+            rules = await rule_service.list_rules(db, _RULE_EVAL_USER_CONTEXT)
+            matched_rules = evaluate_rules(rules, chart)
+            rules_context = _build_rules_context(matched_rules) or None
+        except Exception:
+            logger.exception(
+                "chat_service: rules-context augmentation failed — "
+                "serving Thinking reply without rules context"
+            )
+            rules_context = None
+
+    system_prompt = build_system_prompt(chart_summary, rules_context)
     user_prompt = _build_user_prompt(message, conversation_history)
 
     raw_reply = await generate_text(system_prompt, user_prompt)
@@ -203,6 +295,7 @@ async def get_barista_reply(
 
     return {
         "reply": reply,
+        "mode": mode,
         "free_questions_remaining": quota.free_questions_remaining,
         "token_balance": quota.token_balance,
     }

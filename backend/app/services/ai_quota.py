@@ -1,12 +1,15 @@
 """
-AI quota enforcement (Task 30) — implements requirements #36–41's token
-economy, shared by Barista Chat (Task 31), the Prediction Engine narrative
-(Task 33), and the Coffee Cup Reader (Task 34).
+AI quota enforcement (Tasks 30 + 42) — implements requirements #36–41's
+token economy, shared by Barista Astro AI chat (Task 31/42), the Prediction
+Engine narrative (Task 33), and the Coffee Cup Reader (Task 34).
 
 Rules:
-  - The first 10 AI questions per user are free (tracked via
-    `Subscription.freeQuestionsUsed`).
-  - After that, each call deducts 1 from `Subscription.tokenBalance`.
+  - The first Y AI questions per user are free (tracked via
+    `Subscription.freeQuestionsUsed`), where Y is config-driven
+    (`app.config.ai_quota_config.get_free_questions_limit`, default 10).
+  - After that, each call deducts the feature's credits-per-use rate from
+    `Subscription.tokenBalance` — per-feature config
+    (`get_credit_rate`, default 1 = the historical flat 1:1).
   - When both are exhausted, raises HTTPException 402 with
     {"error": "quota_exhausted"}.
 
@@ -35,8 +38,16 @@ from dataclasses import dataclass
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai_quota_config import (
+    FEATURE_CHAT,
+    get_credit_rate,
+    get_free_questions_limit,
+)
 from app.services.subscription_service import get_subscription
 
+# Kept as a module-level alias for backwards compatibility with existing
+# imports/tests; the live value is read dynamically per call via
+# get_free_questions_limit() — this constant is NOT the enforcement source.
 FREE_QUESTIONS_LIMIT = 10
 
 _QUOTA_EXHAUSTED_DETAIL = {"error": "quota_exhausted"}
@@ -50,13 +61,25 @@ class QuotaResult:
     token_balance: int
 
 
-async def check_and_consume_quota(user_id: str, db: AsyncSession) -> QuotaResult:
+async def check_and_consume_quota(
+    user_id: str,
+    db: AsyncSession,
+    *,
+    feature: str = FEATURE_CHAT,
+) -> QuotaResult:
     """
-    Consume one AI question for `user_id`, enforcing the 10-free-then-tokens
-    economy. Raises HTTPException(402, {"error": "quota_exhausted"}) when
-    both the free allowance and token balance are exhausted — including
-    when the user has no Subscription row at all (fail closed; see module
+    Consume one AI use for `user_id` for the named `feature`, enforcing the
+    Y-free-then-tokens economy (Y and the feature's credits-per-use come
+    from app.config.ai_quota_config — config-driven, not code constants).
+    Raises HTTPException(402, {"error": "quota_exhausted"}) when both the
+    free allowance and token balance are exhausted — including when the
+    user has no Subscription row at all (fail closed; see module
     docstring).
+
+    Free-allowance tracking is shared across features (the single
+    `freeQuestionsUsed` counter covers chat, prediction, and coffee
+    readings alike — the historical behavior), while the token deduction
+    uses the feature's own rate (default 1).
     """
     subscription = await get_subscription(db, user_id, for_update=True)
 
@@ -65,16 +88,19 @@ async def check_and_consume_quota(user_id: str, db: AsyncSession) -> QuotaResult
     if subscription is None:
         raise HTTPException(status_code=402, detail=_QUOTA_EXHAUSTED_DETAIL)
 
-    if subscription.free_questions_used < FREE_QUESTIONS_LIMIT:
+    free_limit = get_free_questions_limit()
+    rate = get_credit_rate(feature)
+
+    if subscription.free_questions_used < free_limit:
         subscription.free_questions_used += 1
         await db.commit()
         return QuotaResult(
-            free_questions_remaining=FREE_QUESTIONS_LIMIT - subscription.free_questions_used,
+            free_questions_remaining=free_limit - subscription.free_questions_used,
             token_balance=subscription.token_balance,
         )
 
-    if subscription.token_balance > 0:
-        subscription.token_balance -= 1
+    if subscription.token_balance >= rate:
+        subscription.token_balance -= rate
         await db.commit()
         return QuotaResult(
             free_questions_remaining=0,

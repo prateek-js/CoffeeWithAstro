@@ -69,20 +69,11 @@ export const SPEC_CATALOG: SpecEntry[] = [
       { name: "kundliId", type: "string", required: true, description: "Subject kundli the comparison runs from." },
     ],
   },
-  {
-    id: "barista-chat",
-    name: "Barista Chat",
-    surface: "app/dashboard/kundlis/[id]/barista-chat — components/ai/ChatInterface",
-    intent:
-      "Conversational astrology assistant with a barista persona. Free questions first, then token spend; quota exhaustion routes into the token purchase flow instead of an error.",
-    apiBinding: [
-      "POST /api/ai/chat (useBaristaChat)",
-      "Quota state (free_questions_remaining, token_balance) returned in each POST /api/ai/chat response body — no separate quota endpoint",
-    ],
-    propsSchema: [
-      { name: "kundliId", type: "string", required: true, description: "Chat context kundli." },
-    ],
-  },
+  // NOTE (Task 42 / Amendment 7): the "Barista Chat" spec entry was removed —
+  // the chat ("Barista Astro AI") is now mobile-only in the Expo app
+  // (`mobile/app/(tabs)/kundlis/[id]/ai-chat.tsx`); the web page, its
+  // components/hook, and the `/api/ai/chat` proxy were removed. Web keeps the
+  // Prediction Engine and the Coffee Cup Reader.
   {
     id: "prediction-engine",
     name: "Prediction Engine",

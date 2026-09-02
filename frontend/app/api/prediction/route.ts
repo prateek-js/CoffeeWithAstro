@@ -14,7 +14,7 @@
  * Upstream status codes (404 unknown kundli, 403 not-owner, 402
  * quota_exhausted, 422 validation) are passed through verbatim so the
  * client can react to each — most importantly the 402, which opens the
- * token-purchase flow, mirroring `/api/ai/chat` (Task 32).
+ * token-purchase flow.
  */
 import { NextRequest, NextResponse } from "next/server";
 

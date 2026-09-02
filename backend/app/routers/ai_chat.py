@@ -1,9 +1,11 @@
 """
-FastAPI route handler for the Barista Chat endpoint.
+FastAPI route handler for the Barista Astro AI chat endpoint.
 
 Route:
-  POST /ai/chat — one turn of the AI Chart Assistant ("Barista Chat") for
-  a kundli the caller owns, backed by ai_provider + ai_quota (Task 30).
+  POST /ai/chat — one turn of the AI Chart Assistant ("Barista Astro AI",
+  Task 42's rebrand of Barista Chat) for a kundli the caller owns, backed
+  by ai_provider + ai_quota (Task 30/42). Supports Instant (default) and
+  Thinking (premium-only) modes.
 """
 from __future__ import annotations
 
@@ -17,7 +19,11 @@ from app.auth import UserContext, get_current_user
 from app.database import get_db
 from app.models.kundli import Kundli
 from app.schemas.ai_chat import ChatRequest, ChatResponse
-from app.services.chat_service import get_barista_reply
+from app.services import subscription_service
+from app.services.chat_service import (
+    ThinkingUpgradeRequiredError,
+    get_barista_reply,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -31,12 +37,17 @@ async def post_ai_chat(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Serve one Barista Chat turn for ``kundli_id``.
+    Serve one Barista Astro AI turn for ``kundli_id``.
 
     The kundli must exist (404 otherwise) and belong to the requesting user
     (403 otherwise), following the same ownership-check pattern as
     POST /synastry. Quota is enforced (402 quota_exhausted) before the AI
-    call; the response carries the updated quota state.
+    call; the response carries the updated quota state plus the mode marker
+    (Task 42: "instant" | "thinking").
+
+    Thinking mode is premium-only regardless of token balance (Amendment 7
+    requirement 2): a FREE-tier user requesting it gets 403 with
+    {"error": "thinking_upgrade_required"} — the clear up-sell signal.
     """
     result = await db.execute(select(Kundli).where(Kundli.id == request.kundli_id))
     kundli = result.scalar_one_or_none()
@@ -50,6 +61,8 @@ async def post_ai_chat(
             detail=f"Kundli {request.kundli_id} does not belong to the requesting user",
         )
 
+    tier = await subscription_service.get_subscription_tier(db, user.user_id)
+
     try:
         result = await get_barista_reply(
             kundli_id=request.kundli_id,
@@ -61,6 +74,20 @@ async def post_ai_chat(
             ),
             user_id=user.user_id,
             db=db,
+            mode=request.mode,
+            tier=tier,
+        )
+    except ThinkingUpgradeRequiredError:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "error": "thinking_upgrade_required",
+                "message": (
+                    "Thinking mode is a premium feature. Upgrade to PREMIUM "
+                    "to use Thinking — even Instant credits you already "
+                    "hold do not unlock it."
+                ),
+            },
         )
     except ValueError as exc:
         msg = str(exc)
@@ -70,6 +97,7 @@ async def post_ai_chat(
 
     return ChatResponse(
         reply=result["reply"],
+        mode=result["mode"],
         free_questions_remaining=result["free_questions_remaining"],
         token_balance=result["token_balance"],
     )

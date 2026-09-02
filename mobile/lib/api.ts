@@ -343,12 +343,24 @@ export function postPrediction(
 }
 
 /**
- * POST /ai/chat — Task 31's Barista Chat. Request `{kundli_id, message,
- * conversation_history?}` (see `backend/app/schemas/ai_chat.py`); response
- * carries the reply plus the updated quota state. A 402 `quota_exhausted`
- * (or 403/404) is thrown as `ApiError` — the caller must handle
- * `isQuotaExhausted` and show the `UpgradePrompt` (mobile parity with web).
+ * POST /ai/chat — Task 31/42's "Barista Astro AI" chat. Request
+ * `{kundli_id, message, conversation_history?, mode?}` (see
+ * `backend/app/schemas/ai_chat.py`); the response carries the reply, the
+ * mode marker ("instant" | "thinking"), and the updated quota state.
+ *
+ * Modes (Task 42 / Amendment 7): "instant" is the direct-Gemini behavior
+ * available to all users (free allowance, then purchased tokens);
+ * "thinking" is premium-only regardless of token balance — a FREE-tier
+ * user requesting it gets a 403 `thinking_upgrade_required` up-sell
+ * rejection (even with a positive token balance), which callers must
+ * surface as the Thinking up-sell prompt.
+ *
+ * A 402 `quota_exhausted` (or 403/404) is thrown as `ApiError` — the
+ * caller must handle `isQuotaExhausted` and show the subscribe-or-buy-
+ * tokens prompt.
  */
+export type ChatMode = "instant" | "thinking";
+
 export interface ChatHistoryMessage {
   role: "user" | "assistant";
   content: string;
@@ -356,6 +368,7 @@ export interface ChatHistoryMessage {
 
 export interface ChatResponseData {
   reply: string;
+  mode: ChatMode;
   free_questions_remaining: number;
   token_balance: number;
 }
@@ -365,15 +378,75 @@ export function postAiChat(
   kundliId: string,
   message: string,
   conversationHistory?: ChatHistoryMessage[],
+  mode: ChatMode = "instant",
 ): Promise<ChatResponseData> {
   return requestJson<ChatResponseData>(`${FASTAPI_URL}/ai/chat`, token, {
     method: "POST",
     body: JSON.stringify({
       kundli_id: kundliId,
       message,
+      mode,
       ...(conversationHistory?.length ? { conversation_history: conversationHistory } : {}),
     }),
   });
+}
+
+/**
+ * POST /subscription/purchase-pack — Task 42's SIMULATED credit-pack
+ * purchase, via the web app's proxy (`frontend/app/api/subscription/
+ * purchase-pack/route.ts`, which accepts the mobile bearer token through
+ * `resolveSession`). Credits the pack's base amount + bonus to
+ * `tokenBalance`; no payment provider is contacted (real payments are
+ * Task 43). Mirrors the backend catalog in
+ * `backend/app/ai_quota_config.py` — an unknown pack id is rejected 422
+ * `unknown_pack`.
+ */
+export interface CreditPackData {
+  id: string;
+  tokens: number;
+  bonus: number;
+  priceInRupees: number;
+  label: string;
+}
+
+/** Display-only mirror of `CREDIT_PACKS` (backend validates for real). */
+export const CREDIT_PACKS: CreditPackData[] = [
+  { id: "pack-500", tokens: 500, bonus: 0, priceInRupees: 1000, label: "500 credits" },
+  {
+    id: "pack-1000",
+    tokens: 1000,
+    bonus: 100,
+    priceInRupees: 2000,
+    label: "1000 credits + 10% bonus (1100 total)",
+  },
+  {
+    id: "pack-5000",
+    tokens: 5000,
+    bonus: 1000,
+    priceInRupees: 7000,
+    label: "5000 credits + 20% bonus (6000 total)",
+  },
+];
+
+export interface PurchasePackResponseData {
+  pack_id: string;
+  credits_added: number;
+  new_token_balance: number;
+  simulated: boolean;
+}
+
+export function purchaseCreditPack(
+  token: string,
+  packId: string,
+): Promise<PurchasePackResponseData> {
+  return requestJson<PurchasePackResponseData>(
+    `${WEB_API_URL}/api/subscription/purchase-pack`,
+    token,
+    {
+      method: "POST",
+      body: JSON.stringify({ pack_id: packId }),
+    },
+  );
 }
 
 /**

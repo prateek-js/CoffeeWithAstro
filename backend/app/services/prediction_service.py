@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.ai_provider import generate_text
+from app.ai_quota_config import FEATURE_PREDICTION
 from app.services.ai_quota import check_and_consume_quota
 from app.services.chart_service import generate_chart
 from app.services.daily_brew_service import _current_dasha_lords
@@ -162,7 +163,7 @@ async def get_prediction(
     """
     # Step 1: quota first — fail closed before doing any work. The narrative
     # is the quota-consuming portion; the transit scan itself is deterministic.
-    quota = await check_and_consume_quota(user_id, db)
+    quota = await check_and_consume_quota(user_id, db, feature=FEATURE_PREDICTION)
 
     # Step 2: resolve the real chart.
     chart = await generate_chart(
