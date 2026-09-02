@@ -166,11 +166,11 @@ export type VerifyResult =
  * credentials. Lockout is checked FIRST so a locked account is rejected
  * without even a bcrypt comparison (no oracle, no CPU burn).
  *
- * A bcrypt hash comparison is intentionally NOT timing-avoided when the
- * username is wrong: bcrypt.compare against a dummy hash is skipped for
- * simplicity — the username check itself is constant-time and a wrong
- * username returning faster than a wrong password is not a meaningful
- * oracle for a private-network admin UI with lockout.
+ * Both checks run unconditionally: the username comparison is constant-time
+ * (hashed digest + XOR accumulate) and the bcrypt comparison runs against
+ * the real configured hash regardless of whether the username matched, so
+ * the timing profile is uniform and leaks neither the correct username nor
+ * the correct password length.
  */
 export async function verifyAdminCredentials(
   submittedUsername: string,

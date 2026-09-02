@@ -81,14 +81,14 @@ export default function AdminLoginForm() {
         />
       </label>
       {error ? (
-        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       ) : null}
       <button
         type="submit"
         disabled={submitting}
-        className="rounded-full bg-foreground px-6 py-2 text-sm font-medium text-background transition-colors hover:bg-[#383838] disabled:opacity-50 dark:hover:bg-[#ccc]"
+        className="rounded-full bg-foreground px-6 py-2 text-sm font-medium text-background transition-colors hover:opacity-80 disabled:opacity-50"
       >
         {submitting ? "Signing in…" : "Sign in"}
       </button>

@@ -2,10 +2,13 @@ import AdminLoginForm from "./login-form";
 
 /**
  * `/admin/login` (Task 44) — the ONLY `/admin` page reachable without an
- * admin-UI session. `middleware.ts` special-cases this path: every other
- * `/admin/*` route additionally requires the admin-UI password session;
- * this one only requires the ADMIN-role Google session (enforced by the
- * login API itself on submit).
+ * admin-UI session. This page lives directly under `app/admin/`, OUTSIDE
+ * the `(panel)` route group that holds the guarded layout — nesting it
+ * under the guarded layout would redirect to itself forever (review
+ * iteration 1, Critical #1). `middleware.ts` special-cases this path:
+ * every other `/admin/*` route additionally requires the admin-UI password
+ * session; this one only requires the ADMIN-role Google session (enforced
+ * by the login API itself on submit).
  *
  * Server component; the interactive form is a client component below.
  */

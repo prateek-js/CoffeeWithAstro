@@ -34,13 +34,22 @@ const NAV_LINKS = [
 ];
 
 /**
- * Admin section layout (Task 17): role guard + sidebar nav.
+ * Admin panel layout (Task 17, guard extended in Task 44): role guard +
+ * sidebar nav for every guarded `/admin/*` page.
  *
- * `middleware.ts` (Task 9) already redirects unauthenticated requests to
- * `/admin/*` to `/signin` and returns a raw 403 for authenticated
- * non-ADMIN requests — its matcher (`/admin/:path*`) covers every route
- * under this layout. By the time this layout renders, the caller is
- * therefore already guaranteed to be an authenticated ADMIN.
+ * This layout lives in the `(panel)` route group so that `/admin/login`
+ * (which stays directly under `app/admin/`) is NOT nested under it: the
+ * guard below redirects to `/admin/login` when the admin-UI session is
+ * missing, so a login page nested here would redirect to itself forever.
+ * Route groups do not affect URLs — every page here still serves `/admin/*`.
+ *
+ * `middleware.ts` (Task 9/44) already redirects unauthenticated requests to
+ * `/admin/*` to `/signin`, returns a raw 403 for authenticated non-ADMIN
+ * requests, and redirects ADMIN requests without an admin-UI session to
+ * `/admin/login` (login page exempt) — its matcher (`/admin/:path*`) covers
+ * every route under this layout. By the time this layout renders, the
+ * caller is therefore already guaranteed to be an authenticated ADMIN with
+ * a valid admin-UI session.
  *
  * The checks below are a defense-in-depth mirror of the exact same
  * `auth()` + `redirect()` guard every `app/dashboard/**\/page.tsx` already
@@ -48,10 +57,6 @@ const NAV_LINKS = [
  * e.g. `app/dashboard/page.tsx`) — this is not a new pattern invented for
  * `/admin`, just the same established server-side idiom applied once at
  * the layout level instead of per-page.
- *
- * Task 44 adds the second credential layer: a valid admin-UI password
- * session (`admin-ui-session` cookie, issued by `/admin/login`) is also
- * required here — mirroring the middleware guard as defense-in-depth.
  */
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   const session = await auth();
