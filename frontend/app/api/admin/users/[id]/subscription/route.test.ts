@@ -7,6 +7,11 @@ jest.mock("@/auth", () => ({
   auth: jest.fn(),
 }));
 
+jest.mock("@/lib/admin-auth", () => ({
+  getAdminUiSessionCookie: jest.fn(),
+  isAdminUiSessionValid: jest.fn(),
+}));
+
 jest.mock("@/lib/backend-token", () => ({
   getBackendToken: jest.fn(),
 }));
@@ -15,6 +20,10 @@ import { NextRequest } from "next/server";
 
 import { auth } from "@/auth";
 import { getBackendToken } from "@/lib/backend-token";
+import {
+  getAdminUiSessionCookie,
+  isAdminUiSessionValid,
+} from "@/lib/admin-auth";
 
 import { PATCH } from "./route";
 
@@ -40,6 +49,8 @@ describe("PATCH /api/admin/users/[id]/subscription", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    (getAdminUiSessionCookie as jest.Mock).mockResolvedValue("admin-ui-token");
+    (isAdminUiSessionValid as jest.Mock).mockResolvedValue(true);
     mockedFetch = jest.fn().mockResolvedValue({
       status: 200,
       json: async () => ({ tier: "PREMIUM", token_balance: 0, free_questions_used: 0 }),

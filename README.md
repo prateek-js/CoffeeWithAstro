@@ -117,6 +117,9 @@ Notes:
 | `NEXT_PUBLIC_API_URL` | yes | Base URL of the **FastAPI backend** (Railway URL in production, e.g. `https://<backend>.up.railway.app`). Consumed by every `/api/*` proxy route and by `frontend/lib/api.ts`. In production set this in the **Vercel** project environment variables. |
 | `AUTH_GOOGLE_IOS_CLIENT_ID` | optional | iOS native Google client id; accepted audiences for `POST /api/auth/mobile-token`. Omit to disable mobile sign-in. |
 | `AUTH_GOOGLE_ANDROID_CLIENT_ID` | optional | Android native Google client id; same acceptance rule as above. |
+| `ADMIN_UI_USERNAME` | yes | Dedicated admin-panel username (Task 44). The `/admin` UI requires a username/password login on top of the ADMIN-role Google session. |
+| `ADMIN_UI_PASSWORD_HASH` | yes | **bcrypt hash** of the admin-panel password (Task 44) — never a plaintext password. Generate with: `node -e "console.log(require('bcryptjs').hashSync(process.argv[1], 12))" 'your-password'` (run in `frontend/`). |
+| `ADMIN_UI_SESSION_SECRET` | optional | Dedicated secret for the short-lived admin-UI session JWT. Falls back to `AUTH_SECRET` when unset. |
 
 ### backend/.env (FastAPI + Railway)
 

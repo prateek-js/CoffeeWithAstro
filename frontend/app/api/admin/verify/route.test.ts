@@ -7,6 +7,11 @@ jest.mock("@/auth", () => ({
   auth: jest.fn(),
 }));
 
+jest.mock("@/lib/admin-auth", () => ({
+  getAdminUiSessionCookie: jest.fn(),
+  isAdminUiSessionValid: jest.fn(),
+}));
+
 jest.mock("@/lib/backend-token", () => ({
   getBackendToken: jest.fn(),
 }));
@@ -22,6 +27,10 @@ jest.mock("@/lib/prisma", () => ({
 
 import { auth } from "@/auth";
 import { getBackendToken } from "@/lib/backend-token";
+import {
+  getAdminUiSessionCookie,
+  isAdminUiSessionValid,
+} from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 
 import { GET, POST } from "./route";
@@ -58,6 +67,8 @@ function makeRequest(body: unknown) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+    (getAdminUiSessionCookie as jest.Mock).mockResolvedValue("admin-ui-token");
+    (isAdminUiSessionValid as jest.Mock).mockResolvedValue(true);
   mockedAuth.mockResolvedValue(fakeSession("admin-1", "ADMIN"));
   mockedGetBackendToken.mockResolvedValue("minted-backend-token");
 });

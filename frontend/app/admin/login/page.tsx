@@ -1,0 +1,27 @@
+import AdminLoginForm from "./login-form";
+
+/**
+ * `/admin/login` (Task 44) — the ONLY `/admin` page reachable without an
+ * admin-UI session. `middleware.ts` special-cases this path: every other
+ * `/admin/*` route additionally requires the admin-UI password session;
+ * this one only requires the ADMIN-role Google session (enforced by the
+ * login API itself on submit).
+ *
+ * Server component; the interactive form is a client component below.
+ */
+export default function AdminLoginPage() {
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center p-8">
+      <div className="flex w-full max-w-sm flex-col gap-6">
+        <div className="flex flex-col gap-2 text-center">
+          <h1 className="text-2xl font-semibold">Admin sign-in</h1>
+          <p className="text-sm text-foreground/70">
+            Enter the dedicated admin username and password to access the
+            admin panel.
+          </p>
+        </div>
+        <AdminLoginForm />
+      </div>
+    </div>
+  );
+}

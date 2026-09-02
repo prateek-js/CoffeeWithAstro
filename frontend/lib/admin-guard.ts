@@ -18,10 +18,23 @@
  * `getBackendToken` (per Amendment 2 / Task 11 — Auth.js's own session
  * cookie is never forwarded to FastAPI), since every caller needs it
  * immediately after this guard passes.
+ *
+ * Task 44 adds a SECOND, app-internal credential layer: every
+ * `/api/admin/*` request must also carry a valid admin-UI password session
+ * (`admin-ui-session` cookie, issued by `POST /api/admin/login` after the
+ * dedicated username/password check). Non-password access is denied even
+ * for a valid ADMIN-role Google session — a role session without the
+ * password login gets 401 (see the layering order below), and password
+ * access is impossible without the ADMIN role because the role check runs
+ * first.
  */
 import { NextResponse } from "next/server";
 
 import { auth } from "@/auth";
+import {
+  getAdminUiSessionCookie,
+  isAdminUiSessionValid,
+} from "@/lib/admin-auth";
 import { getBackendToken } from "@/lib/backend-token";
 
 export type AdminGuardResult = { token: string } | { error: NextResponse };
@@ -35,6 +48,18 @@ export async function requireAdminBackendToken(): Promise<AdminGuardResult> {
 
   if (session.user.role !== "ADMIN") {
     return { error: NextResponse.json({ error: "forbidden" }, { status: 403 }) };
+  }
+
+  // Task 44: dedicated admin-UI password session is required on top of the
+  // ADMIN role — the role gate alone never suffices for `/api/admin/*`.
+  const adminUiCookie = await getAdminUiSessionCookie();
+  if (!(await isAdminUiSessionValid(adminUiCookie))) {
+    return {
+      error: NextResponse.json(
+        { error: "admin_ui_session_required" },
+        { status: 401 },
+      ),
+    };
   }
 
   const token = await getBackendToken(session);

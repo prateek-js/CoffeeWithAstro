@@ -1,8 +1,28 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import type { ReactNode } from "react";
 
 import { auth } from "@/auth";
+import {
+  ADMIN_UI_COOKIE_NAME,
+  getAdminUiSessionCookie,
+  isAdminUiSessionValid,
+} from "@/lib/admin-auth";
+
+/**
+ * Server action: clears the admin-UI password session (Task 44) without
+ * touching the Google-OAuth session, then refreshes so the redirect in the
+ * layout guard takes effect on the next render.
+ */
+async function adminUiLogoutAction(): Promise<void> {
+  "use server";
+  const { cookies } = await import("next/headers");
+  const store = await cookies();
+  store.delete(ADMIN_UI_COOKIE_NAME);
+  revalidatePath("/admin");
+  redirect("/admin/login");
+}
 
 const NAV_LINKS = [
   { href: "/admin/condition-types", label: "Condition Types" },
@@ -28,6 +48,10 @@ const NAV_LINKS = [
  * e.g. `app/dashboard/page.tsx`) — this is not a new pattern invented for
  * `/admin`, just the same established server-side idiom applied once at
  * the layout level instead of per-page.
+ *
+ * Task 44 adds the second credential layer: a valid admin-UI password
+ * session (`admin-ui-session` cookie, issued by `/admin/login`) is also
+ * required here — mirroring the middleware guard as defense-in-depth.
  */
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   const session = await auth();
@@ -38,6 +62,11 @@ export default async function AdminLayout({ children }: { children: ReactNode })
 
   if (session.user.role !== "ADMIN") {
     redirect("/dashboard");
+  }
+
+  const adminUiCookie = await getAdminUiSessionCookie();
+  if (!(await isAdminUiSessionValid(adminUiCookie))) {
+    redirect("/admin/login");
   }
 
   return (
@@ -57,6 +86,14 @@ export default async function AdminLayout({ children }: { children: ReactNode })
             </Link>
           ))}
         </nav>
+        <form action={adminUiLogoutAction} className="mt-4">
+          <button
+            type="submit"
+            className="text-xs text-foreground/60 underline-offset-4 hover:underline"
+          >
+            Log out of admin
+          </button>
+        </form>
         <Link
           href="/dashboard"
           className="mt-8 block text-xs text-foreground/60 underline-offset-4 hover:underline"

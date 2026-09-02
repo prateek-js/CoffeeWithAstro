@@ -7,6 +7,11 @@ jest.mock("@/auth", () => ({
   auth: jest.fn(),
 }));
 
+jest.mock("@/lib/admin-auth", () => ({
+  getAdminUiSessionCookie: jest.fn(),
+  isAdminUiSessionValid: jest.fn(),
+}));
+
 jest.mock("@/lib/backend-token", () => ({
   getBackendToken: jest.fn(),
 }));
@@ -15,6 +20,10 @@ import { NextRequest } from "next/server";
 
 import { auth } from "@/auth";
 import { getBackendToken } from "@/lib/backend-token";
+import {
+  getAdminUiSessionCookie,
+  isAdminUiSessionValid,
+} from "@/lib/admin-auth";
 
 import { GET, POST } from "./route";
 
@@ -33,6 +42,8 @@ describe("/api/admin/condition-types", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    (getAdminUiSessionCookie as jest.Mock).mockResolvedValue("admin-ui-token");
+    (isAdminUiSessionValid as jest.Mock).mockResolvedValue(true);
     mockedFetch = jest.fn().mockResolvedValue({
       status: 200,
       json: async () => [{ id: "1", slug: "planet_in_house", name: "Planet in house" }],
