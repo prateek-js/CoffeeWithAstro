@@ -472,14 +472,33 @@ class TestChartEndpoints:
         assert response.json() == {"status": "ok"}
 
     def test_post_chart_returns_404_for_missing_kundli(self):
-        """POST /chart must return 404 when the kundli does not exist."""
+        """POST /chart must return 404 when the kundli does not exist.
+
+        With POST /chart ownership enforcement (post-Task 38 BOLA residual),
+        the router resolves the kundli itself before calling generate_chart,
+        so the fake DB must return None for the kundli lookup.
+        """
         from app.main import app
         from app.database import get_db
         from app.auth import get_current_user
 
-        # Override get_db with a no-op dependency so it doesn't raise RuntimeError
+        class _FakeResult:
+            def __init__(self, value):
+                self._value = value
+
+            def scalar_one_or_none(self):
+                return self._value
+
+        class _FakeDB:
+            def __init__(self, value):
+                self._value = value
+
+            async def execute(self, stmt):
+                return _FakeResult(self._value)
+
+        # Override get_db with a fake returning None for the kundli lookup
         async def mock_get_db():
-            yield AsyncMock()
+            yield _FakeDB(None)
 
         app.dependency_overrides[get_db] = mock_get_db
         # This endpoint now requires authentication (Task 11) — override with
@@ -488,20 +507,16 @@ class TestChartEndpoints:
         app.dependency_overrides[get_current_user] = _override_authenticated_user
 
         try:
-            with patch(
-                "app.routers.chart.generate_chart",
-                new_callable=AsyncMock,
-                side_effect=ValueError("Kundli not found: missing-id"),
-            ):
-                client = TestClient(app, raise_server_exceptions=False)
-                response = client.post(
-                    "/chart",
-                    json={"kundli_id": "missing-id", "house_system": "P"},
-                )
+            client = TestClient(app, raise_server_exceptions=False)
+            response = client.post(
+                "/chart",
+                json={"kundli_id": "missing-id", "house_system": "P"},
+            )
         finally:
             app.dependency_overrides = {}
 
         assert response.status_code == 404
+        assert "Kundli not found" in response.json()["detail"]
 
     def test_post_chart_returns_422_for_invalid_house_system(self):
         """POST /chart must return 422 when house_system is not 'P' or 'W'."""

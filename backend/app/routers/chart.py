@@ -52,8 +52,26 @@ async def post_chart(
     chart_cache; identical subsequent requests return the cached version.
 
     Returns 404 if the kundli does not exist.
+    Returns 403 if the kundli belongs to another user.
     Returns 422 for validation errors (house_system not in ['P','W'], etc.).
     """
+    # Ownership check (same 404-before-403 convention as GET /chart/{id}):
+    # resolve the kundli first so a caller cannot probe or generate charts
+    # for kundlis they do not own.
+    result = await db.execute(select(Kundli).where(Kundli.id == request.kundli_id))
+    kundli = result.scalar_one_or_none()
+    if kundli is None:
+        raise HTTPException(
+            status_code=404, detail=f"Kundli not found: {request.kundli_id}"
+        )
+    if kundli.user_id != user.user_id:
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                f"Kundli {request.kundli_id} does not belong to the requesting user"
+            ),
+        )
+
     try:
         chart_data = await generate_chart(
             kundli_id=request.kundli_id,

@@ -11,10 +11,11 @@
  * there is no session, `getBackendToken` returns `null` and this route
  * returns 401 without minting a token or calling FastAPI at all.
  *
- * Ownership is enforced here (not by FastAPI's chart endpoints, which only
- * check that the caller is *some* authenticated user — see task summary
- * Deviations): a kundli that exists but belongs to a different user returns
- * 403, matching the convention already established by
+ * Ownership is enforced here (defense in depth) — FastAPI's chart
+ * endpoints (GET and POST) also enforce kundli ownership themselves
+ * (404-before-403; GET was closed in Task 38, POST in the pre-deployment
+ * BOLA residual fix): a kundli that exists but belongs to a different user
+ * returns 403, matching the convention already established by
  * `app/api/kundli/[id]/route.ts`.
  */
 import { NextRequest, NextResponse } from "next/server";

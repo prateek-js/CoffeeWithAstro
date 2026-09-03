@@ -37,10 +37,10 @@ const CHART_VIEWS: { id: ChartView; label: string }[] = [
  * being a purely local, non-fetching action; only the house-system selector
  * below re-fetches.
  *
- * Calls FastAPI directly via `fetchChart` (`mobile/lib/api.ts`) — see that
- * file's top-level doc comment for the known kundli-ownership-check gap
- * this inherits (FastAPI's `/chart/{id}` does not verify the caller owns
- * the kundli; only the web app's `/api/chart/[id]` proxy route does).
+ * Calls FastAPI directly via `fetchChart` (`mobile/lib/api.ts`) — FastAPI
+ * enforces kundli ownership on its chart endpoints (404-before-403 on both
+ * GET and POST), so this direct call is subject to the same ownership
+ * enforcement as the web app's proxy route.
  */
 export default function ChartScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();

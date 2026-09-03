@@ -135,6 +135,86 @@ class TestChartOwnership:
         assert response.status_code == 404
 
 
+class TestPostChartOwnership:
+    """
+    POST /chart ownership enforcement (BOLA residual closed after Task 38).
+    Mirrors the GET conventions: 404-before-403, same detail message.
+    """
+
+    def test_post_chart_returns_403_for_non_owner(self):
+        from app.main import app
+
+        db = _FakeDB(_make_kundli(user_id="user-b", kundli_id="kundli-b"))
+        _override("user-a", db)
+        try:
+            client = TestClient(app, raise_server_exceptions=False)
+            response = client.post(
+                "/chart",
+                json={"kundli_id": "kundli-b", "house_system": "P"},
+            )
+        finally:
+            _clear()
+
+        assert response.status_code == 403
+        assert (
+            response.json()["detail"]
+            == "Kundli kundli-b does not belong to the requesting user"
+        )
+
+    def test_post_chart_returns_404_for_nonexistent_kundli(self):
+        from app.main import app
+
+        db = _FakeDB(None)
+        _override("user-a", db)
+        try:
+            client = TestClient(app, raise_server_exceptions=False)
+            response = client.post(
+                "/chart",
+                json={"kundli_id": "no-such-kundli", "house_system": "P"},
+            )
+        finally:
+            _clear()
+
+        assert response.status_code == 404
+        assert "Kundli not found" in response.json()["detail"]
+
+    def test_post_chart_succeeds_for_owner(self):
+        from unittest.mock import patch
+
+        from app.main import app
+
+        db = _FakeDB(_make_kundli(user_id="user-a", kundli_id="kundli-a"))
+        _override("user-a", db)
+        try:
+            client = TestClient(app, raise_server_exceptions=False)
+            with patch(
+                "app.routers.chart.generate_chart",
+                new=AsyncMock(
+                    return_value={
+                        "kundli_id": "kundli-a",
+                        "house_system": "P",
+                        "planets": [],
+                        "house_cusps": {},
+                        "divisional_charts": {},
+                        "dashas": {},
+                        "kp_cusps": [],
+                        "kp_planet_sublords": [],
+                        "kp_significators": {},
+                        "chalit": [],
+                    }
+                ),
+            ):
+                response = client.post(
+                    "/chart",
+                    json={"kundli_id": "kundli-a", "house_system": "P"},
+                )
+        finally:
+            _clear()
+
+        assert response.status_code == 200
+        assert response.json()["kundli_id"] == "kundli-a"
+
+
 class TestChartOwnershipAdminRole:
     """
     Admins are NOT granted cross-kundli chart access by this check —

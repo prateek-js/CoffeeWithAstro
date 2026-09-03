@@ -18,23 +18,13 @@
  *     Next.js proxy in between (unlike the web app's `/api/chart/[id]`
  *     proxy route, `frontend/app/api/chart/[id]/route.ts`).
  *
- *     IMPORTANT — known, deliberately-not-fixed gap: FastAPI's
- *     `GET /chart/{kundli_id}` (`backend/app/routers/chart.py`) checks only
- *     that the kundli exists, not that it belongs to the calling user — the
- *     web app's proxy route enforces that ownership check itself
- *     (`kundli.userId !== session?.user?.id` → 403) before ever calling
- *     FastAPI. Calling FastAPI directly from mobile, as required by
- *     plan.md Task 22 ("mobile talks to the same FastAPI backend as web,
- *     passing a bearer token for auth"), bypasses that check entirely: any
- *     authenticated mobile user can fetch any other user's chart by kundli
- *     id (IDs are opaque `cuid()`s, not sequential, but this is still a
- *     BOLA/IDOR gap, not merely security-by-obscurity that should be relied
- *     upon). This is the same gap already flagged in `frontend/lib/`'s
- *     history as scheduled for a dedicated fix (see plan.md's BOLA
- *     follow-up task); it is NOT fixed here — fixing it would mean either
- *     adding an ownership check to FastAPI itself or routing this call
- *     through a new Next.js proxy, both of which are out of scope for this
- *     task. Flagged explicitly in this task's summary as well.
+ *     Ownership note: FastAPI's chart endpoints (`backend/app/routers/
+ *     chart.py`) enforce kundli ownership themselves — 404-before-403 on
+ *     both `GET /chart/{kundli_id}` (closed in Task 38) and `POST /chart`
+ *     (closed in the pre-deployment BOLA residual fix). The web app's
+ *     proxy route additionally enforces the same check as defense in
+ *     depth. Direct mobile calls to FastAPI are therefore subject to the
+ *     same ownership enforcement as web callers.
  */
 import { FASTAPI_URL, WEB_API_URL } from "@/lib/config";
 import { toChartData, type ChartData, type HouseSystem, type RawChartData } from "@/types/chart";
