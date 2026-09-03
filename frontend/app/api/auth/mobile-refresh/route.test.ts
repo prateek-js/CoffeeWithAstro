@@ -71,10 +71,15 @@ async function signRefreshToken(
 }
 
 function tamperSignature(token: string): string {
+  // Flip the FIRST signature character, not the last: the final base64url
+  // char of a 32-byte HS256 signature carries only 2 significant bits, so
+  // `A`↔`B` there can decode to the identical signature and the "tampered"
+  // token still verifies (intermittent flake). The first char carries 6
+  // significant bits, so any flip guarantees a different signature.
   const parts = token.split(".");
   const signature = parts[2];
-  const flipped = signature.at(-1) === "A" ? "B" : "A";
-  return [parts[0], parts[1], signature.slice(0, -1) + flipped].join(".");
+  const flipped = signature.charAt(0) === "A" ? "B" : "A";
+  return [parts[0], parts[1], flipped + signature.slice(1)].join(".");
 }
 
 describe("POST /api/auth/mobile-refresh", () => {

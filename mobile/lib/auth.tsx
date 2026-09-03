@@ -70,6 +70,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useMemo,
   useState,
   type PropsWithChildren,
@@ -86,6 +87,7 @@ import {
   clearBiometricMaterial,
   getBiometricRefreshToken,
   isBiometricEnabled,
+  setBiometricEnabled as setBiometricEnabledStored,
   setBiometricRefreshToken,
 } from "@/lib/biometrics";
 import { isJwtExpired } from "@/lib/jwt";
@@ -156,6 +158,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
   // Google sign-in, so the `response` effect knows this exchange should
   // request (and persist) the long-lived refresh token.
   const [wantRefreshToken, setWantRefreshToken] = useState(false);
+  // Task 45 review fix: lets `enableBiometricUnlock` await the actual
+  // outcome of the async Google flow (handled by the `response` effect)
+  // instead of guessing success. The resolver is consumed exactly once,
+  // on whichever terminal branch of the auth response fires first.
+  const enableResolverRef = useRef<((success: boolean) => void) | null>(null);
 
   const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
     iosClientId: GOOGLE_IOS_CLIENT_ID,
@@ -208,9 +215,13 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
         const hasBiometricMaterial = enabledFlag && (await getBiometricRefreshToken()) !== null;
         if (hasBiometricMaterial && storedUser) {
-          // Hold the app on the biometric gate. The gate itself calls
-          // `unlockWithBiometrics()` on mount (its own "unlock" tap), and
-          // `signIn()`/`unlockWithBiometrics` both resolve the gate via
+          // Hold the app on the biometric gate. Per the acceptance
+          // criterion ("app presents the biometric prompt before any
+          // authenticated screen"), the gate AUTO-PROMPTS on mount —
+          // `BiometricUnlockGate` calls `unlockWithBiometrics()` (which runs
+          // the native prompt) in a mount effect, not on tap. The tap
+          // button remains as a visible retry/fallback. Both `signIn()` and
+          // `unlockWithBiometrics` resolve the gate via
           // `setBiometricGateActive(false)`.
           setBiometricEnabled(true);
           setBiometricGateActive(true);
@@ -234,12 +245,18 @@ export function AuthProvider({ children }: PropsWithChildren) {
     })();
   }, [clearStoredSession]);
 
-  const exchangeGoogleIdToken = useCallback(async (idToken: string) => {
-    const res = await fetch(`${WEB_API_URL}/api/auth/mobile-token`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ idToken }),
-    });
+  const exchangeGoogleIdToken = useCallback(
+    async (idToken: string, includeRefreshToken = false) => {
+      const res = await fetch(`${WEB_API_URL}/api/auth/mobile-token`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          // Task 45: only the biometric-enable exchange asks the server for
+          // the long-lived refresh token — omitted otherwise, so the request
+          // (and the response) stay byte-identical to the Task 22 contract.
+          includeRefreshToken ? { idToken, includeRefreshToken: true } : { idToken },
+        ),
+      });
 
     if (!res.ok) {
       throw new Error(
@@ -259,11 +276,17 @@ export function AuthProvider({ children }: PropsWithChildren) {
     await Promise.all([
       SecureStore.setItemAsync(TOKEN_STORAGE_KEY, body.token),
       SecureStore.setItemAsync(USER_STORAGE_KEY, JSON.stringify(body.user)),
+      // Task 45: persist the refresh token as soon as it arrives — the
+      // response-effect branch below relies on `body.refreshToken` being
+      // here, which only happens because `includeRefreshToken` was sent.
+      ...(body.refreshToken ? [setBiometricRefreshToken(body.refreshToken)] : []),
     ]);
     setToken(body.token);
     setUser(body.user);
     return body;
-  }, []);
+  },
+  [],
+);
 
   /**
 
@@ -287,6 +310,17 @@ export function AuthProvider({ children }: PropsWithChildren) {
    * cleanly to the normal sign-in flow with no dangling session state.
    */
   const unlockWithBiometrics = useCallback(async (): Promise<boolean> => {
+    // Present the native biometric prompt before cashing in the refresh
+    // token — biometrics gate access to the stored session, so unlocking
+    // without one would render the gate purely decorative. A cancelled or
+    // failed prompt keeps all material and the gate up (retry / fallback).
+    const promptResult = await LocalAuthentication.authenticateAsync({
+      promptMessage: "Unlock with your biometrics",
+      cancelLabel: "Cancel",
+    });
+    if (!promptResult.success) {
+      return false;
+    }
     const storedRefreshToken = await getBiometricRefreshToken();
     if (!storedRefreshToken) {
       await clearBiometricMaterial();
@@ -341,23 +375,35 @@ export function AuthProvider({ children }: PropsWithChildren) {
         return;
       }
       // `wantRefreshToken` (Task 45): set only by `enableBiometricUnlock` —
-      // this exchange also mints+persists the biometric refresh token.
+      // this exchange also mints+persists the biometric refresh token and the
+      // persisted `biometricEnabled` flag.
       const wantRefresh = wantRefreshToken;
-      exchangeGoogleIdToken(idToken)
+      exchangeGoogleIdToken(idToken, wantRefresh)
         .then(async (body) => {
           if (wantRefresh && body.refreshToken) {
             await Promise.all([
-              setBiometricRefreshToken(body.refreshToken),
+              // Refresh token itself is already persisted inside
+              // `exchangeGoogleIdToken` (review fix 1).
               SecureStore.setItemAsync(USER_STORAGE_KEY, JSON.stringify(body.user)),
+              // Task 45 review fix 2: persist the enabled flag to secure
+              // store — the launch-restore path reads it via
+              // `isBiometricEnabled()`, and without this write the gate can
+              // never activate.
+              setBiometricEnabledStored(true),
             ]);
             setBiometricEnabled(true);
             // If the user had a stale gate up (e.g. enabled biometrics
             // after a failed unlock), the fresh session resolves it.
             setBiometricGateActive(false);
           }
+          // Task 45 review fix 3: resolve the enable promise with the real
+          // outcome — success only when refresh material was actually
+          // persisted, not merely because the Google flow returned.
+          enableResolverRef.current?.(Boolean(wantRefresh && body.refreshToken));
         })
         .catch((err) => {
           setError(err instanceof Error ? err.message : "Sign-in failed. Please try again.");
+          enableResolverRef.current?.(false);
         })
         .finally(() => {
           setWantRefreshToken(false);
@@ -367,10 +413,13 @@ export function AuthProvider({ children }: PropsWithChildren) {
       setError("Google sign-in failed. Please try again.");
       setWantRefreshToken(false);
       setSigningIn(false);
+      enableResolverRef.current?.(false);
     } else if (response.type === "cancel" || response.type === "dismiss") {
       setWantRefreshToken(false);
       setSigningIn(false);
+      enableResolverRef.current?.(false);
     }
+    enableResolverRef.current = null;
   }, [response, exchangeGoogleIdToken, wantRefreshToken]);
 
   const signIn = useCallback(async () => {
@@ -417,14 +466,43 @@ export function AuthProvider({ children }: PropsWithChildren) {
     if (!promptResult.success) {
       return false;
     }
+    if (!request) {
+      // `signIn` would only report this via `setError` — refuse here so the
+      // toggle reflects failure instead of a false success.
+      setError("Google sign-in is not configured for this build.");
+      return false;
+    }
 
     // Fresh interactive sign-in carrying `includeRefreshToken: true`. The
     // Google auth-session response is handled by the `response` effect
-    // below, which persists the returned refresh token.
+    // above, which persists the returned refresh token + enabled flag and
+    // resolves the promise below with the real outcome (Task 45 review fix
+    // 3): success ONLY when refresh material was actually persisted.
     setWantRefreshToken(true);
-    await signIn();
-    return true;
-  }, [signIn]);
+    setSigningIn(true);
+    try {
+      // Kick off the interactive Google flow (same as `signIn`, but this
+      // exchange carries `wantRefreshToken`). Its completion is handled by
+      // the `response` effect, which resolves the promise below.
+      await promptAsync();
+    } catch {
+      // Prompt could not even start — resolve the awaiting enable call as
+      // failed; the effect never fires, so nothing was persisted.
+      setError("Google sign-in failed. Please try again.");
+      setSigningIn(false);
+      enableResolverRef.current?.(false);
+      enableResolverRef.current = null;
+      setWantRefreshToken(false);
+      return false;
+    }
+    const enabled = await new Promise<boolean>((resolve) => {
+      enableResolverRef.current = resolve;
+    });
+    // No failure path may leave the "we want refresh material" intent set —
+    // the effect's terminal branches clear it, but cover the impossible case.
+    setWantRefreshToken(false);
+    return enabled;
+  }, [request, promptAsync]);
 
   const signOut = useCallback(async () => {
     await clearStoredSession();

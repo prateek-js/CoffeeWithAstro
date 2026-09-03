@@ -53,13 +53,21 @@ async function signToken(
 /** Flips one character in a signed JWT's signature segment, producing a
  * token that is well-formed (three dot-separated parts, valid header/claims)
  * but whose signature no longer verifies — a tampered token, as opposed to
- * one signed with the wrong secret outright. */
+ * one signed with the wrong secret outright.
+ *
+ * Note (Task 45 fix iteration 1, pre-existing flake): the LAST character of
+ * a base64url segment encodes only 6 - (bits % 8)... for a 32-byte HS256
+ * signature the final char carries just 2 significant bits, so flipping
+ * `A`↔`B` can decode to the IDENTICAL signature and the "tampered" token
+ * still verifies (~25% of runs). Flip the first character instead — it
+ * carries 6 significant bits, so any change there guarantees a different
+ * decoded signature. */
 function tamperSignature(token: string): string {
   const parts = token.split(".");
   const signature = parts[2];
-  const lastChar = signature.at(-1);
-  const replacement = lastChar === "A" ? "B" : "A";
-  parts[2] = signature.slice(0, -1) + replacement;
+  const firstChar = signature.charAt(0);
+  const replacement = firstChar === "A" ? "B" : "A";
+  parts[2] = replacement + signature.slice(1);
   return parts.join(".");
 }
 

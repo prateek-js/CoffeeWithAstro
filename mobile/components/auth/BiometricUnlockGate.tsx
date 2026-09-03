@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 import { useAuth } from "@/lib/auth";
@@ -15,10 +15,14 @@ import { useTheme } from "@/lib/theme";
  * dead token behind an unlocked-just-by-launching app.
  *
  * Flow:
- *   - "Unlock" tap → `unlockWithBiometrics()`, which runs the native
- *     biometric prompt (`expo-local-authentication`) and, on success,
- *     exchanges the stored refresh token for a fresh access token
- *     (`POST /api/auth/mobile-refresh`).
+ *   - On mount, `unlockWithBiometrics()` is called automatically (Task 45
+ *     fix iteration 1: the AC says the app *presents* the biometric prompt
+ *     before any authenticated screen — the native prompt now runs without
+ *     requiring a tap; `unlockWithBiometrics` invokes it via
+ *     `expo-local-authentication`). On success the stored refresh token is
+ *     exchanged for a fresh access token (`POST /api/auth/mobile-refresh`).
+ *     A cancelled/failed prompt keeps the gate up — the "Unlock" tap
+ *     re-prompts, so the user can retry without relaunching.
  *   - "Use Google sign-in instead" → `disableBiometricUnlock()` (the
  *     explicit fallback — a failed biometric attempt means we can't trust
  *     this path on this device, so it is revoked) followed by `signIn()`,
@@ -38,6 +42,10 @@ export function BiometricUnlockGate() {
   const { theme } = useTheme();
   const [unlocking, setUnlocking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Guards the auto-prompt effect against React Strict Mode double-mounts
+  // (and fast re-renders) so the native biometric prompt fires exactly once
+  // per gate mount.
+  const autoPromptedRef = useRef(false);
 
   const styles = getStyles(theme.colors);
 
@@ -55,6 +63,16 @@ export function BiometricUnlockGate() {
       setUnlocking(false);
     }
   }, [unlockWithBiometrics]);
+
+  // Task 45 fix iteration 1 (review finding 4): auto-present the biometric
+  // prompt on mount so the app "presents the biometric prompt before any
+  // authenticated screen" per the AC wording. Only auto-prompt once per
+  // mount — afterwards, the visible tap button serves as retry.
+  useEffect(() => {
+    if (autoPromptedRef.current) return;
+    autoPromptedRef.current = true;
+    void handleUnlock();
+  }, [handleUnlock]);
 
   const handleFallbackSignIn = useCallback(async () => {
     // Revoke biometric material before dropping to the OAuth flow — a
