@@ -44,9 +44,25 @@
  *      the token expiring *while the app is open* is caught on the next
  *      request rather than leaving the user stuck on a generic error with
  *      no path back to sign-in.
+ *
+ * Task 45 (biometric login) extends this with real refresh material: when
+ * the user enables biometric unlock, a fresh interactive Google sign-in is
+ * performed whose mobile-token exchange (`includeRefreshToken: true`)
+ * additionally returns a long-lived refresh token — persisted in
+ * `expo-secure-store` via `mobile/lib/biometrics.ts`. On a later launch
+ * with no usable access token, the biometric gate
+ * (`components/auth/BiometricUnlockGate.tsx`) presents the native
+ * biometric prompt BEFORE any authenticated screen and exchanges that
+ * refresh token via `POST /api/auth/mobile-refresh`
+ * (`frontend/app/api/auth/mobile-refresh/route.ts`) for a fresh access
+ * token. Biometric failure, an unenrolled device, or an invalid refresh
+ * token all fall back to the normal `signIn` flow with every stored
+ * credential wiped — biometrics gate access to the stored session, they
+ * never replace Google OAuth.
  */
 import * as AuthSession from "expo-auth-session";
 import * as Google from "expo-auth-session/providers/google";
+import * as LocalAuthentication from "expo-local-authentication";
 import * as SecureStore from "expo-secure-store";
 import * as WebBrowser from "expo-web-browser";
 import {
@@ -66,6 +82,12 @@ import {
   WEB_API_URL,
 } from "@/lib/config";
 import { setUnauthorizedHandler } from "@/lib/api";
+import {
+  clearBiometricMaterial,
+  getBiometricRefreshToken,
+  isBiometricEnabled,
+  setBiometricRefreshToken,
+} from "@/lib/biometrics";
 import { isJwtExpired } from "@/lib/jwt";
 
 WebBrowser.maybeCompleteAuthSession();
@@ -89,6 +111,31 @@ interface AuthContextValue {
   /** True while the Google sign-in flow + token exchange is in flight. */
   signingIn: boolean;
   error: string | null;
+  /**
+   * True while a biometric-unlock gate is holding the app before any
+   * authenticated screen (Task 45). While set, `RootNavigator` renders the
+   * gate instead of `(tabs)`; on success the gate resolves a fresh token
+   * via `unlockWithBiometrics` and this returns to `false`.
+   */
+  biometricGateActive: boolean;
+  /**
+   * Task 45: whether biometric unlock has been enabled by the user (and
+   * refresh material exists). Read by the settings toggle to render its
+   * current state; enable/disable both go through `enableBiometricUnlock` /
+   * `disableBiometricUnlock` below.
+   */
+  biometricEnabled: boolean;
+  /** Task 45: user-initiated enable — verifies a biometric prompt succeeds, then persists refresh material. */
+  enableBiometricUnlock: () => Promise<boolean>;
+  /** Task 45: revokes stored biometric refresh material immediately. */
+  disableBiometricUnlock: () => Promise<void>;
+  /**
+   * Task 45: attempts a biometric unlock — called by the gate component on
+   * its "Unlock" tap. Exchanges the stored refresh token for a fresh access
+   * token. `true` once signed in; `false` means the user should be dropped
+   * to the normal sign-in flow (all material already cleared on failure).
+   */
+  unlockWithBiometrics: () => Promise<boolean>;
   /** Kicks off the Google sign-in flow. Resolves once signed in or the flow is cancelled/fails (see `error`). */
   signIn: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -102,6 +149,13 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [loading, setLoading] = useState(true);
   const [signingIn, setSigningIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Task 45 state — see the interface docs above.
+  const [biometricGateActive, setBiometricGateActive] = useState(false);
+  const [biometricEnabled, setBiometricEnabled] = useState(false);
+  // Set by `enableBiometricUnlock` just before it triggers an interactive
+  // Google sign-in, so the `response` effect knows this exchange should
+  // request (and persist) the long-lived refresh token.
+  const [wantRefreshToken, setWantRefreshToken] = useState(false);
 
   const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
     iosClientId: GOOGLE_IOS_CLIENT_ID,
@@ -113,7 +167,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
     await Promise.all([
       SecureStore.deleteItemAsync(TOKEN_STORAGE_KEY),
       SecureStore.deleteItemAsync(USER_STORAGE_KEY),
+      // No refresh material may outlive its session — a signed-out user
+      // must never be biometrically unlockable on the next launch.
+      clearBiometricMaterial(),
     ]);
+    setBiometricEnabled(false);
   }, []);
 
   // Restore a previously-stored session on launch — but only if the
@@ -122,20 +180,53 @@ export function AuthProvider({ children }: PropsWithChildren) {
   // minutes after signing in straight into `(tabs)` with a token every API
   // call will immediately 401 on (Task 22 review iteration 1, Critical
   // finding).
+  //
+  // Task 45: when a stored token is expired/absent but the user has
+  // biometric unlock enabled AND refresh material in secure storage, the
+  // restore path does NOT sign the user out — it raises the biometric gate
+  // (`biometricGateActive`) and `RootNavigator` renders the unlock screen
+  // (`components/auth/BiometricUnlockGate.tsx`) before any authenticated
+  // route. A successful gate unlock mints a fresh token via
+  // `unlockWithBiometrics` (below); a failed/cancelled/unavailable
+  // biometric prompt clears the stored user row and falls through to the
+  // normal `(auth)` sign-in flow — no dangling session state, matching the
+  // acceptance criterion's fallback requirement.
   useEffect(() => {
     (async () => {
       try {
-        const [storedToken, storedUser] = await Promise.all([
+        const [storedToken, storedUser, enabledFlag] = await Promise.all([
           SecureStore.getItemAsync(TOKEN_STORAGE_KEY),
           SecureStore.getItemAsync(USER_STORAGE_KEY),
+          isBiometricEnabled(),
         ]);
         if (storedToken && storedUser && !isJwtExpired(storedToken)) {
           setToken(storedToken);
           setUser(JSON.parse(storedUser) as AuthUser);
-        } else if (storedToken || storedUser) {
-          // Expired or partial session — drop it rather than restoring a
-          // token every request would reject anyway.
-          await clearStoredSession();
+          setBiometricEnabled(enabledFlag);
+          return;
+        }
+
+        const hasBiometricMaterial = enabledFlag && (await getBiometricRefreshToken()) !== null;
+        if (hasBiometricMaterial && storedUser) {
+          // Hold the app on the biometric gate. The gate itself calls
+          // `unlockWithBiometrics()` on mount (its own "unlock" tap), and
+          // `signIn()`/`unlockWithBiometrics` both resolve the gate via
+          // `setBiometricGateActive(false)`.
+          setBiometricEnabled(true);
+          setBiometricGateActive(true);
+          return;
+        }
+
+        // Expired/partial session with no usable biometric material — drop
+        // it rather than restoring a token every request would reject.
+        if (storedToken || storedUser) {
+          await SecureStore.deleteItemAsync(TOKEN_STORAGE_KEY);
+          await SecureStore.deleteItemAsync(USER_STORAGE_KEY);
+        }
+        if (enabledFlag && !hasBiometricMaterial) {
+          // Enabled flag without refresh material is stale — clean it.
+          await clearBiometricMaterial();
+          setBiometricEnabled(false);
         }
       } finally {
         setLoading(false);
@@ -158,14 +249,85 @@ export function AuthProvider({ children }: PropsWithChildren) {
       );
     }
 
-    const body = (await res.json()) as { token: string; user: AuthUser };
+    const body = (await res.json()) as {
+      token: string;
+      user: AuthUser;
+      // Task 45: present only when the exchange asked for refresh material
+      // (`includeRefreshToken`), i.e. when biometrics are being (re-)enabled.
+      refreshToken?: string;
+    };
     await Promise.all([
       SecureStore.setItemAsync(TOKEN_STORAGE_KEY, body.token),
       SecureStore.setItemAsync(USER_STORAGE_KEY, JSON.stringify(body.user)),
     ]);
     setToken(body.token);
     setUser(body.user);
+    return body;
   }, []);
+
+  /**
+
+  /**
+   * Task 45 — disable: revokes ALL stored biometric material immediately
+   * (refresh token + enabled flag), matching the acceptance criterion
+   * "disabling the toggle removes stored secure-session material". The
+   * current in-memory session (if any) is left untouched — disabling
+   * biometrics doesn't sign the user out of the running app.
+   */
+  const disableBiometricUnlock = useCallback(async () => {
+    await clearBiometricMaterial();
+    setBiometricEnabled(false);
+  }, []);
+
+  /**
+   * Task 45 — called by the biometric gate when the user taps "Unlock".
+   * Exchanges the stored refresh token for a fresh access token + rotated
+   * refresh token. Any auth failure (401, deleted user) clears all
+   * biometric material AND the stale stored user row, so the app falls
+   * cleanly to the normal sign-in flow with no dangling session state.
+   */
+  const unlockWithBiometrics = useCallback(async (): Promise<boolean> => {
+    const storedRefreshToken = await getBiometricRefreshToken();
+    if (!storedRefreshToken) {
+      await clearBiometricMaterial();
+      setBiometricGateActive(false);
+      return false;
+    }
+    try {
+      const res = await fetch(`${WEB_API_URL}/api/auth/mobile-refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refreshToken: storedRefreshToken }),
+      });
+      if (!res.ok) {
+        // 401 = invalid/expired/revoked refresh token (or deleted user).
+        // Fall back to sign-in, wiping everything so nothing dangles.
+        await Promise.all([clearBiometricMaterial(), clearStoredSession()]);
+        setBiometricGateActive(false);
+        return false;
+      }
+      const body = (await res.json()) as {
+        token: string;
+        refreshToken: string;
+        user: AuthUser;
+      };
+      await Promise.all([
+        SecureStore.setItemAsync(TOKEN_STORAGE_KEY, body.token),
+        SecureStore.setItemAsync(USER_STORAGE_KEY, JSON.stringify(body.user)),
+        // Rotation: the old refresh token is replaced by the new one.
+        setBiometricRefreshToken(body.refreshToken),
+      ]);
+      setToken(body.token);
+      setUser(body.user);
+      setBiometricEnabled(true);
+      setBiometricGateActive(false);
+      return true;
+    } catch {
+      // Network error — keep the refresh material (the user may just be
+      // offline and can retry), but don't pretend unlock succeeded.
+      return false;
+    }
+  }, [clearStoredSession]);
 
   // React to the Google auth-session response completing.
   useEffect(() => {
@@ -178,18 +340,38 @@ export function AuthProvider({ children }: PropsWithChildren) {
         setSigningIn(false);
         return;
       }
+      // `wantRefreshToken` (Task 45): set only by `enableBiometricUnlock` —
+      // this exchange also mints+persists the biometric refresh token.
+      const wantRefresh = wantRefreshToken;
       exchangeGoogleIdToken(idToken)
+        .then(async (body) => {
+          if (wantRefresh && body.refreshToken) {
+            await Promise.all([
+              setBiometricRefreshToken(body.refreshToken),
+              SecureStore.setItemAsync(USER_STORAGE_KEY, JSON.stringify(body.user)),
+            ]);
+            setBiometricEnabled(true);
+            // If the user had a stale gate up (e.g. enabled biometrics
+            // after a failed unlock), the fresh session resolves it.
+            setBiometricGateActive(false);
+          }
+        })
         .catch((err) => {
           setError(err instanceof Error ? err.message : "Sign-in failed. Please try again.");
         })
-        .finally(() => setSigningIn(false));
+        .finally(() => {
+          setWantRefreshToken(false);
+          setSigningIn(false);
+        });
     } else if (response.type === "error") {
       setError("Google sign-in failed. Please try again.");
+      setWantRefreshToken(false);
       setSigningIn(false);
     } else if (response.type === "cancel" || response.type === "dismiss") {
+      setWantRefreshToken(false);
       setSigningIn(false);
     }
-  }, [response, exchangeGoogleIdToken]);
+  }, [response, exchangeGoogleIdToken, wantRefreshToken]);
 
   const signIn = useCallback(async () => {
     setError(null);
@@ -205,6 +387,44 @@ export function AuthProvider({ children }: PropsWithChildren) {
       setSigningIn(false);
     }
   }, [request, promptAsync]);
+  /**
+   * Task 45 — enable biometric unlock, user-initiated (settings toggle or
+   * post-login prompt). Sequence:
+   *
+   *   1. Verify the device can actually do it (hardware + enrollment).
+   *      Enabling on an unenrolled device would persist refresh material
+   *      the unlock gate can never cash in, so it is refused up-front.
+   *   2. Confirm with a live biometric prompt — enabling is itself gated on
+   *      a successful authentication, so nobody can silently turn on
+   *      biometrics for a user who isn't present.
+   *   3. Perform a fresh interactive Google sign-in whose mobile-token
+   *      exchange requests the long-lived refresh token, and persist it.
+   *
+   * Returns `true` on success; `false` on any refusal/failure (the caller
+   * shows the reason; nothing is persisted on any failure path).
+   */
+  const enableBiometricUnlock = useCallback(async (): Promise<boolean> => {
+    if (
+      !(await LocalAuthentication.hasHardwareAsync()) ||
+      !(await LocalAuthentication.isEnrolledAsync())
+    ) {
+      return false;
+    }
+    const promptResult = await LocalAuthentication.authenticateAsync({
+      promptMessage: "Confirm to enable biometric unlock",
+      cancelLabel: "Cancel",
+    });
+    if (!promptResult.success) {
+      return false;
+    }
+
+    // Fresh interactive sign-in carrying `includeRefreshToken: true`. The
+    // Google auth-session response is handled by the `response` effect
+    // below, which persists the returned refresh token.
+    setWantRefreshToken(true);
+    await signIn();
+    return true;
+  }, [signIn]);
 
   const signOut = useCallback(async () => {
     await clearStoredSession();
@@ -237,8 +457,34 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [handleSessionExpired]);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ token, user, loading, signingIn, error, signIn, signOut }),
-    [token, user, loading, signingIn, error, signIn, signOut],
+    () => ({
+      token,
+      user,
+      loading,
+      signingIn,
+      error,
+      biometricGateActive,
+      biometricEnabled,
+      enableBiometricUnlock,
+      disableBiometricUnlock,
+      unlockWithBiometrics,
+      signIn,
+      signOut,
+    }),
+    [
+      token,
+      user,
+      loading,
+      signingIn,
+      error,
+      biometricGateActive,
+      biometricEnabled,
+      enableBiometricUnlock,
+      disableBiometricUnlock,
+      unlockWithBiometrics,
+      signIn,
+      signOut,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

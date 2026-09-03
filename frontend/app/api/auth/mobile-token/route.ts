@@ -33,10 +33,16 @@
  * Returns 400 for a missing/malformed body, 401 if the ID token is
  * missing, invalid, expired, unverified, or was not issued for this app's
  * Google OAuth client.
+ *
+ * Task 45: the body may additionally set `includeRefreshToken: true` —
+ * the mobile app sends this when enabling biometric unlock, to also receive
+ * the long-lived refresh token `POST /api/auth/mobile-refresh` later
+ * exchanges for fresh access tokens. When omitted, the response is exactly
+ * as Task 22 shipped it (no refresh material, unchanged contract).
  */
 import { NextRequest, NextResponse } from "next/server";
 
-import { mintBackendTokenForUser } from "@/lib/backend-token";
+import { mintBackendTokenForUser, mintRefreshTokenForUser } from "@/lib/backend-token";
 import { prisma } from "@/lib/prisma";
 
 interface GoogleTokenInfo {
@@ -120,10 +126,18 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "invalid_json" }, { status: 400 });
   }
 
-  const idToken = (body as Record<string, unknown> | null)?.idToken;
+  const payload = (body as Record<string, unknown> | null) ?? {};
+  const idToken = payload.idToken;
   if (typeof idToken !== "string" || idToken.length === 0) {
     return NextResponse.json({ error: "id_token_required" }, { status: 400 });
   }
+
+  // Task 45: when the client asks for refresh material (biometric unlock
+  // being enabled for this session), also mint a long-lived refresh token.
+  // See `mintRefreshTokenForUser` and `POST /api/auth/mobile-refresh` for
+  // the claim shape, why it cannot be replayed as an access token, and the
+  // rotation story.
+  const includeRefreshToken = payload.includeRefreshToken === true;
 
   const info = await verifyGoogleIdToken(idToken);
   if (!info?.email || !info.sub) {
@@ -181,9 +195,11 @@ export async function POST(request: NextRequest) {
   });
 
   const token = await mintBackendTokenForUser(user.id, user.role);
+  const refreshToken = includeRefreshToken ? await mintRefreshTokenForUser(user.id) : null;
 
   return NextResponse.json({
     token,
+    ...(refreshToken ? { refreshToken } : {}),
     user: { id: user.id, email: user.email, name: user.name, role: user.role },
   });
 }

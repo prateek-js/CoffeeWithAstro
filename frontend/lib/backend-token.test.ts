@@ -16,7 +16,7 @@ jest.mock("@/auth", () => ({
 
 import { auth } from "@/auth";
 
-import { getBackendToken } from "./backend-token";
+import { getBackendToken, mintRefreshTokenForUser } from "./backend-token";
 
 const mockedAuth = auth as unknown as jest.Mock;
 
@@ -128,5 +128,28 @@ describe("getBackendToken", () => {
     const payload = await verify(token as string);
     expect(typeof payload.sub).toBe("string");
     expect(typeof payload.role).toBe("string");
+  });
+  it("mintRefreshTokenForUser signs a 30-day token with a typ marker and NO role claim (unusable as an access token)", async () => {
+    const beforeSeconds = Math.floor(Date.now() / 1000);
+
+    const token = await mintRefreshTokenForUser("user-1");
+    expect(token).not.toBeNull();
+    expect((token as string).split(".")).toHaveLength(3);
+
+    const payload = await verify(token as string);
+    expect(payload.sub).toBe("user-1");
+    expect(payload.typ).toBe("mobile-refresh");
+    expect(payload.role).toBeUndefined();
+
+    const exp = payload.exp as number;
+    const iat = payload.iat as number;
+    expect(exp - iat).toBe(30 * 24 * 60 * 60);
+    expect(exp).toBeLessThanOrEqual(beforeSeconds + 30 * 24 * 60 * 60 + 5); // small clock slack
+  });
+
+  it("mintRefreshTokenForUser rejects when AUTH_SECRET is not configured", async () => {
+    delete process.env.AUTH_SECRET;
+
+    await expect(mintRefreshTokenForUser("user-1")).rejects.toThrow(/AUTH_SECRET/);
   });
 });

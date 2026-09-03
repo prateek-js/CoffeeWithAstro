@@ -1,0 +1,184 @@
+/**
+ * Unit tests for the mobile refresh-token exchange route (Task 45 —
+ * biometric login).
+ *
+ * `@/lib/prisma` and `@/lib/backend-token` are mocked (mirroring
+ * `route.test.ts` for the sibling mobile-token route), but the refresh
+ * tokens themselves are REAL `jose`-signed JWTs so the route's signature,
+ * expiry, `typ` marker, and tamper-rejection behavior are exercised
+ * cryptographically, not just as mock shapes.
+ */
+import { SignJWT } from "jose";
+import { NextRequest } from "next/server";
+
+jest.mock("@/lib/prisma", () => ({
+  prisma: {
+    user: {
+      findUnique: jest.fn(),
+    },
+  },
+}));
+
+jest.mock("@/lib/backend-token", () => ({
+  mintBackendTokenForUser: jest.fn(),
+  mintRefreshTokenForUser: jest.fn(),
+}));
+
+import { mintBackendTokenForUser, mintRefreshTokenForUser } from "@/lib/backend-token";
+import { prisma } from "@/lib/prisma";
+
+import { POST } from "./route";
+
+const mockedFindUnique = prisma.user.findUnique as jest.Mock;
+const mockedMintAccess = mintBackendTokenForUser as jest.Mock;
+const mockedMintRefresh = mintRefreshTokenForUser as jest.Mock;
+
+const TEST_SECRET = "test-auth-secret-for-mobile-refresh-tests";
+const WRONG_SECRET = "a-completely-different-secret-not-used-for-signing";
+
+const ORIGINAL_ENV = process.env;
+
+function buildRequest(body: unknown) {
+  return new NextRequest("http://localhost/api/auth/mobile-refresh", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+async function signRefreshToken(
+  userId: string,
+  {
+    secret = TEST_SECRET,
+    typ = "mobile-refresh",
+    expiresInSeconds = 30 * 24 * 60 * 60,
+    role,
+  }: { secret?: string; typ?: string | null; expiresInSeconds?: number; role?: string } = {},
+): Promise<string> {
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const claims: Record<string, unknown> = {};
+  if (typ) {
+    claims.typ = typ;
+  }
+  if (role) {
+    claims.role = role;
+  }
+  return await new SignJWT(claims)
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(userId)
+    .setIssuedAt(nowSeconds)
+    .setExpirationTime(nowSeconds + expiresInSeconds)
+    .sign(new TextEncoder().encode(secret));
+}
+
+function tamperSignature(token: string): string {
+  const parts = token.split(".");
+  const signature = parts[2];
+  const flipped = signature.at(-1) === "A" ? "B" : "A";
+  return [parts[0], parts[1], signature.slice(0, -1) + flipped].join(".");
+}
+
+describe("POST /api/auth/mobile-refresh", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    process.env.AUTH_SECRET = TEST_SECRET;
+    mockedMintAccess.mockResolvedValue("fresh-access-token");
+    mockedMintRefresh.mockResolvedValue("rotated-refresh-token");
+  });
+
+  afterAll(() => {
+    process.env = ORIGINAL_ENV;
+  });
+
+  it("returns 400 when refreshToken is missing", async () => {
+    const response = await POST(buildRequest({}));
+    expect(response.status).toBe(400);
+    expect(mockedFindUnique).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 for malformed JSON", async () => {
+    const request = new NextRequest("http://localhost/api/auth/mobile-refresh", {
+      method: "POST",
+      body: "not-json",
+    });
+    const response = await POST(request);
+    expect(response.status).toBe(400);
+  });
+
+  it("returns 401 for a token signed with the wrong secret", async () => {
+    const token = await signRefreshToken("user-1", { secret: WRONG_SECRET });
+
+    const response = await POST(buildRequest({ refreshToken: token }));
+
+    expect(response.status).toBe(401);
+    expect(mockedFindUnique).not.toHaveBeenCalled();
+  });
+
+  it("returns 401 for an expired refresh token", async () => {
+    const token = await signRefreshToken("user-1", { expiresInSeconds: -10 });
+
+    const response = await POST(buildRequest({ refreshToken: token }));
+
+    expect(response.status).toBe(401);
+  });
+
+  it("returns 401 for a tampered refresh token", async () => {
+    const token = tamperSignature(await signRefreshToken("user-1"));
+
+    const response = await POST(buildRequest({ refreshToken: token }));
+
+    expect(response.status).toBe(401);
+  });
+
+  it("returns 401 for an ACCESS token (no typ marker) replayed as a refresh token", async () => {
+    // backend-token's access token carries `role` but no `typ` — the route
+    // must reject it even though the signature verifies.
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const token = await new SignJWT({ role: "USER" })
+      .setProtectedHeader({ alg: "HS256" })
+      .setSubject("user-1")
+      .setIssuedAt(nowSeconds)
+      .setExpirationTime(nowSeconds + 5 * 60)
+      .sign(new TextEncoder().encode(TEST_SECRET));
+
+    const response = await POST(buildRequest({ refreshToken: token }));
+
+    expect(response.status).toBe(401);
+    expect(mockedFindUnique).not.toHaveBeenCalled();
+  });
+
+  it("returns 401 when the user no longer exists (deleted account fails closed)", async () => {
+    const token = await signRefreshToken("user-1");
+    mockedFindUnique.mockResolvedValue(null);
+
+    const response = await POST(buildRequest({ refreshToken: token }));
+
+    expect(response.status).toBe(401);
+    expect(mockedMintAccess).not.toHaveBeenCalled();
+  });
+
+  it("mints a fresh access token and a rotated refresh token for a valid refresh token, re-reading the CURRENT role", async () => {
+    const token = await signRefreshToken("user-1");
+    mockedFindUnique.mockResolvedValue({
+      id: "user-1",
+      email: "user@example.com",
+      name: "User",
+      role: "ADMIN", // promoted since the original sign-in
+    });
+
+    const response = await POST(buildRequest({ refreshToken: token }));
+
+    expect(response.status).toBe(200);
+    expect(mockedFindUnique).toHaveBeenCalledWith({ where: { id: "user-1" } });
+    expect(mockedMintAccess).toHaveBeenCalledWith("user-1", "ADMIN");
+    expect(mockedMintRefresh).toHaveBeenCalledWith("user-1");
+
+    const body = (await response.json()) as {
+      token: string;
+      refreshToken: string;
+      user: { id: string; role: string };
+    };
+    expect(body.token).toBe("fresh-access-token");
+    expect(body.refreshToken).toBe("rotated-refresh-token");
+    expect(body.user.role).toBe("ADMIN");
+  });
+});

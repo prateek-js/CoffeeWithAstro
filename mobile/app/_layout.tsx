@@ -2,6 +2,7 @@ import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, View } from "react-native";
 
+import { BiometricUnlockGate } from "@/components/auth/BiometricUnlockGate";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { ThemeProvider, useTheme } from "@/lib/theme";
 
@@ -13,13 +14,18 @@ import { ThemeProvider, useTheme } from "@/lib/theme";
  * mirroring the web app's middleware-based route protection, but expressed
  * declaratively since Expo Router has no server middleware equivalent.
  *
- * Task 39 wraps the navigator in `ThemeProvider` (`mobile/lib/theme.ts`),
+ * Task 45 adds the biometric unlock gate in front of the whole stack: when
+ * launch-time restore finds biometric material but no usable access token,
+ * the gate renders until a biometric prompt (or the Google sign-in
+ * fallback) resolves it.
+ *
+ * Task 39 wraps the navigator in `ThemeProvider` (`mobile/lib/theme.tsx`),
  * so every screen can consume the active theme via `useTheme()` and the
  * status bar follows the theme's light/dark scheme — all without a restart
  * (Task 39 acceptance criterion 1).
  */
 function RootNavigator() {
-  const { token, loading } = useAuth();
+  const { token, loading, biometricGateActive } = useAuth();
 
   if (loading) {
     return (
@@ -27,6 +33,15 @@ function RootNavigator() {
         <ActivityIndicator />
       </View>
     );
+  }
+
+  // Task 45: the biometric unlock gate renders *before* any authenticated
+  // screen — while it's up, `(tabs)` is unreachable, so no screen ever
+  // renders behind a launch that hasn't yet been biometrically confirmed.
+  // The gate itself falls back to the normal `(auth)` flow on failure
+  // (see `components/auth/BiometricUnlockGate.tsx`).
+  if (biometricGateActive) {
+    return <BiometricUnlockGate />;
   }
 
   return (

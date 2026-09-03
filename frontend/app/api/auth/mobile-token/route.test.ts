@@ -27,9 +27,10 @@ jest.mock("@/lib/prisma", () => ({
 
 jest.mock("@/lib/backend-token", () => ({
   mintBackendTokenForUser: jest.fn(),
+  mintRefreshTokenForUser: jest.fn(),
 }));
 
-import { mintBackendTokenForUser } from "@/lib/backend-token";
+import { mintBackendTokenForUser, mintRefreshTokenForUser } from "@/lib/backend-token";
 import { prisma } from "@/lib/prisma";
 
 import { POST } from "./route";
@@ -40,6 +41,7 @@ const mockedUpdate = prisma.user.update as jest.Mock;
 const mockedAccountUpsert = prisma.account.upsert as jest.Mock;
 const mockedSubscriptionUpsert = prisma.subscription.upsert as jest.Mock;
 const mockedMintToken = mintBackendTokenForUser as jest.Mock;
+const mockedMintRefreshToken = mintRefreshTokenForUser as jest.Mock;
 
 const ORIGINAL_ENV = process.env;
 
@@ -209,5 +211,52 @@ describe("POST /api/auth/mobile-token", () => {
     expect(mockedCreate).not.toHaveBeenCalled();
     expect(mockedUpdate).not.toHaveBeenCalled();
     expect(mockedMintToken).toHaveBeenCalledWith("user-2", "USER");
+  });
+  it("returns no refreshToken by default (Task 22 contract unchanged)", async () => {
+    mockGoogleTokenInfo({
+      aud: "expected-client-id",
+      sub: "google-sub-4",
+      email: "refresh-off@example.com",
+      email_verified: true,
+    });
+    mockedFindUnique.mockResolvedValue(null);
+    mockedCreate.mockResolvedValue({
+      id: "user-4",
+      email: "refresh-off@example.com",
+      name: null,
+      role: "USER",
+    });
+    mockedMintToken.mockResolvedValue("signed-jwt-4");
+
+    const response = await POST(buildRequest({ idToken: "token" }));
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(body.refreshToken).toBeUndefined();
+  });
+
+  it("mints a refresh token when includeRefreshToken is true (Task 45 biometric enable)", async () => {
+    mockGoogleTokenInfo({
+      aud: "expected-client-id",
+      sub: "google-sub-5",
+      email: "refresh-on@example.com",
+      email_verified: true,
+    });
+    mockedFindUnique.mockResolvedValue(null);
+    mockedCreate.mockResolvedValue({
+      id: "user-5",
+      email: "refresh-on@example.com",
+      name: null,
+      role: "USER",
+    });
+    mockedMintToken.mockResolvedValue("signed-jwt-5");
+    mockedMintRefreshToken.mockResolvedValue("long-lived-refresh-token");
+
+    const response = await POST(buildRequest({ idToken: "token", includeRefreshToken: true }));
+
+    expect(response.status).toBe(200);
+    expect(mockedMintRefreshToken).toHaveBeenCalledWith("user-5");
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(body.refreshToken).toBe("long-lived-refresh-token");
   });
 });

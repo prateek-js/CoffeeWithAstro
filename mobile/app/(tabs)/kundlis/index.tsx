@@ -12,6 +12,7 @@ import {
 
 import { listKundlis, type Kundli } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { BiometricSettingsToggle } from "@/components/auth/BiometricSettingsToggle";
 import { ThemeSwitcherNative } from "@/components/chrome/ThemeSwitcherNative";
 import { useTheme } from "@/lib/theme";
 
@@ -79,6 +80,10 @@ export default function KundliListScreen() {
       </View>
 
       <ThemeSwitcherNative />
+
+      {/* Task 45: biometric unlock enable/disable — hidden entirely on
+          devices without biometric hardware/enrollment. */}
+      <BiometricSettingsToggle />
 
       {/* Task 40: native chrome-parity entry points, matching web's
           dashboard-nav placement of the Design System modal. */}

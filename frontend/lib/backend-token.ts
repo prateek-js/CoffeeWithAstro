@@ -29,6 +29,15 @@ import { auth } from "@/auth";
  */
 
 const BACKEND_TOKEN_TTL_SECONDS = 5 * 60; // 5 minutes
+/**
+ * TTL of the long-lived mobile refresh token (Task 45). This is the only
+ * long-lived credential the app mints — the Expo app persists it in
+ * `expo-secure-store` (device keychain/keystore) so a biometric unlock can
+ * re-mint a short-lived access token without a new interactive Google
+ * OAuth flow (Task 45). See `mintRefreshTokenForUser` for the claim shape
+ * and why it deliberately carries no `role` claim.
+ */
+const REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
 const JWT_ALGORITHM = "HS256";
 
 function getAuthSecret(): string {
@@ -97,4 +106,40 @@ export async function mintBackendTokenForUser(
   role: string,
 ): Promise<string> {
   return signBackendToken(userId, role);
+}
+
+/**
+ * Signs a long-lived (30-day) refresh token for the mobile biometric-login
+ * feature (Task 45). Unlike `signBackendToken` this token deliberately
+ * carries **no `role` claim**:
+ *
+ *   - `backend/app/auth.py::get_current_user` rejects any token missing the
+ *     `role` claim (`get_current_user` reads `payload["role"]` and 401s when
+ *     absent), and `frontend/lib/resolve-session.ts`'s bearer fallback
+ *     likewise requires a string `role` — so a refresh token is useless as
+ *     an access token. It cannot call a single API on its own.
+ *   - Its only accepted use is `POST /api/auth/mobile-refresh`
+ *     (`frontend/app/api/auth/mobile-refresh/route.ts`), which verifies it
+ *     (signature + expiry via `jose`, same shared secret), re-reads the
+ *     user's **current** role from the database (so a role change or account
+ *     deletion takes effect on the next refresh rather than being frozen for
+ *     30 days), and mints a fresh short-lived backend token.
+ *
+ * Rotation: each successful refresh mints a *new* refresh token, and the
+ * client replaces the stored one (best-effort single-use rotation — the old
+ * token remains valid until natural expiry, since refresh tokens here are
+ * stateless JWTs with no server-side revocation list; the 30-day window is
+ * the bound on exposure, and biometric-disable / sign-out deletes the
+ * client-side copy).
+ */
+export async function mintRefreshTokenForUser(userId: string): Promise<string> {
+  const nowSeconds = Math.floor(Date.now() / 1000);
+
+  return await new SignJWT({ typ: "mobile-refresh" })
+    .setProtectedHeader({ alg: JWT_ALGORITHM })
+    .setSubject(userId)
+    .setIssuedAt(nowSeconds)
+    .setExpirationTime(nowSeconds + REFRESH_TOKEN_TTL_SECONDS)
+    .setJti(crypto.randomUUID())
+    .sign(toSecretKey(getAuthSecret()));
 }
