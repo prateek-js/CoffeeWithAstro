@@ -159,6 +159,14 @@ export default function PredictionsScreen() {
             <Text style={[styles.cardTitle, { color: c.foreground }]}>
               {result.category.charAt(0).toUpperCase() + result.category.slice(1)} reading
             </Text>
+            <Text
+              style={styles.engineBadge}
+              testID="prediction-engine-badge"
+            >
+              {result.engine === "premium_thinking"
+                ? "Premium — Deep Thinking analysis"
+                : "Free — Instant analysis"}
+            </Text>
             <Text style={[styles.narrative, { color: c.foreground }]}>{result.narrative}</Text>
 
             {result.highlights.length > 0 && (
@@ -200,6 +208,16 @@ const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
     },
     label: { fontSize: 13, fontWeight: "500" },
     cardTitle: { fontSize: 16, fontWeight: "600" },
+    engineBadge: {
+      fontSize: 12,
+      opacity: 0.7,
+      backgroundColor: c.surfaceMuted,
+      alignSelf: "flex-start",
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 999,
+      overflow: "hidden",
+    },
     optional: { opacity: 0.6, fontWeight: "400" },
     categoryRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
     categoryPill: {

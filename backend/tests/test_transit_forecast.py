@@ -156,6 +156,15 @@ class TestGetPrediction:
                 prediction_service, "check_and_consume_quota",
                 new_callable=AsyncMock, return_value=quota,
             ) as mock_quota,
+            # Task 46: tier + rules-context resolution (free-tier default).
+            patch.object(
+                prediction_service.subscription_service, "get_subscription_tier",
+                new_callable=AsyncMock, return_value="FREE",
+            ),
+            patch.object(
+                prediction_service.rule_service, "list_rules",
+                new_callable=AsyncMock, return_value=[],
+            ),
             patch.object(
                 prediction_service, "generate_chart",
                 new_callable=AsyncMock, return_value=fake_chart,
@@ -259,6 +268,15 @@ class TestGetPrediction:
             patch.object(
                 prediction_service, "generate_chart",
                 new_callable=AsyncMock, return_value=fake_chart,
+            ),
+            # Task 46: tier + rules-context resolution (free-tier default).
+            patch.object(
+                prediction_service.subscription_service, "get_subscription_tier",
+                new_callable=AsyncMock, return_value="FREE",
+            ),
+            patch.object(
+                prediction_service.rule_service, "list_rules",
+                new_callable=AsyncMock, return_value=[],
             ),
             patch.object(
                 prediction_service, "generate_text",
@@ -405,6 +423,7 @@ class TestPredictionEndpoint:
                     "narrative": "A year of expansion.",
                     "highlights": ["Growth", "Discipline", "Shift"],
                     "ingresses": [ingress],
+                    "engine": "free_lite",
                     "free_questions_remaining": 4,
                     "token_balance": 8,
                 },

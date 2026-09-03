@@ -87,9 +87,18 @@ def _extract_text(response) -> str:
     return ""
 
 
-async def generate_text(system_prompt: str, user_prompt: str) -> str:
+async def generate_text(
+    system_prompt: str,
+    user_prompt: str,
+    model: Optional[str] = None,
+) -> str:
     """
     Generate a structured (JSON-mode) text completion.
+
+    ``model`` (Task 46): optional override of the default
+    ``settings.GEMINI_MODEL`` — the prediction service passes the premium
+    thinking model for PREMIUM-tier users and the default flash model for
+    FREE-tier users. All other callers are unchanged (default None).
 
     Returns the model's text, or the deterministic canned fallback when
     GEMINI_API_KEY is unset (or the API call fails — failures are logged
@@ -102,7 +111,7 @@ async def generate_text(system_prompt: str, user_prompt: str) -> str:
 
     try:
         response = await client.aio.models.generate_content(
-            model=settings.GEMINI_MODEL,
+            model=model or settings.GEMINI_MODEL,
             contents=user_prompt,
             config={
                 "system_instruction": system_prompt,

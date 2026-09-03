@@ -14,6 +14,10 @@ class Settings(BaseSettings):
     # dev / CI never requires a live key.
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-2.0-flash"
+    # Task 46: tier-personalized prediction engine. GEMINI_MODEL remains the
+    # free-tier "instant/lite" model; GEMINI_PREMIUM_MODEL is the thinking
+    # model used for premium users' prediction reports.
+    GEMINI_PREMIUM_MODEL: str = "gemini-2.5-pro"
 
     @field_validator("ALLOWED_ORIGINS", mode="before")
     @classmethod

@@ -15,6 +15,8 @@ export interface PredictionData {
   narrative: string;
   ingresses: IngressEvent[];
   highlights: string[];
+  /** Task 46: which tier/model produced the report. */
+  engine: "premium_thinking" | "free_lite";
   free_questions_remaining: number;
   token_balance: number;
 }

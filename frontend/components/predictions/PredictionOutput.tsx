@@ -8,7 +8,18 @@ import type { PredictionData } from "@/hooks/usePrediction";
  * Result rendering for the Prediction Engine page (plan.md Task 33):
  * the AI narrative, the category-specific highlight chips, the quota
  * counter (updated from the response), and the real transit timeline.
+ *
+ * Task 46: also surfaces the tier basis — which engine produced the
+ * report ("premium_thinking" = PREMIUM tier with the thinking model and
+ * premium-marked rules; "free_lite" = FREE tier with the instant/lite
+ * model and free-marked rules).
  */
+
+export const ENGINE_LABELS: Record<PredictionData["engine"], string> = {
+  premium_thinking: "Premium — Deep Thinking analysis",
+  free_lite: "Free — Instant analysis",
+};
+
 export interface PredictionOutputProps {
   result: PredictionData;
 }
@@ -24,6 +35,13 @@ export function PredictionOutput({ result }: PredictionOutputProps) {
           freeQuestionsRemaining={result.free_questions_remaining}
           tokenBalance={result.token_balance}
         />
+      </div>
+
+      <div
+        data-testid="prediction-engine-badge"
+        className="rounded-full bg-surface-muted px-3 py-1 text-xs self-start"
+      >
+        {ENGINE_LABELS[result.engine]}
       </div>
 
       <div
