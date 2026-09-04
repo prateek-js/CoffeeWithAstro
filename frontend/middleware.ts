@@ -5,7 +5,7 @@ import { authConfig } from "@/auth.config";
 import {
   ADMIN_UI_COOKIE_NAME,
   isAdminUiSessionValid,
-} from "@/lib/admin-auth";
+} from "@/lib/admin-ui-session";
 
 const { auth } = NextAuth(authConfig);
 

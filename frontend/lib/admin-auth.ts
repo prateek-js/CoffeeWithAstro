@@ -29,14 +29,12 @@
  * additionally protected by the network layer (Task 41's runbook).
  */
 
-import { SignJWT, jwtVerify } from "jose";
+import { ADMIN_UI_COOKIE_NAME } from "./admin-ui-session";
 
 /**
- * bcryptjs is imported lazily inside verifyAdminCredentials: the module is
- * otherwise pulled into the edge middleware bundle (via middleware.ts →
- * this file), where Node-only APIs (`crypto`, `setImmediate`) make the
- * deployment fail Vercel's Edge Function validation. Middleware only needs
- * the JWT-verify path below, which never touches bcrypt.
+ * bcryptjs is imported lazily inside verifyAdminCredentials. Note: this file
+ * is NOT edge-safe (bcryptjs is Node-only) — edge middleware must import
+ * from `./admin-ui-session` instead, which holds the JWT-only session path.
  */
 async function bcryptCompare(
   submitted: string,
@@ -45,17 +43,6 @@ async function bcryptCompare(
   const { compare } = await import("bcryptjs");
   return compare(submitted, hash);
 }
-
-/** Name of the admin-UI session cookie (distinct from the Auth.js cookie). */
-export const ADMIN_UI_COOKIE_NAME = "admin-ui-session";
-
-/** TTL of the admin-UI session (short-lived per Task 44). */
-const SESSION_TTL_SECONDS = 30 * 60; // 30 minutes
-
-/** JWT claim marking this token as an admin-UI session. */
-const ADMIN_UI_SCOPE = "admin-ui";
-
-const JWT_ALGORITHM = "HS256";
 
 // ---------------------------------------------------------------------------
 // Rate limiting (basic in-memory counter/lockout)
@@ -156,14 +143,6 @@ export function getAdminUiCredentials():
   return { username, passwordHash };
 }
 
-function getSessionSecret(): Uint8Array | null {
-  const secret =
-    process.env.ADMIN_UI_SESSION_SECRET?.trim() ||
-    process.env.AUTH_SECRET?.trim();
-  if (!secret) return null;
-  return new TextEncoder().encode(secret);
-}
-
 // ---------------------------------------------------------------------------
 // Credential verification
 // ---------------------------------------------------------------------------
@@ -223,54 +202,13 @@ export async function verifyAdminCredentials(
 
 export type AdminUiSessionError = "no_cookie" | "invalid_or_expired" | "unconfigured_secret";
 
-/** Issues a short-lived admin-UI session JWT. Throws if no secret configured. */
-export async function createAdminUiSessionToken(): Promise<string> {
-  const secret = getSessionSecret();
-  if (!secret) {
-    throw new Error(
-      "ADMIN_UI_SESSION_SECRET (or AUTH_SECRET) is not configured; cannot issue an admin-UI session.",
-    );
-  }
-  const nowSeconds = Math.floor(Date.now() / 1000);
-  return await new SignJWT({ scope: ADMIN_UI_SCOPE })
-    .setProtectedHeader({ alg: JWT_ALGORITHM })
-    .setIssuedAt(nowSeconds)
-    .setExpirationTime(nowSeconds + SESSION_TTL_SECONDS)
-    .setJti(crypto.randomUUID())
-    .sign(secret);
-}
-
-/**
- * Validates an admin-UI session token (used by middleware and API guards).
- * Returns null for any invalid, expired, wrong-scope, or wrong-secret token.
- */
-export async function verifyAdminUiSessionToken(
-  token: string | undefined | null,
-): Promise<boolean> {
-  if (!token) return false;
-  const secret = getSessionSecret();
-  if (!secret) return false;
-  try {
-    const { payload } = await jwtVerify(token, secret, {
-      algorithms: [JWT_ALGORITHM],
-    });
-    return payload.scope === ADMIN_UI_SCOPE;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Reads + validates the admin-UI session from the request cookies.
- * `cookieStore` is injected so edge middleware (which cannot use
- * `next/headers`'s `cookies()` in a route-handler form) and tests can pass
- * their own accessor; server components/API routes pass `await cookies()`.
- */
-export async function isAdminUiSessionValid(
-  cookieValue: string | undefined | null,
-): Promise<boolean> {
-  return verifyAdminUiSessionToken(cookieValue);
-}
+export {
+  ADMIN_UI_COOKIE_NAME,
+  ADMIN_UI_SESSION_TTL_SECONDS,
+  createAdminUiSessionToken,
+  isAdminUiSessionValid,
+  verifyAdminUiSessionToken,
+} from "./admin-ui-session";
 
 /**
  * Convenience for route handlers / server components that run in the Node
@@ -294,5 +232,3 @@ export function adminUiCookieOptions(maxAgeSeconds: number) {
     maxAge: maxAgeSeconds,
   };
 }
-
-export const ADMIN_UI_SESSION_TTL_SECONDS = SESSION_TTL_SECONDS;
