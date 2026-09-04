@@ -95,9 +95,25 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     const nextPlace = payload.placeOfBirth.trim();
     data.placeOfBirth = nextPlace;
 
-    // Only re-geocode when the place actually changed, to avoid an
-    // unnecessary Nominatim call (and its rate limit) on every edit.
-    if (nextPlace !== existing.placeOfBirth) {
+    // Client-supplied coordinates from the location autocomplete win over
+    // re-geocoding: the user picked a specific Nominatim result, and the
+    // chart should anchor to exactly that place. Strictly validated.
+    const clientLatitude = Number(payload.latitude);
+    const clientLongitude = Number(payload.longitude);
+    const hasClientCoordinates =
+      Number.isFinite(clientLatitude) &&
+      Number.isFinite(clientLongitude) &&
+      clientLatitude >= -90 &&
+      clientLatitude <= 90 &&
+      clientLongitude >= -180 &&
+      clientLongitude <= 180;
+
+    if (hasClientCoordinates) {
+      data.latitude = clientLatitude;
+      data.longitude = clientLongitude;
+    } else if (nextPlace !== existing.placeOfBirth) {
+      // Only re-geocode when the place actually changed, to avoid an
+      // unnecessary Nominatim call (and its rate limit) on every edit.
       const geocoded = await geocodePlace(nextPlace);
       data.latitude = geocoded?.lat ?? null;
       data.longitude = geocoded?.lng ?? null;

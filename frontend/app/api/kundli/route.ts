@@ -81,6 +81,22 @@ export async function POST(request: NextRequest) {
   const timeOfBirth = payload.timeOfBirth as string;
   const placeOfBirth = (payload.placeOfBirth as string).trim();
 
+  // Optional client-supplied coordinates from the location autocomplete
+  // (the user picked a specific Nominatim result). Honoring them keeps the
+  // chart anchored to the exact place the user selected rather than
+  // whatever a server-side re-geocode of the display label happens to
+  // return. Strictly validated — non-finite numbers are ignored and fall
+  // back to server-side geocoding below.
+  const clientLatitude = Number(payload.latitude);
+  const clientLongitude = Number(payload.longitude);
+  const hasClientCoordinates =
+    Number.isFinite(clientLatitude) &&
+    Number.isFinite(clientLongitude) &&
+    clientLatitude >= -90 &&
+    clientLatitude <= 90 &&
+    clientLongitude >= -180 &&
+    clientLongitude <= 180;
+
   // Free-tier kundli limit (plan.md Task 20). A missing Subscription row
   // (e.g. a user who signed in before this feature existed, or a race with
   // the signIn-time auto-creation below) is treated as FREE, matching the
@@ -113,8 +129,11 @@ export async function POST(request: NextRequest) {
   // Best-effort geocoding — a failure here (Nominatim unreachable, no
   // results) must not block kundli creation. See `geocodePlace`. Done
   // *before* the limit-check transaction below so a slow/unreachable
-  // geocoder never holds that transaction open.
-  const geocoded = await geocodePlace(placeOfBirth);
+  // geocoder never holds that transaction open. Skipped entirely when the
+  // client supplied autocomplete coordinates for the picked place.
+  const geocoded = hasClientCoordinates
+    ? null
+    : await geocodePlace(placeOfBirth);
 
   // Authoritative, race-safe limit check: the count-check-create sequence
   // below runs inside a single Serializable transaction so the limit is
@@ -151,8 +170,12 @@ export async function POST(request: NextRequest) {
               dateOfBirth: new Date(dateOfBirth),
               timeOfBirth,
               placeOfBirth,
-              latitude: geocoded?.lat ?? null,
-              longitude: geocoded?.lng ?? null,
+              latitude: hasClientCoordinates
+                ? clientLatitude
+                : (geocoded?.lat ?? null),
+              longitude: hasClientCoordinates
+                ? clientLongitude
+                : (geocoded?.lng ?? null),
             },
           });
         },

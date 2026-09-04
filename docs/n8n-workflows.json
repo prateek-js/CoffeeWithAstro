@@ -1,0 +1,327 @@
+{
+  "name": "CoffeeWithAstro — Ops Workflows (template)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "e1a1cwa1-0000-4000-8000-000000000001",
+      "name": "Webhook: Deploy Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "cwa-deploy-trigger",
+      "notes": "Call this webhook (POST) to kick the deployment pipeline manually. For automation, point a GitHub webhook on push to main at this URL instead. Replace <<N8N_BASE_URL>> after import."
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "url": "https://coffeewithastro-production.up.railway.app/health",
+        "options": {}
+      },
+      "id": "e1a1cwa1-0000-4000-8000-000000000002",
+      "name": "Check FastAPI Health",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [220, 0],
+      "notes": "Railway FastAPI healthcheck. Non-200 => branch to Alert."
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "url": "https://coffee-with-astro.vercel.app/signin",
+        "options": {}
+      },
+      "id": "e1a1cwa1-0000-4000-8000-000000000003",
+      "name": "Check Frontend Serve",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 0],
+      "notes": "Vercel Next.js smoke check. Expect 200."
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "url": "https://coffee-with-astro.vercel.app/api/chart/00000000-0000-0000-0000-000000000000",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "e1a1cwa1-0000-4000-8000-000000000004",
+      "name": "Check Chart Proxy Auth Gate",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [660, 0],
+      "notes": "Expect HTTP 401 with {\"error\":\"unauthorized\"}. 200 would mean the auth gate regressed; 502/500 means the FastAPI chain broke (see docs/bugs.md BUG-002)."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "version": 2 },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 401,
+              "operator": { "type": "number", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e1a1cwa1-0000-4000-8000-000000000005",
+      "name": "Auth Gate OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [880, 0]
+    },
+    {
+      "parameters": {
+        "channel": "YOUR_SLACK_CHANNEL",
+        "text": "=CoffeeWithAstro deploy check FAILED: FastAPI health or frontend serve or auth gate. Chart proxy status: {{ $json.statusCode }}. Check docs/bugs.md BUG-002 signature (all FastAPI-backed 401s => SECRET_KEY/AUTH_SECRET mismatch).",
+        "otherOptions": {}
+      },
+      "id": "e1a1cwa1-0000-4000-8000-000000000006",
+      "name": "Alert: Deploy Unhealthy",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [1100, 200],
+      "webhookId": "REPLACE_WITH_SLACK_WEBHOOK_OR_OAUTH",
+      "notes": "Create Slack credential in n8n after import; or swap this node for Email (Gmail/SMTP)."
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"healthy\", \"fastapi\": true, \"frontend\": true, \"authGate\": true } }}",
+        "options": {}
+      },
+      "id": "e1a1cwa1-0000-4000-8000-800000000007",
+      "name": "Respond Healthy",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1100, 0]
+    },
+
+    {
+      "parameters": {},
+      "id": "e1a1cwa1-0000-4000-8000-000000000010",
+      "name": "Webhook: Run Kundli Rules",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 320],
+      "webhookId": "cwa-run-rules",
+      "notes": "Scheduled or manual trigger to evaluate rules for all kundlis. Auth: this endpoint requires a user JWT; for service runs mint a long-lived service token OR extend the backend with a service-key header. Placeholders below."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://coffee-with-astro.vercel.app/api/evaluate",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer REPLACE_WITH_SERVICE_JWT"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"kundli_id\": $json.kundliId, \"rule_ids\": $json.ruleIds } }}",
+        "options": {}
+      },
+      "id": "e1a1cwa1-0000-4000-8000-000000000011",
+      "name": "POST /api/evaluate (proxy)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [220, 320],
+      "notes": "Frontend proxy -> FastAPI POST /evaluate. NOTE: current /api/evaluate expects the caller's session; see docs/bugs.md BUG-010 (proposed service-token) before relying on this in production."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://coffee-with-astro.vercel.app/api/prediction",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer REPLACE_WITH_SERVICE_JWT"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"kundli_id\": $json.kundliId, \"rule_ids\": $json.ruleIds } }}",
+        "options": {}
+      },
+      "id": "e1a1cwa1-0000-4000-8000-000000000012",
+      "name": "POST /api/prediction",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 320],
+      "notes": "Materialize predictions for evaluated rules (free-tier caps apply)."
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "url": "https://coffee-with-astro.vercel.app/api/kundli",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer REPLACE_WITH_SERVICE_JWT"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e1a1cwa1-0000-4000-8000-000000000013",
+      "name": "GET /api/kundli (list)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [0, 480],
+      "notes": "Enumerate kundlis to drive batch evaluation. Requires a real user session/service token; mobile-token flow can mint one (POST /api/auth/mobile-token with a Google ID token)."
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "data",
+        "options": {}
+      },
+      "id": "e1a1cwa1-0000-4000-8000-000000000014",
+      "name": "Split Kundlis",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [0, 640]
+    },
+
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "hours", "hoursInterval": 6 }]
+        }
+      },
+      "id": "e1a1cwa1-0000-4000-8000-000000000020",
+      "name": "Schedule: Every 6h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 800],
+      "notes": "Batch runner cadence. Adjust as needed; free Gemini tier + Nominatim rate limits apply."
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "url": "https://coffeewithastro-production.up.railway.app/health",
+        "options": {}
+      },
+      "id": "e1a1cwa1-0000-4000-8000-000000000021",
+      "name": "Healthcheck (batch guard)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [220, 800]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "version": 2 },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 200,
+              "operator": { "type": "number", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e1a1cwa1-0000-4000-8000-000000000022",
+      "name": "Backend Healthy?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [440, 800]
+    },
+    {
+      "parameters": {
+        "channel": "YOUR_SLACK_CHANNEL",
+        "text": "CoffeeWithAstro batch aborted: FastAPI unhealthy.",
+        "otherOptions": {}
+      },
+      "id": "e1a1cwa1-0000-4000-8000-000000000023",
+      "name": "Alert: Batch Aborted",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [660, 940],
+      "webhookId": "REPLACE_WITH_SLACK_OAUTH"
+    },
+
+    {
+      "parameters": {
+        "subject": "CoffeeWithAstro daily digest",
+        "message": "=Batch run finished at {{ $now.toISO() }}. See n8n executions for per-kundli outcomes.",
+        "options": {}
+      },
+      "id": "e1a1cwa1-0000-4000-8000-000000000024",
+      "name": "Digest (email placeholder)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [660, 700],
+      "notes": "Placeholder: wire SMTP or swap for Gmail node; or delete."
+    }
+  ],
+  "connections": {
+    "Webhook: Deploy Trigger": {
+      "main": [[{ "node": "Check FastAPI Health", "type": "main", "index": 0 }]]
+    },
+    "Check FastAPI Health": {
+      "main": [[{ "node": "Check Frontend Serve", "type": "main", "index": 0 }]]
+    },
+    "Check Frontend Serve": {
+      "main": [[{ "node": "Check Chart Proxy Auth Gate", "type": "main", "index": 0 }]]
+    },
+    "Check Chart Proxy Auth Gate": {
+      "main": [[{ "node": "Auth Gate OK?", "type": "main", "index": 0 }]]
+    },
+    "Auth Gate OK?": {
+      "main": [
+        [{ "node": "Respond Healthy", "type": "main", "index": 0 }],
+        [{ "node": "Alert: Deploy Unhealthy", "type": "main", "index": 0 }]
+      ]
+    },
+
+    "GET /api/kundli (list)": {
+      "main": [[{ "node": "Split Kundlis", "type": "main", "index": 0 }]]
+    },
+    "Split Kundlis": {
+      "main": [[{ "node": "POST /api/evaluate (proxy)", "type": "main", "index": 0 }]]
+    },
+    "POST /api/evaluate (proxy)": {
+      "main": [[{ "node": "POST /api/prediction", "type": "main", "index": 0 }]]
+    },
+
+    "Schedule: Every 6h": {
+      "main": [[{ "node": "Healthcheck (batch guard)", "type": "main", "index": 0 }]]
+    },
+    "Healthcheck (batch guard)": {
+      "main": [[{ "node": "Backend Healthy?", "type": "main", "index": 0 }]]
+    },
+    "Backend Healthy?": {
+      "main": [
+        [{ "node": "GET /api/kundli (list)", "type": "main", "index": 0 }],
+        [{ "node": "Alert: Batch Aborted", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "description": "Importable n8n template for CoffeeWithAstro: (1) deployment smoke-check pipeline, (2) kundli rules evaluation + prediction batch, (3) scheduled batch runner with health gate. Replace all REPLACE_WITH_* placeholders and YOUR_SLACK_CHANNEL after import. See docs/bugs.md for the 401 signature and docs/gcp-migration.md for post-migration URL swaps."
+  },
+  "tags": []
+}

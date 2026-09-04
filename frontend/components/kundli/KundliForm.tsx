@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, type ChangeEvent, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/Button";
+import { LocationAutocomplete } from "@/components/kundli/LocationAutocomplete";
 import {
   validateKundliInput,
   type KundliInput,
@@ -30,6 +31,10 @@ export function KundliForm({ mode, kundliId, initialValues }: KundliFormProps) {
   const [values, setValues] = useState<KundliFormValues>(
     initialValues ?? EMPTY_VALUES,
   );
+  const [pickedCoordinates, setPickedCoordinates] = useState<{
+    lat: number;
+    lng: number;
+  } | null>(null);
   const [errors, setErrors] = useState<KundliValidationErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -38,6 +43,15 @@ export function KundliForm({ mode, kundliId, initialValues }: KundliFormProps) {
     return (event: ChangeEvent<HTMLInputElement>) => {
       setValues((prev) => ({ ...prev, [field]: event.target.value }));
     };
+  }
+
+  /**
+   * Picking a suggestion pins its exact coordinates for submit; typing
+   * free-text afterwards clears them so the server re-geocodes the label.
+   */
+  function handlePlaceChange(value: string, coordinates?: { lat: number; lng: number }) {
+    setValues((prev) => ({ ...prev, placeOfBirth: value }));
+    setPickedCoordinates(coordinates ?? null);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -60,7 +74,11 @@ export function KundliForm({ mode, kundliId, initialValues }: KundliFormProps) {
       const response = await fetch(endpoint, {
         method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(values),
+        body: JSON.stringify(
+          pickedCoordinates
+            ? { ...values, latitude: pickedCoordinates.lat, longitude: pickedCoordinates.lng }
+            : values,
+        ),
       });
 
       if (!response.ok) {
@@ -149,22 +167,15 @@ export function KundliForm({ mode, kundliId, initialValues }: KundliFormProps) {
         )}
       </div>
 
-      <div className="flex flex-col gap-1">
-        <label htmlFor="placeOfBirth" className="text-sm font-medium">
-          Place of birth
-        </label>
-        <input
-          id="placeOfBirth"
-          name="placeOfBirth"
-          type="text"
-          value={values.placeOfBirth}
-          onChange={handleChange("placeOfBirth")}
-          className={inputClassName}
-        />
-        {errors.placeOfBirth && (
-          <p className="text-sm text-danger">{errors.placeOfBirth}</p>
-        )}
-      </div>
+      <LocationAutocomplete
+        id="placeOfBirth"
+        value={values.placeOfBirth}
+        onChange={handlePlaceChange}
+        hasError={Boolean(errors.placeOfBirth)}
+      />
+      {errors.placeOfBirth && (
+        <p className="text-sm text-danger">{errors.placeOfBirth}</p>
+      )}
 
       {submitError && <p className="text-sm text-danger">{submitError}</p>}
 

@@ -1,0 +1,168 @@
+# CoffeeWithAstro — Bug & Issue Ledger
+
+> **Purpose:** a portable, self-contained log of known bugs and issues. Any
+> agent (or human) on any computer should be able to pick up an item here and
+> fix it without prior session context.
+>
+> **How to use this file:**
+> - Pick an item from [Open](#open), follow its Repro / Fix hints / Done-when.
+> - When fixed, move the item to [Resolved](#resolved) with the date, commit,
+>   and a one-line root cause. Never delete entries.
+> - When adding an item, fill every field — the Repro and Done-when sections
+>   are mandatory. Include real file paths and line numbers.
+>
+> Last updated: 2026-09-04
+
+---
+
+## Project facts you'll need (no prior context required)
+
+- **Repo:** `github.com/prateek-js/CoffeeWithAstro` — monorepo:
+  - `frontend/` — Next.js 15.5 (App Router), Auth.js v5 (Google OAuth), Prisma → PostgreSQL. Deployed on **Vercel** as project `coffee-with-astro`, production domain `https://coffee-with-astro.vercel.app`. Framework preset **must stay** `"nextjs"` (pinned in `frontend/vercel.json` — see RESOLVED-2026-09-03 for why).
+  - `backend/` — FastAPI + Swiss Ephemeris (`kerykeion`) + SQLAlchemy async. Deployed on **Railway** as `https://coffeewithastro-production.up.railway.app`. Healthcheck: `GET /health`.
+  - `mobile/` — Expo React Native (`com.coffeewithastro.mobile`), Google sign-in via `expo-auth-session/providers/google`. Config in `mobile/.env` (gitignored).
+  - `docs/` — runbooks and this ledger.
+- **Auth chain (web):** Google OAuth → Auth.js v5 encrypted-JWE session cookie (`auth()` on every server component + every `/api/*` route) → for FastAPI calls, `frontend/lib/backend-token.ts::getBackendToken` mints a short-lived HS256 JWT signed with `AUTH_SECRET` → `backend/app/auth.py::get_current_user` verifies it against `SECRET_KEY`.
+- **CRITICAL INVARIANT:** Vercel `AUTH_SECRET` **must be byte-identical** to Railway `SECRET_KEY`. If they diverge, every FastAPI-backed proxy route 401s while pure-Prisma routes keep working (that's the signature of this bug).
+- **Free-tier kundli cap:** 5 (enforced atomically in `frontend/app/api/kundli/route.ts`).
+- **Tests:** `cd frontend && npx jest` (268 tests, jest). Backend: `cd backend && pytest`. Typecheck: `npx tsc --noEmit`.
+- **Deploy:** push to `main` → Vercel auto-deploys; Railway auto-deploys from `backend/` (Dockerfile). Manual: `vercel --prod` from `frontend/`.
+
+---
+
+## Open
+
+### BUG-001 — Location autocomplete (SOLVED, needs verification on prod)
+
+**Reported:** 2026-09-04 (user: "for creating kundli when we enter location, need location dropdown for user to select the location so might be we need to implement some location fetching api")
+
+**Status:** Implemented locally (see RESOLVED-2026-09-04), needs smoke test after deploy.
+
+**What was built:**
+- `frontend/components/kundli/LocationAutocomplete.tsx` — debounced (300 ms) dropdown, ≥2 chars, arrow-key/Enter/Escape navigation, `role="combobox"`/`listbox`/`option` a11y.
+- `frontend/app/api/places/route.ts` — `GET /api/places?q=`, session-gated proxy to Nominatim (`suggestPlaces` in `frontend/lib/api.ts`, up to 5 results).
+- `frontend/components/kundli/KundliForm.tsx` — picked suggestion pins exact coordinates; submit sends optional `latitude`/`longitude`.
+- `frontend/app/api/kundli/route.ts` (POST) and `frontend/app/api/kundli/[id]/route.ts` (PATCH) — accept the client coordinates (validated to lat∈[-90,90], lng∈[-180,180]); server re-geocodes only when no coordinates supplied.
+- Free-text entry still works: falls back to the original single-result server geocode.
+
+**Done when:** On `https://coffee-with-astro.vercel.app/dashboard/kundlis/new`, typing ≥2 chars shows a dropdown of places; selecting one creates a kundli whose chart matches the picked city.
+
+---
+
+### BUG-002 — Chart/apis 401 "Please sign in to view this chart." after kundli creation (FIX APPLIED, needs user verification)
+
+**Reported:** 2026-09-04 (user: "after i created kundli it was saying sign in to view chart and api's were giving 401 un authorized")
+
+**Symptom:** Kundli create (201) and page loads (200) worked, but every FastAPI-backed call returned 401: `GET /api/chart/[id]`, `GET /api/daily-brew/[id]`, `POST /api/evaluate`, `GET /api/subscription`. Error string came from `frontend/hooks/useChart.ts:47`.
+
+**Root cause:** Railway `SECRET_KEY` ≠ Vercel `AUTH_SECRET`. The frontend's minted HS256 backend token was rejected by FastAPI's `get_current_user` (`backend/app/auth.py:67-75` → "Invalid or expired token"). Signature of this failure: **all FastAPI-backed proxies 401 while pure-Prisma routes (kundli CRUD) work.**
+
+**Fix applied 2026-09-04:**
+1. New 32-byte secret set as `AUTH_SECRET` on Vercel (production/preview/development) + production redeploy — **done**.
+2. Same value saved at `/tmp/cwa-railway-SECRET_KEY.txt` on the original machine (transient! if gone, regenerate: `openssl rand -base64 32`, set as Vercel `AUTH_SECRET` **and** Railway `SECRET_KEY`, redeploy both, then sign out/in).
+3. **User must:** set that value as `SECRET_KEY` on Railway (FastAPI service → Variables), let Railway redeploy, then **sign out and sign back in** on the web app (old session cookie was signed with the old secret — sign-in issues a fresh one).
+
+**Done when:** Signed in on prod → open a kundli → Chart tab renders planets; `/dashboard/[id]/daily-brew` loads; no 401s in Vercel logs for `/api/chart`.
+
+**Related trap:** values were originally set interactively (`vercel env add` prompts) so they were unrecoverable from transcripts — this is why both were rotated. To avoid recurrence, document secret values in a password manager, not chat/terminal history.
+
+---
+
+### BUG-003 — POST /chart lacks kundli-ownership check (SECURITY, pre-identified)
+
+**Severity:** high (BOLA / IDOR)
+**File:** `backend/app/routers/chart.py:41` — `POST /chart` computes a chart for a `kundli_id` from the request body **without verifying `kundli.user_id == user.user_id`**, while `GET /chart/{kundli_id}` (fixed in Task 38) does check (404-before-403).
+
+**Impact:** any authenticated user can compute charts for another user's kundli id and read planet positions (data leak of birth details-derived data).
+
+**Fix hints:** mirror the GET handler's ownership guard in `chart.py` (load kundli by id, compare `kundli.user_id` to `user.user_id`, return 404 if missing / 404 for foreign-owned to keep the same "can't distinguish" property as GET — check the exact convention used in Task 38 before implementing). Also fix the 3 stale docstrings that claim chart endpoints are ownership-free: `frontend/app/api/chart/[id]/route.ts` (top docstring actually already documents the fix — verify), `mobile/lib/api.ts`, `mobile/app/(tabs)/chart.tsx`.
+
+**Done when:** `backend/tests/` has a regression test proving `POST /chart` with a foreign kundli id returns 404 (or the established convention), and the docstrings no longer contradict the behavior.
+
+---
+
+### BUG-004 — UI redesign: Google AI Studio prototype → web + mobile (DESIGN)
+
+**Reported:** 2026-09-04 (user: "for mobile and web ui we want to implement the designs from prototype generate via google ai studio so either we clone this project into antigravity or we ask antigravity to generate the figma and we do it here")
+
+**Two options (user to choose):**
+1. **Clone the AI-Studio prototype into Antigravity** (Google's agentic IDE) and port components by hand/reference.
+2. **Ask Antigravity to export a Figma design**, then implement tokens/components in this repo (web: `frontend/app/globals.css` `@theme inline` tokens; mobile: `mobile/` theme).
+
+**Constraint to respect:** the app already has a 3-theme system (`app/globals.css` — dark/light/coffee themes via CSS custom properties + `@theme inline` Tailwind v4 mapping). Any redesign should map into those tokens, not hardcode colors.
+
+**Done when:** chosen path produces a design spec the agents can implement; implementation tracked as its own task(s) once decided.
+
+---
+
+### BUG-005 — Mobile refresh-token rotation is stateless & non-atomic (SECURITY, residual)
+
+**Files:** `frontend/lib/backend-token.ts::mintRefreshTokenForUser` (30-day JWT, no `role` claim), `frontend/app/api/auth/mobile-refresh/route.ts`.
+**Risk:** refresh tokens are stateless — no server-side revocation list; rotation is best-effort (old token valid until natural 30-day expiry). Acceptable pre-production; before real users: add jti blocklist or DB-backed rotation, plus a grace-window strategy.
+**Done when:** rotation is atomic (or a revocation list exists) OR the team consciously accepts the stateless model with the 30-day bound documented as the risk bound.
+
+---
+
+### BUG-006 — Admin-UI lockout is per-process in-memory (SECURITY, residual)
+
+**Files:** `frontend/lib/admin-auth.ts:61` (`failureStore = new Map()`), rate limit 5 fails / 15 min.
+**Risk:** Vercel serverless = many isolated instances; the counter resets per instance, so effective lockout is much weaker than 5 attempts. Mitigations already in place: private-network runbook (`docs/admin-runbook.md`), separate password layer, bcrypt hash. If admin panel stays private-network-only, accept; otherwise move to shared store (Upstash Redis / Postgres table).
+**Done when:** either a shared store backs the counter, or the runbook documents that the panel is only ever reached via the private network and the in-process limit is defense-in-depth only.
+
+---
+
+### BUG-007 — ADMIN_UI_SESSION_SECRET falls back to AUTH_SECRET (SECURITY, residual)
+
+**Files:** `frontend/lib/admin-ui-session.ts:21`.
+**Risk:** admin-UI session JWTs share the same signing root as Auth.js sessions and backend tokens. Claim scoping (`scope: "admin-ui"`) makes cross-replay safe (tested), but defense-in-depth says set a dedicated secret.
+**Fix:** generate `openssl rand -base64 32` → set as `ADMIN_UI_SESSION_SECRET` on Vercel (all environments). No code change needed.
+**Done when:** env var set in production and admin login still works.
+
+---
+
+### BUG-008 — Biometric login flow verified only by code-trace (QUALITY)
+
+**Files:** `mobile/lib/auth.tsx`, `mobile/lib/secure-store.ts` (refresh token in `expo-secure-store`).
+**Risk:** Task 45's biometric unlock path was never exercised on a real device (Expo Go deferred — modern Google auth needs a dev build).
+**Done when:** dev build (`npx expo run:android`) → sign in → enable biometric → kill app → biometric unlock restores session without Google re-auth.
+
+---
+
+## Resolved
+
+### RESOLVED-2026-09-03 — Vercel 404 despite successful deploys
+**Root cause:** Vercel project Framework Preset was "Other" → `next build` ran but zero routes were packaged (`"output": []` in deployment JSON).
+**Fix:** pin `"framework": "nextjs"` in `frontend/vercel.json` (commit `7525b23`). Never change the preset to "Other".
+
+### RESOLVED-2026-09-03 — MIDDLEWARE_INVOCATION_FAILED on all dashboard routes
+**Root cause chain:** Next 15.5 edge middleware bundle rejected by Vercel's Edge validator (internal `node:*` externals) → attempted Node-runtime middleware → Vercel's builder shipped it as raw ESM, runtime parsed as CJS → `SyntaxError: Cannot use import statement outside a module`.
+**Fix:** removed `frontend/middleware.ts` entirely (commit `ccebc36`) after auditing that every guarded page self-guards via `auth()` + `redirect("/signin")`, and the admin panel enforces session+role+password in its layout. **Do not re-add middleware without re-testing on Vercel.** Guards are intentionally redundant (defense in depth).
+
+### RESOLVED-2026-09-04 — Location autocomplete implemented (BUG-001)
+**Commits:** see "fix: location autocomplete" in git log (2026-09-04). 268 frontend tests pass, `tsc` clean, `next build` clean.
+
+---
+
+## Verification recipes (copy-paste)
+
+```bash
+# Frontend tests + typecheck + build
+cd frontend && npx jest && npx tsc --noEmit && npx next build
+
+# Backend health
+curl -s https://coffeewithastro-production.up.railway.app/health   # expect 200
+
+# Chart proxy unauthenticated (expect 401 {"error":"unauthorized"})
+curl -s https://coffee-with-astro.vercel.app/api/chart/00000000-0000-0000-0000-000000000000
+
+# FastAPI rejects garbage token (expect 401 "Invalid or expired token")
+curl -s https://coffeewithastro-production.up.railway.app/chart/00000000-0000-0000-0000-000000000000 \
+  -H "Authorization: Bearer garbage.token.here"
+
+# Places proxy requires session (expect 401)
+curl -s "https://coffee-with-astro.vercel.app/api/places?q=delhi"
+```
+
+**Prove/disprove SECRET_KEY mismatch (BUG-002 class) without reading secrets:**
+mint a test JWT in Python with a candidate secret and POST it to the backend —
+200/404 means the secret matches (request passed auth), 401 "Invalid or expired token" means mismatch.
