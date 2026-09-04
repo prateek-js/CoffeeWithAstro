@@ -54,4 +54,8 @@ export default auth(async (req) => {
 
 export const config = {
   matcher: ["/dashboard/:path*", "/admin/:path*"],
+  // Node runtime (stable in 15.5): Vercel's Edge validator rejects every
+  // 15.5 edge middleware bundle over Next.js-internal node:buffer /
+  // node:async_hooks externals, so the guard runs on Node instead.
+  runtime: "nodejs",
 };
