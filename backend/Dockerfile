@@ -7,6 +7,7 @@ WORKDIR /app
 # gcc no longer Depends on it, so math.h etc. are missing without it.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
+    g++ \
     libc6-dev \
     curl \
     && rm -rf /var/lib/apt/lists/*
