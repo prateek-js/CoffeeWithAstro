@@ -619,10 +619,14 @@ class _EvaluateDB:
     one (the subscription lookup) between the original two call sites.
     """
 
-    def __init__(self, rules, categories=None, subscription=None):
+    def __init__(self, rules, categories=None, subscription=None, kundli=None):
         self._rules = rules
         self._categories = categories if categories is not None else []
         self._subscription = subscription
+        # Kundli row returned by POST /evaluate's ownership check
+        # (404-before-403 gate). Defaults to an owned row for the default
+        # test user so existing endpoint tests exercise the happy path.
+        self._kundli = kundli if kundli is not None else _owned_kundli()
         self.call_count = 0
 
     async def execute(self, stmt):
@@ -633,9 +637,18 @@ class _EvaluateDB:
             result.scalars.return_value.all.return_value = self._rules
         elif "FROM subscriptions" in compiled:
             result.scalar_one_or_none.return_value = self._subscription
+        elif "FROM kundlis" in compiled:
+            result.scalar_one_or_none.return_value = self._kundli
         else:
             result.scalars.return_value.all.return_value = self._categories
         return result
+
+
+def _owned_kundli(user_id: str = "user-1", kundli_id: str = "k1"):
+    kundli = MagicMock()
+    kundli.id = kundli_id
+    kundli.user_id = user_id
+    return kundli
 
 
 def _override_user(role: str, user_id: str = "test-user-id"):
@@ -893,7 +906,9 @@ class TestEvaluateEndpoint:
             is_admin_rule=True,
             condition_tree={"type": "AND", "children": []},
         )
-        db = _EvaluateDB(rules=[admin_rule])
+        db = _EvaluateDB(
+            rules=[admin_rule], kundli=_owned_kundli(user_id="admin-2")
+        )
         chart_data = _make_chart_data()
         app = self._setup(db, role="ADMIN", user_id="admin-2")
         try:

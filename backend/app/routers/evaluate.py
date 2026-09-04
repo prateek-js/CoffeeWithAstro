@@ -49,6 +49,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import UserContext, get_current_user
 from app.database import get_db
 from app.models.category import Category
+from app.models.kundli import Kundli
 from app.schemas.rule import RuleResponse
 from app.services import rule_service
 from app.services.chart_service import generate_chart
@@ -115,9 +116,29 @@ async def post_evaluate(
          tie.
 
     Returns 404 if the kundli does not exist.
+    Returns 403 if the kundli belongs to another user.
     Returns 422 for validation errors (invalid house_system, unknown
     divisional_chart name, or a malformed condition_tree top-level shape).
     """
+    # Ownership check (same 404-before-403 convention as POST /chart and
+    # GET /chart/{id} in chart.py): resolve the kundli first so a caller
+    # can neither generate/cache another user's chart nor receive matched
+    # rules derived from their natal data. Runs before generate_chart and
+    # before any rule evaluation.
+    result = await db.execute(select(Kundli).where(Kundli.id == request.kundli_id))
+    kundli = result.scalar_one_or_none()
+    if kundli is None:
+        raise HTTPException(
+            status_code=404, detail=f"Kundli not found: {request.kundli_id}"
+        )
+    if kundli.user_id != user.user_id:
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                f"Kundli {request.kundli_id} does not belong to the requesting user"
+            ),
+        )
+
     try:
         chart_data = await generate_chart(
             kundli_id=request.kundli_id,

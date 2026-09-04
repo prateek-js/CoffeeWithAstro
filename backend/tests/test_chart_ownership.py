@@ -185,24 +185,24 @@ class TestPostChartOwnership:
 
         db = _FakeDB(_make_kundli(user_id="user-a", kundli_id="kundli-a"))
         _override("user-a", db)
+        mock_generate_chart = AsyncMock(
+            return_value={
+                "kundli_id": "kundli-a",
+                "house_system": "P",
+                "planets": [],
+                "house_cusps": {},
+                "divisional_charts": {},
+                "dashas": {},
+                "kp_cusps": [],
+                "kp_planet_sublords": [],
+                "kp_significators": {},
+                "chalit": [],
+            }
+        )
         try:
             client = TestClient(app, raise_server_exceptions=False)
             with patch(
-                "app.routers.chart.generate_chart",
-                new=AsyncMock(
-                    return_value={
-                        "kundli_id": "kundli-a",
-                        "house_system": "P",
-                        "planets": [],
-                        "house_cusps": {},
-                        "divisional_charts": {},
-                        "dashas": {},
-                        "kp_cusps": [],
-                        "kp_planet_sublords": [],
-                        "kp_significators": {},
-                        "chalit": [],
-                    }
-                ),
+                "app.routers.chart.generate_chart", new=mock_generate_chart
             ):
                 response = client.post(
                     "/chart",
@@ -213,6 +213,97 @@ class TestPostChartOwnership:
 
         assert response.status_code == 200
         assert response.json()["kundli_id"] == "kundli-a"
+        # The owner path must actually reach generate_chart — a gate mutated
+        # to reject everyone would fail this assertion.
+        mock_generate_chart.assert_awaited_once()
+
+
+class TestEvaluateOwnership:
+    """
+    POST /evaluate ownership enforcement (BOLA residual closed in fix
+    iteration 2 — same class as POST /chart). Mirrors the GET/POST chart
+    conventions: 404-before-403, same detail messages, check before
+    generate_chart and before any rule evaluation.
+    """
+
+    def test_evaluate_returns_403_for_non_owner(self):
+        from app.main import app
+
+        db = _FakeDB(_make_kundli(user_id="user-b", kundli_id="kundli-b"))
+        _override("user-a", db)
+        try:
+            client = TestClient(app, raise_server_exceptions=False)
+            response = client.post(
+                "/evaluate",
+                json={"kundli_id": "kundli-b", "house_system": "P"},
+            )
+        finally:
+            _clear()
+
+        assert response.status_code == 403
+        assert (
+            response.json()["detail"]
+            == "Kundli kundli-b does not belong to the requesting user"
+        )
+
+    def test_evaluate_returns_404_for_nonexistent_kundli(self):
+        from app.main import app
+
+        db = _FakeDB(None)
+        _override("user-a", db)
+        try:
+            client = TestClient(app, raise_server_exceptions=False)
+            response = client.post(
+                "/evaluate",
+                json={"kundli_id": "no-such-kundli", "house_system": "P"},
+            )
+        finally:
+            _clear()
+
+        assert response.status_code == 404
+        assert "Kundli not found" in response.json()["detail"]
+
+    def test_evaluate_succeeds_for_owner(self):
+        from app.main import app
+
+        chart_payload = {
+            "kundli_id": "kundli-a",
+            "house_system": "P",
+            "planets": [],
+            "house_cusps": {},
+            "divisional_charts": {},
+            "dashas": {},
+            "kp_cusps": [],
+            "kp_planet_sublords": [],
+            "kp_significators": {},
+            "chalit": [],
+        }
+        db = _FakeDB(_make_kundli(user_id="user-a", kundli_id="kundli-a"))
+        _override("user-a", db)
+        mock_generate_chart = AsyncMock(return_value=chart_payload)
+        try:
+            client = TestClient(app, raise_server_exceptions=False)
+            with patch(
+                "app.routers.evaluate.generate_chart", new=mock_generate_chart
+            ), patch(
+                "app.routers.evaluate.evaluate_rules",
+                return_value=[],
+            ) as mock_evaluate_rules, patch(
+                "app.routers.evaluate.rule_service.list_rules",
+                new=AsyncMock(return_value=[]),
+            ):
+                response = client.post(
+                    "/evaluate",
+                    json={"kundli_id": "kundli-a", "house_system": "P"},
+                )
+        finally:
+            _clear()
+
+        assert response.status_code == 200
+        assert response.json() == {}
+        # Evaluation proceeded normally past the gate.
+        mock_generate_chart.assert_awaited_once()
+        mock_evaluate_rules.assert_called_once()
 
 
 class TestChartOwnershipAdminRole:
