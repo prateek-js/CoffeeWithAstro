@@ -1,4 +1,6 @@
-FROM python:3.12-slim
+# Pinned to a GCC-13-era snapshot: pyswisseph's legacy C sources fail to
+# compile under GCC 14 (implicit-function-declaration warnings became errors).
+FROM python:3.12.4-slim-bookworm
 
 WORKDIR /app
 
