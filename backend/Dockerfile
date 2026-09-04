@@ -1,13 +1,13 @@
-# Pinned to a GCC-13-era snapshot: pyswisseph's legacy C sources fail to
-# compile under GCC 14 (implicit-function-declaration warnings became errors).
-FROM python:3.12.4-slim-bookworm
+FROM python:3.12-slim
 
 WORKDIR /app
 
 # Install system dependencies required for building pyswisseph (C extension)
-# and for download_ephe.sh (curl).
+# and for download_ephe.sh (curl). libc6-dev is explicit: on Debian trixie,
+# gcc no longer Depends on it, so math.h etc. are missing without it.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
+    libc6-dev \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
