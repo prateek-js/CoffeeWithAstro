@@ -29,8 +29,22 @@
  * additionally protected by the network layer (Task 41's runbook).
  */
 
-import { compare } from "bcryptjs";
 import { SignJWT, jwtVerify } from "jose";
+
+/**
+ * bcryptjs is imported lazily inside verifyAdminCredentials: the module is
+ * otherwise pulled into the edge middleware bundle (via middleware.ts →
+ * this file), where Node-only APIs (`crypto`, `setImmediate`) make the
+ * deployment fail Vercel's Edge Function validation. Middleware only needs
+ * the JWT-verify path below, which never touches bcrypt.
+ */
+async function bcryptCompare(
+  submitted: string,
+  hash: string,
+): Promise<boolean> {
+  const { compare } = await import("bcryptjs");
+  return compare(submitted, hash);
+}
 
 /** Name of the admin-UI session cookie (distinct from the Auth.js cookie). */
 export const ADMIN_UI_COOKIE_NAME = "admin-ui-session";
@@ -188,7 +202,7 @@ export async function verifyAdminCredentials(
   }
 
   const usernameMatches = await constantTimeEqual(submittedUsername, config.username);
-  const passwordMatches = await compare(submittedPassword, config.passwordHash);
+  const passwordMatches = await bcryptCompare(submittedPassword, config.passwordHash);
 
   if (usernameMatches && passwordMatches) {
     clearFailures(key);
