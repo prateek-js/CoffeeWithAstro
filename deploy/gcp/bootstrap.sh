@@ -5,15 +5,38 @@
 # Safe to re-run: every step is idempotent. Existing secret values are left
 # alone unless FORCE_SECRET_UPDATE=1, in which case a new version is added.
 #
-#   PROJECT_ID=my-project ./deploy/gcp/bootstrap.sh
+#   ./deploy/gcp/bootstrap.sh                          # settings from config.env
+#   PROJECT_ID=my-project ./deploy/gcp/bootstrap.sh    # or override per run
 #
-# Values are taken from the environment when set, and prompted for otherwise.
+# Non-secret settings come from deploy/gcp/config.env — the same file deploy.sh
+# reads, so the two cannot drift. (They used to be duplicated here: a REGION or
+# REPO changed in config.env would have had this script create the Artifact
+# Registry repo somewhere deploy.sh never looks.) Explicit environment variables
+# still win over the file. Secrets are never read from config.env: they are
+# taken from the environment when set, and prompted for otherwise.
 set -euo pipefail
 
-PROJECT_ID="${PROJECT_ID:-$(gcloud config get-value project 2>/dev/null || true)}"
-REGION="${REGION:-asia-south1}"
-REPO="${REPO:-cwa}"
-RUN_SA_NAME="${RUN_SA_NAME:-cwa-run}"
+cd "$(dirname "$0")/../.."   # repo root, so the config path below resolves
+CONFIG="deploy/gcp/config.env"
+
+# Snapshot anything already exported, because `set -a; source` would otherwise
+# let the file silently override an explicit `PROJECT_ID=… ./bootstrap.sh`.
+_env_PROJECT_ID="${PROJECT_ID:-}"
+_env_REGION="${REGION:-}"
+_env_REPO="${REPO:-}"
+_env_RUN_SA_NAME="${RUN_SA_NAME:-}"
+
+if [[ -f "$CONFIG" ]]; then
+  # shellcheck disable=SC1090
+  set -a; source "$CONFIG"; set +a
+else
+  echo "Note: $CONFIG not found — using environment and built-in defaults." >&2
+fi
+
+PROJECT_ID="${_env_PROJECT_ID:-${PROJECT_ID:-$(gcloud config get-value project 2>/dev/null || true)}}"
+REGION="${_env_REGION:-${REGION:-asia-south1}}"
+REPO="${_env_REPO:-${REPO:-cwa}}"
+RUN_SA_NAME="${_env_RUN_SA_NAME:-${RUN_SA_NAME:-cwa-run}}"
 
 if [[ -z "$PROJECT_ID" || "$PROJECT_ID" == "(unset)" ]]; then
   echo "PROJECT_ID is not set and no gcloud default project is configured." >&2
