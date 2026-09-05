@@ -50,7 +50,32 @@ Then, once, in the Google Cloud console → APIs & Services → Credentials, on 
 - Authorized redirect URI: `https://<frontend-url>/api/auth/callback/google`
 - Authorized JavaScript origin: `https://<frontend-url>`
 
-Keep the Vercel entries in place while Vercel is still your rollback.
+Keep the Vercel entries in place. Vercel and Railway stay live and keep
+auto-deploying from `main` alongside Cloud Run for now, so both origins need to
+be valid redirect targets at the same time.
+
+## Running alongside Vercel + Railway
+
+Both stacks are deployed in parallel during the migration. They do not interfere:
+
+- Each frontend talks to its own backend (`NEXT_PUBLIC_API_URL` is baked per
+  image / per Vercel env), and each backend allows only its own frontend origin.
+- `next.config.ts` sets `output: "standalone"` only when `VERCEL` is unset, so
+  the Cloud Run image build and the Vercel build cannot affect each other.
+- Push to `main` deploys Vercel + Railway automatically; Cloud Run does not move
+  until you run `deploy.sh`. The two can therefore sit at different commits — the
+  image tag is `<git-short-sha>-<timestamp>`, so to see which commit Cloud Run is
+  actually serving:
+
+  ```bash
+  gcloud run services describe cwa-frontend --region asia-south1 \
+    --format='value(spec.template.spec.containers[0].image)'
+  ```
+- They share one database. Safe, because the FastAPI service is request-driven
+  (no scheduler; `lifespan` only sets the ephemeris path and pings the DB). Point
+  n8n or any scheduled writer at one backend, not both.
+- Set `EXTRA_ALLOWED_ORIGINS` in `config.env` to the Vercel origin if you ever
+  want the Vercel frontend to call the Cloud Run backend directly.
 
 ## Database
 
@@ -110,8 +135,9 @@ gcloud run services update-traffic cwa-frontend --region asia-south1 --to-revisi
 
 ## Not included
 
-- **Deploy-on-push.** Vercel's git integration is gone; releases are a manual
-  `deploy.sh`. To restore it, create a Cloud Build trigger on `main` — note that
+- **Deploy-on-push, on the Cloud Run side.** Vercel and Railway still deploy
+  themselves on every push to `main`; Cloud Run releases are a manual `deploy.sh`.
+  To close the gap, create a Cloud Build trigger on `main` — note that
   `gcloud run deploy --image` preserves existing env vars and secrets, so a
   trigger only needs the build + deploy steps, not the full flag list.
 - **Custom domain.** Services answer on `*.run.app`. Cloud Run domain mapping

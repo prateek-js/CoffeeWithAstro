@@ -84,7 +84,7 @@ Project: coffee-with-astro (single GCP project)
 4. **Update OAuth:** add `https://<frontend-run-app>/api/auth/callback/google` to the Google web client's authorized redirect URIs (keep Vercel's too during cutover).
 5. **Migrations:** `cd frontend && DATABASE_URL='<prod>' npx prisma migrate deploy` — run from a workstation; no migration job runs in-container.
 6. **Smoke test** using the recipes in `docs/bugs.md`.
-7. **Cutover:** point `coffee-with-astro.vercel.app`'s DNS or simply share the new `*.run.app` link; keep Vercel project frozen (not deleted) for instant rollback for two weeks.
+7. **Run in parallel, don't cut over yet (current posture, 2026-09-05):** Vercel and Railway keep auto-deploying from `main`, so the old stack stays warm and current rather than frozen — a rollback is just handing out the old link again. Cloud Run is deployed manually with `deploy.sh` in the meantime. Cutover (DNS / shared link / `mobile/.env`) happens once the `*.run.app` stack has been exercised end to end. Note the two stacks share one Postgres; that is safe because the API is request-driven, but point n8n at one backend, not both.
 
 **Gotchas discovered while implementing this (all handled in the scripts):**
 - `AUTH_TRUST_HOST=true` is mandatory on Cloud Run — Auth.js v5 auto-trusts the forwarded host only when it detects Vercel, and otherwise fails every sign-in with `UntrustedHost`.
@@ -92,7 +92,7 @@ Project: coffee-with-astro (single GCP project)
 - `frontend/lib/prisma.ts` throws at import time without `DATABASE_URL`, and `app/layout.tsx` imports it, so `next build` needs the variable *set* — a placeholder suffices, since the root layout's `auth()` call forces dynamic rendering and nothing queries the DB at build time.
 - Cloud Build's default (Compute Engine) service account has no default logs bucket, so both build configs set `options.logging: CLOUD_LOGGING_ONLY`.
 
-**Rollback:** Vercel + Railway stay intact until you delete them. Cutover is DNS/link-level, reversible in minutes.
+**Rollback:** Vercel + Railway stay live and keep auto-deploying from `main` until you deliberately retire them, so there is nothing to un-freeze. Cutover is DNS/link-level, reversible in minutes. One code-level dependency to keep in mind: `next.config.ts` sets `output: "standalone"` only when `VERCEL` is unset, so the Cloud Run image build and the Vercel build stay isolated from each other.
 
 ---
 

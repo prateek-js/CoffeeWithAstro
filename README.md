@@ -144,6 +144,21 @@ Notes:
 
 ## Deployment
 
+Three deploy targets are live at once during the Cloud Run migration:
+
+| Target | Trigger | Serves |
+|---|---|---|
+| Cloud Run (`cwa-frontend` + `cwa-backend`) | manual — `./deploy/gcp/deploy.sh` | the new stack |
+| Vercel (frontend) | auto on push to `main` | the current stack |
+| Railway (backend) | auto on push to `main` | the current stack |
+
+The two stacks are self-contained — each frontend points at its own backend via
+`NEXT_PUBLIC_API_URL` — but they share one PostgreSQL database. That is safe
+because the FastAPI service is entirely request-driven (no scheduler, no
+background jobs; its `lifespan` hook only sets the ephemeris path and pings the
+DB). Anything external that writes on a schedule — n8n, Cloud Scheduler — should
+point at one backend, not both.
+
 ### Google Cloud (Cloud Run) — primary
 
 Both services run on Cloud Run: `cwa-frontend` (Next.js standalone image) and
@@ -162,14 +177,19 @@ URL forms, `NEXT_PUBLIC_API_URL` being baked in at build time — are in
 [deploy/gcp/README.md](deploy/gcp/README.md). Migration rationale and phasing:
 [docs/gcp-migration.md](docs/gcp-migration.md).
 
-### Frontend — Vercel (rollback)
+### Frontend — Vercel (live in parallel, and the rollback)
 
-`frontend/vercel.json` pins the build to the `frontend/` directory with
-`npm run build`:
+`frontend/vercel.json` pins the framework preset and build command:
 
 ```json
-{ "rootDirectory": "frontend", "buildCommand": "npm run build" }
+{ "framework": "nextjs", "buildCommand": "npm run build" }
 ```
+
+The `framework` key is load-bearing: the project was created with the preset
+"Other", so Vercel ran `next build` but packaged nothing (`output: []`) and every
+route 404'd. The root directory (`frontend/`) is a project setting in the Vercel
+dashboard, not a `vercel.json` key. `next.config.ts` skips `output: "standalone"`
+when `VERCEL` is set, so the Cloud Run build config cannot affect this path.
 
 1. Import the repository into Vercel.
 2. Set the env vars from the **frontend** table above in the Vercel project
@@ -180,7 +200,7 @@ URL forms, `NEXT_PUBLIC_API_URL` being baked in at build time — are in
 4. In the Google Cloud console, add `<vercel-origin>/api/auth/callback/google`
    to the web OAuth client's authorized redirect URIs.
 
-### Backend — Railway (rollback)
+### Backend — Railway (live in parallel, and the rollback)
 
 Railway builds from `backend/Dockerfile` (builder = `dockerfile` per
 `railway.toml`) and starts with

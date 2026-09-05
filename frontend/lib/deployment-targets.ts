@@ -16,7 +16,7 @@ export interface DeployTarget {
 export const DEPLOY_TARGETS: DeployTarget[] = [
   {
     name: "Backend (FastAPI)",
-    platform: "Cloud Run — cwa-backend",
+    platform: "Cloud Run — cwa-backend (Railway still live in parallel)",
     dashboardUrl: "https://console.cloud.google.com/run",
     envVars: [
       "DATABASE_URL (asyncpg — secret cwa-database-url-async)",
@@ -32,11 +32,12 @@ export const DEPLOY_TARGETS: DeployTarget[] = [
       "Ephemeris downloaded during Docker build",
       "Healthcheck: GET /health → {\"status\": \"ok\"}",
       "Public by design (Expo app calls it directly); auth is the JWT check",
+      "Railway auto-deploys the same commit on push to main",
     ],
   },
   {
     name: "Frontend (Next.js)",
-    platform: "Cloud Run — cwa-frontend",
+    platform: "Cloud Run — cwa-frontend (Vercel still live in parallel)",
     dashboardUrl: "https://console.cloud.google.com/run",
     envVars: [
       "DATABASE_URL (Prisma — secret cwa-database-url)",
@@ -47,9 +48,10 @@ export const DEPLOY_TARGETS: DeployTarget[] = [
     ],
     checklist: [
       "Deploy: ./deploy/gcp/deploy.sh frontend (rebuilds when backend URL changes)",
-      "Standalone output via next.config.ts + frontend/Dockerfile",
+      "Standalone output via next.config.ts + frontend/Dockerfile (skipped when VERCEL is set)",
       "OAuth callback: /api/auth/callback/google on the run.app origin",
       "Add the frontend origin to the backend's ALLOWED_ORIGINS",
+      "Vercel auto-deploys on push to main; Cloud Run only on deploy.sh",
     ],
   },
   {
