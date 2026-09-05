@@ -2,7 +2,7 @@
 
 **Budget context:** $10/month credit via Google AI Pro plan. Current spend: Vercel Hobby (free) + Railway (about $5/mo hobby). A like-for-like lift-and-shift will **not** fit in $10/mo unless we use free tiers aggressively and keep scale-to-zero everywhere. This plan has three phases — Phase 1 gets you onto GCP entirely within free tier, Phase 2 is optional AI-side consolidation (Gemini API billing against the same credit), Phase 3 is only if traffic grows beyond free tier.
 
-> ⚠️ **Prices below are from training knowledge (stable GCP price points), not live quotes — verify in the [GCP Pricing Calculator](https://cloud.google.com/products/calculator) before committing.** Web search was unavailable while writing this; numbers marked ~ are estimates.
+> **Status (2026-09-05):** Phase 1 is implemented in the repo — see `deploy/gcp/` (bootstrap + deploy scripts, Cloud Build configs) and `deploy/gcp/README.md` for the runbook. The credit figure is now verified: Google AI Pro carries **$10/month in Google Cloud credits** through the Google Developer Program Premium tier ([Google One plans](https://one.google.com/about/google-ai-plans/), [Developer Program pricing](https://developers.google.com/program/plans-and-pricing)). It is a credit against a real billing account, **not** a spending cap — set a budget alert and cap `--max-instances`. Cloud Run's free tier (2M requests, 360k GiB-s, 180k vCPU-s/month, Tier 1 regions incl. `asia-south1`) is confirmed; Cloud SQL and other dollar figures below are still estimates — check the [pricing calculator](https://cloud.google.com/products/calculator) before committing.
 
 ---
 
@@ -10,14 +10,14 @@
 
 | Current (Vercel + Railway) | GCP equivalent | Notes |
 |---|---|---|
-| Next.js on Vercel | **Cloud Run** (container via `@cloudflare/next-on-pages`? No — use `opennextjs-cloudflare`? No.) → **Cloud Run with `output: "standalone"` Next.js build** | Next.js on Cloud Run is an official pattern (Dockerfile with `next start`); SSR + API routes both work. **No middleware** (see bugs.md) so no edge-runtime constraints. |
+| Next.js on Vercel | **Cloud Run** (`cwa-frontend`), container built from `frontend/Dockerfile` with `output: "standalone"` | The official Next.js-on-Cloud-Run pattern: `node .next/standalone/server.js`. SSR + route handlers both work. **No middleware** (see bugs.md) so no edge-runtime constraints. Needs `AUTH_TRUST_HOST=true` — Auth.js v5 only auto-trusts the proxy host on Vercel. |
 | FastAPI on Railway | **Cloud Run** (service `cwa-backend`) | Existing `backend/Dockerfile` already works; add ephemeris download step (already in Dockerfile). |
-| Railway PostgreSQL | **Cloud SQL (Postgres)** — shared-core + **Serverless** or **Cloud SQL Enterprise Network edition... simplest: Cloud SQL Studio edition with 1 vCPU** | Cheapest viable is Cloud SQL (~$7–10/mo with storage) — this is the budget buster. **Alternative: keep using a free external Postgres** (e.g. current Railway DB during trial, or Neon/Supabase free tier) and point Cloud Run at it. See decision point in §3. |
-| Vercel env vars | **Secret Manager** + Cloud Run env vars | `AUTH_SECRET`, `SECRET_KEY`, DB URL, Google OAuth IDs. |
-| Vercel builds (Git integration) | **Cloud Build** via GitHub App (`cloudbuild.yaml`) | Or Cloud Deploy later. |
-| Railway TCP proxy for DB | **Cloud SQL Auth Proxy** (sidecar in Cloud Run) or public IP + sslmode | Cloud Run sidecar connector is the standard secure path. |
+| Railway PostgreSQL | **Cloud SQL for PostgreSQL**, smallest shared-core Enterprise instance | Cheapest viable is ~$7–10/mo with storage — this is the budget buster. **Alternative: keep using a free external Postgres** (e.g. current Railway DB during trial, or Neon/Supabase free tier) and point Cloud Run at it. See decision point in §3. |
+| Vercel env vars | **Secret Manager** + Cloud Run env vars | `AUTH_SECRET`, `SECRET_KEY`, DB URLs, OAuth secret, admin password hash. Two DB secrets, not one: Prisma needs `postgresql://…?schema=public`, asyncpg rejects that query string and needs `postgresql+asyncpg://…`. |
+| Vercel builds (Git integration) | **Cloud Build** — `deploy/gcp/cloudbuild.{frontend,backend}.yaml`, driven by `deploy/gcp/deploy.sh` | Deploy-on-push is not wired up yet; releases are a manual script run. A trigger on `main` can be added later. |
+| Railway TCP proxy for DB | Public IP + TLS from Cloud Run (current DB), or **Cloud SQL Auth Proxy** if/when Cloud SQL happens | Nothing to do while the database stays external. |
 | Google OAuth redirect URIs | Update authorized redirect URIs in Google Cloud Console | `https://<new-domain>/api/auth/callback/google`. |
-| Gemini API (AI features) | **Gemini API via AI Studio key** — billing ties to the same Google AI Pro credit | The AI Pro plan includes Gemini app usage; **API usage is billed separately via AI Studio** — check whether your $10 credit applies to API spend; historically AI Pro credits do cover Gemini API via Cloud Billing integration. Verify in console. |
+| Gemini API (AI features) | **Gemini API key in Secret Manager** (`cwa-gemini-api-key`), unset = deterministic local fallback | Gemini API usage bills as Cloud spend and so draws on the same $10 credit, but the AI Pro subscription's *app* usage is a separate allowance. Confirm in the billing console rather than assuming; the fallback path means an unset key degrades gracefully instead of breaking. |
 
 ---
 
@@ -44,7 +44,7 @@
 |---|---|---|---|
 | **A. Keep Railway Postgres for now** (Cloud Run → Railway public proxy URL over TLS) | $0 extra (Railway hobby continues) | Zero migration risk, fast Phase 1 | Not actually off Railway; two platforms |
 | **B. Cloud SQL Studio/Enterprise 1 vCPU + 10 GB** | ~$7–10/mo | Single platform, real prod DB | Blows the $10 budget alone; backups/IP extra |
-| **C. Cloud SQL **Enterprise Plus**... skip | >$50/mo | — | Wrong tier for this project |
+| **C. Cloud SQL Enterprise Plus** | >$50/mo | High availability, fast failover | Wrong tier for this project |
 | **D. Free-tier Postgres elsewhere (Supabase/Neon free)** | $0 | Fits budget; standard Postgres | Another vendor; connection limits; cold starts |
 
 **Recommendation:** Phase 1 with **Option A** (keep Railway Postgres; migrate compute only). Revisit DB in Phase 3 when traffic justifies Cloud SQL — by then the question is "Cloud SQL vs keep Railway DB," not "fit in $10."
@@ -57,39 +57,40 @@
 
 ```
 Project: coffee-with-astro (single GCP project)
-├─ Cloud Run service: cwa-frontend   (Next.js, 1 instance min 0, region: asia-south1)
-├─ Cloud Run service: cwa-backend    (FastAPI, 1 instance min 0, same region)
-├─ Artifact Registry: 2 repos (frontend, backend)
-├─ Cloud Build: 2 triggers (push to main → build+deploy each)
-├─ Secret Manager: auth-secret, db-url, google-oauth secrets
-├─ APIs: run, cloudbuild, artifactregistry, secretmanager, sqladmin (later)
+├─ Cloud Run service: cwa-frontend   (Next.js, min instances 0, region: asia-south1)
+├─ Cloud Run service: cwa-backend    (FastAPI, min instances 0, same region)
+├─ Artifact Registry: 1 repo (cwa) holding both frontend/ and backend/ images
+├─ Cloud Build: manual `gcloud builds submit` per release (no trigger yet)
+├─ Service account: cwa-run (runtime identity, secretAccessor only)
+├─ Secret Manager: cwa-auth-secret, cwa-google-client-secret, cwa-database-url,
+│                  cwa-database-url-async, cwa-admin-ui-password-hash,
+│                  cwa-gemini-api-key (optional)
+├─ APIs: run, cloudbuild, artifactregistry, secretmanager
 ```
 
 **Cost shape (scale-to-zero, min instances = 0):**
-- Cloud Run: ~2M requests/mo + 360k GiB-sec free; our traffic (single-user now) → **$0**
-- Artifact Registry: 0.5 GB free → **$0**
-- Cloud Build: 120 build-min/day free → **$0**
+- Cloud Run: 2M requests/mo + 360k GiB-s + 180k vCPU-s free (Tier 1 regions, `asia-south1` included); single-user traffic → **$0**
+- Artifact Registry: 0.5 GB free → **$0** (prune old tags; two Node/Python images exceed it quickly)
+- Cloud Build: 120 build-min/day free on the default machine type → **$0**
 - Secret Manager: 6 secrets × ~$0.06 → **<$0.50**
 - Egress to Nominatim/Gemini: negligible
 - **Estimated total: $0–2/mo** ✅ fits credit
 
-**Steps:**
+**Steps** — implemented as scripts; see `deploy/gcp/README.md` for the full runbook:
 
-1. **Enable APIs** in the project: `run.googleapis.com`, `cloudbuild.googleapis.com`, `artifactregistry.googleapis.com`, `secretmanager.googleapis.com`.
-2. **Backend first** (simpler, no Next.js quirks):
-   ```bash
-   gcloud builds submit backend --tag asia-south1-docker.pkg.dev/PROJECT/cwa/backend:latest
-   gcloud run deploy cwa-backend --image asia-south1-docker.pkg.dev/PROJECT/cwa/backend:latest \
-     --region asia-south1 --allow-unauthenticated --port 8000 \
-     --set-env-vars ALLOWED_ORIGINS=https://<frontend-url>,EPHE_PATH=./ephe \
-     --set-secrets SECRET_KEY=cwa-secret-key:latest,DATABASE_URL=cwa-db-url:latest
-   ```
-   Note: `SECRET_KEY` moves from Railway var to Secret Manager; value identical to Vercel `AUTH_SECRET` (see docs/bugs.md BUG-002 for why byte-identical matters).
-3. **Frontend:** add `output: "standalone"` to `frontend/next.config.ts`, small Dockerfile (`node:20-alpine`, copy `.next/standalone`, `node .next/standalone/server.js`), same deploy pattern with `NEXT_PUBLIC_API_URL=https://cwa-backend-<hash>-<region>.run.app` and Secret Manager for `AUTH_SECRET`/DB URL.
+1. `cp deploy/gcp/config.env.example deploy/gcp/config.env` and fill it in.
+2. `PROJECT_ID=… ./deploy/gcp/bootstrap.sh` — enables APIs, creates the Artifact Registry repo and the `cwa-run` service account, grants Cloud Build's builder role, and writes secrets (prompted, never echoed, no trailing newline — `SECRET_KEY` and `AUTH_SECRET` share one secret so they cannot drift; docs/bugs.md BUG-002).
+3. `./deploy/gcp/deploy.sh` — builds and deploys backend, then frontend, then reconciles the backend's `ALLOWED_ORIGINS` with the frontend URL. The order is forced: Next.js inlines `NEXT_PUBLIC_API_URL` at build time, so the backend URL must exist before the frontend image is built.
 4. **Update OAuth:** add `https://<frontend-run-app>/api/auth/callback/google` to the Google web client's authorized redirect URIs (keep Vercel's too during cutover).
-5. **Update `ALLOWED_ORIGINS`** on backend to the new frontend origin.
+5. **Migrations:** `cd frontend && DATABASE_URL='<prod>' npx prisma migrate deploy` — run from a workstation; no migration job runs in-container.
 6. **Smoke test** using the recipes in `docs/bugs.md`.
 7. **Cutover:** point `coffee-with-astro.vercel.app`'s DNS or simply share the new `*.run.app` link; keep Vercel project frozen (not deleted) for instant rollback for two weeks.
+
+**Gotchas discovered while implementing this (all handled in the scripts):**
+- `AUTH_TRUST_HOST=true` is mandatory on Cloud Run — Auth.js v5 auto-trusts the forwarded host only when it detects Vercel, and otherwise fails every sign-in with `UntrustedHost`.
+- The backend cannot reuse the frontend's `DATABASE_URL`: asyncpg chokes on Prisma's `?schema=public`. Hence two secrets.
+- `frontend/lib/prisma.ts` throws at import time without `DATABASE_URL`, and `app/layout.tsx` imports it, so `next build` needs the variable *set* — a placeholder suffices, since the root layout's `auth()` call forces dynamic rendering and nothing queries the DB at build time.
+- Cloud Build's default (Compute Engine) service account has no default logs bucket, so both build configs set `options.logging: CLOUD_LOGGING_ONLY`.
 
 **Rollback:** Vercel + Railway stay intact until you delete them. Cutover is DNS/link-level, reversible in minutes.
 
@@ -122,6 +123,9 @@ Project: coffee-with-astro (single GCP project)
 | Gemini credit doesn't cover API spend | Verify in console before Phase 2; fallback: keep `GEMINI_API_KEY` from AI Studio free tier |
 | Nominatim rate limits from a cloud IP | Server-side calls unchanged; add 1 req/s throttle in `suggestPlaces`/geocode if batch volumes grow |
 | Cloud Run region → DB latency (Railway DB in us/eu) | Pick region near Railway's Postgres region, or migrate DB in Phase 3 |
+| The $10 credit is a credit, not a cap — a traffic spike or a loop bills the card | `--max-instances 3` (config.env `MAX_INSTANCES`) plus a Cloud Billing budget alert at $10 |
+| Artifact Registry creeps past the 0.5 GB free tier as images accumulate | Every deploy pushes a new SHA-tagged image; delete old tags periodically, or add a cleanup policy on the `cwa` repo |
+| Backend URL change silently breaks the frontend | `NEXT_PUBLIC_API_URL` is inlined at build time — always re-run `deploy.sh frontend`, never just `gcloud run services update` |
 
 ---
 
@@ -138,5 +142,6 @@ Project: coffee-with-astro (single GCP project)
 - [ ] `cwa-frontend` and `cwa-backend` serve production traffic from `*.run.app`
 - [ ] `GET /health` 200 on backend; frontend signin/dashboard/chart flow works end-to-end (docs/bugs.md recipes)
 - [ ] Google OAuth callback updated and working on the new origin
+- [ ] Cloud Billing budget alert set at $10 (the credit does not stop spend on its own)
 - [ ] Month-end GCP bill ≤ $2 (Phase 1)
 - [ ] Vercel/Railway remain deployable as rollback for ≥2 weeks post-cutover

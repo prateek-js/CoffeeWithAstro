@@ -1,0 +1,25 @@
+# Builds and pushes the FastAPI backend image.
+#
+#   gcloud builds submit backend --config deploy/gcp/cloudbuild.backend.yaml \
+#     --substitutions=_IMAGE=asia-south1-docker.pkg.dev/PROJECT/cwa/backend:latest
+#
+# Deployment is deliberately not done here — deploy/gcp/deploy.sh owns the
+# Cloud Run flags so env vars and secrets live in exactly one place.
+substitutions:
+  _IMAGE: ""
+
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-t", "${_IMAGE}", "."]
+
+images:
+  - "${_IMAGE}"
+
+options:
+  # Cloud Build's default (Compute Engine) service account has no default logs
+  # bucket, so builds fail unless logs go to Cloud Logging only.
+  logging: CLOUD_LOGGING_ONLY
+
+# pyswisseph is a C extension compiled during pip install, and the ephemeris
+# download runs in the same build: the 10-minute default is too tight.
+timeout: 1800s

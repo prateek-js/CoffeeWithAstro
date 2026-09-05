@@ -47,3 +47,7 @@ backend/ephe/*.swe
 
 .vercel
 .env*
+
+# GCP deploy settings (project id, admin email, OAuth client id). Real secrets
+# live in Secret Manager — see deploy/gcp/README.md.
+deploy/gcp/config.env

@@ -1,0 +1,29 @@
+# Builds and pushes the Next.js frontend image.
+#
+#   gcloud builds submit frontend --config deploy/gcp/cloudbuild.frontend.yaml \
+#     --substitutions=_IMAGE=…/frontend:latest,_API_URL=https://cwa-backend-….run.app
+#
+# _API_URL is a *build* input, not just a runtime one: Next.js inlines
+# NEXT_PUBLIC_-prefixed variables into the compiled output, so the backend must
+# already be deployed when this runs. deploy/gcp/deploy.sh enforces that order.
+substitutions:
+  _IMAGE: ""
+  _API_URL: ""
+
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - "build"
+      - "--build-arg"
+      - "NEXT_PUBLIC_API_URL=${_API_URL}"
+      - "-t"
+      - "${_IMAGE}"
+      - "."
+
+images:
+  - "${_IMAGE}"
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+
+timeout: 1800s

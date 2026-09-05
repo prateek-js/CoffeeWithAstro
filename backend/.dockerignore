@@ -1,0 +1,24 @@
+# Keep the build context small and reproducible. The ephemeris .se1 files are
+# downloaded during the image build (download_ephe.sh), and tests/venvs have no
+# business in a production image.
+.venv
+venv
+__pycache__
+**/__pycache__
+*.pyc
+*.pyo
+.pytest_cache
+.mypy_cache
+tests
+# Ephemeris data is fetched inside the image by download_ephe.sh, so local
+# copies (~50 MB) are kept out of the upload to Cloud Build. If you switch the
+# Dockerfile to the commented-out `COPY ephe/` line instead, delete this rule
+# or the image ships an empty ephe/ directory and every chart request fails.
+ephe/*.se1
+.env
+.env.*
+!.env.example
+.git
+.gitignore
+.DS_Store
+railway.toml

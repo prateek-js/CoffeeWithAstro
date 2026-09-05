@@ -70,17 +70,18 @@ export default function DeploymentHub({ targets }: { targets: DeployTarget[] }) 
         <ul className="list-inside list-disc text-xs text-foreground/70">
           <li>
             Backend: Prisma migrations run from <span className="font-mono">frontend/</span> against
-            the shared <span className="font-mono">DATABASE_URL</span> before the Railway deploy
+            the shared <span className="font-mono">DATABASE_URL</span> before the Cloud Run revision
             receives traffic.
           </li>
           <li>
             Backend health check: <span className="font-mono">GET /health</span> must return{" "}
-            <span className="font-mono">{`{"status": "ok"}`}</span> (configured as the Railway
-            healthcheck path).
+            <span className="font-mono">{`{"status": "ok"}`}</span> (used as the Cloud Run startup
+            probe).
           </li>
           <li>
-            Frontend: Vercel build is pinned by <span className="font-mono">vercel.json</span> to{" "}
-            <span className="font-mono">frontend/</span> with <span className="font-mono">npm run build</span>.
+            Frontend: built from <span className="font-mono">frontend/Dockerfile</span> (Next.js
+            standalone output) and deployed by{" "}
+            <span className="font-mono">deploy/gcp/deploy.sh</span>.
           </li>
           <li>
             Mobile: <span className="font-mono">eas build --platform all</span> for store builds;

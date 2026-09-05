@@ -144,7 +144,25 @@ Notes:
 
 ## Deployment
 
-### Frontend — Vercel
+### Google Cloud (Cloud Run) — primary
+
+Both services run on Cloud Run: `cwa-frontend` (Next.js standalone image) and
+`cwa-backend` (the existing FastAPI image), built by Cloud Build, with secrets in
+Secret Manager.
+
+```bash
+cp deploy/gcp/config.env.example deploy/gcp/config.env   # fill in, gitignored
+PROJECT_ID=your-project ./deploy/gcp/bootstrap.sh        # APIs, IAM, secrets
+./deploy/gcp/deploy.sh                                   # build + deploy both
+```
+
+Full runbook, cost notes (the Google AI Pro plan's $10/month Cloud credit), and
+the gotchas that differ from Vercel — `AUTH_TRUST_HOST=true`, the two database
+URL forms, `NEXT_PUBLIC_API_URL` being baked in at build time — are in
+[deploy/gcp/README.md](deploy/gcp/README.md). Migration rationale and phasing:
+[docs/gcp-migration.md](docs/gcp-migration.md).
+
+### Frontend — Vercel (rollback)
 
 `frontend/vercel.json` pins the build to the `frontend/` directory with
 `npm run build`:
@@ -162,7 +180,7 @@ Notes:
 4. In the Google Cloud console, add `<vercel-origin>/api/auth/callback/google`
    to the web OAuth client's authorized redirect URIs.
 
-### Backend — Railway
+### Backend — Railway (rollback)
 
 Railway builds from `backend/Dockerfile` (builder = `dockerfile` per
 `railway.toml`) and starts with
@@ -178,7 +196,8 @@ the deploy healthcheck endpoint.
 
 ## Verification checklist (post-deploy)
 
-- [ ] Railway: `curl https://<backend>.up.railway.app/health` → `{"status": "ok"}`
-- [ ] Vercel: the sign-in page (`/signin`) loads without errors
+- [ ] Backend: `curl https://<backend-url>/health` → `{"status": "ok"}`
+      (Cloud Run: `gcloud run services describe cwa-backend --region <region> --format='value(status.url)'`)
+- [ ] Frontend: the sign-in page (`/signin`) loads without errors
 - [ ] Web sign-in works end-to-end; the `ADMIN_EMAIL` account sees `/admin`
 - [ ] Mobile app can sign in and fetch a chart against the deployed URLs

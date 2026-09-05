@@ -1,0 +1,29 @@
+node_modules
+.next
+out
+build
+coverage
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+.vercel
+.DS_Store
+*.tsbuildinfo
+next-env.d.ts
+
+# Prisma client is generated inside the image (see Dockerfile), never copied in
+app/generated
+
+# Tests never run in the image
+**/*.test.ts
+**/*.test.tsx
+jest.config.ts
+jest.setup.ts
+
+# Agent/tool artifacts
+.claude
+.agents
+.windsurf
+skills-lock.json
