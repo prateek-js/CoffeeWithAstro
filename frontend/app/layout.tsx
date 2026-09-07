@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Lora } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
 
 import { auth } from "@/auth";
+import { AnimatedCelestialBackground } from "@/components/ui/AnimatedCelestialBackground";
 import { DEFAULT_THEME_NAME, isThemeName, type ThemeName } from "@/lib/design-tokens";
 import { prisma } from "@/lib/prisma";
 import { ThemeProvider } from "@/lib/theme-provider";
@@ -15,6 +16,11 @@ const geistSans = Geist({
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
+  subsets: ["latin"],
+});
+
+const lora = Lora({
+  variable: "--font-lora",
   subsets: ["latin"],
 });
 
@@ -105,10 +111,13 @@ export default async function RootLayout({
   return (
     <html lang="en" data-theme={initialTheme ?? DEFAULT_THEME_NAME}>
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
+        className={`${geistSans.variable} ${geistMono.variable} ${lora.variable} antialiased`}
       >
         <Providers>
-          <ThemeProvider initialTheme={initialTheme}>{children}</ThemeProvider>
+          <ThemeProvider initialTheme={initialTheme}>
+            <AnimatedCelestialBackground />
+            {children}
+          </ThemeProvider>
         </Providers>
       </body>
     </html>

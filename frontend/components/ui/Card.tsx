@@ -27,7 +27,7 @@ export interface CardProps extends HTMLAttributes<HTMLDivElement> {
 }
 
 export function Card({ hoverable = false, className = "", children, ...rest }: CardProps) {
-  const base = "rounded-lg border border-border bg-surface p-4 shadow-sm";
+  const base = "rounded-xl border border-border bg-surface p-4 shadow-sm";
   const hover = hoverable ? " transition-colors hover:border-primary/60 hover:shadow-md" : "";
 
   return (

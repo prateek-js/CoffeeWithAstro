@@ -59,10 +59,10 @@
 
 [data-theme="roasted-mocha"] {
   color-scheme: dark;
-  --background: #1c130d;
+  --background: #2a1c13;
   --foreground: #f5e9dc;
-  --surface: #2a1c13;
-  --surface-muted: #35251a;
+  --surface: #35251a;
+  --surface-muted: #422e21;
   --border: #4a3626;
   --primary: #d97706;
   --primary-foreground: #1c130d;
@@ -89,17 +89,17 @@
 
 [data-theme="starlight-light"] {
   color-scheme: light;
-  --background: #ffffff;
-  --foreground: #18181b;
-  --surface: #fafafa;
-  --surface-muted: #f0eefc;
-  --border: #e4e4e7;
-  --primary: #7c3aed;
+  --background: #fbfaf8;
+  --foreground: #4a3626;
+  --surface: #ffffff;
+  --surface-muted: #f3f0eb;
+  --border: #d5bba1;
+  --primary: #c08497;
   --primary-foreground: #ffffff;
-  --accent: #db2777;
-  --success: #16a34a;
-  --warning: #ca8a04;
-  --danger: #dc2626;
+  --accent: #f6ad55;
+  --success: #5fb3a5;
+  --warning: #d5bba1;
+  --danger: #f7a399;
 }
 
 @theme inline {
@@ -116,12 +116,80 @@
   --color-danger: var(--danger);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-serif: var(--font-lora);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
+}
+
+/*
+ * Animated celestial background (frontend/DESIGN_PROPOSAL.md, plan.md
+ * Task 4). Colors are read from the active theme's CSS variables, so the
+ * nebula/star tint follows theme switches with no JS changes.
+ */
+.celestial-nebula {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(60px);
+  opacity: 0.18;
+  animation: celestial-drift 24s ease-in-out infinite;
+}
+
+.celestial-nebula-a {
+  top: -10%;
+  left: -5%;
+  width: 45vw;
+  height: 45vw;
+  background: radial-gradient(circle, var(--primary), transparent 70%);
+}
+
+.celestial-nebula-b {
+  bottom: -15%;
+  right: -10%;
+  width: 55vw;
+  height: 55vw;
+  background: radial-gradient(circle, var(--accent), transparent 70%);
+  animation-delay: -12s;
+}
+
+.celestial-star {
+  fill: var(--foreground);
+  opacity: 0.35;
+  animation-name: celestial-twinkle;
+  animation-iteration-count: infinite;
+  animation-timing-function: ease-in-out;
+}
+
+@keyframes celestial-drift {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+    opacity: 0.14;
+  }
+  50% {
+    transform: translate(3%, -4%) scale(1.08);
+    opacity: 0.22;
+  }
+}
+
+@keyframes celestial-twinkle {
+  0%,
+  100% {
+    opacity: 0.15;
+  }
+  50% {
+    opacity: 0.6;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .celestial-nebula,
+  .celestial-star {
+    animation: none;
+  }
 }
 
 /*

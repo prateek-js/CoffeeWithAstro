@@ -16,9 +16,9 @@ export interface SectionHeadingProps {
 }
 
 const SIZE_CLASSES: Record<"h1" | "h2" | "h3", string> = {
-  h1: "text-2xl font-semibold",
-  h2: "text-lg font-semibold",
-  h3: "text-base font-semibold",
+  h1: "font-serif text-2xl font-semibold",
+  h2: "font-serif text-lg font-semibold",
+  h3: "font-serif text-base font-semibold",
 };
 
 export function SectionHeading({ title, subtitle, action, as = "h1", className = "" }: SectionHeadingProps) {

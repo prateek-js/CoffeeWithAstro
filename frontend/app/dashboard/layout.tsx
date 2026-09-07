@@ -44,7 +44,7 @@ export default function DashboardLayout({
        */}
       <FidelityProvider>
         <header className="flex items-center justify-between border-b border-black/10 px-8 py-4 dark:border-white/15">
-          <Link href="/dashboard" className="text-lg font-semibold">
+          <Link href="/dashboard" className="font-serif text-lg font-semibold">
             CoffeeWithAstro
           </Link>
           <div className="flex items-center gap-4">

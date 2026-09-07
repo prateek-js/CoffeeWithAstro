@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, type ChangeEvent, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 import { LocationAutocomplete } from "@/components/kundli/LocationAutocomplete";
 import {
   validateKundliInput,
@@ -114,58 +115,37 @@ export function KundliForm({ mode, kundliId, initialValues }: KundliFormProps) {
     }
   }
 
-  const inputClassName = "rounded-md border border-border bg-surface px-3 py-2 text-foreground";
-
   return (
     <form onSubmit={handleSubmit} className="flex max-w-md flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <label htmlFor="name" className="text-sm font-medium">
-          Name
-        </label>
-        <input
-          id="name"
-          name="name"
-          type="text"
-          value={values.name}
-          onChange={handleChange("name")}
-          className={inputClassName}
-        />
-        {errors.name && <p className="text-sm text-danger">{errors.name}</p>}
-      </div>
+      <Input
+        id="name"
+        name="name"
+        type="text"
+        label="Name"
+        value={values.name}
+        onChange={handleChange("name")}
+        error={errors.name}
+      />
 
-      <div className="flex flex-col gap-1">
-        <label htmlFor="dateOfBirth" className="text-sm font-medium">
-          Date of birth
-        </label>
-        <input
-          id="dateOfBirth"
-          name="dateOfBirth"
-          type="date"
-          value={values.dateOfBirth}
-          onChange={handleChange("dateOfBirth")}
-          className={inputClassName}
-        />
-        {errors.dateOfBirth && (
-          <p className="text-sm text-danger">{errors.dateOfBirth}</p>
-        )}
-      </div>
+      <Input
+        id="dateOfBirth"
+        name="dateOfBirth"
+        type="date"
+        label="Date of birth"
+        value={values.dateOfBirth}
+        onChange={handleChange("dateOfBirth")}
+        error={errors.dateOfBirth}
+      />
 
-      <div className="flex flex-col gap-1">
-        <label htmlFor="timeOfBirth" className="text-sm font-medium">
-          Time of birth
-        </label>
-        <input
-          id="timeOfBirth"
-          name="timeOfBirth"
-          type="time"
-          value={values.timeOfBirth}
-          onChange={handleChange("timeOfBirth")}
-          className={inputClassName}
-        />
-        {errors.timeOfBirth && (
-          <p className="text-sm text-danger">{errors.timeOfBirth}</p>
-        )}
-      </div>
+      <Input
+        id="timeOfBirth"
+        name="timeOfBirth"
+        type="time"
+        label="Time of birth"
+        value={values.timeOfBirth}
+        onChange={handleChange("timeOfBirth")}
+        error={errors.timeOfBirth}
+      />
 
       <LocationAutocomplete
         id="placeOfBirth"

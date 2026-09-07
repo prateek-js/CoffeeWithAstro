@@ -50,8 +50,10 @@ export interface ButtonVariantOptions {
  * middle-click semantics, not a button with an `onClick` navigation.
  */
 export function buttonVariants({ variant = "primary", size = "md", className = "" }: ButtonVariantOptions = {}): string {
-  const shape = variant === "ghost" || variant === "dangerGhost" ? "font-medium" : "rounded-md font-medium";
-  return `inline-flex items-center justify-center ${shape} ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${className}`.trim();
+  const isBare = variant === "ghost" || variant === "dangerGhost";
+  const shape = isBare ? "font-medium" : "rounded-md font-medium";
+  const hover = isBare ? "" : " hover:-translate-y-0.5 hover:shadow-md";
+  return `inline-flex items-center justify-center ${shape} ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} transition-all${hover} disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:shadow-none ${className}`.trim();
 }
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

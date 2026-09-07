@@ -39,9 +39,9 @@ describe("ThemeSwitcher", () => {
     renderSwitcher();
 
     expect(screen.getByRole("button", { name: "Cosmic Dark" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Roasted Mocha" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Midnight Roast" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Paper Blueprint" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Starlight Light" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stardust Latte" })).toBeInTheDocument();
   });
 
   it("for an authenticated caller: selecting a theme applies it immediately and calls the preference API with the correct payload", async () => {
@@ -73,7 +73,7 @@ describe("ThemeSwitcher", () => {
     useSessionMock.mockReturnValue({ status: "unauthenticated" });
     renderSwitcher();
 
-    const button = screen.getByRole("button", { name: "Roasted Mocha" });
+    const button = screen.getByRole("button", { name: "Midnight Roast" });
     await act(async () => {
       button.click();
     });
@@ -104,7 +104,7 @@ describe("ThemeSwitcher", () => {
 
     // Default theme (no stored/initial preference) is "starlight-light" —
     // see design-tokens.ts's DEFAULT_THEME_NAME.
-    const defaultButton = screen.getByRole("button", { name: "Starlight Light" });
+    const defaultButton = screen.getByRole("button", { name: "Stardust Latte" });
     const nextButton = screen.getByRole("button", { name: "Paper Blueprint" });
     expect(defaultButton).toHaveAttribute("aria-pressed", "true");
 
@@ -134,7 +134,7 @@ describe("ThemeSwitcher", () => {
     renderSwitcher();
 
     await act(async () => {
-      screen.getByRole("button", { name: "Starlight Light" }).click();
+      screen.getByRole("button", { name: "Stardust Latte" }).click();
     });
 
     await waitFor(() => {
