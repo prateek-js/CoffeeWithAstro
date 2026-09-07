@@ -1,15 +1,15 @@
-# Implementation Plan: Visual Reskin & Theme Integration
+# Implementation Plan: Visual Reskin, Solar System Animations & Theme Integration
 
-This plan details the step-by-step technical implementation to execute the visual overhaul of the CoffeeWithAstro frontend, converting the design proposal from `/frontend/DESIGN_PROPOSAL.md` into an actionable, precise plan for coding. 
+This plan details the step-by-step technical implementation to execute the visual overhaul of both the CoffeeWithAstro web frontend and mobile app, incorporating the user's specific request for **moving planet/solar system animations** on both platforms (web background and mobile splash screen).
 
-The goal is to transition the current interface from generic themes to a highly immersive, branded experience with elegant serif headings, upgraded UI primitives, a new unified form input component, and a subtle animated celestial background.
+The goal is to transition the current interface from generic themes to a highly immersive, branded experience with elegant serif headings, upgraded UI primitives, a new unified form input component, and coordinated moving planet solar system animations.
 
 ---
 
 ## Architectural Decisions
 
 1. **Tailwind CSS v4 (CSS-First Theme Config)**:
-   The application uses **Tailwind CSS v4**. In this version, there is no `tailwind.config.ts`. All theme configurations, typography, and color variables are configured directly inside `/frontend/app/globals.css` within the `@theme inline` block. Therefore, mapping new heading fonts and styling rules will be done directly inside `globals.css`.
+   The web application uses **Tailwind CSS v4**. In this version, there is no `tailwind.config.ts`. All theme configurations, typography, and color variables are configured directly inside `/frontend/app/globals.css` within the `@theme inline` block. Therefore, mapping new heading fonts and styling rules will be done directly inside `globals.css`.
 
 2. **Next.js Font Loading with `next/font/google`**:
    We will import the **Lora** serif font from `next/font/google` in `/frontend/app/layout.tsx`. It will expose a CSS custom property variable `--font-lora` which we will inject into the `RootLayout`'s body className. We will map this variable to `--font-serif` in Tailwind's theme block inside `/frontend/app/globals.css`.
@@ -20,13 +20,22 @@ The goal is to transition the current interface from generic themes to a highly 
    - `"starlight-light"` will be updated with the visual colors and labeled as **"Stardust Latte"** (Light).
    - Corresponding CSS rules for `[data-theme="roasted-mocha"]` and `[data-theme="starlight-light"]` will be seamlessly updated inside `/frontend/app/globals.css`.
 
-4. **Pure CSS/SVG Animated Background**:
-   To maximize performance, avoid heavy third-party bundle sizes, and eliminate "flash of unstyled content" (FOUC), the animated celestial background will be implemented as a lightweight React client component (`/frontend/components/ui/AnimatedCelestialBackground.tsx`). It will render slowly-pulsing SVG star groups and smooth CSS keyframe gradient translations to represent cosmic nebulae.
+4. **Web: Interactive SVG Moving Solar System Background**:
+   To implement "moving planets like a solar system" performantly on the web, we will build a React client component (`/frontend/components/ui/AnimatedCelestialBackground.tsx`).
+   - It will use a centralized, glowing "Sun" (optionally represented as a stylized, glowing golden coffee mug or cosmic star).
+   - Around this center, there will be multiple thin, dotted concentric SVGs representing "orbital paths".
+   - Along these paths, SVGs of "planets" (varying in color/size according to active theme variables, e.g. using primary and accent color custom properties) will revolve at varying speeds via lightweight, GPU-accelerated CSS keyframe animations (`transform: rotate(360deg)` with custom origins).
 
-5. **Evolve UI Primitives (`Button`, `Card`) & Create `Input` Component**:
+5. **Mobile: Animated Solar System Splash Screen**:
+   To implement a matching animated solar system splash/loading screen for the mobile Expo app, we will replace the basic `ActivityIndicator` loader in `mobile/app/_layout.tsx` with a custom `/mobile/components/chrome/AnimatedSolarSystemSplash.tsx` component.
+   - It will use React Native's `Animated` library or custom CSS-like animations with `react-native-svg`.
+   - It will render a beautiful central star with concentric orbital rings and multiple planets revolving around it.
+   - It will seamlessly run during the app's launch authentication-restore phase (`loading === true` state).
+
+6. **Evolve UI Primitives (`Button`, `Card`) & Create `Input` Component**:
    - `Card.tsx` will be upgraded from `rounded-lg` to `rounded-xl` (matching the softer design proposal).
    - `Button.tsx` will receive shadow hover feedback.
-   - We will build a new `/frontend/components/ui/Input.tsx` reusable component to unify form input fields throughout the app, styled strictly against our theme tokens (such as showing the `--primary` color outline on focus).
+   - We will build a new `/frontend/components/ui/Input.tsx` reusable component to unify form input fields throughout the app, styled strictly against our theme tokens.
 
 ---
 
@@ -95,17 +104,17 @@ The goal is to transition the current interface from generic themes to a highly 
 
 ---
 
-### Task 4: Build Client-Side Animated Celestial Background Component
-- **Description**: Create a lightweight, elegant CSS/SVG background animation component containing slowly translating star fields and breathing nebula gradients.
+### Task 4: Build Web Moving Planet Solar System Background Component
+- **Description**: Create a lightweight, elegant CSS/SVG background animation component rendering a central glowing sun star with concentric orbits and moving planets revolving at different speeds.
 - **Scope**: Create `AnimatedCelestialBackground.tsx` and place it in the core layout.
 - **Files**:
   - CREATE: `/frontend/components/ui/AnimatedCelestialBackground.tsx`
   - MODIFY: `/frontend/app/layout.tsx`
 - **Acceptance Criteria**:
   - [ ] Component is a Next.js client component (`"use client"`).
+  - [ ] Renders SVG orbits and 3-4 planet nodes revolving at custom rates using pure CSS `@keyframes` with `transform-origin` center.
   - [ ] Background is fixed at `z-0` full screen, using very low opacities to avoid content distraction.
-  - [ ] Stars and glowing gradients adapt dynamically to active theme CSS colors.
-  - [ ] Star clusters use CSS keyframe animations for slow twinkling and orbiting.
+  - [ ] Planets and sun glow colors adapt dynamically to active theme CSS colors.
 - **Testing**:
   - Manual review in Safari/Chrome to confirm zero overlay or pointer-events conflict (ensure elements are clickable with `pointer-events-none` on background wrapper).
 - **Dependencies**: Task 1
@@ -146,14 +155,31 @@ The goal is to transition the current interface from generic themes to a highly 
 
 ---
 
-### Task 7: Complete Codebase Verification & Compilation check
+### Task 7: Build Mobile Animated Solar System Splash Screen
+- **Description**: Build a stunning, native-performant moving planet solar system component using React Native SVG & Animated APIs to act as a custom splash/loader screen for the mobile Expo app.
+- **Scope**: Create `AnimatedSolarSystemSplash.tsx` and hook it into `_layout.tsx` when `loading === true`.
+- **Files**:
+  - CREATE: `/mobile/components/chrome/AnimatedSolarSystemSplash.tsx`
+  - MODIFY: `/mobile/app/_layout.tsx`
+- **Acceptance Criteria**:
+  - [ ] Component is created using `react-native-svg` and native `Animated` animations for performance.
+  - [ ] Displays a stylized glowing sun and multiple concentric rings with moving orbiting planets that rotate endlessly.
+  - [ ] Fully replaces the stock `ActivityIndicator` in the auth loading gate of `/mobile/app/_layout.tsx`.
+- **Testing**:
+  - Run `expo start` and verify that the app displays a beautifully animated solar system while authentication state is restored, transitioning smoothly to the main flow.
+- **Dependencies**: Task 2
+
+---
+
+### Task 8: Complete Codebase Verification & Compilation check
 - **Description**: Run full test suites, type checking, and linter tasks to ensure perfect compilation and no regression.
-- **Scope**: Verification of the frontend.
+- **Scope**: Verification of both frontend and mobile directories.
 - **Files**: None
 - **Acceptance Criteria**:
-  - [ ] `npm run lint` passes without errors.
-  - [ ] `npx tsc` passes.
-  - [ ] `npm test` runs all Unit/Integration tests with 100% success rate.
+  - [ ] Web `npm run lint` passes without errors.
+  - [ ] Mobile `npm run lint` or `expo lint` runs clean.
+  - [ ] Web and mobile compilation check (`npx tsc`) passes.
+  - [ ] Web unit tests `npm test` execute with 100% success rate.
 - **Testing**:
   - Run the full suite of automated verification scripts.
-- **Dependencies**: Task 6
+- **Dependencies**: Task 6, Task 7

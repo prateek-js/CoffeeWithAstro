@@ -33,4 +33,23 @@ describe("Input", () => {
     render(<Input label="Name" value="" onChange={() => {}} />);
     expect(screen.getByLabelText("Name")).not.toHaveAttribute("aria-invalid");
   });
+
+  it("shows helper text when there is no error", () => {
+    render(<Input label="Name" value="" onChange={() => {}} helperText="Please enter your full name" />);
+    expect(screen.getByText("Please enter your full name")).toBeInTheDocument();
+  });
+
+  it("prioritizes error message over helper text", () => {
+    render(
+      <Input
+        label="Name"
+        value=""
+        onChange={() => {}}
+        helperText="Please enter your full name"
+        error="Required"
+      />
+    );
+    expect(screen.getByText("Required")).toBeInTheDocument();
+    expect(screen.queryByText("Please enter your full name")).not.toBeInTheDocument();
+  });
 });

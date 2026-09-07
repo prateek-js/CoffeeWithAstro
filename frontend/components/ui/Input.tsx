@@ -3,12 +3,14 @@ import { useId, type InputHTMLAttributes } from "react";
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string;
   error?: string;
+  helperText?: string;
   containerClassName?: string;
 }
 
 export function Input({
   label,
   error,
+  helperText,
   id,
   containerClassName = "",
   className = "",
@@ -32,7 +34,15 @@ export function Input({
         aria-invalid={Boolean(error) || undefined}
         {...rest}
       />
-      {error && <p className="text-sm text-danger">{error}</p>}
+      {error ? (
+        <p className="text-sm text-danger">{error}</p>
+      ) : (
+        helperText && (
+          <p className="text-xs text-foreground/70 opacity-80">
+            {helperText}
+          </p>
+        )
+      )}
     </div>
   );
 }

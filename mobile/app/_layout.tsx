@@ -1,8 +1,9 @@
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { ActivityIndicator, View } from "react-native";
+import { View } from "react-native";
 
 import { BiometricUnlockGate } from "@/components/auth/BiometricUnlockGate";
+import { AnimatedSolarSystemSplash } from "@/components/chrome/AnimatedSolarSystemSplash";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { ThemeProvider, useTheme } from "@/lib/theme";
 
@@ -28,11 +29,7 @@ function RootNavigator() {
   const { token, loading, biometricGateActive } = useAuth();
 
   if (loading) {
-    return (
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-        <ActivityIndicator />
-      </View>
-    );
+    return <AnimatedSolarSystemSplash />;
   }
 
   // Task 45: the biometric unlock gate renders *before* any authenticated
