@@ -15,7 +15,8 @@
 > - IDs are `TASK-###`, assigned sequentially; never reuse an ID, even for a
 >   reworked task — supersede the old one instead.
 >
-> Last updated: 2026-09-07
+> Last updated: 2026-09-07 (TASK-002..007 added from `ui-design.md` gap
+> analysis — see note below)
 
 ---
 
@@ -63,7 +64,367 @@
 
 ## Open
 
-*(none — pick from Completed history or add a new task)*
+> **Source:** TASK-002 through TASK-007 below are a gap analysis of
+> `ui-design.md` (the original product spec) against the current codebase,
+> done 2026-09-07. Each task covers **one spec module**, split into web
+> (`frontend/`) and mobile (`mobile/`) scope. Where a module's functionality
+> already ships, that's called out explicitly so the task only covers the
+> **delta** — do not re-implement what's listed as already shipped.
+>
+> Verified already-shipped and OUT of scope for all tasks below: North/South
+> Indian chart renderers + Vimshottari Dasha timeline + KP table (`frontend/
+> components/chart/`, `mobile/components/chart/`), daily brew roast pairing
+> (`backend/app/services/daily_brew_service.py`), coffee cup symbol
+> detection + AI summary (`frontend/components/coffee/CoffeeReadingResult.tsx`,
+> `backend/app/routers/coffee_reading.py`), the real ephemeris-driven ingress
+> timeline (`frontend/components/predictions/TransitTimeline.tsx`, backend
+> `find_upcoming_ingresses`), the full 8-factor Ashta Koota 36-point synastry
+> engine (`backend/app/astro/synastry.py::compute_ashta_koota`), AI chat with
+> chart-aware multi-turn memory and instant/thinking modes
+> (`backend/app/routers/ai_chat.py`), and dossier export to Markdown
+> (`frontend/lib/dossier.ts`, `frontend/components/chrome/ExportDossierModal.tsx`,
+> `mobile/components/chrome/ExportDossierModalNative.tsx`).
+>
+> **Figma:** the request that produced these tasks also asked to "convert
+> the UI from a Figma preview link," but no Figma link was ever shared in
+> that conversation — if there's a Figma file to work from, share the link
+> and it'll be folded into the relevant task(s) below as visual reference.
+
+### TASK-002 — Panchang & Planetary Hora clock + energy barometers + brew ritual FX
+
+**Added:** 2026-09-07 · **Priority:** medium · **Scope:** web + mobile.
+
+**What to build:**
+
+`ui-design.md` Module 1 (`/daily-brew`) specifies three pieces that don't
+exist yet; the roast-pairing half of the module (backend + UI) already
+ships in `backend/app/services/daily_brew_service.py` and
+`frontend/components/daily-brew/` / `mobile/components/daily-brew/
+RoastProfileCardNative.tsx` — don't touch that.
+
+1. **Panchang & Hora backend** — new module, e.g.
+   `backend/app/astro/panchang.py`, computing Tithi, Nakshatra, Yoga, and
+   the current Hora (Sun/Moon/Mars/.../Saturn, 12 per day, ruling-planet
+   sequence keyed off sunrise) for a given date + location. Sunrise/sunset
+   needs latitude/longitude — reuse whatever the kundli's birth location
+   fields already carry (`backend/app/schemas/kundli.py`) or the swiss
+   ephemeris rise/set call already available via `pyswisseph` (already a
+   dependency — see `backend/app/astro/ephemeris.py`). Expose via
+   `GET /daily-brew/panchang?kundli_id=...&date=...` (new route in
+   `backend/app/routers/daily_brew.py`).
+2. **Energy barometers** — Focus / Creativity / Serenity / Vitality gauges
+   driven by current transit aspects to natal points. Define the mapping
+   (which aspects/planets feed which gauge) as a small deterministic rule
+   table alongside the panchang module or in `daily_brew_service.py`, return
+   0–100 scores in the same response.
+3. **Web UI** — `frontend/components/daily-brew/PanchangCard.tsx` (Tithi /
+   Nakshatra / Yoga / current Hora, token-styled `Card`) and
+   `frontend/components/daily-brew/EnergyBarometers.tsx` (4 gauges — inline
+   SVG arcs or simple bar gauges, no new chart dependency), both mounted on
+   `frontend/app/dashboard/kundlis/[id]/daily-brew/page.tsx`.
+4. **Mobile UI** — equivalents in `mobile/components/daily-brew/
+   PanchangCardNative.tsx` + `EnergyBarometersNative.tsx`, mounted in
+   `mobile/app/(tabs)/kundlis/[id]/daily-brew.tsx`.
+5. **Brew ritual FX** — the existing brew timer/guide (find the current
+   "Brew Ritual" state component under `frontend/components/daily-brew/` /
+   `mobile/components/daily-brew/`) gets a celebratory effect on completion
+   — CSS-only confetti/steam animation on web (respect
+   `prefers-reduced-motion`, matching the convention in `globals.css`),
+   `react-native-reanimated` (already a mobile dependency — verify in
+   `mobile/package.json`) for the native equivalent. No new npm/pip deps.
+
+**Acceptance Criteria:**
+- [ ] Panchang endpoint returns correct Tithi/Nakshatra/Yoga/Hora for a
+      known reference date+location (unit-test against a hand-verified
+      example, similar to how `backend/app/astro/ephemeris.py` is tested).
+- [ ] Energy barometers render 4 gauges with values that change when the
+      transit date changes (verify via the same
+      `?transit_date=` proxy path TASK-001 wired up in
+      `frontend/app/api/chart/[id]/route.ts`).
+- [ ] Both cards render correctly in `cosmic-dark`, `roasted-mocha`,
+      `paper-blueprint`, `starlight-light` themes — token utilities only.
+- [ ] Brew-ritual completion FX plays once per brew, respects
+      reduced-motion / doesn't block interaction.
+- [ ] `cd frontend && npx jest && npx tsc --noEmit`; backend:
+      `cd backend && .venv/bin/pytest`. No new dependencies.
+
+**Done when:** opening a kundli's Daily Brew page shows live Panchang +
+Hora, four energy gauges that respond to today's transits, and completing
+the brew timer plays the ritual FX — on both web and the Expo app.
+
+**Decisions needed:**
+- Exact aspect→gauge mapping is not specified anywhere — needs a product
+  call (v1 suggestion: each gauge driven by its natural significator
+  planet's transit strength: Sun/Mars→Vitality, Mercury/Moon→Creativity,
+  Moon/Venus→Serenity, Sun/Saturn→Focus).
+- Whether Hora uses sunrise-to-sunrise (traditional) or midnight-to-midnight
+  day boundaries for the ruling sequence.
+
+---
+
+### TASK-003 — Planetary dignity status + interactive Bhava (house) inspector
+
+**Added:** 2026-09-07 · **Priority:** medium · **Scope:** web + mobile.
+
+**What to build:**
+
+`ui-design.md` Module 2 (`/kundli-chart`). Chart rendering, dasha timeline,
+and KP table already ship — this task is the two missing pieces:
+
+1. **Dignity status (backend)** — add exaltation/debilitation/own-sign/
+   moolatrikona degree-range tables (classical fixed data, one small
+   constants module, e.g. `backend/app/astro/dignity.py`) and a
+   `compute_dignity(planet_name, sign_index, degree_in_sign) -> Literal[
+   "exalted", "debilitated", "own", "moolatrikona", "neutral"]` function.
+   Wire it into `ChartResponse.planets` (add a `dignity` field to
+   `backend/app/schemas/chart.py` and populate in
+   `backend/app/services/chart_service.py`) so it's available for both the
+   ephemeris table and any future feature (e.g. dasha strength) without a
+   second round trip.
+2. **Bhava (house) inspector (frontend)** — the backend already computes
+   per-house occupancy via `chalit[].natal_house` (see the note in
+   `frontend/types/chart.ts` on `ChartPlanet.house_number` /
+   `attachHouseNumbers`) — houses aren't tappable in the UI yet. Add
+   click/tap hotspots on `frontend/components/chart/NorthIndianChart.tsx`
+   and `SouthIndianChart.tsx` (mobile: `NorthIndianChartNative.tsx`,
+   `SouthIndianChartNative.tsx`) that open a panel/sheet showing: house
+   number, occupying planets (with dignity badge from #1), and Karakas
+   (significations) — Karaka-per-house is classical fixed data too (e.g.
+   `backend/app/astro/karakas.py` or a frontend constants file if purely
+   presentational text, no calculation needed). "Aspect rays" (drishti onto
+   the house) can reuse the aspect logic in
+   `backend/app/services/conditions/planet_in_house.py` if it already
+   computes aspects, otherwise add a minimal aspect calculator — check that
+   file first before writing a new one.
+
+**Acceptance Criteria:**
+- [ ] `PlanetTable.tsx` / ephemeris table shows a dignity column/badge per
+      planet (Exalted / Own / Moolatrikona / Debilitated / neutral —
+      neutral renders as no badge, not a "Neutral" chip).
+- [ ] Tapping/clicking any of the 12 houses on both North and South Indian
+      charts (web + mobile) opens an inspector showing occupying planets +
+      dignity + Karakas; tapping again or an explicit close dismisses it.
+- [ ] Dignity values verified against known reference charts (e.g. Sun
+      exalted in Aries 0–10°, debilitated in Libra) with backend unit tests.
+- [ ] `cd frontend && npx jest && npx tsc --noEmit`; backend:
+      `cd backend && .venv/bin/pytest`. No new dependencies.
+
+**Done when:** on any kundli's chart page (web + mobile), the ephemeris
+table shows dignity per planet, and clicking/tapping a house shows its
+occupants, their dignity, and its Karakas.
+
+**Decisions needed:**
+- Whether "aspect rays" ships in v1 or is deferred — it's the most open-
+  ended piece (full Vedic drishti rules vary by planet); check
+  `planet_in_house.py` first, and if no aspect logic exists yet, propose
+  deferring aspect rays to a follow-up task rather than blocking this one.
+
+---
+
+### TASK-004 — Tasseography: Rim/Body/Base zone mapping + oracle transit synthesis
+
+**Added:** 2026-09-07 · **Priority:** low · **Scope:** web + mobile.
+
+**What to build:**
+
+`ui-design.md` Module 3 (`/cup-reader`). Symbol detection and the AI
+summary already ship (`backend/app/routers/coffee_reading.py`,
+`frontend/components/coffee/CoffeeReadingResult.tsx`,
+`mobile/components/coffee/ImageCaptureNative.tsx` for camera capture) —
+missing pieces are the spec's zone timeframe model and the explicit
+transit-linked synthesis framing:
+
+1. **Backend** — `backend/app/schemas/coffee_reading.py`'s `SymbolReading`
+   has no zone field; add `zone: Literal["rim", "body", "base"]` (Rim =
+   24–48h, Body = weeks, Base = deep/subconscious per the spec) alongside
+   the existing symbol/meaning, and have whatever currently classifies
+   symbols (check `backend/app/routers/coffee_reading.py` for where symbols
+   are produced/mocked) assign a zone. Explicitly cross-reference the
+   day's transits in the generated summary text (the router already has
+   `_summarize_chart` pulling chart context — verify it's actually
+   referencing current transit positions, not just natal placements, and
+   extend it if not).
+2. **Web/mobile UI** — group `CoffeeReadingResult.tsx`'s symbol list under
+   three labeled sections (Rim/Body/Base) instead of one flat list; same
+   for the mobile equivalent.
+
+**Acceptance Criteria:**
+- [ ] Every returned symbol carries a `zone`; UI groups symbols into three
+      visibly labeled sections in reading order (Rim, Body, Base).
+- [ ] Reading summary text references at least one current transiting
+      planet/aspect, not only natal placements (assert via a backend test
+      on the summary-generation function directly, not string-matching the
+      AI's freeform text).
+- [ ] `cd frontend && npx jest && npx tsc --noEmit`; backend:
+      `cd backend && .venv/bin/pytest`. No new dependencies.
+
+**Done when:** a coffee cup reading (web + mobile) displays symbols
+grouped by Rim/Body/Base, and the summary explicitly ties back to today's
+transits.
+
+**Decisions needed:** none — this is a data-shape + presentation change on
+top of existing detection logic.
+
+---
+
+### TASK-005 — Transit category filter tabs + Sade Sati / Dhaiya analysis
+
+**Added:** 2026-09-07 · **Priority:** medium · **Scope:** web + mobile.
+
+**What to build:**
+
+`ui-design.md` Module 4 (`/transits`). The real ingress timeline already
+ships (`frontend/components/predictions/TransitTimeline.tsx`, backend
+`find_upcoming_ingresses`) — missing: the category tabs and the dedicated
+Saturn Sade Sati / Dhaiya feature (there is no `Sade`/`Dhaiya` match
+anywhere in the backend today — this is net-new astrological logic, not a
+UI-only task).
+
+1. **Backend — Sade Sati / Dhaiya detection** — new function, e.g.
+   `backend/app/astro/sade_sati.py`: given the natal Moon sign and current/
+   upcoming Saturn transit positions (reuse whatever ephemeris scan
+   `find_upcoming_ingresses` already does for Saturn), determine whether
+   the person is in Sade Sati (Saturn transiting the 12th, 1st, or 2nd
+   house counted from natal Moon sign) and which phase (1: rising, 2: peak,
+   3: setting), or in the lesser Dhaiya (Saturn transiting 4th or 8th from
+   Moon sign). Return phase, start/end dates, and severity.
+2. **Backend — category tagging** — tag each transit/ingress event with
+   one of `all | career | relationships | health` (a fixed per-planet/
+   house mapping is enough for v1 — e.g. Saturn/10th-house-related →
+   career, Venus/7th-house-related → relationships, 6th/8th-house-related →
+   health — define the table explicitly since the spec doesn't).
+3. **Coffee remedies** — for Sade Sati / challenging transits specifically,
+   attach a remedy recommendation (brew method + bean origin + mineral
+   note) — this can reuse/extend the daily-brew roast-pairing tables in
+   `backend/app/services/daily_brew_service.py` rather than duplicating
+   them.
+4. **Web/mobile UI** — filter tabs (`All Transits`, `Career & Dharma`,
+   `Relationships & Kama`, `Health & Vitality`) above
+   `TransitTimeline.tsx` (web) / `TransitTimelineNative.tsx` (mobile); a
+   dedicated Sade Sati/Dhaiya card showing current phase + dates + remedy
+   when applicable.
+
+**Acceptance Criteria:**
+- [ ] Sade Sati/Dhaiya detection verified against a hand-computed reference
+      chart (unit test with known natal Moon sign + Saturn position).
+- [ ] Every transit event returned by the API carries a `category`; the 4
+      UI tabs filter the visible list client-side (no extra round trip).
+- [ ] Sade Sati card shows only when applicable, with correct phase and a
+      remedy suggestion.
+- [ ] `cd frontend && npx jest && npx tsc --noEmit`; backend:
+      `cd backend && .venv/bin/pytest`. No new dependencies.
+
+**Done when:** the transit page (web + mobile) has working category tabs
+and, for a chart currently in Sade Sati or Dhaiya, shows the dedicated
+card with phase and remedy.
+
+**Decisions needed:**
+- The category→planet/house mapping (v1 suggestion above) needs a product
+  sign-off since the spec names categories but not the mapping rule.
+- Whether Dhaiya (lesser, less commonly tracked than Sade Sati) ships in
+  v1 or is deferred.
+
+---
+
+### TASK-006 — Synastry: "Dual Blend" coffee synthesis output
+
+**Added:** 2026-09-07 · **Priority:** low · **Scope:** web + mobile.
+
+**What to build:**
+
+`ui-design.md` Module 5 (`/synastry`). The full 8-factor, 36-point Ashta
+Koota engine and the dual-profile switcher already ship
+(`backend/app/astro/synastry.py::compute_ashta_koota`, `frontend/
+components/synastry/PartnerSelector.tsx`) — the one missing piece is the
+spec's "Dual Blend" coffee-pairing synthesis (blending partner A's
+solar-bean profile with partner B's lunar-roast profile into one recipe).
+
+1. **Backend** — new function, e.g. in `backend/app/services/
+   daily_brew_service.py` or a small new `synastry_blend.py`: given both
+   partners' Sun sign (for the "bean" side, reusing the existing roast
+   table) and Moon sign (for the "roast" side — needs a parallel Moon-sign
+   → roast-style table, likely simpler/smaller than the Sun table), produce
+   a single blended recipe (bean origin from A, roast style from B, a
+   combined flavor note). Expose via the existing synastry response
+   (`backend/app/schemas/synastry.py` — add a `dual_blend` field) so it's
+   one request, not a second round trip.
+2. **Web/mobile UI** — a "Dual Blend" card in
+   `frontend/components/synastry/` (mobile: `mobile/components/synastry/`)
+   shown alongside the existing `GunaBreakdown.tsx` /
+   `GunaBreakdownNative.tsx`, showing both partners' contribution and the
+   resulting blended recipe.
+
+**Acceptance Criteria:**
+- [ ] `dual_blend` present in the synastry API response whenever both
+      partners are selected.
+- [ ] Card renders both partners' source profile (bean from A / roast from
+      B) and the combined recipe, token-styled, both themes.
+- [ ] `cd frontend && npx jest && npx tsc --noEmit`; backend:
+      `cd backend && .venv/bin/pytest`. No new dependencies.
+
+**Done when:** selecting two kundlis in the synastry view (web + mobile)
+shows the existing Guna score plus a new Dual Blend recipe card.
+
+**Decisions needed:**
+- The Moon-sign → roast-style table doesn't exist yet and isn't specified
+  — needs a product pass (can mirror the tone of the existing Sun-sign
+  table in `daily_brew_service.py`).
+
+---
+
+### TASK-007 — Barista Astro: persona modes + voice narration
+
+**Added:** 2026-09-07 · **Priority:** low · **Scope:** web + mobile.
+
+**What to build:**
+
+`ui-design.md` Module 6 (`/chat`). Multi-turn, chart-aware chat with
+instant/thinking modes already ships (`backend/app/routers/ai_chat.py`,
+`backend/app/schemas/ai_chat.py`'s `mode: Literal["instant","thinking"]`)
+— the spec's **persona modes** (Holistic / Vedic Kundli / Coffee Alchemy)
+are a different axis (tone/framing, not model depth) and don't exist yet,
+nor does voice output.
+
+1. **Backend** — add a `persona: Literal["holistic","vedic_kundli",
+   "coffee_alchemy"] = "holistic"` field to the chat request schema
+   (`backend/app/schemas/ai_chat.py`), independent of the existing `mode`
+   field (both apply simultaneously — persona changes system-prompt
+   framing, mode changes reasoning depth). Add three system-prompt
+   fragments in `backend/app/routers/ai_chat.py` (or wherever the prompt is
+   assembled) matching each persona's stated focus (holistic = whole-
+   picture, vedic_kundli = chart-mechanics-forward, coffee_alchemy =
+   coffee-ritual-forward).
+2. **Web/mobile UI** — a persona toggle in `frontend/components/ai/`
+   (mobile: `mobile/components/ai/ChatInterface.tsx`) near the existing
+   mode toggle; persisted per-session the same way mode is (check how mode
+   selection is currently persisted and mirror it).
+3. **Voice/TTS (web)** — "one-click copy" (trivial, `navigator.clipboard`)
+   plus text-to-speech narration of AI responses using the browser's
+   built-in `SpeechSynthesis` API (zero new dependencies) — a speaker-icon
+   button per AI message that plays/stops narration.
+4. **Voice/TTS (mobile)** — `expo-speech` (check if already in
+   `mobile/package.json`; it's a standard Expo SDK module so likely just
+   needs `expo install expo-speech`, not a new third-party dependency) for
+   the same play/stop narration per message.
+
+**Acceptance Criteria:**
+- [ ] Persona toggle changes response framing (verify via a backend test
+      asserting the correct system-prompt fragment is selected per
+      persona — not by asserting on live AI output text).
+- [ ] Copy button copies the message text; TTS button narrates and can be
+      stopped mid-playback, on both platforms.
+- [ ] Mode and persona are independent and both visible in the chat UI.
+- [ ] `cd frontend && npx jest && npx tsc --noEmit`; backend:
+      `cd backend && .venv/bin/pytest`.
+
+**Done when:** in the chat (web + mobile), a user can pick a persona
+independently of mode, copy any AI response, and play/stop voice narration
+of it.
+
+**Decisions needed:**
+- Exact wording of each persona's system-prompt framing — draft it, but
+  flag for product review since tone directly affects paid-tier
+  perceived value.
 
 ---
 
