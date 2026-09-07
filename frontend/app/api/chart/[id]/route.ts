@@ -1,7 +1,14 @@
 /**
  * Chart proxy route.
  *
- * GET /api/chart/[id] — proxies to FastAPI's `GET /chart/{kundli_id}`.
+ * GET /api/chart/[id] — proxies to FastAPI's `GET /chart/{kundli_id}`, or,
+ * when a `transit_date` query param is present, to FastAPI's
+ * `POST /chart` with that date in the body. The split exists because the
+ * backend's GET endpoint never computes transits (it hardcodes
+ * `transit_date=None`; see `backend/app/routers/chart.py`) — only POST
+ * accepts `transit_date`, and the backend caches per (kundli, house_system,
+ * cache_date), so a transit request lands in its own cache slot and cannot
+ * pollute the natal cache that the plain GET path reads.
  *
  * Auth.js's own session cookie is never forwarded to FastAPI (per Amendment
  * 2 / Task 11: it stays in its default encrypted-JWE form). Instead, this
@@ -30,6 +37,8 @@ interface RouteParams {
   params: Promise<{ id: string }>;
 }
 
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
 export async function GET(request: NextRequest, { params }: RouteParams) {
   const session = await auth();
   const token = await getBackendToken(session);
@@ -50,14 +59,34 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   const houseSystemParam = request.nextUrl.searchParams.get("house_system");
   const houseSystem = houseSystemParam === "W" ? "W" : "P";
 
+  const transitDateParam = request.nextUrl.searchParams.get("transit_date");
+  const transitDate =
+    transitDateParam && ISO_DATE_PATTERN.test(transitDateParam) ? transitDateParam : null;
+
   let upstreamResponse: Response;
   try {
-    upstreamResponse = await fetch(
-      `${API_BASE_URL}/chart/${id}?house_system=${houseSystem}`,
-      {
-        headers: { Authorization: `Bearer ${token}` },
-      },
-    );
+    if (transitDate) {
+      // Backend POST /chart computes transits; GET /chart/{id} cannot.
+      upstreamResponse = await fetch(`${API_BASE_URL}/chart`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          kundli_id: id,
+          house_system: houseSystem,
+          transit_date: transitDate,
+        }),
+      });
+    } else {
+      upstreamResponse = await fetch(
+        `${API_BASE_URL}/chart/${id}?house_system=${houseSystem}`,
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      );
+    }
   } catch {
     return NextResponse.json({ error: "upstream_unreachable" }, { status: 502 });
   }

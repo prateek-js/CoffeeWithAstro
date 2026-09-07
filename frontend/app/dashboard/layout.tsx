@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { CosmicAlertsBell } from "@/hooks/useTransitAlerts";
 import { DesignSystemNavLink } from "@/components/chrome/DesignSystemNavLink";
 import { FidelityToggle } from "@/components/chrome/FidelityToggle";
 import { SpecInspectorOverlay } from "@/components/chrome/SpecInspectorOverlay";
@@ -52,6 +53,7 @@ export default function DashboardLayout({
             <SpecInspectorOverlay />
             <DesignSystemNavLink />
             <ThemeSwitcher />
+            <CosmicAlertsBell />
             <SubscriptionBadge />
           </div>
         </header>
