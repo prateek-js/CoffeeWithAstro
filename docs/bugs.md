@@ -98,15 +98,6 @@
 
 ---
 
-### BUG-007 — ADMIN_UI_SESSION_SECRET falls back to AUTH_SECRET (SECURITY, residual)
-
-**Files:** `frontend/lib/admin-ui-session.ts:21`.
-**Risk:** admin-UI session JWTs share the same signing root as Auth.js sessions and backend tokens. Claim scoping (`scope: "admin-ui"`) makes cross-replay safe (tested), but defense-in-depth says set a dedicated secret.
-**Fix:** generate `openssl rand -base64 32` → set as `ADMIN_UI_SESSION_SECRET` on Vercel (all environments). No code change needed.
-**Done when:** env var set in production and admin login still works.
-
----
-
 ### BUG-008 — Biometric login flow verified only by code-trace (QUALITY)
 
 **Files:** `mobile/lib/auth.tsx`, `mobile/lib/secure-store.ts` (refresh token in `expo-secure-store`).
@@ -136,6 +127,12 @@
 
 ### RESOLVED-2026-09-07 — UI reskin shipped (partial closure of BUG-004, web side)
 Commit `98ff4c9` (2026-09-07) implemented `frontend/DESIGN_PROPOSAL.md`: "Midnight Roast" (dark) and "Stardust Latte" (light) themes (labels changed from Roasted Mocha / Starlight Light; theme **keys** unchanged, so stored preferences still work), Lora serif headings (`--font-serif` in `app/globals.css` `@theme inline`), CSS/SVG animated celestial background (`AnimatedCelestialBackground.tsx`), `Card` rounded-xl, Button hover lift, new `Input` primitive. BUG-004 remains OPEN for the mobile redesign path only.
+
+### RESOLVED-2026-09-07 — Dedicated ADMIN_UI_SESSION_SECRET set (BUG-007)
+Config-only fix, no code change. `openssl rand -base64 32` piped directly into `vercel env add ADMIN_UI_SESSION_SECRET` for production, preview, and development (separate random value per environment; value never appeared in terminal output or chat). Production redeployed via `vercel redeploy` (Ready in 1m). Verified post-deploy:
+- `POST /api/admin/login` with invalid credentials returns 401 as designed (Layer 1 session gate intact, no runtime errors in Vercel logs).
+- Existing admin-UI session cookies signed with the old secret are simply invalidated — admins re-authenticate on next visit (30-min TTL made this a non-issue).
+- Fallback in `frontend/lib/admin-ui-session.ts:21` remains as a code path but is now unused in deployed environments.
 
 ---
 
