@@ -11,7 +11,7 @@
 > - When adding an item, fill every field — the Repro and Done-when sections
 >   are mandatory. Include real file paths and line numbers.
 >
-> Last updated: 2026-09-04
+> Last updated: 2026-09-07
 
 ---
 
@@ -25,7 +25,7 @@
 - **Auth chain (web):** Google OAuth → Auth.js v5 encrypted-JWE session cookie (`auth()` on every server component + every `/api/*` route) → for FastAPI calls, `frontend/lib/backend-token.ts::getBackendToken` mints a short-lived HS256 JWT signed with `AUTH_SECRET` → `backend/app/auth.py::get_current_user` verifies it against `SECRET_KEY`.
 - **CRITICAL INVARIANT:** Vercel `AUTH_SECRET` **must be byte-identical** to Railway `SECRET_KEY`. If they diverge, every FastAPI-backed proxy route 401s while pure-Prisma routes keep working (that's the signature of this bug).
 - **Free-tier kundli cap:** 5 (enforced atomically in `frontend/app/api/kundli/route.ts`).
-- **Tests:** `cd frontend && npx jest` (268 tests, jest). Backend: `cd backend && pytest`. Typecheck: `npx tsc --noEmit`.
+- **Tests:** `cd frontend && npx jest` (272 tests, jest). Backend: `cd backend && .venv/bin/pytest`. Typecheck: `npx tsc --noEmit`.
 - **Deploy:** push to `main` → Vercel auto-deploys; Railway auto-deploys from `backend/` (Dockerfile). Manual: `vercel --prod` from `frontend/`.
 
 ---
@@ -68,28 +68,15 @@
 
 ---
 
-### BUG-003 — POST /chart lacks kundli-ownership check (SECURITY, pre-identified)
-
-**Severity:** high (BOLA / IDOR)
-**File:** `backend/app/routers/chart.py:41` — `POST /chart` computes a chart for a `kundli_id` from the request body **without verifying `kundli.user_id == user.user_id`**, while `GET /chart/{kundli_id}` (fixed in Task 38) does check (404-before-403).
-
-**Impact:** any authenticated user can compute charts for another user's kundli id and read planet positions (data leak of birth details-derived data).
-
-**Fix hints:** mirror the GET handler's ownership guard in `chart.py` (load kundli by id, compare `kundli.user_id` to `user.user_id`, return 404 if missing / 404 for foreign-owned to keep the same "can't distinguish" property as GET — check the exact convention used in Task 38 before implementing). Also fix the 3 stale docstrings that claim chart endpoints are ownership-free: `frontend/app/api/chart/[id]/route.ts` (top docstring actually already documents the fix — verify), `mobile/lib/api.ts`, `mobile/app/(tabs)/chart.tsx`.
-
-**Done when:** `backend/tests/` has a regression test proving `POST /chart` with a foreign kundli id returns 404 (or the established convention), and the docstrings no longer contradict the behavior.
-
----
-
-### BUG-004 — UI redesign: Google AI Studio prototype → web + mobile (DESIGN)
+### BUG-004 — Mobile UI redesign: Google AI Studio prototype → mobile (DESIGN)
 
 **Reported:** 2026-09-04 (user: "for mobile and web ui we want to implement the designs from prototype generate via google ai studio so either we clone this project into antigravity or we ask antigravity to generate the figma and we do it here")
 
+**Update 2026-09-07:** the WEB side is done — the reskin (see RESOLVED-2026-09-07, commit `98ff4c9`) shipped the "Midnight Roast"/"Stardust Latte" themes, Lora serif, and celestial background per `frontend/DESIGN_PROPOSAL.md`, implemented against the existing token system. Only the MOBILE redesign remains.
+
 **Two options (user to choose):**
 1. **Clone the AI-Studio prototype into Antigravity** (Google's agentic IDE) and port components by hand/reference.
-2. **Ask Antigravity to export a Figma design**, then implement tokens/components in this repo (web: `frontend/app/globals.css` `@theme inline` tokens; mobile: `mobile/` theme).
-
-**Constraint to respect:** the app already has a 3-theme system (`app/globals.css` — dark/light/coffee themes via CSS custom properties + `@theme inline` Tailwind v4 mapping). Any redesign should map into those tokens, not hardcode colors.
+2. **Ask Antigravity to export a Figma design**, then implement tokens/components in `mobile/` (theme layer there — do NOT hardcode colors; mirror the web token roles where they exist in Expo).
 
 **Done when:** chosen path produces a design spec the agents can implement; implementation tracked as its own task(s) once decided.
 
@@ -140,6 +127,15 @@
 
 ### RESOLVED-2026-09-04 — Location autocomplete implemented (BUG-001)
 **Commits:** see "fix: location autocomplete" in git log (2026-09-04). 268 frontend tests pass, `tsc` clean, `next build` clean.
+
+### RESOLVED-2026-09-07 — POST /chart ownership check verified implemented (BUG-003)
+**Root cause was never present on main at verification time:** the fix had already landed in commit `8a22289` (2026-09-03, "Harden POST /chart with kundli ownership check (BOLA residual)") but the ledger entry was never moved to Resolved. Verified complete 2026-09-07:
+- `POST /chart` (`backend/app/routers/chart.py`) now applies the same 404-before-403 ownership gate as GET (Task 38 convention) — nonexistent kundli → 404, foreign-owned → 403.
+- Regression tests exist and pass: `backend/tests/test_chart_ownership.py` (11 tests, including POST non-owner → 403, POST nonexistent → 404, POST owner → 200 reaches `generate_chart`, admin-no-exception). Related: `POST /evaluate` got the same gate in commit `341ab43` (2026-09-04).
+- Stale docstrings corrected in the same commit: `frontend/app/api/chart/[id]/route.ts`, `mobile/lib/api.ts`, `mobile/app/(tabs)/kundlis/[id]/chart.tsx`.
+
+### RESOLVED-2026-09-07 — UI reskin shipped (partial closure of BUG-004, web side)
+Commit `98ff4c9` (2026-09-07) implemented `frontend/DESIGN_PROPOSAL.md`: "Midnight Roast" (dark) and "Stardust Latte" (light) themes (labels changed from Roasted Mocha / Starlight Light; theme **keys** unchanged, so stored preferences still work), Lora serif headings (`--font-serif` in `app/globals.css` `@theme inline`), CSS/SVG animated celestial background (`AnimatedCelestialBackground.tsx`), `Card` rounded-xl, Button hover lift, new `Input` primitive. BUG-004 remains OPEN for the mobile redesign path only.
 
 ---
 
