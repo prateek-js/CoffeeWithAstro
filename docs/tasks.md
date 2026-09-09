@@ -227,6 +227,8 @@ occupants, their dignity, and its Karakas.
 
 **Added:** 2026-09-07 · **Priority:** low · **Scope:** web + mobile.
 
+**Status:** **Completed 2026-09-09** (see Completed section at bottom of file).
+
 **What to build:**
 
 `ui-design.md` Module 3 (`/cup-reader`). Symbol detection and the AI
@@ -456,6 +458,42 @@ ChartTabs.tsx + mobile chart.tsx inspector).
 ---
 
 ## Completed
+
+### TASK-004 — Tasseography: Rim/Body/Base zone mapping + oracle transit synthesis
+
+**Added:** 2026-09-07 · **Priority:** low · **Scope:** web + mobile ·
+**Completed:** 2026-09-09.
+
+**Resolution:** most of this task pre-shipped in `e6355ee` — the zone field
+already existed on `SymbolReading` (`backend/app/schemas/coffee_reading.py`,
+capitalised `"Rim" | "Body" | "Base"` rather than the spec's lowercase) with
+lenient defaulting to "Body" in the router's `_parse_reading`, and the web
+`CoffeeReadingResult.tsx` already grouped symbols under the three zone
+headings. The real deltas closed this session:
+
+1. **Backend transit synthesis** — new `_transit_summary(now)` in
+   `backend/app/routers/coffee_reading.py`: computes current Sun+Moon
+   sidereal positions via `get_julian_day` + `get_planet_positions`
+   (Lahiri, same convention as the chart pipeline) and appends a
+   "Current transits: Sun transits …; Moon transits …" line to the
+   tasseography system prompt, with prompt copy instructing the model to
+   let transits colour the reading's timing and tone. Ephemeris failures
+   are caught and logged — the prompt degrades to natal-only rather than
+   500ing the endpoint. Only Sun+Moon are synthesised (outer-planet
+   transits move too slowly to matter for a single sitting).
+2. **Tests** — new `TestTransitSynthesis` class (4 tests): integration
+   asserts "Current transits:" + Sun/Moon transit lines land in the
+   system prompt passed to `generate_vision` (the shared `_run_success`
+   helper was hoisted to module level to accept a `get_planet_positions`
+   fake/raiser); unit tests pin the Sun+Moon-only selection, Lahiri
+   ayanamsa, and empty-string degradation. Suite: 550 backend.
+3. **Mobile zone grouping** — `mobile/lib/api.ts` `CoffeeSymbolReading`
+   gained `zone?: "Rim" | "Body" | "Base"`; `coffee-reader.tsx` now
+   renders symbols under three labeled zone sections (Rim/Body/Base,
+   uppercase accent headings mirroring the web labels), defaulting
+   zone-less entries to Body like the backend/web.
+
+Suites: 550 backend / 324 frontend jest / frontend + mobile tsc clean.
 
 ### TASK-003 — Planetary dignity status + interactive Bhava (house) inspector
 

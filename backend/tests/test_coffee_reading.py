@@ -18,6 +18,7 @@ directly.
 from __future__ import annotations
 
 import io
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -205,8 +206,63 @@ class TestQuotaShortCircuit:
         assert mock_vision.await_count == 0
 
 
+def _run_success(raw_model_output, transit_patch=None):
+    """
+    Drive a successful POST /coffee-reading through the app with all
+    externalities mocked. ``transit_patch=None`` lets the real ephemeris
+    run; the transit-synthesis tests pass fakes (or raisers) instead.
+    Returns (response, mock_vision, mock_quota).
+    """
+    from app.main import app
+
+    kundli = _make_kundli("k-a")
+    _setup_overrides(app, kundli=kundli)
+    with (
+        patch(
+            "app.routers.coffee_reading.check_and_consume_quota",
+            new_callable=AsyncMock,
+            return_value=QuotaResult(
+                free_questions_remaining=7, token_balance=42
+            ),
+        ) as mock_quota,
+        patch(
+            "app.routers.coffee_reading.generate_chart",
+            new_callable=AsyncMock,
+            return_value={
+                "planets": [
+                    {"name": "Sun", "sign_name": "Scorpio",
+                     "degree_in_sign": 28.33,
+                     "nakshatra_name": "Jyeshtha", "pada": 4},
+                ],
+                "dashas": {"dashas": []},
+                "kp_significators": {},
+            },
+        ),
+        patch(
+            "app.routers.coffee_reading.generate_vision",
+            new_callable=AsyncMock,
+            return_value=raw_model_output,
+        ) as mock_vision,
+        patch("builtins.open", side_effect=AssertionError(
+            "no filesystem writes allowed"
+        )),
+        patch(
+            "app.routers.coffee_reading.get_planet_positions",
+            side_effect=transit_patch,
+        ),
+    ):
+        try:
+            client = TestClient(app, raise_server_exceptions=False)
+            response = _post_reading(client, data=b"real-image-bytes")
+        finally:
+            _clear_overrides(app)
+
+    return response, mock_vision, mock_quota
+
+
 class TestSuccessfulReading:
     def _run_success(self, raw_model_output):
+        return _run_success(raw_model_output)
         from app.main import app
 
         kundli = _make_kundli("k-a")
@@ -240,6 +296,10 @@ class TestSuccessfulReading:
             patch("builtins.open", side_effect=AssertionError(
                 "no filesystem writes allowed"
             )),
+            patch(
+                "app.routers.coffee_reading.get_planet_positions",
+                side_effect=transit_patch,
+            ),
         ):
             try:
                 client = TestClient(app, raise_server_exceptions=False)
@@ -345,6 +405,90 @@ class TestSuccessfulReading:
             hasattr(kundli, attr) and getattr(kundli, attr)
             for attr in ("_sa_instance_state",)
         ) or True  # image stored only via Mock attribute assignment is n/a
+
+
+class TestTransitSynthesis:
+    """TASK-004: the system prompt carries current transit positions."""
+
+    def test_transit_positions_appear_in_system_prompt(self):
+        """Sun/Moon transit sign names land in the prompt sent to the model."""
+        def fake_positions(jd, ayanamsa_mode):
+            return [
+                SimpleNamespace(name="Sun", sign_name="Leo",
+                                degree_in_sign=14.2, nakshatra_name="Magha"),
+                SimpleNamespace(name="Moon", sign_name="Pisces",
+                                degree_in_sign=22.6, nakshatra_name="Revati"),
+            ]
+
+        raw = '{"symbols": [], "summary": "ok"}'
+        response, mock_vision, _ = _run_success(
+            raw, transit_patch=fake_positions
+        )
+
+        assert response.status_code == 200
+        system_prompt = mock_vision.await_args.args[0]
+        assert "Current transits:" in system_prompt
+        assert "Sun transits Leo" in system_prompt
+        assert "Moon transits Pisces" in system_prompt
+
+    def test_transit_ephemeris_failure_degrades_to_natal_only(self):
+        """A swisseph failure never 500s the endpoint — prompt goes natal-only."""
+
+        def exploding_positions(jd, ayanamsa_mode):
+            raise RuntimeError("swiss ephemeris unavailable")
+
+        raw = '{"symbols": [], "summary": "ok"}'
+        response, mock_vision, _ = _run_success(
+            raw, transit_patch=exploding_positions
+        )
+
+        assert response.status_code == 200
+        system_prompt = mock_vision.await_args.args[0]
+        assert "Current transits:" not in system_prompt
+        # The natal chart section is still present.
+        assert "birth chart" in system_prompt
+
+    def test_transit_summary_unit_includes_sun_and_moon(self):
+        from datetime import datetime, timezone
+
+        from app.routers.coffee_reading import _transit_summary
+
+        captured = {}
+
+        def fake_positions(jd, ayanamsa_mode):
+            captured["ayanamsa_mode"] = ayanamsa_mode
+            return [
+                SimpleNamespace(name="Sun", sign_name="Aquarius",
+                                degree_in_sign=5.5, nakshatra_name="Shatabhisha"),
+                SimpleNamespace(name="Moon", sign_name="Cancer",
+                                degree_in_sign=11.25, nakshatra_name="Punarvasu"),
+                SimpleNamespace(name="Mars", sign_name="Aries",
+                                degree_in_sign=1.0, nakshatra_name="Ashwini"),
+            ]
+
+        with patch(
+            "app.routers.coffee_reading.get_planet_positions",
+            side_effect=fake_positions,
+        ):
+            summary = _transit_summary(datetime(2026, 9, 9, 12, 0, tzinfo=timezone.utc))
+
+        assert "Sun transits Aquarius 5.50° in nakshatra Shatabhisha" in summary
+        assert "Moon transits Cancer" in summary
+        # Mars is deliberately excluded — only Sun+Moon synthesised.
+        assert "Mars" not in summary
+        # Lahiri ayanamsa, matching the chart pipeline's sidereal convention.
+        assert captured["ayanamsa_mode"] == 1  # swe.SIDM_LAHIRI
+
+    def test_transit_summary_unit_returns_empty_on_error(self):
+        from datetime import datetime, timezone
+
+        from app.routers.coffee_reading import _transit_summary
+
+        with patch(
+            "app.routers.coffee_reading.get_planet_positions",
+            side_effect=RuntimeError("boom"),
+        ):
+            assert _transit_summary(datetime.now(timezone.utc)) == ""
 
 
 class TestGracefulDegradation:

@@ -14,6 +14,16 @@ import { isQuotaExhausted, postCoffeeReading, type CoffeeReadingData } from "@/l
 import { useAuth } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
 
+// Tasseography cup zones — mirrors the web CoffeeReadingResult.tsx zone
+// labels; keep both in sync.
+const ZONES = ["Rim", "Body", "Base"] as const;
+
+const ZONE_LABELS: Record<(typeof ZONES)[number], string> = {
+  Rim: "Rim Zone — Near Future & External Influences",
+  Body: "Body Zone — Present Actions & Active Transitions",
+  Base: "Base Zone — Distant Future & Root Foundations",
+};
+
 /**
  * Coffee Cup Reader screen (Task 40) — the native equivalent of the web
  * Coffee Cup Reader page (Task 35). Captures or picks a photo of a used
@@ -125,12 +135,28 @@ export default function CoffeeReaderScreen() {
               cup&apos;s interior.
             </Text>
           ) : (
-            reading.symbols.map((entry, index) => (
-              <View key={`${entry.symbol}-${index}`} style={styles.symbolRow}>
-                <Text style={[styles.symbolName, { color: c.primary }]}>{entry.symbol}</Text>
-                <Text style={[styles.body, { color: c.foreground }]}>{entry.meaning}</Text>
-              </View>
-            ))
+            ZONES.map((zone) => {
+              // Symbols without a zone (older cached responses) default to
+              // Body, matching the backend's _parse_reading and the web
+              // CoffeeReadingResult grouping.
+              const zoneSymbols = reading.symbols.filter(
+                (entry) => (entry.zone || "Body") === zone,
+              );
+              if (zoneSymbols.length === 0) return null;
+              return (
+                <View key={zone} style={styles.zoneSection} testID={`coffee-zone-${zone}`}>
+                  <Text style={[styles.zoneHeading, { color: c.accent }]}>
+                    {ZONE_LABELS[zone]}
+                  </Text>
+                  {zoneSymbols.map((entry, index) => (
+                    <View key={`${entry.symbol}-${index}`} style={styles.symbolRow}>
+                      <Text style={[styles.symbolName, { color: c.primary }]}>{entry.symbol}</Text>
+                      <Text style={[styles.body, { color: c.foreground }]}>{entry.meaning}</Text>
+                    </View>
+                  ))}
+                </View>
+              );
+            })
           )}
           <Text style={[styles.sectionHeading, { color: c.foreground }]}>Summary</Text>
           <Text style={[styles.body, { color: c.foreground }]} testID="coffee-reading-summary">
@@ -165,6 +191,13 @@ const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
       gap: 10,
     },
     sectionHeading: { fontSize: 15, fontWeight: "700", marginTop: 4 },
+    zoneSection: { gap: 4 },
+    zoneHeading: {
+      fontSize: 11,
+      fontWeight: "600",
+      textTransform: "uppercase",
+      letterSpacing: 1,
+    },
     symbolRow: { gap: 2 },
     symbolName: { fontSize: 14, fontWeight: "700", textTransform: "capitalize" },
     body: { fontSize: 14, lineHeight: 20 },

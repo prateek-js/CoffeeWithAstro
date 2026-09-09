@@ -480,6 +480,7 @@ export function purchaseCreditPack(
 export interface CoffeeSymbolReading {
   symbol: string;
   meaning: string;
+  zone?: "Rim" | "Body" | "Base";
 }
 
 export interface CoffeeReadingData {

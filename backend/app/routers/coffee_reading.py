@@ -18,9 +18,12 @@ from typing import List
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
+import swisseph as swe
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.astro.ephemeris import get_julian_day, get_planet_positions
 from app.auth import UserContext, get_current_user
 from app.database import get_db
 from app.models.kundli import Kundli
@@ -54,6 +57,36 @@ TASSEOGRAPHY_SYSTEM_PROMPT = (
     '{"symbols": [{"symbol": "<name>", "meaning": "<interpretation>", "zone": "Rim" | "Body" | "Base"}], '
     '"summary": "<overall reading>"} and nothing else.'
 )
+
+
+def _transit_summary(now: datetime) -> str:
+    """
+    Render the current (transit) Sun/Moon sidereal positions at ``now`` as
+    plain text for the system prompt — the TASK-004 "transit synthesis"
+    requirement, so the reader can weave *today's sky* into the cup reading
+    rather than only the natal chart. Sun+Moon are the two bodies tasseography
+    summaries lean on (outer-planet transits move too slowly to matter for a
+    single sitting).
+
+    Returns an empty string if the ephemeris call fails — degradation keeps
+    the reading natal-only rather than 500ing the endpoint.
+    """
+    try:
+        jd = get_julian_day(now, 0.0, 0.0)
+        positions = get_planet_positions(jd, swe.SIDM_LAHIRI)
+        by_name = {p.name: p for p in positions}
+        parts: List[str] = []
+        for name in ("Sun", "Moon"):
+            p = by_name.get(name)
+            if p:
+                parts.append(
+                    f"{name} transits {p.sign_name} "
+                    f"{p.degree_in_sign:.2f}° in nakshatra {p.nakshatra_name}"
+                )
+        return "Current transits: " + "; ".join(parts) if parts else ""
+    except Exception:
+        logger.exception("Transit synthesis failed; serving natal-only summary")
+        return ""
 
 
 def _parse_reading(raw_text: str) -> dict:
@@ -166,12 +199,18 @@ async def post_coffee_reading(
         db=db,
     )
     chart_summary = _summarize_chart(chart, datetime.now(timezone.utc))
+    transit_summary = _transit_summary(datetime.now(timezone.utc))
+    sky_sections = (
+        "Here is the customer's birth chart (computed, real data):\n"
+        f"{chart_summary}"
+        + (f"\n\n{transit_summary}" if transit_summary else "")
+    )
 
     system_prompt = (
         f"{TASSEOGRAPHY_SYSTEM_PROMPT}\n\n"
-        "Here is the customer's birth chart (computed, real data):\n"
-        f"{chart_summary}\n\n"
-        "Ground every reading in these facts."
+        f"{sky_sections}\n\n"
+        "Ground every reading in these birth-chart facts, and let the "
+        "current transits (if given) colour the reading's timing and tone."
     )
     user_prompt = json.dumps({"kundli_id": kundli_id})
 
