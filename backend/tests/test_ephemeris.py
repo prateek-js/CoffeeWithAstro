@@ -2,16 +2,15 @@
 Tests for backend/app/astro/ephemeris.py
 
 Reference birth chart: Jawaharlal Nehru
-  Born: 1889-11-14 23:36 LMT, Allahabad, India
+  Born: 1889-11-14 23:36 civil (clock) time, Allahabad, India
   Lat: 25.4358°N, Lon: 81.8463°E
 
-LMT offset for Allahabad (81.8463°E):
-  LMT = UT + (lon / 15)  => UT = LMT - (lon / 15)
-  lon_hours = 81.8463 / 15 = 5.4564...h = 5h 27m 22s
-  23:36 LMT => 23:36 - 5:27:22 ≈ 18:08:38 UT on 1889-11-14
+Civil-time conversion (Asia/Kolkata via zoneinfo):
+  1889 India used Calcutta Time (+5:53:28), not modern IST (+5:30).
+  23:36 civil => 23:36 - 5:53:28 ≈ 18:14:50 UT on 1889-11-14
 
 Verified planet positions at this JD (Lahiri ayanamsa ~22.15° in 1889):
-  Sun sidereal longitude ≈ 210.5° => Scorpio (sign index 7)
+  Sun sidereal longitude ≈ 210.3° => Scorpio (sign index 7)
 """
 from __future__ import annotations
 
@@ -38,14 +37,9 @@ from app.astro.constants import SIGN_NAMES, NAKSHATRA_NAMES, PLANET_NAMES_ORDERE
 LAT = 25.4358
 LON = 81.8463
 
-# 1889-11-14 23:36 LMT  →  convert to UT
-# LMT offset = 81.8463 / 15 = 5.4564 hours
-# UT = 23.6 - 5.4564 = 18.1436 hours  ≈ 18:08:37 UT
-LMT_HOUR = 23.0 + 36.0 / 60.0          # 23.6
-LON_OFFSET_HOURS = LON / 15.0           # ~5.4564
-UT_HOUR = LMT_HOUR - LON_OFFSET_HOURS  # ~18.1436
-
-BIRTH_DT_UTC = datetime(1889, 11, 14, 18, 8, 37, tzinfo=timezone.utc)
+# 1889-11-14 23:36 civil time, Allahabad → Asia/Kolkata (Calcutta Time in 1889)
+# Historical offset: +5:53:28  →  UT = 23:36 - 5:53:28 ≈ 18:14:50 UT
+BIRTH_DT_UTC = datetime(1889, 11, 14, 18, 14, 50, tzinfo=timezone.utc)
 
 
 @pytest.fixture(scope="module")
@@ -193,7 +187,7 @@ class TestGetPlanetPositionsKnownValues:
     def test_moon_in_cancer_ashlesha(self, planet_positions_nehru):
         """
         Moon should be in Cancer (sign_index=3) in nakshatra Ashlesha (nakshatra_index=8)
-        for Nehru's chart.  Reference: sidereal longitude ~108.15° (Lahiri ayanamsa).
+        for Nehru's chart.  Reference: sidereal longitude ~108.20° (Lahiri ayanamsa).
         """
         moon = next(p for p in planet_positions_nehru if p.name == "Moon")
         assert moon.sign_index == 3, (

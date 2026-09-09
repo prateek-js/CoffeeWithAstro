@@ -49,6 +49,10 @@ class ChartResponse(BaseModel):
     kundli_id: str
     house_system: str
 
+    # IANA timezone the birth time was interpreted in (e.g. "Asia/Kolkata");
+    # None when the timezone lookup failed and LMT fallback was used.
+    birth_timezone: Optional[str] = None
+
     # Planetary positions (13 bodies: Sun → Ascendant)
     planets: List[Dict[str, Any]]
 

@@ -1,6 +1,7 @@
 fastapi
 uvicorn[standard]
 pyswisseph
+timezonefinder
 asyncpg
 sqlalchemy[asyncio]
 pydantic

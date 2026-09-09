@@ -9,8 +9,9 @@ from __future__ import annotations
 import json
 import logging
 import uuid
-from datetime import datetime, date, timedelta
+from datetime import datetime, date, timedelta, timezone
 from typing import Any, Dict, Optional
+from zoneinfo import ZoneInfo
 
 import swisseph as swe
 from sqlalchemy import select, and_
@@ -39,10 +40,11 @@ from app.astro.dignity import compute_dignity
 
 logger = logging.getLogger(__name__)
 
-# Bump when chart computation logic changes (formulas, ayanamsa, LMT
+# Bump when chart computation logic changes (formulas, ayanamsa, timezone
 # handling, …).  Cached rows stored with an older version are recomputed
-# instead of served.  v2: LMT→UT conversion + classical varga rules.
-CALC_VERSION = 2
+# instead of served.  v2: classical varga rules.  v3: civil-time (IST-style)
+# interpretation of birth time via IANA timezone lookup — replaces v2's LMT.
+CALC_VERSION = 3
 
 # ---------------------------------------------------------------------------
 # Chart cache lookup: (kundli_id, house_system, cache_date, calc_version)
@@ -99,8 +101,9 @@ def _build_datetime_from_kundli(kundli: Kundli) -> datetime:
 
     dateOfBirth is a timezone-aware DateTime (PostgreSQL TIMESTAMPTZ); we take
     only the date portion.  timeOfBirth is a String like "23:36" or "23:36:00".
-    The result is local mean time (LMT) at the birth longitude — Vedic
-    astrology practice is to enter birth time as clock/local time.
+    The result is the naive **civil (clock) time** as entered — converted to
+    UT by ``_civil_to_utc`` using the IANA timezone resolved at the birth
+    coordinates.
     """
     dob = kundli.date_of_birth
     tob_str = kundli.time_of_birth.strip()
@@ -120,18 +123,59 @@ def _lmt_to_utc(birth_dt: datetime, longitude: float) -> datetime:
     """
     Convert local mean time at the birth longitude to UTC.
 
-    Vedic charts are computed from the clock time recorded at the place of
-    birth.  Treating that local time as UTC shifts the chart by the full
-    longitude offset (≈82° for India → 5.5 h), which rotates the Ascendant
-    and every house by several signs.  LMT converts as:
+    Kept as a fallback for birthplaces whose IANA timezone cannot be
+    resolved (timezonefinder miss).  Converts as:
       UT = LMT − (longitude / 15) hours   (east positive)
-
-    This is mean (not civil/legal) time — the historically correct basis for
-    ephemeris lookup and the standard fallback when the birth timezone
-    (and pre-1970 DST rules) are unknown.
     """
     offset_hours = longitude / 15.0
     return birth_dt - timedelta(hours=offset_hours)
+
+
+_timezonefinder_instance: Optional[Any] = None
+
+
+def _resolve_timezone(lat: float, lon: float) -> Optional[str]:
+    """
+    Resolve the IANA timezone name at the birth coordinates.
+
+    Returns None when the lookup fails (missing coordinates, coordinates in
+    international waters, or timezonefinder unavailable) — callers fall back
+    to LMT in that case.
+    """
+    global _timezonefinder_instance
+    try:
+        if _timezonefinder_instance is None:
+            from timezonefinder import TimezoneFinder
+            _timezonefinder_instance = TimezoneFinder()
+        return _timezonefinder_instance.timezone_at(lat=lat, lng=lon)
+    except Exception as exc:
+        logger.warning("Timezone lookup failed for (%s, %s): %s", lat, lon, exc)
+        return None
+
+
+def _civil_to_utc(birth_dt: datetime, lat: float, lon: float) -> tuple[datetime, Optional[str]]:
+    """
+    Interpret the birth datetime as **civil (legal/clock) time** at the birth
+    place and convert it to UTC.
+
+    Birth times are recorded on certificates as civil time in the local
+    political timezone (IST for India, PST/PDT for California, …) — which is
+    what users expect to paste.  The timezone is resolved from the birth
+    coordinates via timezonefinder and applied through IANA's ``zoneinfo``
+    rules, which carry the full historical offset record: e.g. births in
+    India before 1955 correctly resolve to Calcutta Time (+5:53:28), and
+    births in DST-observing countries get the right seasonal offset.
+
+    Returns ``(utc_naive_datetime, timezone_name)``.  Falls back to LMT
+    (``UT = LMT − longitude/15``) only when the timezone cannot be resolved,
+    and reports that fallback via the returned timezone name (None).
+    """
+    tz_name = _resolve_timezone(lat, lon)
+    if tz_name is None:
+        return _lmt_to_utc(birth_dt, lon), None
+    local_dt = birth_dt.replace(tzinfo=ZoneInfo(tz_name))
+    utc_dt = local_dt.astimezone(timezone.utc).replace(tzinfo=None)
+    return utc_dt, tz_name
 
 
 async def generate_chart(
@@ -233,10 +277,10 @@ async def generate_chart(
     # ------------------------------------------------------------------
     # Step 4: Build birth datetime and Julian Day
     # ------------------------------------------------------------------
-    # Birth time is entered as local clock time (LMT at the birth place);
-    # convert to UT before the ephemeris lookup.
+    # Birth time is entered as civil (clock) time in the place's political
+    # timezone (IST for India); convert to UT before the ephemeris lookup.
     birth_dt = _build_datetime_from_kundli(kundli)
-    birth_dt_utc = _lmt_to_utc(birth_dt, lon)
+    birth_dt_utc, birth_tz = _civil_to_utc(birth_dt, lat, lon)
     jd = get_julian_day(birth_dt_utc, lat, lon)
 
     # ------------------------------------------------------------------
@@ -326,6 +370,7 @@ async def generate_chart(
         "kundli_id": kundli_id,
         "house_system": house_cusp_data.house_system,
         "calc_version": CALC_VERSION,
+        "birth_timezone": birth_tz,
         "planets": [_planet_data_to_dict(p) for p in planets_lahiri],
         "house_cusps": _house_cusp_data_to_dict(house_cusp_data),
         "divisional_charts": _divisional_charts_to_dict(divisional),

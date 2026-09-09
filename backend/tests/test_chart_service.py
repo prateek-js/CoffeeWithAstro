@@ -6,8 +6,10 @@ PostgreSQL connection. Astrology computation (pyswisseph + Vedic/KP modules)
 runs against the real Swiss Ephemeris library using Nehru's reference chart.
 
 Reference birth chart: Jawaharlal Nehru
-  Born: 1889-11-14 23:36 LMT, Allahabad, India
+  Born: 1889-11-14 23:36 civil (clock) time, Allahabad, India
   Lat: 25.4358°N, Lon: 81.8463°E
+  (chart_service interprets the civil time via Asia/Kolkata — Calcutta
+   Time +5:53:28 in 1889 — yielding 18:14:50 UT)
 """
 from __future__ import annotations
 
@@ -24,9 +26,9 @@ from fastapi.testclient import TestClient
 
 LAT = 25.4358
 LON = 81.8463
-# Nehru's local mean time birth: 1889-11-14 23:36 LMT, Allahabad
-# LMT offset: 81.8463° / 15 = 5.4564 hours ≈ 5h 27m 23s
-# UT: 23:36 - 5:27:23 = 18:08:37 (approx)
+# Nehru's civil birth time: 1889-11-14 23:36, Allahabad
+# chart_service interprets it as civil (clock) time in Asia/Kolkata
+# (Calcutta Time +5:53:28 in 1889) → 18:14:50 UT
 # We use the naive local time as chart_service builds datetime from kundli
 BIRTH_DATE = datetime(1889, 11, 14, 0, 0, 0)  # midnight, date portion only
 TIME_OF_BIRTH = "23:36"
@@ -424,7 +426,7 @@ class TestGenerateChart:
         # Stale entry must not be served verbatim — a fresh computation
         # produces the full key set and the current calc_version.
         assert chart_data.get("cached") is None
-        assert chart_data.get("calc_version") == 2
+        assert chart_data.get("calc_version") == 3
         assert "divisional_charts" in chart_data
 
 

@@ -104,30 +104,20 @@
 
 ---
 
-### BUG-012 — Birth-time convention is LMT; no civil-timezone (IST) support (PRODUCT DECISION NEEDED)
-
-**Reported:** 2026-09-09 (follow-up from BUG-009 fix)
-
-**Context:** charts are now computed assuming the entered birth time is **Local Mean Time** (`UT = LMT − longitude/15`), the classical astrology convention used by most classical software and the fix for BUG-009. However, most users (and most modern Indian astrology apps like Drik Panchang, AstroSage) expect the entered time to be **civil time** (IST for India, `UT = IST − 5:30`), and expect to paste times straight off a birth certificate.
-
-**Why it matters:** LMT and IST differ by up to ~30 minutes for Indian longitudes (IST is based on 82.5°E; Delhi at 77.2°E has LMT ≈ IST − 19 min). A 25-minute shift can change the Ascendant degree and move planets across sign boundaries — different chart.
-
-**Options (owner to decide):**
-1. Keep LMT as the documented convention (classical purist option) — add helper text to the kundli form: "Enter birth time in local time as shown on the birth certificate; charts use Local Mean Time".
-2. Add civil-timezone support: store an IANA timezone (or UTC offset) per kundli, default from the birth coordinates via a timezone lookup, convert civil → UT on compute. Migration + UI + backend change.
-
-**Done when:** the product owner picks an option and it's implemented/documented.
-
----
-
 ## Resolved
+
+### RESOLVED-2026-09-09 — Birth-time convention switched from LMT to civil time (BUG-012)
+**Reported:** 2026-09-09 (follow-up from BUG-009 fix; user decision: "use IST civil time instead of LMT")
+**Context:** after the BUG-009 fix, charts assumed the entered birth time was **Local Mean Time** (`UT = LMT − longitude/15`) — the classical purist convention. But users paste times straight off birth certificates, which record **civil (clock) time** in the local political timezone (IST for India). LMT and IST differ by up to ~30 minutes for Indian longitudes — a different chart.
+**Decision:** owner picked civil time. `chart_service.py` now resolves the IANA timezone from the birth coordinates via `timezonefinder` + `zoneinfo` (`_civil_to_utc`), which carries the full historical offset record: pre-1955 Indian births correctly resolve to Calcutta Time (+5:53:28), not modern IST (+5:30), and DST-observing countries get the right seasonal offset. LMT remains only as a fallback when the timezone lookup misses (coordinates in international waters etc.). `CALC_VERSION = 3` invalidates all v2 (LMT) cached charts; the response schema now exposes `birth_timezone` so the interpretation is visible to callers.
+**Verification:** Nehru 1889-11-14 23:36 civil, Allahabad → 18:14:50 UT (Calcutta Time) → Sun Scorpio 0.29°, Moon Cancer 18.20°, Ascendant Leo 1.55°. 519 backend tests pass.
 
 ### RESOLVED-2026-09-09 — Charts computed with wrong timezone: birth time treated as UTC, not LMT (BUG-009)
 **Reported:** 2026-09-09 (user: "the kundli chart generated is not correct and divisional charts are not as per vedic astrology")
 **Symptom:** Every chart's Ascendant and house placements were shifted (Nehru test kundli showed Libra rising instead of Leo). All planetary signs off by roughly the longitude/timezone difference.
 **Root cause:** `backend/app/services/chart_service.py` passed the naive birth datetime straight to `get_julian_day()` as if it were UTC. Birth times are entered in **Local Mean Time** (the classical astrology convention — no political timezone offsets), so UT = LMT − longitude/15. Delhi (77.2°E) births were computed ~5h9m late, shifting the Ascendant by ~2–3 signs.
-**Fix:** added `_lmt_to_utc(birth_dt, longitude)` in `chart_service.py`; `generate_chart` now converts before `get_julian_day` and uses the converted `birth_dt_utc` as the Vimshottari dasha seed. Every existing cached chart was computed with the old (wrong) math, so `CALC_VERSION = 2` is stamped into new chart payloads and `generate_chart` + both routers (`GET /chart/{id}`, `GET /divisional/{id}/{name}`) treat cached payloads without `calc_version == 2` as stale and recompute.
-**Verification:** Jawaharlal Nehru (1889-11-14 23:30, Allahabad) → Ascendant Leo 0.18°, Sun Scorpio 0.29°, Moon Cancer 18.15° — matches published Vedic sources. 519 backend tests pass. Open follow-up on the LMT-vs-civil-time convention: BUG-012.
+**Fix:** added `_lmt_to_utc(birth_dt, longitude)` in `chart_service.py`; `generate_chart` now converts before `get_julian_day` and uses the converted `birth_dt_utc` as the Vimshottari dasha seed. Every existing cached chart was computed with the old (wrong) math, so `CALC_VERSION = 2` is stamped into new chart payloads and `generate_chart` + both routers (`GET /chart/{id}`, `GET /divisional/{id}/{name}`) treat cached payloads without `calc_version == 2` as stale and recompute. *(Superseded by BUG-012: the convention is now civil time via IANA timezone lookup, CALC_VERSION 3.)*
+**Verification:** Jawaharlal Nehru (1889-11-14 23:30, Allahabad) → Ascendant Leo 0.18°, Sun Scorpio 0.29°, Moon Cancer 18.15° — matches published Vedic sources. 519 backend tests pass.
 
 ### RESOLVED-2026-09-09 — Divisional (varga) charts used a generic formula, not classical Parashari rules (BUG-010)
 **Reported:** 2026-09-09 (same report as BUG-009)

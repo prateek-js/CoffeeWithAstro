@@ -342,7 +342,7 @@ class TestGetDailyBrewProfile:
         kundli = _make_mock_kundli()
         db = _make_mock_db_session(kundli)
         # Within Nehru's Rahu Mahadasha / Jupiter Antardasha window
-        # (1957-09-06 to 1960-01-30).
+        # (1957-08-13 to 1960-01-06).
         now = datetime(1958, 1, 1, 6, 0, 0)
 
         profile = await get_daily_brew_profile("test-kundli-id", db, now=now)
@@ -366,7 +366,7 @@ class TestGetDailyBrewProfile:
         kundli = _make_mock_kundli()
         db = _make_mock_db_session(kundli)
         # Within Nehru's Rahu Mahadasha / Ketu Antardasha window
-        # (1965-06-25 to 1966-07-13).
+        # (1965-06-01 to 1966-06-19).
         now = datetime(1966, 1, 1, 6, 0, 0)
 
         profile = await get_daily_brew_profile("test-kundli-id", db, now=now)
@@ -391,7 +391,7 @@ class TestGetDailyBrewProfile:
             "test-kundli-id", db2, now=datetime(1963, 1, 1, 6, 0, 0)
         )
 
-        # Same Mahadasha (Rahu, 1954-12 to 1972-12), different Antardasha.
+        # Same Mahadasha (Rahu, 1954-12 to 1972-11), different Antardasha.
         assert profile1.mahadasha_lord == profile2.mahadasha_lord == "Rahu"
         assert profile1.antardasha_lord == "Jupiter"
         assert profile2.antardasha_lord == "Mercury"

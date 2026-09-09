@@ -15,8 +15,8 @@
 > - IDs are `TASK-###`, assigned sequentially; never reuse an ID, even for a
 >   reworked task — supersede the old one instead.
 >
-> Last updated: 2026-09-09 (TASK-008 added — divisional charts correctness +
-> UI, from the varga/LMT chart-accuracy fix)
+> Last updated: 2026-09-09 (TASK-009 completed — birth-time convention is
+> now civil time via IANA timezone lookup; CALC_VERSION 3)
 
 ---
 
@@ -428,30 +428,30 @@ of it.
 
 ---
 
+## Completed
+
 ### TASK-009 — Civil-timezone (IST) birth-time convention — PRODUCT DECISION
 
-**Added:** 2026-09-09 · **Priority:** high (correctness-adjacent) · **Scope:** backend + web + mobile.
+**Added:** 2026-09-09 · **Priority:** high (correctness-adjacent) · **Scope:** backend.
 
-**Context:** BUG-009's fix established that birth times are interpreted as
+**Context:** BUG-009's fix established that birth times were interpreted as
 **Local Mean Time** (UT = LMT − longitude/15) — the classical convention.
 Most users pasting a time from a birth certificate mean **civil time**
 (IST = UT + 5:30 for India). The two differ by up to ~30 minutes for
 Indian longitudes, enough to change the Ascendant. Full entry lives in
 `docs/bugs.md` as BUG-012.
 
-**Scope (if option 2 chosen):** store a UTC offset or IANA timezone per
-kundli (Prisma schema + FastAPI `KundliCreate`/`KundliUpdate` schemas +
-mobile form), default it from birth coordinates, convert civil → UT in
-`chart_service.generate_chart` instead of the LMT formula, and stamp
-`CALC_VERSION = 3` so all existing caches invalidate.
+**Resolution:** owner picked civil time. `chart_service.py` now resolves
+the IANA timezone from the birth coordinates (`timezonefinder` + `zoneinfo`,
+`_civil_to_utc`) — historical offsets included (pre-1955 Indian births get
+Calcutta Time +5:53:28, DST countries get seasonal offsets). LMT survives
+only as the fallback when the timezone lookup misses. `CALC_VERSION = 3`
+invalidates all v2 (LMT) cached charts; the chart response now exposes
+`birth_timezone`. No schema/UI change was needed — no per-kundli timezone
+column, since the timezone is derived from stored coordinates at compute
+time. BUG-012 closed in `docs/bugs.md`.
 
-**Done when:** product owner picks LMT-only (document the convention in the
-kundli form's helper text and close this task) or civil-time support
-(implement per above); either way BUG-012 closes.
-
----
-
-## Completed
+**Completed:** 2026-09-09.
 
 ### TASK-008 — Chart correctness: LMT conversion + classical varga rules + divisional UI + cache invalidation
 
@@ -489,8 +489,8 @@ Ascendant Leo 0.18°, Sun Scorpio 0.29°, Moon Cancer 18.15°, D9 Moon
 Sagittarius — matches published Vedic sources. Backend 519 tests pass;
 frontend 324 tests + `tsc` clean; mobile `tsc` clean.
 
-**Completed:** 2026-09-09. Follow-up: BUG-012 / TASK-009 (LMT vs civil
-time is a product decision, not a defect).
+**Completed:** 2026-09-09. Follow-up closed same day: BUG-012 / TASK-009 —
+convention switched to civil time (CALC_VERSION 3).
 
 ---
 

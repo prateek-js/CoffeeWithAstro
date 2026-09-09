@@ -26,13 +26,13 @@ from app.services.ai_quota import QuotaResult
 def _real_dasha_tree() -> dict:
     """
     Build a genuine Vimshottari dasha tree via compute_vimshottari_dasha
-    (Nehru's chart: Moon at 108.1515° → Ashlesha), in the exact wrapper shape
+    (Nehru's chart: Moon at 108.2030° → Ashlesha), in the exact wrapper shape
     chart_service.generate_chart puts under chart["dashas"]: {"dashas": [...]}.
     Using the real producer shape locks the chart contract so a regression in
     either the producer or the consumer fails loudly here.
     """
     return compute_vimshottari_dasha(
-        108.1515, datetime(1889, 11, 14, 18, 8, 37, tzinfo=None)
+        108.2030, datetime(1889, 11, 14, 18, 14, 50, tzinfo=None)
     )
 
 

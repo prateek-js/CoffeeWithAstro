@@ -2,14 +2,14 @@
 Tests for backend/app/astro/vedic.py
 
 Reference birth chart: Jawaharlal Nehru
-  Born: 1889-11-14 23:36 LMT, Allahabad, India
+  Born: 1889-11-14 23:36 civil (clock) time, Allahabad, India
   Lat: 25.4358°N, Lon: 81.8463°E
-  UT: 1889-11-14 18:08:37 UTC
+  UT: 1889-11-14 18:14:50 UTC  (Asia/Kolkata — Calcutta Time +5:53:28 in 1889)
 
 Verified sidereal longitudes (Lahiri ayanamsa ~22.15° in 1889):
-  Sun:       210.2871° → Scorpio (7), deg_in_sign 0.2871
-  Moon:      108.1514° → Cancer  (3), deg_in_sign 18.1514
-  Neptune:    41.1352° → Taurus  (1), deg_in_sign 11.1352
+  Sun:       210.2915° → Scorpio (7), deg_in_sign 0.2915
+  Moon:      108.2030° → Cancer  (3), deg_in_sign 18.2030
+  Neptune:    41.1351° → Taurus  (1), deg_in_sign 11.1351
 
 Classical varga values for these positions (Parashari rules — see the
 _varga_d* functions in app/astro/vedic.py; hand-verified, also reproduced in
@@ -54,7 +54,7 @@ from app.astro.vedic import (
 
 LAT = 25.4358
 LON = 81.8463
-BIRTH_DT = datetime(1889, 11, 14, 18, 8, 37, tzinfo=timezone.utc)
+BIRTH_DT = datetime(1889, 11, 14, 18, 14, 50, tzinfo=timezone.utc)
 
 
 @pytest.fixture(scope="module")
@@ -91,7 +91,7 @@ def chalit_nehru(house_cusps_nehru, planets_nehru):
 @pytest.fixture(scope="module")
 def dasha_nehru():
     # Moon longitude for Nehru's chart (Ashlesha, Cancer)
-    moon_lon = 108.1515
+    moon_lon = 108.2030
     return compute_vimshottari_dasha(moon_lon, BIRTH_DT)
 
 
@@ -165,8 +165,8 @@ class TestD9NavamsaReferencePositions:
 
     def test_moon_d9_sagittarius(self, divisional_charts_nehru):
         """
-        Moon at lon=108.15° (Cancer 18.15°):
-        (3*9 + floor(18.15/3.33)) % 12 = (27 + 5) % 12 = 8 = Sagittarius
+        Moon at lon=108.20° (Cancer 18.20°):
+        (3*9 + floor(18.20/3.33)) % 12 = (27 + 5) % 12 = 8 = Sagittarius
         """
         d9 = divisional_charts_nehru["D9"]
         moon = next(p for p in d9 if p.name == "Moon")
@@ -240,9 +240,9 @@ class TestClassicalVargaReferenceValues:
         from app.astro.ephemeris import _build_planet_data
 
         planets = [
-            _build_planet_data(0, "Sun", 210.2871, 1.0),
-            _build_planet_data(1, "Moon", 108.1514, 13.0),
-            _build_planet_data(8, "Neptune", 41.1352, 0.0),
+            _build_planet_data(0, "Sun", 210.2915, 1.0),
+            _build_planet_data(1, "Moon", 108.2030, 13.0),
+            _build_planet_data(8, "Neptune", 41.1351, 0.0),
         ]
         return compute_divisional_charts(planets, 0.0)
 
