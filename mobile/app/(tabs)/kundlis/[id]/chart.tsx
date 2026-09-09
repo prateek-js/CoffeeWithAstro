@@ -11,6 +11,7 @@ import {
 
 import { fetchChart } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { planetsAspectingHouse } from "@/lib/drishti";
 import { useTheme } from "@/lib/theme";
 import { DashaListNative } from "@/components/chart/DashaListNative";
 import { KPTableNative } from "@/components/chart/KPTableNative";
@@ -253,6 +254,48 @@ export default function ChartScreen() {
                               </Text>
                             </View>
                           )}
+                        </View>
+                      ));
+                    })()}
+                  </View>
+
+                  <View style={[styles.occupantsBox, { borderColor: c.border }]}>
+                    <Text style={[styles.inspectorHeading, { color: c.foreground }]}>
+                      Drishti (Planetary Aspects):
+                    </Text>
+                    {(() => {
+                      const aspects = planetsAspectingHouse(
+                        chart.planets.filter((p) => p.name !== "Ascendant"),
+                        selectedHouse,
+                      );
+                      if (aspects.length === 0) {
+                        return (
+                          <Text style={[styles.occupantsEmpty, { color: c.foreground }]}>
+                            No planetary aspects fall on this house.
+                          </Text>
+                        );
+                      }
+                      return aspects.map((a) => (
+                        <View
+                          key={`${a.name}-${a.aspect}`}
+                          style={[
+                            styles.occupantRow,
+                            { backgroundColor: c.surfaceMuted, borderColor: c.border },
+                          ]}
+                          testID={`drishti-${selectedHouse}-${a.name}`}
+                        >
+                          <Text style={[styles.occupantName, { color: c.foreground }]}>
+                            {a.name}
+                            <Text style={{ opacity: 0.6, fontWeight: "400" }}>
+                              {"  "}
+                              {a.aspect} from house {a.fromHouse}
+                            </Text>
+                          </Text>
+                          <View style={[styles.dignityBadge, { borderColor: c.primary }]}>
+                            <Text style={[styles.dignityText, { color: c.primary }]}>
+                              drishti
+                            </Text>
+                          </View>
                         </View>
                       ));
                     })()}

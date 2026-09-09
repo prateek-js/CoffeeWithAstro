@@ -10,6 +10,7 @@ import { SouthIndianChart } from "@/components/chart/SouthIndianChart";
 import { buttonVariants } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { useChart } from "@/hooks/useChart";
+import { planetsAspectingHouse } from "@/lib/drishti";
 import {
   DIVISIONAL_CHART_NAMES,
   divisionalChartPlanets,
@@ -167,6 +168,40 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
                                   {p.dignity}
                                 </span>
                               )}
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })()}
+                  </div>
+
+                  <div className="text-sm border-t border-border pt-3">
+                    <p className="font-semibold text-foreground/85 mb-2">Drishti (Planetary Aspects):</p>
+                    {(() => {
+                      const aspects = planetsAspectingHouse(
+                        chart.planets.filter((p) => p.name !== "Ascendant"),
+                        selectedHouse,
+                      );
+                      if (aspects.length === 0) {
+                        return <p className="text-foreground/50 italic text-xs">No planetary aspects fall on this house.</p>;
+                      }
+                      return (
+                        <div className="flex flex-col gap-2 mt-2">
+                          {aspects.map((a) => (
+                            <div
+                              key={`${a.name}-${a.aspect}`}
+                              className="flex justify-between items-center bg-surface-muted p-2 rounded-md border border-border/50"
+                              data-testid={`drishti-${selectedHouse}-${a.name}-${a.aspect.split(" ")[0]}`}
+                            >
+                              <div>
+                                <span className="font-medium text-foreground">{a.name}</span>
+                                <span className="text-xs text-foreground/60 ml-2">
+                                  {a.aspect} from house {a.fromHouse}
+                                </span>
+                              </div>
+                              <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded border bg-surface text-primary border-primary/20">
+                                drishti
+                              </span>
                             </div>
                           ))}
                         </div>

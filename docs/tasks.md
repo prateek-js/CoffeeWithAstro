@@ -15,8 +15,8 @@
 > - IDs are `TASK-###`, assigned sequentially; never reuse an ID, even for a
 >   reworked task — supersede the old one instead.
 >
-> Last updated: 2026-09-09 (TASK-007 completed — Barista Astro persona
-> modes + TTS narration + copy; mobile-only per Amendment 7)
+> Last updated: 2026-09-09 (TASK-008 drishti completed — Bhava inspector
+> now lists planetary aspects; client-side sign-count math, web + mobile)
 
 ---
 
@@ -364,6 +364,7 @@ TASK-005/006/010).
 
 **Added:** 2026-09-09 · **Priority:** low · **Scope:** web + mobile ·
 **Source:** split out of TASK-003 (deferred per that task's own guidance).
+**Status:** **Completed 2026-09-09** (see Completed section at bottom of file).
 
 **What to build:** aspect rays drawn onto the inspected house in the Bhava
 inspector (which planets aspect house N). The backend has **no** Vedic
@@ -536,6 +537,36 @@ dream add-on; record as a future ledger item if wanted.
 ---
 
 ## Completed
+
+### TASK-008 — Vedic drishti (aspect rays) on the Bhava inspector
+
+**Added:** 2026-09-09 · **Priority:** low · **Completed:** 2026-09-09.
+
+**Resolution:** shipped as client-side sign-count math (v1 per the task's
+own recommendation — no backend change, no API field). Both open decisions
+resolved: 1. *Client-side* — `frontend/lib/drishti.ts` + a byte-for-byte
+mirror `mobile/lib/drishti.ts` (`planetsAspectingHouse`, `drishtiHousesFrom`,
+`DRISHTI_ASPECT_OFFSETS`). The math runs on the already-derived whole-sign
+`house_number` (chalit join — sidereal, coordinate-consistent per
+`types/chart.ts`), which sidesteps the tropical `house_cusps.ascendant`
+mismatch that sign-count math from `sign_index` + Ascendant would have hit.
+2. *Rahu/Ketu convention* — 5th/7th/9th (the common modern Parashari
+convention); some schools give the nodes no drishti at all — noted here in
+case a stricter school is ever wanted. Classical set: 7th for all,
+Mars 4th/8th, Jupiter 5th/9th, Saturn 3rd/10th; outer planets + Ascendant
+cast none. Display: "Drishti (Planetary Aspects)" section under Occupying
+Planets in the web ChartTabs Bhava inspector and the mobile chart.tsx
+inspector — one row per (planet, aspect) pair with a `drishti` badge
+(testIDs `drishti-<house>-<planet>`, theme tokens only); empty state when
+no aspects land. **"Aspect rays drawn onto the chart" was interpreted as
+per-house badge listing in the inspector** (what the task's Display line
+actually asks for) rather than SVG rays across the chart canvas. Tests: 14
+new jest unit tests in `frontend/lib/drishti.test.ts` (offset table, all
+wrap-arounds, non-classical bodies, occupant exclusion, multi-aspect
+sorting) — the tables are byte-identical mirrors so the mobile side is
+covered by the same math; tsc gates it. **Suites: 372 frontend / 628
+backend (unchanged), tsc clean (web + mobile).** Inspector not
+browser-verified (no local DB — same caveat as TASK-005/006/007/010).
 
 ### TASK-006 — Synastry: "Dual Blend" coffee synthesis output
 
