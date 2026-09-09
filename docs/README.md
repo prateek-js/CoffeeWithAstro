@@ -41,14 +41,6 @@ record only** — the build is finished and deployed; all feature work now
 runs through `docs/tasks.md`. Not referenced by any live code. Safe to
 ignore unless auditing how the original build was executed.
 
-## `reference/` directory
-
-- `reference/admin-scaffold/` — **archived design scaffold from an AI
-  Studio prototype, kept as design inspiration for the admin UX.** Not
-  built, deployed, or referenced by any live code; do not develop here
-  (header of its own README says the same). Safe to delete once the admin
-  UX direction is settled; flagged to the owner.
-
 ## Conventions
 
 - Ledger discipline: code + ledger entry land in the same commit; memory

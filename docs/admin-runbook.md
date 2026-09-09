@@ -94,5 +94,4 @@ The env vars, migrations, and health-check runbook content is embedded in
 the **Deployment Hub** tab (`/admin/deployment`, source:
 `frontend/lib/deployment-targets.ts`) and derived from the root
 `README.md`'s Deployment section (Vercel + Railway walkthrough, post-deploy
-verification checklist) and `reference/admin-scaffold/DEPLOYMENT.md`
-(reference-only scaffold covering Railway/Cloud Run/Vercel/EAS).
+verification checklist).
