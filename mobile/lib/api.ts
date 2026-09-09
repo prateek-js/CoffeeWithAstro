@@ -332,6 +332,29 @@ export interface IngressEvent {
   from_sign: string;
   to_sign: string;
   date: string;
+  /** TASK-005: all | career | relationships | health */
+  category: string;
+}
+
+export interface SadeSatiRemedy {
+  brew_method: string;
+  bean_origin: string;
+  mineral_note: string;
+}
+
+export interface SadeSatiAnalysis {
+  status: "sade_sati" | "dhaiya" | "neutral";
+  phase: string;
+  house_from_moon: number;
+  narrative: string;
+  phase_key?: string | null;
+  phase_number?: number;
+  severity?: number;
+  moon_sign?: string;
+  saturn_sign?: string;
+  start_date?: string | null;
+  end_date?: string | null;
+  remedy?: SadeSatiRemedy | null;
 }
 
 export interface PredictionData {
@@ -344,6 +367,7 @@ export interface PredictionData {
   engine: "premium_thinking" | "free_lite";
   free_questions_remaining: number;
   token_balance: number;
+  sade_sati?: SadeSatiAnalysis | null;
 }
 
 export function postPrediction(

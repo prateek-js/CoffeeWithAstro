@@ -13,7 +13,7 @@ import type { PredictionData } from "@/hooks/usePrediction";
 import type { IngressEvent } from "@/hooks/usePrediction";
 
 const INGRESSES: IngressEvent[] = [
-  { planet: "Jupiter", from_sign: "Taurus", to_sign: "Gemini", date: "2025-05-14" },
+  { planet: "Jupiter", from_sign: "Taurus", to_sign: "Gemini", date: "2025-05-14", category: "relationships" },
 ];
 
 function makeResult(engine: PredictionData["engine"]): PredictionData {

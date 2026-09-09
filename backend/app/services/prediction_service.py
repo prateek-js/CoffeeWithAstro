@@ -34,6 +34,7 @@ from app.services.evaluator import evaluate_rules
 from app.services import rule_service
 from app.services import subscription_service
 from app.services.transit_forecast import IngressEvent, find_upcoming_ingresses
+from app.astro.sade_sati import compute_sade_sati_analysis
 
 from app.config import settings
 
@@ -333,89 +334,3 @@ async def get_prediction(
         "sade_sati": sade_sati_analysis,
     }
 
-
-def compute_sade_sati_analysis(chart: Dict[str, Any], now: datetime) -> Dict[str, Any]:
-    import swisseph as swe
-    from app.astro.constants import SIGN_NAMES
-    
-    natal_moon = next((p for p in chart.get("planets", []) if p.get("name") == "Moon"), None)
-    if not natal_moon:
-        return {
-            "status": "neutral",
-            "phase": "Inactive",
-            "house_from_moon": 0,
-            "narrative": "Natal Moon position not found. Unable to calculate Sade Sati."
-        }
-    natal_moon_sign_index = int(natal_moon.get("sign_index", 0))
-    
-    # Standard Julian Day formula using swisseph.julday
-    utc_dt = now.astimezone(timezone.utc)
-    hour = utc_dt.hour + utc_dt.minute / 60.0 + utc_dt.second / 3600.0 + utc_dt.microsecond / 3600000000.0
-    jd = swe.julday(utc_dt.year, utc_dt.month, utc_dt.day, hour)
-    
-    swe.set_sid_mode(swe.SIDM_LAHIRI)
-    res, flags = swe.calc_ut(jd, swe.SATURN, swe.FLG_SIDEREAL)
-    saturn_longitude = res[0]
-    saturn_transit_sign_index = int(saturn_longitude / 30.0) % 12
-    
-    house_from_moon = (saturn_transit_sign_index - natal_moon_sign_index + 12) % 12 + 1
-    
-    moon_sign_name = SIGN_NAMES[natal_moon_sign_index]
-    saturn_sign_name = SIGN_NAMES[saturn_transit_sign_index]
-    
-    is_sade_sati = house_from_moon in {12, 1, 2}
-    is_dhaiya = house_from_moon in {4, 8}
-    
-    status = "neutral"
-    narrative = ""
-    phase = "Inactive"
-    
-    if is_sade_sati:
-        status = "sade_sati"
-        if house_from_moon == 12:
-            phase = "First Phase (12th House)"
-            narrative = (
-                f"Saturn is transiting {saturn_sign_name}, which is the 12th house from your natal Moon in {moon_sign_name}. "
-                "This marks the first phase of your 7.5-year Sade Sati cycle, initiating financial restructuring, psychological contemplation, "
-                "and an inward pull."
-            )
-        elif house_from_moon == 1:
-            phase = "Peak Phase (1st House)"
-            narrative = (
-                f"Saturn is transiting {saturn_sign_name}, conjuncting your natal Moon in {moon_sign_name}. "
-                "This marks the peak phase of your Sade Sati, bringing high mental pressure, structural responsibilities, "
-                "and profound personal and psychological transformations."
-            )
-        else:
-            phase = "Final Phase (2nd House)"
-            narrative = (
-                f"Saturn is transiting {saturn_sign_name}, in the 2nd house from your natal Moon in {moon_sign_name}. "
-                "This is the final phase of Sade Sati, centering focus around finances, speech, family, and completing "
-                "Saturn's cycle of intense karmic testing."
-            )
-    elif is_dhaiya:
-        status = "dhaiya"
-        if house_from_moon == 4:
-            phase = "Ardh-Ashtama Shani (4th House)"
-            narrative = (
-                f"Saturn is transiting {saturn_sign_name}, which is the 4th house from your natal Moon in {moon_sign_name}. "
-                "This is the 2.5-year Dhaiya (Kantaka Shani), calling you to restructure domestic peace, maternal health, or settle assets."
-            )
-        else:
-            phase = "Ashtama Shani (8th House)"
-            narrative = (
-                f"Saturn is transiting {saturn_sign_name}, which is the 8th house from your natal Moon in {moon_sign_name}. "
-                "This is the 2.5-year Dhaiya (Ashtama Shani), causing sudden life changes, occult exploration, or deep spiritual detox."
-            )
-    else:
-        narrative = (
-            f"Saturn is in {saturn_sign_name}, which is the {house_from_moon}th house from your natal Moon in {moon_sign_name}. "
-            "You are currently free from both Sade Sati and Dhaiya transits. Enjoy steady, structural growth."
-        )
-        
-    return {
-        "status": status,
-        "phase": phase,
-        "house_from_moon": house_from_moon,
-        "narrative": narrative,
-    }

@@ -62,6 +62,28 @@ class IngressEvent:
     from_sign: str     # sign name the body is leaving
     to_sign: str       # sign name the body is entering
     date: str          # ISO date "YYYY-MM-DD" of the crossing (UT)
+    category: str = "all"  # all | career | relationships | health (TASK-005)
+
+
+# TASK-005 category tagging — a fixed per-planet mapping (v1). The ui-design
+# spec names the four tabs but not the rule; this table is the explicit v1
+# definition (task's "Decisions needed" #1):
+#   - Saturn   → career (karma/karaka of the 10th; Sade Sati driver)
+#   - Jupiter  → relationships (classic marriage/children significator;
+#                its ingresses are the traditional "good period" markers)
+#   - Venus    → relationships (karaka of marriage) — not scanned, listed
+#                for completeness of the table
+#   - Rahu/Ketu→ health (shadow-planet periods classically disturb
+#                vitality; the 6th/8th-significant malefics)
+# Anything unlisted defaults to "all" so future planets never drop off
+# the "All Transits" tab.
+PLANET_CATEGORY: Dict[str, str] = {
+    "Saturn": "career",
+    "Jupiter": "relationships",
+    "Venus": "relationships",
+    "Rahu": "health",
+    "Ketu": "health",
+}
 
 
 def _sidereal_sign_index(body_id: int, jd: float) -> int:
@@ -129,6 +151,7 @@ def find_upcoming_ingresses(
                         from_sign=SIGN_NAMES[current_sign[name]],
                         to_sign=SIGN_NAMES[sign_next],
                         date=cursor.isoformat(),
+                        category=PLANET_CATEGORY.get(name, "all"),
                     )
                 )
                 current_sign[name] = sign_next
@@ -141,6 +164,7 @@ def find_upcoming_ingresses(
                             from_sign=SIGN_NAMES[current_sign[_KETU]],
                             to_sign=SIGN_NAMES[ketu_next],
                             date=cursor.isoformat(),
+                            category=PLANET_CATEGORY.get(_KETU, "all"),
                         )
                     )
                     current_sign[_KETU] = ketu_next

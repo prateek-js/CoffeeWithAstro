@@ -14,11 +14,30 @@ from app.services.prediction_service import (
 from app.services.transit_forecast import IngressEvent
 
 
+class SadeSatiRemedy(BaseModel):
+    """TASK-005 coffee remedy for the active Saturn period."""
+
+    brew_method: str
+    bean_origin: str
+    mineral_note: str
+
+
 class SadeSatiAnalysis(BaseModel):
-    status: str
+    """TASK-005 Saturn transit weather (Sade Sati / Dhaiya) analysis."""
+
+    status: Literal["sade_sati", "dhaiya", "neutral"]
     phase: str
     house_from_moon: int
     narrative: str
+    # TASK-005 extensions:
+    phase_key: Optional[str] = None
+    phase_number: int = 0
+    severity: int = 0
+    moon_sign: str = ""
+    saturn_sign: str = ""
+    start_date: Optional[str] = None
+    end_date: Optional[str] = None
+    remedy: Optional[SadeSatiRemedy] = None
 
 
 class PredictionRequest(BaseModel):

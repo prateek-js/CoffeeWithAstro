@@ -83,4 +83,8 @@ async def post_prediction(
         engine=result["engine"],
         free_questions_remaining=result["free_questions_remaining"],
         token_balance=result["token_balance"],
+        # TASK-005: forward the Saturn transit weather analysis (was computed
+        # by the service but never attached — the response's sade_sati was
+        # always null, so no client could show the dedicated card).
+        sade_sati=result.get("sade_sati"),
     )

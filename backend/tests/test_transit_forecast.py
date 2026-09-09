@@ -450,5 +450,6 @@ class TestPredictionEndpoint:
                 "from_sign": "Taurus",
                 "to_sign": "Gemini",
                 "date": "2025-05-14",
+                "category": "all",
             }
         ]

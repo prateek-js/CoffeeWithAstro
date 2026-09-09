@@ -274,6 +274,7 @@ top of existing detection logic.
 ### TASK-005 — Transit category filter tabs + Sade Sati / Dhaiya analysis
 
 **Added:** 2026-09-07 · **Priority:** medium · **Scope:** web + mobile.
+**Status:** **Completed 2026-09-09** (see Completed section at bottom of file).
 
 **What to build:**
 
@@ -458,6 +459,66 @@ ChartTabs.tsx + mobile chart.tsx inspector).
 ---
 
 ## Completed
+
+### TASK-005 — Transit category filter tabs + Sade Sati / Dhaiya analysis
+
+**Added:** 2026-09-07 · **Priority:** medium · **Scope:** web + mobile ·
+**Completed:** 2026-09-09.
+
+**Resolution:** all four items shipped. Decisions from the ledger: the
+v1 category→planet mapping is `Saturn → career, Jupiter/Venus →
+relationships, Rahu/Ketu → health, everything else → all`
+(`PLANET_CATEGORY` in `backend/app/services/transit_forecast.py`), and
+**Dhaiya ships in v1** alongside Sade Sati.
+
+1. **Backend detection** — new `backend/app/astro/sade_sati.py`:
+   `compute_sade_sati_analysis(chart, now)` reads the natal Moon sign from
+   the chart payload (accepts `sign_index` or legacy `sign_name`-only
+   fixtures), computes `house_from_moon = (saturn − moon) % 12 + 1` with
+   Saturn sampled at 00:00 UT on the evaluation date (same Lahiri/sampling
+   convention as `transit_forecast`, so card dates match the ingress
+   timeline). Phases: 12th-from-Moon → `sade_sati_rising` (sev 2),
+   1st → `sade_sati_peak` (sev 3), 2nd → `sade_sati_setting` (sev 2);
+   4th → `dhaiya_4th`, 8th → `dhaiya_8th` (sev 1). Window start/end dates
+   come from a bounded daily ephemeris walk (`_find_window`, 30-year cap)
+   — no hardcoded ephemeris. Missing natal Moon degrades to neutral
+   (house 0, card hidden) rather than raising.
+2. **Backend wiring** — `prediction_service.py` now imports the astro
+   module (the old inline dict version was removed); **`routers/
+   prediction.py` previously computed but never forwarded `sade_sati`** —
+   the response field was always null, which the web card silently masked.
+   Fixed by attaching `result.get("sade_sati")` to `PredictionResponse`.
+   Ingress events carry `category` stamped from `PLANET_CATEGORY`
+   (`IngressEvent` gained the field with a backward-compatible "all"
+   default). Coffee remedies live in `sade_sati.REMEDIES` (one recipe per
+   phase: brew method + Indian bean origin + mineral note) rather than
+   being squeezed into `daily_brew_service`'s roast tables — the Sade Sati
+   copy is phase-specific, not roast-specific.
+3. **Tests** — new `backend/tests/test_sade_sati.py` (11 tests): all five
+   phase keys + neutral + missing-Moon + sign_name-only fixtures,
+   hand-computed against Saturn in Pisces (2025-03-30 → 2027-06-03 per the
+   real ephemeris; Aries Moon → 12th/rising, Pisces → 1st/peak, Aquarius →
+   2nd/setting, Sagittarius → 4th/dhaiya, Leo → 8th/dhaiya, Scorpio →
+   5th/neutral), plus `PLANET_CATEGORY` table and real-ephemeris category
+   stamping.
+4. **Web UI** — `usePrediction.ts` types extended (category, SadeSatiRemedy
+   /SadeSatiAnalysis); `TransitTimeline.tsx` renders four filter tabs
+   (All/Career/Relationships/Health, `role="tablist"`) above the list that
+   filter client-side with per-category empty copy; `PredictionOutput.tsx`
+   card now also shows window dates (`start → end`), a severity meter
+   (● glyphs), and the `sade-sati-remedy` box (Brew/Bean/Note).
+5. **Mobile UI** — `lib/api.ts` types mirror web (`category` on
+   IngressEvent, `sade_sati` on PredictionData); `TransitTimelineNative`
+   gets the same four filter tabs; `predictions.tsx` renders a new
+   `SadeSatiCard` (overline + title + phase badge + narrative + window +
+   severity + remedy box) above the timeline, only when `sade_sati` is
+   present.
+
+Suites: 561 backend / 331 frontend jest / frontend + mobile tsc clean.
+**Not verified in-browser:** no local Postgres/Docker available and the
+deployed backend predates this change — filter clicks and card rendering
+are covered by the new jest component tests
+(`TransitTimeline.test.tsx`, `PredictionOutput.test.tsx` extensions).
 
 ### TASK-004 — Tasseography: Rim/Body/Base zone mapping + oracle transit synthesis
 

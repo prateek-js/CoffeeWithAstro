@@ -27,7 +27,8 @@ export interface PredictionOutputProps {
 export function PredictionOutput({ result }: PredictionOutputProps) {
   const renderSadeSati = () => {
     if (!result.sade_sati) return null;
-    const { status, phase, house_from_moon, narrative } = result.sade_sati;
+    const analysis = result.sade_sati;
+    const { status, phase, house_from_moon, narrative } = analysis;
 
     let bgClass = "bg-surface border-border";
     let textClass = "text-foreground";
@@ -68,9 +69,45 @@ export function PredictionOutput({ result }: PredictionOutputProps) {
         </p>
 
         {status !== "neutral" && (
-          <div className="text-[10px] text-foreground/50 font-light mt-1 border-t border-border/30 pt-2">
-            Saturn is currently transiting the {house_from_moon}th house relative to your Natal Moon.
-          </div>
+          <>
+            {analysis.start_date && analysis.end_date && (
+              <div className="flex items-baseline gap-2 text-xs text-foreground/70">
+                <span className="font-medium">Window:</span>
+                <span className="font-mono">
+                  {analysis.start_date} → {analysis.end_date}
+                </span>
+                {typeof analysis.severity === "number" && analysis.severity > 0 && (
+                  <span className="text-[10px] font-mono uppercase">
+                    severity {"●".repeat(analysis.severity)}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {analysis.remedy && (
+              <div
+                data-testid="sade-sati-remedy"
+                className="rounded-md bg-surface/60 border border-border/40 p-3 mt-1 flex flex-col gap-1"
+              >
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-foreground/50">
+                  Artisanal Coffee Remedy
+                </span>
+                <p className="text-xs text-foreground/80">
+                  <span className="font-medium">Brew:</span> {analysis.remedy.brew_method}
+                </p>
+                <p className="text-xs text-foreground/80">
+                  <span className="font-medium">Bean:</span> {analysis.remedy.bean_origin}
+                </p>
+                <p className="text-xs text-foreground/80">
+                  <span className="font-medium">Note:</span> {analysis.remedy.mineral_note}
+                </p>
+              </div>
+            )}
+
+            <div className="text-[10px] text-foreground/50 font-light mt-1 border-t border-border/30 pt-2">
+              Saturn is currently transiting the {house_from_moon}th house relative to your Natal Moon.
+            </div>
+          </>
         )}
       </div>
     );

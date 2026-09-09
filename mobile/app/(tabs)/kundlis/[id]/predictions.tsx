@@ -10,7 +10,7 @@ import {
   View,
 } from "react-native";
 
-import { isQuotaExhausted, postPrediction, type PredictionData } from "@/lib/api";
+import { isQuotaExhausted, postPrediction, type PredictionData, type SadeSatiAnalysis } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
 import { UpgradePrompt } from "@/components/subscription/UpgradePrompt";
@@ -147,6 +147,8 @@ export default function PredictionsScreen() {
 
       {result && !loading && (
         <View style={styles.content}>
+          {result.sade_sati && <SadeSatiCard analysis={result.sade_sati} styles={styles} c={c} />}
+
           <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
             <Text style={[styles.cardTitle, { color: c.foreground }]}>Transit timeline</Text>
             <Text style={[styles.timelineSub, { color: c.foreground }]}>
@@ -197,6 +199,94 @@ const PREDICTION_CATEGORIES = [
   "spirituality",
 ] as const;
 
+type ThemeColors = ReturnType<typeof useTheme>["theme"]["colors"];
+type PredictionsStyles = ReturnType<typeof getStyles>;
+
+/**
+ * TASK-005: dedicated Sade Sati / Dhaiya card — phase label, window dates,
+ * severity, narrative, and the artisanal coffee remedy. Shows only when
+ * the backend returns an analysis (absent/null renders nothing).
+ */
+function SadeSatiCard({
+  analysis,
+  styles,
+  c,
+}: {
+  analysis: SadeSatiAnalysis;
+  styles: PredictionsStyles;
+  c: ThemeColors;
+}) {
+  const active = analysis.status !== "neutral";
+
+  let title = "Saturn Transit Analysis";
+  let accentColor = c.foreground;
+  if (analysis.status === "sade_sati") {
+    title = "Active Sade Sati Transit (7.5 Years)";
+    accentColor = c.accent;
+  } else if (analysis.status === "dhaiya") {
+    title = "Active Shani Dhaiya Transit (2.5 Years)";
+    accentColor = c.primary;
+  } else {
+    title = "Sade Sati & Dhaiya Inactive";
+    accentColor = c.primary;
+  }
+
+  return (
+    <View
+      style={[styles.card, { backgroundColor: c.surface, borderColor: accentColor }]}
+      testID="sade-sati-card"
+    >
+      <Text style={[styles.overline, { color: c.foreground }]}>Saturn Transit Weather</Text>
+      <Text style={[styles.cardTitle, { color: c.foreground }]}>{title}</Text>
+
+      {active && (
+        <Text style={[styles.phaseBadge, { color: accentColor }]}>{analysis.phase}</Text>
+      )}
+
+      <Text style={[styles.narrative, { color: c.foreground }]}>{analysis.narrative}</Text>
+
+      {active && (
+        <>
+          {(analysis.start_date || analysis.end_date) && (
+            <Text style={[styles.windowText, { color: c.foreground }]}>
+              Window: {analysis.start_date} → {analysis.end_date}
+            </Text>
+          )}
+          {typeof analysis.severity === "number" && analysis.severity > 0 && (
+            <Text style={[styles.windowText, { color: accentColor }]}>
+              Severity: {"●".repeat(analysis.severity)}
+            </Text>
+          )}
+
+          {analysis.remedy && (
+            <View
+              style={[styles.remedyBox, { borderColor: c.border }]}
+              testID="sade-sati-remedy"
+            >
+              <Text style={[styles.overline, { color: c.foreground }]}>
+                Artisanal Coffee Remedy
+              </Text>
+              <Text style={[styles.remedyLine, { color: c.foreground }]}>
+                Brew: {analysis.remedy.brew_method}
+              </Text>
+              <Text style={[styles.remedyLine, { color: c.foreground }]}>
+                Bean: {analysis.remedy.bean_origin}
+              </Text>
+              <Text style={[styles.remedyLine, { color: c.foreground }]}>
+                Note: {analysis.remedy.mineral_note}
+              </Text>
+            </View>
+          )}
+
+          <Text style={[styles.windowText, { color: c.foreground, opacity: 0.6 }]}>
+            Saturn is currently transiting the {analysis.house_from_moon}th house relative to your Natal Moon.
+          </Text>
+        </>
+      )}
+    </View>
+  );
+}
+
 const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
   StyleSheet.create({
     container: { padding: 16, gap: 16 },
@@ -206,6 +296,26 @@ const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
       borderWidth: StyleSheet.hairlineWidth,
       gap: 8,
     },
+    overline: { fontSize: 10, fontWeight: "600", textTransform: "uppercase", opacity: 0.55, letterSpacing: 0.5 },
+    phaseBadge: {
+      fontSize: 11,
+      fontWeight: "600",
+      textTransform: "uppercase",
+      alignSelf: "flex-start",
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 6,
+      overflow: "hidden",
+      backgroundColor: `${c.surfaceMuted}`,
+    },
+    windowText: { fontSize: 12, fontVariant: ["tabular-nums"] },
+    remedyBox: {
+      borderWidth: StyleSheet.hairlineWidth,
+      borderRadius: 8,
+      padding: 10,
+      gap: 4,
+    },
+    remedyLine: { fontSize: 12, lineHeight: 17 },
     label: { fontSize: 13, fontWeight: "500" },
     cardTitle: { fontSize: 16, fontWeight: "600" },
     engineBadge: {
