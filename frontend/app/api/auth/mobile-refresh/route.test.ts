@@ -16,6 +16,11 @@ jest.mock("@/lib/prisma", () => ({
     user: {
       findUnique: jest.fn(),
     },
+    refreshToken: {
+      updateMany: jest.fn(),
+      create: jest.fn(),
+      deleteMany: jest.fn(),
+    },
   },
 }));
 
@@ -30,6 +35,9 @@ import { prisma } from "@/lib/prisma";
 import { POST } from "./route";
 
 const mockedFindUnique = prisma.user.findUnique as jest.Mock;
+const mockedRevoke = prisma.refreshToken.updateMany as jest.Mock;
+const mockedRegisterNew = prisma.refreshToken.create as jest.Mock;
+const mockedPrune = prisma.refreshToken.deleteMany as jest.Mock;
 const mockedMintAccess = mintBackendTokenForUser as jest.Mock;
 const mockedMintRefresh = mintRefreshTokenForUser as jest.Mock;
 
@@ -52,7 +60,8 @@ async function signRefreshToken(
     typ = "mobile-refresh",
     expiresInSeconds = 30 * 24 * 60 * 60,
     role,
-  }: { secret?: string; typ?: string | null; expiresInSeconds?: number; role?: string } = {},
+    jti = "test-jti",
+  }: { secret?: string; typ?: string | null; expiresInSeconds?: number; role?: string; jti?: string } = {},
 ): Promise<string> {
   const nowSeconds = Math.floor(Date.now() / 1000);
   const claims: Record<string, unknown> = {};
@@ -67,6 +76,7 @@ async function signRefreshToken(
     .setSubject(userId)
     .setIssuedAt(nowSeconds)
     .setExpirationTime(nowSeconds + expiresInSeconds)
+    .setJti(jti)
     .sign(new TextEncoder().encode(secret));
 }
 
@@ -87,7 +97,15 @@ describe("POST /api/auth/mobile-refresh", () => {
     jest.clearAllMocks();
     process.env.AUTH_SECRET = TEST_SECRET;
     mockedMintAccess.mockResolvedValue("fresh-access-token");
-    mockedMintRefresh.mockResolvedValue("rotated-refresh-token");
+    mockedMintRefresh.mockResolvedValue({
+      token: "rotated-refresh-token",
+      jti: "new-jti",
+      expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+    });
+    // Default: the conditional revoke wins (token not previously rotated).
+    mockedRevoke.mockResolvedValue({ count: 1 });
+    mockedRegisterNew.mockResolvedValue({});
+    mockedPrune.mockResolvedValue({ count: 0 });
   });
 
   afterAll(() => {
@@ -159,10 +177,50 @@ describe("POST /api/auth/mobile-refresh", () => {
 
     expect(response.status).toBe(401);
     expect(mockedMintAccess).not.toHaveBeenCalled();
+    expect(mockedRevoke).not.toHaveBeenCalled();
+  });
+
+  it("returns 401 for a REPLAYED token whose row is already revoked (BUG-005), with no side effects", async () => {
+    const token = await signRefreshToken("user-1", { jti: "old-jti" });
+    mockedFindUnique.mockResolvedValue({
+      id: "user-1",
+      email: "user@example.com",
+      name: "User",
+      role: "USER",
+    });
+    mockedRevoke.mockResolvedValue({ count: 0 }); // already rotated/replayed
+
+    const response = await POST(buildRequest({ refreshToken: token }));
+
+    expect(response.status).toBe(401);
+    expect(mockedRevoke).toHaveBeenCalledWith({
+      where: { jti: "old-jti", revokedAt: null },
+      data: expect.objectContaining({ revokedAt: expect.any(Date) }),
+    });
+    // No replacement minted/registered, no access token minted.
+    expect(mockedMintRefresh).not.toHaveBeenCalled();
+    expect(mockedRegisterNew).not.toHaveBeenCalled();
+    expect(mockedMintAccess).not.toHaveBeenCalled();
+  });
+
+  it("rejects a token whose jti was never registered (pre-BUG-005 token or foreign token)", async () => {
+    const token = await signRefreshToken("user-1", { jti: "never-registered" });
+    mockedFindUnique.mockResolvedValue({
+      id: "user-1",
+      email: "user@example.com",
+      name: "User",
+      role: "USER",
+    });
+    mockedRevoke.mockResolvedValue({ count: 0 });
+
+    const response = await POST(buildRequest({ refreshToken: token }));
+
+    expect(response.status).toBe(401);
+    expect(mockedMintAccess).not.toHaveBeenCalled();
   });
 
   it("mints a fresh access token and a rotated refresh token for a valid refresh token, re-reading the CURRENT role", async () => {
-    const token = await signRefreshToken("user-1");
+    const token = await signRefreshToken("user-1", { jti: "old-jti" });
     mockedFindUnique.mockResolvedValue({
       id: "user-1",
       email: "user@example.com",
@@ -176,6 +234,15 @@ describe("POST /api/auth/mobile-refresh", () => {
     expect(mockedFindUnique).toHaveBeenCalledWith({ where: { id: "user-1" } });
     expect(mockedMintAccess).toHaveBeenCalledWith("user-1", "ADMIN");
     expect(mockedMintRefresh).toHaveBeenCalledWith("user-1");
+    // BUG-005: the presented jti is revoked, and the replacement is
+    // registered with its own jti before any of it is returned.
+    expect(mockedRevoke).toHaveBeenCalledWith({
+      where: { jti: "old-jti", revokedAt: null },
+      data: expect.objectContaining({ revokedAt: expect.any(Date) }),
+    });
+    expect(mockedRegisterNew).toHaveBeenCalledWith({
+      data: { jti: "new-jti", userId: "user-1", expiresAt: expect.any(Date) },
+    });
 
     const body = (await response.json()) as {
       token: string;

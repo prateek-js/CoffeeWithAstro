@@ -132,14 +132,20 @@ describe("getBackendToken", () => {
   it("mintRefreshTokenForUser signs a 30-day token with a typ marker and NO role claim (unusable as an access token)", async () => {
     const beforeSeconds = Math.floor(Date.now() / 1000);
 
-    const token = await mintRefreshTokenForUser("user-1");
-    expect(token).not.toBeNull();
-    expect((token as string).split(".")).toHaveLength(3);
+    const minted = await mintRefreshTokenForUser("user-1");
+    expect(minted.token.split(".")).toHaveLength(3);
+    expect(typeof minted.jti).toBe("string");
+    expect(minted.jti.length).toBeGreaterThan(0);
+    expect(minted.expiresAt).toBeInstanceOf(Date);
 
-    const payload = await verify(token as string);
+    const payload = await verify(minted.token);
     expect(payload.sub).toBe("user-1");
     expect(payload.typ).toBe("mobile-refresh");
     expect(payload.role).toBeUndefined();
+    // BUG-005: the registry row key must be the JWT's jti, and expiresAt
+    // must match the JWT's real expiry so pruning can't orphan live tokens.
+    expect(payload.jti).toBe(minted.jti);
+    expect(Math.abs(minted.expiresAt.getTime() / 1000 - (payload.exp as number))).toBeLessThanOrEqual(1);
 
     const exp = payload.exp as number;
     const iat = payload.iat as number;

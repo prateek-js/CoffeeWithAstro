@@ -195,11 +195,18 @@ export async function POST(request: NextRequest) {
   });
 
   const token = await mintBackendTokenForUser(user.id, user.role);
-  const refreshToken = includeRefreshToken ? await mintRefreshTokenForUser(user.id) : null;
+  const minted = includeRefreshToken ? await mintRefreshTokenForUser(user.id) : null;
+  if (minted) {
+    // BUG-005: register the refresh token's jti so `POST /api/auth/mobile-refresh`
+    // can enforce single-use, revocable rotation against this row.
+    await prisma.refreshToken.create({
+      data: { jti: minted.jti, userId: user.id, expiresAt: minted.expiresAt },
+    });
+  }
 
   return NextResponse.json({
     token,
-    ...(refreshToken ? { refreshToken } : {}),
+    ...(minted ? { refreshToken: minted.token } : {}),
     user: { id: user.id, email: user.email, name: user.name, role: user.role },
   });
 }

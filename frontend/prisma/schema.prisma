@@ -45,6 +45,7 @@ model User {
   kundlis      Kundli[]
   rules        Rule[]
   subscription Subscription?
+  refreshTokens RefreshToken[]
 
   @@map("users")
 }
@@ -217,4 +218,46 @@ model Subscription {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("subscriptions")
+}
+
+// ---------------------------------------------------------------------------
+// Mobile refresh tokens (BUG-005)
+// Server-side registry for the mobile biometric refresh tokens minted by
+// `mintRefreshTokenForUser`. The JWT itself carries the same `jti`, so the
+// refresh route can atomically revoke (rotate) the row for the presented
+// token: a `jti` whose `revokedAt` is already set is a replayed token and
+// is rejected. Rotation is thus single-use and revocable, replacing the
+// old stateless best-effort model where an old refresh token stayed valid
+// until its natural 30-day expiry.
+// ---------------------------------------------------------------------------
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  jti       String    @unique
+  userId    String
+  revokedAt DateTime?
+  expiresAt DateTime
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+// ---------------------------------------------------------------------------
+// Admin-UI login failure counter (BUG-006)
+// Shared lockout store for the admin-UI credential layer
+// (`frontend/lib/admin-auth.ts`). Keyed by submitted username so the
+// 5-fails/15-min counter is shared across Vercel serverless instances
+// instead of living in one process's memory.
+// ---------------------------------------------------------------------------
+
+model AdminLoginFailure {
+  username    String    @id
+  count       Int       @default(0)
+  windowStart DateTime  @default(now())
+  lockedUntil DateTime?
+
+  @@map("admin_login_failures")
 }

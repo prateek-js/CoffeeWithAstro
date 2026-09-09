@@ -109,6 +109,20 @@ export async function mintBackendTokenForUser(
 }
 
 /**
+ * Signed refresh-token bundle. `jti`/`expiresAt` are surfaced alongside the
+ * token string because BUG-005's DB-backed rotation stores a `RefreshToken`
+ * row keyed by the JWT's `jti`: the refresh route atomically revokes that
+ * row (single-use rotation) and rejects tokens whose row is already
+ * revoked — so the minting caller needs the jti it must insert, and the
+ * row's `expiresAt` must match the JWT's real expiry.
+ */
+export interface MintedRefreshToken {
+  token: string;
+  jti: string;
+  expiresAt: Date;
+}
+
+/**
  * Signs a long-lived (30-day) refresh token for the mobile biometric-login
  * feature (Task 45). Unlike `signBackendToken` this token deliberately
  * carries **no `role` claim**:
@@ -125,21 +139,33 @@ export async function mintBackendTokenForUser(
  *     deletion takes effect on the next refresh rather than being frozen for
  *     30 days), and mints a fresh short-lived backend token.
  *
- * Rotation: each successful refresh mints a *new* refresh token, and the
- * client replaces the stored one (best-effort single-use rotation — the old
- * token remains valid until natural expiry, since refresh tokens here are
- * stateless JWTs with no server-side revocation list; the 30-day window is
- * the bound on exposure, and biometric-disable / sign-out deletes the
- * client-side copy).
+ * Rotation (BUG-005): each refresh token's `jti` is registered in the
+ * `refresh_tokens` table at mint time. The refresh route atomically marks
+ * the presented token's row revoked in the same transaction that inserts
+ * the replacement row — a token whose row is already revoked is a replayed
+ * token and fails with 401. This replaces the original stateless
+ * best-effort model (where an old refresh token stayed valid until natural
+ * expiry) with single-use, server-side revocable rotation. Biometric
+ * disable / sign-out still deletes the client-side copy; account deletion
+ * cascades the rows away.
  */
-export async function mintRefreshTokenForUser(userId: string): Promise<string> {
+export async function mintRefreshTokenForUser(
+  userId: string,
+): Promise<MintedRefreshToken> {
   const nowSeconds = Math.floor(Date.now() / 1000);
+  const jti = crypto.randomUUID();
 
-  return await new SignJWT({ typ: "mobile-refresh" })
+  const token = await new SignJWT({ typ: "mobile-refresh" })
     .setProtectedHeader({ alg: JWT_ALGORITHM })
     .setSubject(userId)
     .setIssuedAt(nowSeconds)
     .setExpirationTime(nowSeconds + REFRESH_TOKEN_TTL_SECONDS)
-    .setJti(crypto.randomUUID())
+    .setJti(jti)
     .sign(toSecretKey(getAuthSecret()));
+
+  return {
+    token,
+    jti,
+    expiresAt: new Date((nowSeconds + REFRESH_TOKEN_TTL_SECONDS) * 1000),
+  };
 }

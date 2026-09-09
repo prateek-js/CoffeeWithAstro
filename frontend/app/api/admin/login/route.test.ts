@@ -4,10 +4,65 @@
  * credentials → 401, ADMIN session + correct credentials → 200 + cookie),
  * lockout (429), and the ADMIN-session-without-password rejection that
  * proves the password layer cannot be bypassed by the role gate.
+ *
+ * BUG-006: the failure counter is DB-backed, so `@/lib/prisma` is mocked
+ * with an in-memory stand-in (same approach as `lib/admin-auth.test.ts`).
  */
 jest.mock("@/lib/resolve-session", () => ({
   resolveSession: jest.fn(),
 }));
+
+jest.mock("@/lib/prisma", () => {
+  const store = new Map<
+    string,
+    { username: string; count: number; windowStart: Date; lockedUntil: Date | null }
+  >();
+  return {
+    prisma: {
+      adminLoginFailure: {
+        findUnique: jest.fn(async ({ where }: { where: { username: string } }) =>
+          store.get(where.username) ?? null,
+        ),
+        upsert: jest.fn(async ({ where }: { where: { username: string } }) => {
+          const existing = store.get(where.username);
+          if (existing) return existing;
+          const row = {
+            username: where.username,
+            count: 0,
+            windowStart: new Date(0),
+            lockedUntil: null,
+          };
+          store.set(where.username, row);
+          return row;
+        }),
+        update: jest.fn(
+          async ({
+            where,
+            data,
+          }: {
+            where: { username: string };
+            data: { count: number; windowStart: Date; lockedUntil: Date | null };
+          }) => {
+            const row = store.get(where.username)!;
+            row.count = data.count;
+            row.windowStart = data.windowStart;
+            row.lockedUntil = data.lockedUntil;
+            return row;
+          },
+        ),
+        delete: jest.fn(async ({ where }: { where: { username: string } }) => {
+          const row = store.get(where.username) ?? null;
+          store.delete(where.username);
+          return row;
+        }),
+        deleteMany: jest.fn(async () => {
+          store.clear();
+          return { count: 0 };
+        }),
+      },
+    },
+  };
+});
 
 process.env.AUTH_SECRET = "test-auth-secret-for-admin-login";
 
@@ -40,9 +95,9 @@ async function configureAdminUi(): Promise<void> {
   process.env.ADMIN_UI_PASSWORD_HASH = await hash("correct-horse", 4);
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   jest.clearAllMocks();
-  __resetAdminUiRateLimitForTests();
+  await __resetAdminUiRateLimitForTests();
   delete process.env.ADMIN_UI_USERNAME;
   delete process.env.ADMIN_UI_PASSWORD_HASH;
 });

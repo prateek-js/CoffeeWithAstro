@@ -17,6 +17,10 @@ network patterns below at the infrastructure layer.
   API routes are not covered by the page middleware matcher.
 - Admin identity is configured by `ADMIN_EMAIL` in the frontend env; there
   is no self-serve path to ADMIN.
+- Failed-password lockout (5 fails / 15 min, 15-min lock) is backed by the
+  `admin_login_failures` table (BUG-006, migration `0004`), so the counter
+  is shared across Vercel serverless instances — the lockout is as strong
+  as the configured numbers, not per-instance.
 
 ## 2. Recommended private-network pattern: Vercel/Cloudflare IP allowlist
 

@@ -2,10 +2,70 @@
  * Unit tests for the admin-UI credential verification + session helpers
  * (Task 44): bcrypt hash match/mismatch, failed-attempt lockout,
  * fail-closed config errors, and admin-UI session token issue/verify.
+ *
+ * BUG-006: the failure counter is now DB-backed (`admin_login_failures`),
+ * so `@/lib/prisma` is mocked with a small in-memory stand-in that
+ * preserves the counter semantics (upsert, increment, window reset,
+ * lockout, delete).
  */
 process.env.AUTH_SECRET = "test-auth-secret-for-admin-ui";
 
 import { hash } from "bcryptjs";
+
+jest.mock("@/lib/prisma", () => {
+  type Row = {
+    username: string;
+    count: number;
+    windowStart: Date;
+    lockedUntil: Date | null;
+  };
+  const store = new Map<string, Row>();
+  return {
+    prisma: {
+      adminLoginFailure: {
+        findUnique: jest.fn(async ({ where }: { where: { username: string } }) =>
+          store.get(where.username) ?? null,
+        ),
+        upsert: jest.fn(async ({ where }: { where: { username: string } }) => {
+          const existing = store.get(where.username);
+          if (existing) return existing;
+          const row: Row = {
+            username: where.username,
+            count: 0,
+            windowStart: new Date(0),
+            lockedUntil: null,
+          };
+          store.set(where.username, row);
+          return row;
+        }),
+        update: jest.fn(
+          async ({
+            where,
+            data,
+          }: {
+            where: { username: string };
+            data: { count: number; windowStart: Date; lockedUntil: Date | null };
+          }) => {
+            const row = store.get(where.username)!;
+            row.count = data.count;
+            row.windowStart = data.windowStart;
+            row.lockedUntil = data.lockedUntil;
+            return row;
+          },
+        ),
+        delete: jest.fn(async ({ where }: { where: { username: string } }) => {
+          const row = store.get(where.username) ?? null;
+          store.delete(where.username);
+          return row;
+        }),
+        deleteMany: jest.fn(async () => {
+          store.clear();
+          return { count: store.size };
+        }),
+      },
+    },
+  };
+});
 
 import {
   __resetAdminUiRateLimitForTests,
@@ -23,8 +83,8 @@ async function configureAdminUi(): Promise<void> {
   process.env.ADMIN_UI_PASSWORD_HASH = await hash(PASSWORD, 4); // low cost for tests
 }
 
-beforeEach(() => {
-  __resetAdminUiRateLimitForTests();
+beforeEach(async () => {
+  await __resetAdminUiRateLimitForTests();
   delete process.env.ADMIN_UI_USERNAME;
   delete process.env.ADMIN_UI_PASSWORD_HASH;
   delete process.env.ADMIN_UI_SESSION_SECRET;

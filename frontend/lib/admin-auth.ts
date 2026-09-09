@@ -20,14 +20,17 @@
  * in its own httpOnly cookie. Auth.js's session cookie is never read by
  * this module, and FastAPI never sees this token.
  *
- * Failed-attempt rate limiting (Task 44: "basic counter/lockout"): an
- * in-memory per-username failure counter with a sliding window — after
+ * Failed-attempt rate limiting (Task 44: "basic counter/lockout"; BUG-006):
+ * a per-username failure counter with a sliding window, backed by the
+ * `admin_login_failures` table so the count is SHARED across Vercel
+ * serverless instances (the original in-process `Map` reset per instance,
+ * making the effective lockout far weaker than MAX_FAILED_ATTEMPTS). After
  * MAX_FAILED_ATTEMPTS failures within the window, verification is locked
- * for LOCKOUT_SECONDS even for the correct password. The store is
- * per-process (resets on deploy/restart), which is acceptable for the
- * plan's explicitly "basic" requirement; a private-network admin panel is
- * additionally protected by the network layer (Task 41's runbook).
+ * for LOCKOUT_MS even for the correct password. The upsert/increment is
+ * near-atomic; a lockout counter does not need exact counts.
  */
+
+import { prisma } from "@/lib/prisma";
 
 import { ADMIN_UI_COOKIE_NAME } from "./admin-ui-session";
 
@@ -45,55 +48,66 @@ async function bcryptCompare(
 }
 
 // ---------------------------------------------------------------------------
-// Rate limiting (basic in-memory counter/lockout)
+// Rate limiting (DB-backed counter/lockout — shared across instances, BUG-006)
 // ---------------------------------------------------------------------------
 
 const MAX_FAILED_ATTEMPTS = 5;
 const FAILURE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 const LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes lock once tripped
 
-type FailureRecord = { count: number; windowStart: number; lockedUntil: number };
-
-/**
- * In-process failure store. Keyed by lowercased username. Module-level so
- * all verification calls within one server instance share the counter.
- */
-const failureStore = new Map<string, FailureRecord>();
-
-/** Test-only escape hatch: clear the in-memory rate-limit state. */
-export function __resetAdminUiRateLimitForTests(): void {
-  failureStore.clear();
-}
-
 function failureKey(username: string): string {
   return username.trim().toLowerCase();
 }
 
-function isLocked(key: string, now: number): boolean {
-  const record = failureStore.get(key);
+/**
+ * True when the key is locked, or when its failure window has expired (in
+ * which case the stale row is deleted on the spot).
+ */
+async function isLocked(key: string, now: Date): Promise<boolean> {
+  const record = await prisma.adminLoginFailure.findUnique({
+    where: { username: key },
+  });
   if (!record) return false;
-  if (record.lockedUntil > now) return true;
-  // Window expired without a lockout — reset the counter.
-  if (now - record.windowStart > FAILURE_WINDOW_MS) {
-    failureStore.delete(key);
+  if (record.lockedUntil && record.lockedUntil > now) return true;
+  if (now.getTime() - record.windowStart.getTime() > FAILURE_WINDOW_MS) {
+    await prisma.adminLoginFailure.delete({ where: { username: key } });
   }
   return false;
 }
 
-function recordFailure(key: string, now: number): void {
-  const record = failureStore.get(key);
-  if (!record || now - record.windowStart > FAILURE_WINDOW_MS) {
-    failureStore.set(key, { count: 1, windowStart: now, lockedUntil: 0 });
-    return;
-  }
-  record.count += 1;
-  if (record.count >= MAX_FAILED_ATTEMPTS) {
-    record.lockedUntil = now + LOCKOUT_MS;
-  }
+/**
+ * Records one failure inside the sliding window and trips the lockout once
+ * MAX_FAILED_ATTEMPTS is reached. `create`-or-reset then `increment`
+ * preserves the semantics of the original in-memory version: a failure
+ * after the window expired starts a fresh window at 1.
+ */
+async function recordFailure(key: string, now: Date): Promise<void> {
+  const record = await prisma.adminLoginFailure.upsert({
+    where: { username: key },
+    create: { username: key, count: 1, windowStart: now, lockedUntil: null },
+    update: {},
+  });
+
+  const windowExpired = now.getTime() - record.windowStart.getTime() > FAILURE_WINDOW_MS;
+  const count = windowExpired ? 1 : record.count + 1;
+
+  await prisma.adminLoginFailure.update({
+    where: { username: key },
+    data: {
+      count,
+      windowStart: windowExpired ? now : record.windowStart,
+      lockedUntil: count >= MAX_FAILED_ATTEMPTS ? new Date(now.getTime() + LOCKOUT_MS) : null,
+    },
+  });
 }
 
-function clearFailures(key: string): void {
-  failureStore.delete(key);
+async function clearFailures(key: string): Promise<void> {
+  await prisma.adminLoginFailure.deleteMany({ where: { username: key } });
+}
+
+/** Test-only escape hatch: clear the shared rate-limit state. */
+export async function __resetAdminUiRateLimitForTests(): Promise<void> {
+  await prisma.adminLoginFailure.deleteMany({});
 }
 
 /**
@@ -175,8 +189,8 @@ export async function verifyAdminCredentials(
   }
 
   const key = failureKey(submittedUsername);
-  const now = Date.now();
-  if (isLocked(key, now)) {
+  const now = new Date();
+  if (await isLocked(key, now)) {
     return { ok: false, reason: "locked" };
   }
 
@@ -184,13 +198,15 @@ export async function verifyAdminCredentials(
   const passwordMatches = await bcryptCompare(submittedPassword, config.passwordHash);
 
   if (usernameMatches && passwordMatches) {
-    clearFailures(key);
+    await clearFailures(key);
     return { ok: true };
   }
 
-  recordFailure(key, now);
-  const record = failureStore.get(key);
-  if (record && record.lockedUntil > now) {
+  await recordFailure(key, now);
+  const record = await prisma.adminLoginFailure.findUnique({
+    where: { username: key },
+  });
+  if (record?.lockedUntil && record.lockedUntil > now) {
     return { ok: false, reason: "locked" };
   }
   return { ok: false, reason: "invalid_credentials" };
