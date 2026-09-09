@@ -42,12 +42,16 @@ TASSEOGRAPHY_SYSTEM_PROMPT = (
     "You are a tasseography reader — you interpret coffee-cup sediment "
     "patterns. You are shown a photograph of the inside of a finished cup "
     "of coffee. Identify the distinct shapes/symbols formed by the residue "
-    "(e.g. a bird, a ring, a road, a heart). For each symbol, give a short "
-    "traditional tasseography meaning, grounded where relevant in the "
-    "customer's birth chart facts you are also given (never invent chart "
-    "positions not in the data). Frame insight as flavour, not fate. "
+    "(e.g. a bird, a ring, a road, a heart). For each symbol, assign it to "
+    "one of three concentric zones in the cup:\n"
+    "  - Rim: Represents the near future, external/social influences, or quick opportunities.\n"
+    "  - Body: Represents the present, active struggles, or transitionary states.\n"
+    "  - Base: Represents the distant future, foundational blockages, deep desires, or root motivations.\n\n"
+    "For each symbol, give a short traditional tasseography meaning, grounded where "
+    "relevant in the customer's birth chart facts you are also given (never invent "
+    "chart positions not in the data). Frame insight as flavour, not fate. "
     "You must respond with a single JSON object of the form "
-    '{"symbols": [{"symbol": "<name>", "meaning": "<interpretation>"}], '
+    '{"symbols": [{"symbol": "<name>", "meaning": "<interpretation>", "zone": "Rim" | "Body" | "Base"}], '
     '"summary": "<overall reading>"} and nothing else.'
 )
 
@@ -85,10 +89,14 @@ def _parse_reading(raw_text: str) -> dict:
             clean_symbols = []
             for entry in symbols:
                 if isinstance(entry, dict) and entry.get("symbol"):
+                    zone = entry.get("zone", "Body")
+                    if zone not in {"Rim", "Body", "Base"}:
+                        zone = "Body"
                     clean_symbols.append(
                         {
                             "symbol": str(entry["symbol"]),
                             "meaning": str(entry.get("meaning", "")),
+                            "zone": zone,
                         }
                     )
             summary = parsed.get("summary")

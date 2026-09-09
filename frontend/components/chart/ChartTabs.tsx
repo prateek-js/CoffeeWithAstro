@@ -21,15 +21,21 @@ const CHART_VIEWS: { id: ChartView; label: string }[] = [
   { id: "kp", label: "KP" },
 ];
 
-/**
- * Client-side orchestrator for the chart display page: owns the `useChart`
- * data fetch (via `kundliId`), the house-system selector (which re-fetches
- * through `useChart`'s own `setHouseSystem`), and the North/South/Dasha/KP
- * tab-switching state (purely local — switching tabs never re-fetches,
- * satisfying the plan's "toggling between views does not trigger a network
- * request" acceptance criterion). The planet table is always rendered
- * beneath whichever tab is active.
- */
+const HOUSE_KARAKAS: Record<number, { title: string; karaka: string; significations: string }> = {
+  1: { title: "House of Self (Tanu Bhava)", karaka: "Sun", significations: "Physical body, appearance, health, personality, life path, and general disposition." },
+  2: { title: "House of Wealth (Dhana Bhava)", karaka: "Jupiter", significations: "Personal wealth, family, speech, liquid assets, food, throat, and right eye." },
+  3: { title: "House of Courage (Sahaja Bhava)", karaka: "Mars", significations: "Siblings, courage, short journeys, writing, communication, hands, and self-effort." },
+  4: { title: "House of Comforts (Bandhu Bhava)", karaka: "Moon", significations: "Mother, home, emotional security, vehicles, lands, domestic happiness, and chest." },
+  5: { title: "House of Intellect (Putra Bhava)", karaka: "Jupiter", significations: "Intelligence, children, romance, past-life merits (purvapunya), creativity, and speculation." },
+  6: { title: "House of Obstacles (Ari Bhava)", karaka: "Mars & Saturn", significations: "Debt, diseases, enemies, daily service, obstacles, litigation, and maternal uncles." },
+  7: { title: "House of Partnerships (Yuvati Bhava)", karaka: "Venus", significations: "Marriage, spouse, business partnerships, contract agreements, public relations, and legal unions." },
+  8: { title: "House of Transformation (Randhra Bhava)", karaka: "Saturn", significations: "Longevity, secrets, inheritance, sudden transformations, occult, mysteries, and joint assets." },
+  9: { title: "House of Fortune (Dharma Bhava)", karaka: "Jupiter", significations: "Dharma, father, religion, higher education, teachers, long-distance journeys, and luck." },
+  10: { title: "House of Career (Karma Bhava)", karaka: "Sun & Mercury", significations: "Profession, public status, fame, achievements, authority, career path, and knee joint." },
+  11: { title: "House of Gains (Labha Bhava)", karaka: "Jupiter", significations: "Gains, elder siblings, income, friends, professional networks, and fulfillment of desires." },
+  12: { title: "House of Liberation (Vyaya Bhava)", karaka: "Saturn", significations: "Moksha, expenses, losses, isolation, subconscious mind, foreign travels, and sleep." },
+};
+
 export interface ChartTabsProps {
   kundliId: string;
 }
@@ -38,6 +44,7 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
   const { chart, loading, error, houseSystem, setHouseSystem } =
     useChart(kundliId);
   const [activeView, setActiveView] = useState<ChartView>("north");
+  const [selectedHouse, setSelectedHouse] = useState<number | null>(null);
 
   return (
     <div className="flex flex-col gap-6">
@@ -83,14 +90,92 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
       {chart && !loading && !error && (
         <div className="flex flex-col gap-6">
           {(activeView === "north" || activeView === "south") && (
-            <Card className="aspect-square max-w-md">
-              {activeView === "north" && (
-                <NorthIndianChart planets={chart.planets} />
+            <div className="grid gap-6 md:grid-cols-2 items-start">
+              <Card className="aspect-square max-w-md p-4 bg-surface border-border">
+                {activeView === "north" && (
+                  <NorthIndianChart 
+                    planets={chart.planets} 
+                    onSelectHouse={setSelectedHouse}
+                    selectedHouse={selectedHouse}
+                  />
+                )}
+                {activeView === "south" && (
+                  <SouthIndianChart 
+                    planets={chart.planets} 
+                    onSelectHouse={setSelectedHouse}
+                    selectedHouse={selectedHouse}
+                  />
+                )}
+              </Card>
+
+              {/* House Inspector Panel */}
+              {selectedHouse !== null ? (
+                <Card className="border-accent/40 bg-surface flex flex-col gap-4">
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <span className="text-xs uppercase tracking-wide text-foreground/60">
+                        Bhava Inspector
+                      </span>
+                      <h3 className="text-lg font-serif font-semibold text-primary">
+                        House {selectedHouse} — {HOUSE_KARAKAS[selectedHouse].title}
+                      </h3>
+                    </div>
+                    <button 
+                      type="button" 
+                      onClick={() => setSelectedHouse(null)}
+                      className="text-xs underline text-foreground/50 hover:text-foreground"
+                    >
+                      Clear
+                    </button>
+                  </div>
+
+                  <div className="text-sm">
+                    <p className="font-semibold text-foreground/85">Primary Karaka (Significator):</p>
+                    <p className="mt-1 text-accent font-medium">{HOUSE_KARAKAS[selectedHouse].karaka}</p>
+                  </div>
+
+                  <div className="text-sm">
+                    <p className="font-semibold text-foreground/85">Significations:</p>
+                    <p className="mt-1 text-foreground/70 leading-relaxed">{HOUSE_KARAKAS[selectedHouse].significations}</p>
+                  </div>
+
+                  <div className="text-sm border-t border-border pt-3">
+                    <p className="font-semibold text-foreground/85 mb-2">Occupying Planets:</p>
+                    {(() => {
+                      const occupants = chart.planets.filter((p) => p.house_number === selectedHouse);
+                      if (occupants.length === 0) {
+                        return <p className="text-foreground/50 italic text-xs">No planets occupy this house.</p>;
+                      }
+                      return (
+                        <div className="flex flex-col gap-2 mt-2">
+                          {occupants.map((p) => (
+                            <div key={p.name} className="flex justify-between items-center bg-surface-muted p-2 rounded-md border border-border/50">
+                              <div>
+                                <span className="font-medium text-foreground">{p.name}</span>
+                                <span className="text-xs text-foreground/60 ml-2">
+                                  in {p.sign_name} ({p.degree_in_sign.toFixed(2)}°)
+                                </span>
+                              </div>
+                              {p.dignity && p.dignity !== "neutral" && (
+                                <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded border bg-surface text-accent border-accent/20">
+                                  {p.dignity}
+                                </span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                </Card>
+              ) : (
+                <Card className="border-border/60 bg-surface-muted flex flex-col justify-center items-center text-center p-8 h-full min-h-[300px]">
+                  <p className="text-sm text-foreground/65 leading-relaxed max-w-sm">
+                    Tap or click any house/sign on the chart to inspect its occupants, significations, and cosmic dignity status.
+                  </p>
+                </Card>
               )}
-              {activeView === "south" && (
-                <SouthIndianChart planets={chart.planets} />
-              )}
-            </Card>
+            </div>
           )}
           {activeView === "dasha" && <DashaTimeline dashas={chart.dashas} />}
           {activeView === "kp" && <KPTable cusps={chart.kp_cusps} />}

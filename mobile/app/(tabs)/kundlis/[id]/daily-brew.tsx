@@ -9,10 +9,12 @@ import {
   View,
 } from "react-native";
 
-import { getDailyBrew, type DailyBrewData } from "@/lib/api";
+import { getDailyBrew, getPanchang, type DailyBrewData, type PanchangData } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
 import { RoastProfileCardNative } from "@/components/daily-brew/RoastProfileCardNative";
+import { PanchangCardNative } from "@/components/daily-brew/PanchangCardNative";
+import { EnergyBarometersNative } from "@/components/daily-brew/EnergyBarometersNative";
 
 /**
  * Daily Brew screen (Task 39) — the native equivalent of the web Daily
@@ -33,6 +35,7 @@ export default function DailyBrewScreen() {
   const c = theme.colors;
 
   const [brew, setBrew] = useState<DailyBrewData | null>(null);
+  const [panchang, setPanchang] = useState<PanchangData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,7 +45,12 @@ export default function DailyBrewScreen() {
     if (!token || !id) return;
     setError(null);
     try {
-      setBrew(await getDailyBrew(token, id));
+      const [brewData, panchangData] = await Promise.all([
+        getDailyBrew(token, id),
+        getPanchang(token, id),
+      ]);
+      setBrew(brewData);
+      setPanchang(panchangData);
     } catch (err) {
       if (err instanceof Error && "status" in err) {
         const status = (err as { status: number }).status;
@@ -95,6 +103,29 @@ export default function DailyBrewScreen() {
             mahadashaLord={brew.mahadasha_lord}
             antardashaLord={brew.antardasha_lord}
           />
+
+          {panchang && (
+            <>
+              <PanchangCardNative
+                tithi={panchang.tithi}
+                tithiNum={panchang.tithi_num}
+                nakshatra={panchang.nakshatra}
+                nakshatraNum={panchang.nakshatra_num}
+                yoga={panchang.yoga}
+                yogaNum={panchang.yoga_num}
+                currentHora={panchang.current_hora}
+                horaStart={panchang.hora_start}
+                horaEnd={panchang.hora_end}
+              />
+
+              <EnergyBarometersNative
+                focus={panchang.energy_barometers.focus}
+                creativity={panchang.energy_barometers.creativity}
+                serenity={panchang.energy_barometers.serenity}
+                vitality={panchang.energy_barometers.vitality}
+              />
+            </>
+          )}
 
           {/* Hora + auspicious window facts — same data web's DailyBrewView
               renders below its hero card. */}

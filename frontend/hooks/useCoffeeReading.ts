@@ -5,6 +5,7 @@ import { useCallback, useState } from "react";
 export interface CoffeeSymbol {
   symbol: string;
   meaning: string;
+  zone?: "Rim" | "Body" | "Base";
 }
 
 export interface CoffeeQuotaState {

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { PredictionOutput } from "@/components/predictions/PredictionOutput";
 import { TokenPurchaseModal } from "@/components/subscription/TokenPurchaseModal";
 import { usePrediction } from "@/hooks/usePrediction";
+import { buttonVariants } from "@/components/ui/Button";
 
 /**
  * Client-side orchestrator for the Prediction Engine page (plan.md Task 33):
@@ -48,21 +49,26 @@ export function PredictionView({ kundliId }: PredictionViewProps) {
     <div data-spec-id="prediction-engine" data-spec-label="Prediction Engine" className="flex flex-col gap-6">
       <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
         <div className="flex flex-col gap-1">
-          <label htmlFor="prediction-category" className="text-sm font-medium">
+          <label className="text-sm font-medium mb-1">
             Category
           </label>
-          <select
-            id="prediction-category"
-            value={category}
-            onChange={(event) => setCategory(event.target.value)}
-            className="rounded-lg border border-black/10 bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent dark:border-white/15"
-          >
+          <div className="flex flex-wrap gap-2 mb-2" role="tablist">
             {PREDICTION_CATEGORIES.map((option) => (
-              <option key={option} value={option}>
+              <button
+                key={option}
+                type="button"
+                role="tab"
+                aria-selected={category === option}
+                onClick={() => setCategory(option)}
+                className={buttonVariants({
+                  variant: category === option ? "primary" : "outline",
+                  size: "sm",
+                })}
+              >
                 {option.charAt(0).toUpperCase() + option.slice(1)}
-              </option>
+              </button>
             ))}
-          </select>
+          </div>
         </div>
 
         <div className="flex flex-col gap-1">

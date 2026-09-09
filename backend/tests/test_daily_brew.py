@@ -580,3 +580,51 @@ class TestDailyBrewEndpoint:
             self._clear_overrides(app)
 
         assert response.status_code == 404
+
+    def test_panchang_success_path(self):
+        from app.main import app
+
+        kundli = self._make_kundli("k-a")
+        kundli.latitude = 28.6139
+        kundli.longitude = 77.2090
+        self._setup_overrides(app, kundli=kundli)
+
+        fake_chart = {
+            "planets": [
+                {"name": "Sun", "longitude": 120.0},
+                {"name": "Moon", "longitude": 240.0},
+                {"name": "Mercury", "longitude": 122.0},
+                {"name": "Venus", "longitude": 140.0},
+                {"name": "Mars", "longitude": 80.0},
+                {"name": "Saturn", "longitude": 300.0},
+            ],
+            "transit_planets": [
+                {"name": "Sun", "longitude": 122.0},
+                {"name": "Moon", "longitude": 245.0},
+                {"name": "Mercury", "longitude": 124.0},
+                {"name": "Venus", "longitude": 142.0},
+                {"name": "Mars", "longitude": 82.0},
+                {"name": "Saturn", "longitude": 302.0},
+            ]
+        }
+
+        try:
+            with patch(
+                "app.routers.daily_brew.generate_chart",
+                new_callable=AsyncMock,
+                return_value=fake_chart,
+            ):
+                client = TestClient(app, raise_server_exceptions=True)
+                response = client.get("/daily-brew/panchang?kundli_id=k-a&date=2026-09-07T12:00:00")
+        finally:
+            self._clear_overrides(app)
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["kundli_id"] == "k-a"
+        assert "tithi" in data
+        assert "nakshatra" in data
+        assert "yoga" in data
+        assert "energy_barometers" in data
+        assert data["energy_barometers"]["focus"] >= 0
+        assert data["energy_barometers"]["creativity"] >= 0

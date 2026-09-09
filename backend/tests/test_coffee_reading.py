@@ -261,8 +261,8 @@ class TestSuccessfulReading:
         data = response.json()
         assert data["summary"] == "An uplifting cup."
         assert data["symbols"] == [
-            {"symbol": "bird", "meaning": "news is coming"},
-            {"symbol": "ring", "meaning": "a commitment"},
+            {"symbol": "bird", "meaning": "news is coming", "zone": "Body"},
+            {"symbol": "ring", "meaning": "a commitment", "zone": "Body"},
         ]
         assert data["free_questions_remaining"] == 7
         assert data["token_balance"] == 42
@@ -379,4 +379,4 @@ class TestGracefulDegradation:
             '{"symbols": [{"meaning": "no name"}, "junk", '
             '{"symbol": "heart", "meaning": "love"}], "summary": "s"}'
         )
-        assert parsed["symbols"] == [{"symbol": "heart", "meaning": "love"}]
+        assert parsed["symbols"] == [{"symbol": "heart", "meaning": "love", "zone": "Body"}]

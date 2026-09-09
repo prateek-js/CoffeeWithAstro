@@ -19,6 +19,12 @@ export interface PredictionData {
   engine: "premium_thinking" | "free_lite";
   free_questions_remaining: number;
   token_balance: number;
+  sade_sati?: {
+    status: string;
+    phase: string;
+    house_from_moon: number;
+    narrative: string;
+  };
 }
 
 export type PredictionOutcome =

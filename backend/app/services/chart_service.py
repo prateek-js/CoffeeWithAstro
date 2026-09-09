@@ -35,6 +35,7 @@ from app.astro.kp import (
     compute_kp_significators,
 )
 from app.services.geocoding import geocode_place
+from app.astro.dignity import compute_dignity
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +49,7 @@ logger = logging.getLogger(__name__)
 
 def _planet_data_to_dict(planet) -> Dict[str, Any]:
     """Convert a PlanetData dataclass instance to a plain dict."""
+    dignity = compute_dignity(planet.name, planet.sign_index, planet.degree_in_sign)
     return {
         "planet_id": planet.planet_id,
         "name": planet.name,
@@ -60,6 +62,7 @@ def _planet_data_to_dict(planet) -> Dict[str, Any]:
         "pada": planet.pada,
         "retrograde": planet.retrograde,
         "speed": planet.speed,
+        "dignity": dignity,
     }
 
 

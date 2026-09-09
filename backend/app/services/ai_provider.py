@@ -49,7 +49,7 @@ _CANNED_VISION = (
     + json.dumps(
         {
             "fallback": True,
-            "symbols": [{"symbol": "unrecognized residue", "meaning": "pending analysis"}],
+            "symbols": [{"symbol": "unrecognized residue", "meaning": "pending analysis", "zone": "Body"}],
             "summary": "Vision analysis unavailable locally (no AI provider configured).",
         }
     )

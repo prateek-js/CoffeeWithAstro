@@ -36,3 +36,25 @@ class DailyBrewResponse(BaseModel):
     auspicious_window_start: datetime
     auspicious_window_end: datetime
     auspicious_window_is_current: bool
+
+
+class EnergyBarometers(BaseModel):
+    focus: int
+    creativity: int
+    serenity: int
+    vitality: int
+
+
+class PanchangResponse(BaseModel):
+    kundli_id: str
+    date: datetime
+    tithi: str
+    tithi_num: int
+    nakshatra: str
+    nakshatra_num: int
+    yoga: str
+    yoga_num: int
+    current_hora: str
+    hora_start: datetime
+    hora_end: datetime
+    energy_barometers: EnergyBarometers

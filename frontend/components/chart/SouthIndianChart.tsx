@@ -6,15 +6,7 @@ import {
 
 /**
  * South Indian style birth chart: a fixed 4x4 grid where each cell is
- * permanently assigned to one zodiac sign (Aries always sits in row 0,
- * column 1, per the plan's "top-left cell 2,1" wording) — signs stay put,
- * planets (and the Ascendant marker) move between cells as the chart
- * changes. The center 2x2 sub-grid is unused, matching the traditional
- * chart's blank middle.
- *
- * Drawn as a 400x400 viewBox with 100-unit cells. Cells are addressed by
- * `sign_index` (0 = Aries ... 11 = Pisces, matching `SIGN_NAMES`), not by
- * house number — this is what distinguishes it from `NorthIndianChart`.
+ * permanently assigned to one zodiac sign.
  */
 
 interface SignCellPosition {
@@ -23,7 +15,6 @@ interface SignCellPosition {
   col: number;
 }
 
-// Clockwise from Aries (row 0, col 1) through Pisces (row 0, col 0).
 const SIGN_CELL_POSITIONS: SignCellPosition[] = [
   { signIndex: 0, row: 0, col: 1 }, // Aries
   { signIndex: 1, row: 0, col: 2 }, // Taurus
@@ -56,17 +47,23 @@ function groupPlanetsBySign(
 
 export interface SouthIndianChartProps {
   planets: ChartPlanet[];
+  onSelectHouse?: (houseNumber: number) => void;
+  selectedHouse?: number | null;
 }
 
-export function SouthIndianChart({ planets }: SouthIndianChartProps) {
+export function SouthIndianChart({ planets, onSelectHouse, selectedHouse }: SouthIndianChartProps) {
   const planetsBySign = groupPlanetsBySign(planets);
+
+  // Find the Ascendant's sign index to map signs to houses
+  const ascendantPlanet = planets.find((p) => p.name === "Ascendant");
+  const ascSignIndex = ascendantPlanet ? ascendantPlanet.sign_index : 0;
 
   return (
     <svg
       viewBox="0 0 400 400"
       role="img"
       aria-label="South Indian birth chart"
-      className="h-full w-full"
+      className="h-full w-full select-none"
       data-testid="south-indian-chart"
     >
       {/* Outer square */}
@@ -122,16 +119,33 @@ export function SouthIndianChart({ planets }: SouthIndianChartProps) {
         const signPlanets = planetsBySign.get(cell.signIndex) ?? [];
         const centerX = cell.col * CELL_SIZE + CELL_SIZE / 2;
         const centerY = cell.row * CELL_SIZE + CELL_SIZE / 2;
+
+        // Calculate house number for this sign cell
+        const houseNumber = ((cell.signIndex - ascSignIndex + 12) % 12) + 1;
+        const isSelected = selectedHouse === houseNumber;
+
         return (
           <g
             key={cell.signIndex}
             data-testid={`south-sign-${cell.signIndex}`}
+            onClick={() => onSelectHouse?.(houseNumber)}
           >
+            {/* Click hotspot and highlight overlay */}
+            <rect
+              x={cell.col * CELL_SIZE}
+              y={cell.row * CELL_SIZE}
+              width={CELL_SIZE}
+              height={CELL_SIZE}
+              fill={isSelected ? "currentColor" : "transparent"}
+              opacity={isSelected ? 0.12 : undefined}
+              className="hover:fill-primary/5 transition-colors cursor-pointer"
+            />
+
             <text
               x={centerX}
               y={centerY - 30}
               textAnchor="middle"
-              className="fill-current text-[7px] opacity-50"
+              className="fill-current text-[7px] opacity-50 pointer-events-none"
             >
               {SIGN_NAMES[cell.signIndex]}
             </text>
@@ -141,7 +155,7 @@ export function SouthIndianChart({ planets }: SouthIndianChartProps) {
                 x={centerX}
                 y={centerY - 10 + index * 9}
                 textAnchor="middle"
-                className="fill-current text-[9px] font-medium"
+                className="fill-current text-[9px] font-medium pointer-events-none"
                 data-testid={`planet-${planet.name}`}
               >
                 {planetAbbreviation(planet.name)}

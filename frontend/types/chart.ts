@@ -25,6 +25,7 @@ export interface RawChartPlanet {
   pada: number;
   retrograde: boolean;
   speed: number;
+  dignity?: string;
 }
 
 /**

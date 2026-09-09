@@ -14,6 +14,13 @@ from app.services.prediction_service import (
 from app.services.transit_forecast import IngressEvent
 
 
+class SadeSatiAnalysis(BaseModel):
+    status: str
+    phase: str
+    house_from_moon: int
+    narrative: str
+
+
 class PredictionRequest(BaseModel):
     """Request for POST /prediction."""
 
@@ -38,3 +45,4 @@ class PredictionResponse(BaseModel):
     engine: Literal[ENGINE_PREMIUM_THINKING, ENGINE_FREE_LITE]
     free_questions_remaining: int
     token_balance: int
+    sade_sati: Optional[SadeSatiAnalysis] = None

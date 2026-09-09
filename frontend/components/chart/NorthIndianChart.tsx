@@ -4,13 +4,6 @@ import { planetAbbreviation, type ChartPlanet } from "@/types/chart";
  * North Indian style birth chart: a fixed 12-house diamond layout where
  * house 1 (Lagna) always occupies the top cell and the remaining houses
  * follow clockwise — signs move, houses stay put.
- *
- * Drawn as a 3x3 outer grid (300x300 viewBox, 100-unit cells) whose four
- * corner cells are each split by a diagonal into two triangular houses,
- * and whose four edge-middle cells each hold a single house — the
- * "3x3 outer grid with corner triangles" layout called for in the plan.
- * The center cell is left empty, matching the traditional chart's blank
- * middle.
  */
 
 interface HousePosition {
@@ -19,9 +12,6 @@ interface HousePosition {
   labelY: number;
 }
 
-// Clockwise from house 1 (top-middle). See the component's implementation
-// notes for how each centroid was derived from the 3x3 grid + corner
-// diagonals below.
 const HOUSE_POSITIONS: HousePosition[] = [
   { number: 1, labelX: 150, labelY: 50 },
   { number: 2, labelX: 233, labelY: 33 },
@@ -49,11 +39,37 @@ function groupPlanetsByHouse(
   return grouped;
 }
 
-export interface NorthIndianChartProps {
-  planets: ChartPlanet[];
+function renderHotspot(houseNumber: number, selected: boolean) {
+  const commonProps = {
+    fill: selected ? "currentColor" : "transparent",
+    opacity: selected ? 0.12 : undefined,
+    className: "hover:fill-primary/5 transition-colors cursor-pointer",
+  };
+
+  switch (houseNumber) {
+    case 1: return <rect x={100} y={0} width={100} height={100} {...commonProps} />;
+    case 2: return <polygon points="200,0 300,0 200,100" {...commonProps} />;
+    case 3: return <polygon points="300,0 300,100 200,100" {...commonProps} />;
+    case 4: return <rect x={200} y={100} width={100} height={100} {...commonProps} />;
+    case 5: return <polygon points="200,200 300,200 300,300" {...commonProps} />;
+    case 6: return <polygon points="200,200 200,300 300,300" {...commonProps} />;
+    case 7: return <rect x={100} y={200} width={100} height={100} {...commonProps} />;
+    case 8: return <polygon points="100,200 100,300 0,300" {...commonProps} />;
+    case 9: return <polygon points="100,200 0,200 0,300" {...commonProps} />;
+    case 10: return <rect x={0} y={100} width={100} height={100} {...commonProps} />;
+    case 11: return <polygon points="0,0 100,100 0,100" {...commonProps} />;
+    case 12: return <polygon points="0,0 100,0 100,100" {...commonProps} />;
+    default: return null;
+  }
 }
 
-export function NorthIndianChart({ planets }: NorthIndianChartProps) {
+export interface NorthIndianChartProps {
+  planets: ChartPlanet[];
+  onSelectHouse?: (houseNumber: number) => void;
+  selectedHouse?: number | null;
+}
+
+export function NorthIndianChart({ planets, onSelectHouse, selectedHouse }: NorthIndianChartProps) {
   const planetsByHouse = groupPlanetsByHouse(planets);
 
   return (
@@ -61,7 +77,7 @@ export function NorthIndianChart({ planets }: NorthIndianChartProps) {
       viewBox="0 0 300 300"
       role="img"
       aria-label="North Indian birth chart"
-      className="h-full w-full"
+      className="h-full w-full select-none"
       data-testid="north-indian-chart"
     >
       {/* Outer square + 3x3 grid lines */}
@@ -87,13 +103,22 @@ export function NorthIndianChart({ planets }: NorthIndianChartProps) {
 
       {HOUSE_POSITIONS.map((house) => {
         const housePlanets = planetsByHouse.get(house.number) ?? [];
+        const isSelected = selectedHouse === house.number;
+        
         return (
-          <g key={house.number} data-testid={`north-house-${house.number}`}>
+          <g 
+            key={house.number} 
+            data-testid={`north-house-${house.number}`}
+            onClick={() => onSelectHouse?.(house.number)}
+          >
+            {/* Click hotspot and highlight overlay */}
+            {renderHotspot(house.number, isSelected)}
+
             <text
               x={house.labelX}
               y={house.labelY - 10}
               textAnchor="middle"
-              className="fill-current text-[7px] opacity-50"
+              className="fill-current text-[7px] opacity-50 pointer-events-none"
             >
               {house.number}
             </text>
@@ -103,7 +128,7 @@ export function NorthIndianChart({ planets }: NorthIndianChartProps) {
                 x={house.labelX}
                 y={house.labelY + index * 9}
                 textAnchor="middle"
-                className="fill-current text-[9px] font-medium"
+                className="fill-current text-[9px] font-medium pointer-events-none"
                 data-testid={`planet-${planet.name}`}
               >
                 {planetAbbreviation(planet.name)}

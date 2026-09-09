@@ -25,6 +25,57 @@ export interface PredictionOutputProps {
 }
 
 export function PredictionOutput({ result }: PredictionOutputProps) {
+  const renderSadeSati = () => {
+    if (!result.sade_sati) return null;
+    const { status, phase, house_from_moon, narrative } = result.sade_sati;
+
+    let bgClass = "bg-surface border-border";
+    let textClass = "text-foreground";
+    let title = "Saturn Transit Analysis";
+
+    if (status === "sade_sati") {
+      bgClass = "bg-amber-500/5 border-amber-500/30";
+      textClass = "text-amber-500";
+      title = "Active Sade Sati Transit (7.5 Years)";
+    } else if (status === "dhaiya") {
+      bgClass = "bg-purple-500/5 border-purple-500/30";
+      textClass = "text-purple-400";
+      title = "Active Shani Dhaiya Transit (2.5 Years)";
+    } else {
+      bgClass = "bg-emerald-500/5 border-emerald-500/20";
+      textClass = "text-emerald-500";
+      title = "Sade Sati & Dhaiya Inactive";
+    }
+
+    return (
+      <div className={`rounded-lg border p-4 flex flex-col gap-2 ${bgClass}`}>
+        <div className="flex justify-between items-start gap-4">
+          <div>
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-foreground/50">
+              Saturn Transit Weather
+            </span>
+            <h3 className="text-base font-serif font-semibold mt-0.5">
+              {title}
+            </h3>
+          </div>
+          <span className={`text-[10px] uppercase font-mono px-2 py-0.5 rounded border bg-surface whitespace-nowrap ${textClass} border-current/20`}>
+            {status === "neutral" ? "Clear" : phase}
+          </span>
+        </div>
+
+        <p className="text-xs text-foreground/80 leading-relaxed mt-1">
+          {narrative}
+        </p>
+
+        {status !== "neutral" && (
+          <div className="text-[10px] text-foreground/50 font-light mt-1 border-t border-border/30 pt-2">
+            Saturn is currently transiting the {house_from_moon}th house relative to your Natal Moon.
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
@@ -63,6 +114,8 @@ export function PredictionOutput({ result }: PredictionOutputProps) {
           ))}
         </ul>
       )}
+
+      {renderSadeSati()}
 
       <div className="flex flex-col gap-2">
         <h3 className="text-sm font-semibold">Upcoming transits (next 12 months)</h3>

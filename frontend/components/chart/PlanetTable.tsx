@@ -12,6 +12,34 @@ export interface PlanetTableProps {
 }
 
 export function PlanetTable({ planets }: PlanetTableProps) {
+  const getDignityBadge = (dignity?: string) => {
+    if (!dignity || dignity === "neutral") return null;
+    
+    let colorClasses = "";
+    switch (dignity) {
+      case "exalted":
+        colorClasses = "bg-red-500/10 text-red-500 border-red-500/20";
+        break;
+      case "debilitated":
+        colorClasses = "bg-slate-500/10 text-slate-400 border-slate-500/20";
+        break;
+      case "moolatrikona":
+        colorClasses = "bg-purple-500/10 text-purple-400 border-purple-500/20";
+        break;
+      case "own":
+        colorClasses = "bg-amber-500/10 text-amber-500 border-amber-500/20";
+        break;
+      default:
+        return null;
+    }
+    
+    return (
+      <span className={`inline-block rounded-full border px-2 py-0.5 text-xs font-medium capitalize ${colorClasses}`}>
+        {dignity}
+      </span>
+    );
+  };
+
   return (
     <Card className="overflow-x-auto p-0">
       <table className="w-full text-left text-sm" data-testid="planet-table">
@@ -23,6 +51,7 @@ export function PlanetTable({ planets }: PlanetTableProps) {
             <th className="px-4 py-2 font-medium">Nakshatra</th>
             <th className="px-4 py-2 font-medium">Pada</th>
             <th className="px-4 py-2 font-medium">Retrograde</th>
+            <th className="px-4 py-2 font-medium">Dignity</th>
           </tr>
         </thead>
         <tbody>
@@ -38,6 +67,7 @@ export function PlanetTable({ planets }: PlanetTableProps) {
               <td className="px-4 py-2">{planet.nakshatra_name}</td>
               <td className="px-4 py-2">{planet.pada}</td>
               <td className="px-4 py-2">{planet.retrograde ? "Yes" : "No"}</td>
+              <td className="px-4 py-2">{getDignityBadge(planet.dignity)}</td>
             </tr>
           ))}
         </tbody>

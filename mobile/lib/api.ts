@@ -253,6 +253,34 @@ export function getDailyBrew(token: string, kundliId: string): Promise<DailyBrew
   return requestJson<DailyBrewData>(`${FASTAPI_URL}/daily-brew/${kundliId}`, token);
 }
 
+export interface PanchangData {
+  kundli_id: string;
+  date: string;
+  tithi: string;
+  tithi_num: number;
+  nakshatra: string;
+  nakshatra_num: number;
+  yoga: string;
+  yoga_num: number;
+  current_hora: string;
+  hora_start: string;
+  hora_end: string;
+  energy_barometers: {
+    focus: number;
+    creativity: number;
+    serenity: number;
+    vitality: number;
+  };
+}
+
+export function getPanchang(token: string, kundliId: string, date?: string): Promise<PanchangData> {
+  let url = `${FASTAPI_URL}/daily-brew/panchang?kundli_id=${kundliId}`;
+  if (date) {
+    url += `&date=${encodeURIComponent(date)}`;
+  }
+  return requestJson<PanchangData>(url, token);
+}
+
 /**
  * POST /synastry — Task 27's Ashta Koota (Guna Milan) computation between
  * two of the caller's own kundlis (`{kundli_id_a, kundli_id_b}`), matching

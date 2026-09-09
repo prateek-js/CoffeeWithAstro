@@ -1,8 +1,11 @@
 "use client";
 
 import { RoastProfileCard } from "@/components/daily-brew/RoastProfileCard";
+import { PanchangCard } from "@/components/daily-brew/PanchangCard";
+import { EnergyBarometers } from "@/components/daily-brew/EnergyBarometers";
 import { Card } from "@/components/ui/Card";
 import { useDailyBrew } from "@/hooks/useDailyBrew";
+import { usePanchang } from "@/hooks/usePanchang";
 
 /**
  * Client-side orchestrator for the Daily Brew page (plan.md Task 29): owns
@@ -29,14 +32,18 @@ function formatTime(iso: string): string {
 }
 
 export function DailyBrewView({ kundliId }: DailyBrewViewProps) {
-  const { brew, loading, error } = useDailyBrew(kundliId);
+  const { brew, loading: brewLoading, error: brewError } = useDailyBrew(kundliId);
+  const { panchang, loading: panchangLoading, error: panchangError } = usePanchang(kundliId);
+
+  const loading = brewLoading || panchangLoading;
+  const error = brewError || panchangError;
 
   return (
     <div data-spec-id="daily-brew" data-spec-label="Daily Brew" className="flex flex-col gap-6">
-      {loading && <p className="text-sm text-foreground/70">Brewing today&rsquo;s profile…</p>}
+      {loading && <p className="text-sm text-foreground/70">Brewing today&rsquo;s profile and cosmic panchang…</p>}
       {error && <p className="text-sm text-danger">{error}</p>}
 
-      {brew && !loading && !error && (
+      {!loading && !error && brew && panchang && (
         <div className="flex flex-col gap-6">
           <RoastProfileCard
             sunSign={brew.sun_sign}
@@ -47,6 +54,25 @@ export function DailyBrewView({ kundliId }: DailyBrewViewProps) {
             planetaryGovernor={brew.planetary_governor}
             mahadashaLord={brew.mahadasha_lord}
             antardashaLord={brew.antardasha_lord}
+          />
+
+          <PanchangCard
+            tithi={panchang.tithi}
+            tithiNum={panchang.tithi_num}
+            nakshatra={panchang.nakshatra}
+            nakshatraNum={panchang.nakshatra_num}
+            yoga={panchang.yoga}
+            yogaNum={panchang.yoga_num}
+            currentHora={panchang.current_hora}
+            horaStart={panchang.hora_start}
+            horaEnd={panchang.hora_end}
+          />
+
+          <EnergyBarometers
+            focus={panchang.energy_barometers.focus}
+            creativity={panchang.energy_barometers.creativity}
+            serenity={panchang.energy_barometers.serenity}
+            vitality={panchang.energy_barometers.vitality}
           />
 
           <Card>

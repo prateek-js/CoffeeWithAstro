@@ -3,7 +3,7 @@ Pydantic schemas for the Coffee Cup Reader API (POST /coffee-reading).
 """
 from __future__ import annotations
 
-from typing import List
+from typing import List, Literal
 
 from pydantic import BaseModel, Field
 
@@ -13,6 +13,7 @@ class SymbolReading(BaseModel):
 
     symbol: str
     meaning: str
+    zone: Literal["Rim", "Body", "Base"]
 
 
 class CoffeeReadingResponse(BaseModel):
