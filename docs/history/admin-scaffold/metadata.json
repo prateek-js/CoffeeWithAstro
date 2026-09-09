@@ -1,0 +1,6 @@
+{
+  "name": "CoffeeWithAstro",
+  "description": "Admin UI for CoffeeWithAstro: Astrological Rule Builder and Deployment Hub for backend, web, and mobile modules.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
