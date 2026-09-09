@@ -14,6 +14,7 @@
 | [`docs/ui-features-web.md`](ui-features-web.md) | Brief inventory of every Next.js web surface | When designing/building web UI |
 | [`docs/ui-features-mobile.md`](ui-features-mobile.md) | Brief inventory of every Expo mobile surface | When designing/building mobile UI |
 | [`docs/admin-runbook.md`](admin-runbook.md) | Admin panel: auth layers + network-exposure patterns (Vercel Firewall / Cloudflare / nginx) | Ops changes to `/admin` |
+| [`docs/history/`](history/) | Archived `.polaris/` build record + admin-scaffold prototype | Only when auditing the original build or mining admin-UX design ideas |
 | [`docs/gcp-migration.md`](gcp-migration.md) | Contingency plan for moving off Vercel/Railway | Only if migration is on the table |
 | [`docs/n8n-workflows.json`](n8n-workflows.json) | n8n automation workflow export | Reference only |
 
@@ -41,6 +42,9 @@
   finished and deployed; all feature work now runs through
   `docs/tasks.md`. Not referenced by any live code. Safe to ignore unless
   auditing how the original build was executed.
+- `docs/history/admin-scaffold/` — archived design scaffold from an AI
+  Studio prototype, kept as design inspiration for the admin UX. Not
+  built, deployed, or referenced by any live code; do not develop here.
 
 ## Conventions
 
