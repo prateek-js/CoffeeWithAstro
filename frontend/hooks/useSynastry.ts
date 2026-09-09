@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import type { DualBlendData } from "@/components/synastry/DualBlend";
 import type { SynastryFactor } from "@/components/synastry/GunaBreakdown";
 import type { PartnerSelectorOption } from "@/components/synastry/PartnerSelector";
 
@@ -14,6 +15,7 @@ export interface SynastryData {
   total_score: number;
   max_score: number;
   percentage: number;
+  dual_blend?: DualBlendData | null;
 }
 
 interface UseSynastryResult {

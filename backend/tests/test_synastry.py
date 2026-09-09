@@ -27,6 +27,7 @@ from app.astro.synastry import (
     SynastryResult,
     compute_ashta_koota,
 )
+from app.services.synastry_blend import compute_dual_blend
 
 
 def moon(nakshatra_index: int, sign_index: int, pada: int = 1) -> dict:
@@ -450,6 +451,15 @@ class TestSynastryEndpoint:
         m = moon(nakshatra_index, sign_index)
         return {"kundli_id": kundli_id, "planets": [m]}
 
+    def _sun_moon_chart(self, nakshatra_index: int, sign_index: int, sun_sign: str, kundli_id: str):
+        m = moon(nakshatra_index, sign_index)
+        sun = {
+            "name": "Sun",
+            "sign_index": SIGN_NAMES.index(sun_sign),
+            "sign_name": sun_sign,
+        }
+        return {"kundli_id": kundli_id, "planets": [sun, m]}
+
     def test_missing_kundli_a_returns_404(self):
         from app.main import app
 
@@ -521,8 +531,8 @@ class TestSynastryEndpoint:
         self._setup_overrides(app, kundlis=kundlis)
 
         charts = {
-            "k-a": self._moon_chart(0, 0, "k-a"),   # Ashwini, Aries
-            "k-b": self._moon_chart(1, 0, "k-b"),   # Bharani, Aries
+            "k-a": self._sun_moon_chart(0, 0, "Leo", "k-a"),   # Ashwini, Aries; Sun Leo
+            "k-b": self._moon_chart(1, 0, "k-b"),              # Bharani, Aries
         }
 
         try:
@@ -563,6 +573,15 @@ class TestSynastryEndpoint:
         assert data["moon_a"]["nakshatra_name"] == "Ashwini"
         assert data["moon_b"]["nakshatra_name"] == "Bharani"
 
+        # TASK-006: dual blend present — bean from A's Sun (Leo), roast from
+        # B's Moon (Aries). Leo (4) -> Aries (0) is delta 8, a trine.
+        assert data["dual_blend"] == {
+            "bean_archetype": "Sun-Kissed Full Roast",
+            "bean_flavor_notes": ["golden honey", "roasted almond", "orange blossom"],
+            "roast_style": "Quick-Fire Medium",
+            "combined_note": compute_dual_blend("Leo", "Aries").combined_note,
+        }
+
     def test_success_path_resolves_via_chart_service(self):
         """generate_chart must be called for BOTH kundlis (AC4 consistency)."""
         from app.main import app
@@ -589,3 +608,66 @@ class TestSynastryEndpoint:
         assert mock_generate.await_count == 2
         called_ids = {call.kwargs["kundli_id"] for call in mock_generate.await_args_list}
         assert called_ids == {"k-a", "k-b"}
+
+    def test_dual_blend_absent_when_sun_missing(self):
+        """A chart with no Sun degrades to dual_blend=None; score still returns."""
+        from app.main import app
+
+        kundlis = [self._make_kundli("k-a"), self._make_kundli("k-b")]
+        self._setup_overrides(app, kundlis=kundlis)
+
+        charts = {
+            "k-a": self._moon_chart(0, 0, "k-a"),  # Aries Moon, no Sun
+            "k-b": self._moon_chart(1, 0, "k-b"),
+        }
+
+        try:
+            with patch(
+                "app.routers.synastry.generate_chart",
+                new_callable=AsyncMock,
+                side_effect=lambda *, kundli_id, house_system, transit_date, db: charts[kundli_id],
+            ):
+                client = TestClient(app, raise_server_exceptions=False)
+                response = client.post(
+                    "/synastry",
+                    json={"kundli_id_a": "k-a", "kundli_id_b": "k-b"},
+                )
+        finally:
+            self._clear_overrides(app)
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["dual_blend"] is None
+        assert data["total_score"] == 33.0
+
+    def test_dual_blend_bean_side_follows_a_roast_side_follows_b(self):
+        """Swapping the partners must swap which table feeds which side."""
+        from app.main import app
+
+        kundlis = [self._make_kundli("k-a"), self._make_kundli("k-b")]
+        self._setup_overrides(app, kundlis=kundlis)
+
+        # A: Sun Scorpio; B: Moon Pisces.
+        charts = {
+            "k-a": self._sun_moon_chart(0, 7, "Scorpio", "k-a"),
+            "k-b": self._moon_chart(0, 11, "k-b"),  # Pisces Moon
+        }
+
+        try:
+            with patch(
+                "app.routers.synastry.generate_chart",
+                new_callable=AsyncMock,
+                side_effect=lambda *, kundli_id, house_system, transit_date, db: charts[kundli_id],
+            ):
+                client = TestClient(app, raise_server_exceptions=False)
+                response = client.post(
+                    "/synastry",
+                    json={"kundli_id_a": "k-a", "kundli_id_b": "k-b"},
+                )
+        finally:
+            self._clear_overrides(app)
+
+        assert response.status_code == 200
+        blend = response.json()["dual_blend"]
+        assert blend["bean_archetype"] == "Intense Dark Roast"  # Scorpio Sun
+        assert blend["roast_style"] == "Misty Filter Soft"      # Pisces Moon

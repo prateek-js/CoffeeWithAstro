@@ -15,8 +15,8 @@
 > - IDs are `TASK-###`, assigned sequentially; never reuse an ID, even for a
 >   reworked task — supersede the old one instead.
 >
-> Last updated: 2026-09-09 (TASK-010 completed — AI Dream Interpreter
-> (Swapna Prasna), backend + web + mobile)
+> Last updated: 2026-09-09 (TASK-006 completed — Synastry "Dual Blend"
+> coffee synthesis, backend + web + mobile)
 
 ---
 
@@ -331,52 +331,6 @@ card with phase and remedy.
 
 ---
 
-### TASK-006 — Synastry: "Dual Blend" coffee synthesis output
-
-**Added:** 2026-09-07 · **Priority:** low · **Scope:** web + mobile.
-
-**What to build:**
-
-`ui-design.md` Module 5 (`/synastry`). The full 8-factor, 36-point Ashta
-Koota engine and the dual-profile switcher already ship
-(`backend/app/astro/synastry.py::compute_ashta_koota`, `frontend/
-components/synastry/PartnerSelector.tsx`) — the one missing piece is the
-spec's "Dual Blend" coffee-pairing synthesis (blending partner A's
-solar-bean profile with partner B's lunar-roast profile into one recipe).
-
-1. **Backend** — new function, e.g. in `backend/app/services/
-   daily_brew_service.py` or a small new `synastry_blend.py`: given both
-   partners' Sun sign (for the "bean" side, reusing the existing roast
-   table) and Moon sign (for the "roast" side — needs a parallel Moon-sign
-   → roast-style table, likely simpler/smaller than the Sun table), produce
-   a single blended recipe (bean origin from A, roast style from B, a
-   combined flavor note). Expose via the existing synastry response
-   (`backend/app/schemas/synastry.py` — add a `dual_blend` field) so it's
-   one request, not a second round trip.
-2. **Web/mobile UI** — a "Dual Blend" card in
-   `frontend/components/synastry/` (mobile: `mobile/components/synastry/`)
-   shown alongside the existing `GunaBreakdown.tsx` /
-   `GunaBreakdownNative.tsx`, showing both partners' contribution and the
-   resulting blended recipe.
-
-**Acceptance Criteria:**
-- [ ] `dual_blend` present in the synastry API response whenever both
-      partners are selected.
-- [ ] Card renders both partners' source profile (bean from A / roast from
-      B) and the combined recipe, token-styled, both themes.
-- [ ] `cd frontend && npx jest && npx tsc --noEmit`; backend:
-      `cd backend && .venv/bin/pytest`. No new dependencies.
-
-**Done when:** selecting two kundlis in the synastry view (web + mobile)
-shows the existing Guna score plus a new Dual Blend recipe card.
-
-**Decisions needed:**
-- The Moon-sign → roast-style table doesn't exist yet and isn't specified
-  — needs a product pass (can mirror the tone of the existing Sun-sign
-  table in `daily_brew_service.py`).
-
----
-
 ### TASK-007 — Barista Astro: persona modes + voice narration
 
 **Added:** 2026-09-07 · **Priority:** low · **Scope:** web + mobile.
@@ -609,6 +563,31 @@ dream add-on; record as a future ledger item if wanted.
 ---
 
 ## Completed
+
+### TASK-006 — Synastry: "Dual Blend" coffee synthesis output
+
+**Added:** 2026-09-07 · **Priority:** low · **Scope:** web + mobile ·
+**Completed:** 2026-09-09.
+
+**Resolution:** shipped end-to-end. The unspecified Moon-sign → roast-style
+table was authored mirroring the Sun table's tone (`MOON_SIGN_ROAST_PROFILES`
+in `backend/app/services/synastry_blend.py` — roast *styles* like "Deep
+Midnight Dark", disjoint vocabulary from the Sun bean archetypes). The
+combined note is keyed off the classical aspect between partner A's Sun
+sign and partner B's Moon sign (same / harmonious trine+3-11 / complementary
+7th+kendra / nuanced 6-8+2-12 axes). 1. Backend — `synastry_blend.py`
+(reuses Task 21's `SUN_SIGN_ROAST_PROFILES`; zero AI, zero quota);
+`SynastryResponse.dual_blend` (`schemas/synastry.py::DualBlendInfo`,
+nullable); `routers/synastry.py` reads A's Sun + B's Moon from the same
+two `generate_chart` calls it already made — no extra round trip, degrades
+to `null` if A's chart lacks a Sun. 2. Web `DualBlend.tsx` + mobile
+`DualBlendNative.tsx` cards beside GunaBreakdown, token-styled, partner
+names from the selector; hidden when `dual_blend` is absent. 3. Tests:
+`test_synastry_blend.py` (10: 144-pair completeness, aspect notes,
+vocabulary disjointness) + 3 new endpoint tests (present + exact shape,
+no-Sun degradation, A/B side-swap). Suites: **621 backend / 358 frontend,
+tsc clean (web + mobile)**. NOT browser-verified (no local DB — same
+caveat as TASK-005/010).
 
 ### TASK-005 — Transit category filter tabs + Sade Sati / Dhaiya analysis
 

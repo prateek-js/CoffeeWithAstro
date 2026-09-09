@@ -298,6 +298,20 @@ export interface SynastryMoon {
   pada: number | null;
 }
 
+export interface SynastryMoon {
+  sign_name: string | null;
+  nakshatra_name: string | null;
+  pada: number | null;
+}
+
+/** TASK-006: the "Dual Blend" coffee synthesis — A's solar bean with B's lunar roast. */
+export interface DualBlendData {
+  bean_archetype: string;
+  bean_flavor_notes: string[];
+  roast_style: string;
+  combined_note: string;
+}
+
 export interface SynastryData {
   kundli_id_a: string;
   kundli_id_b: string;
@@ -307,6 +321,7 @@ export interface SynastryData {
   total_score: number;
   max_score: number;
   percentage: number;
+  dual_blend?: DualBlendData | null;
 }
 
 export function postSynastry(

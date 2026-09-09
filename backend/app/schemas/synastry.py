@@ -3,7 +3,7 @@ Pydantic request/response models for the synastry (Ashta Koota) API.
 """
 from __future__ import annotations
 
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -23,6 +23,16 @@ class FactorBreakdown(BaseModel):
     insight: str
 
 
+class DualBlendInfo(BaseModel):
+    """TASK-006: the "Dual Blend" coffee synthesis for the pair — partner
+    A's solar bean archetype blended with partner B's lunar roast style."""
+
+    bean_archetype: str
+    bean_flavor_notes: List[str]
+    roast_style: str
+    combined_note: str
+
+
 class SynastryResponse(BaseModel):
     """Response for POST /synastry."""
 
@@ -34,3 +44,4 @@ class SynastryResponse(BaseModel):
     total_score: float
     max_score: float
     percentage: float
+    dual_blend: Optional[DualBlendInfo] = None

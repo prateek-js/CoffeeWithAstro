@@ -12,6 +12,7 @@ import {
 import { listKundlis, postSynastry, type Kundli, type SynastryData } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
+import { DualBlendNative } from "@/components/synastry/DualBlendNative";
 import { GunaBreakdownNative } from "@/components/synastry/GunaBreakdownNative";
 
 /**
@@ -144,6 +145,13 @@ export default function SynastryScreen() {
             moonA={result.moon_a}
             moonB={result.moon_b}
           />
+          {result.dual_blend && (
+            <DualBlendNative
+              blend={result.dual_blend}
+              nameA={partnerName(result.kundli_id_a)}
+              nameB={partnerName(result.kundli_id_b)}
+            />
+          )}
           <Text style={[styles.pairLine, { color: c.foreground }]} testID="synastry-pair">
             {partnerName(result.kundli_id_a)} × {partnerName(result.kundli_id_b)}
           </Text>

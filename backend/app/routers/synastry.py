@@ -7,6 +7,7 @@ Route:
 from __future__ import annotations
 
 import logging
+from dataclasses import asdict
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
@@ -16,8 +17,9 @@ from app.astro.synastry import compute_ashta_koota
 from app.auth import UserContext, get_current_user
 from app.database import get_db
 from app.models.kundli import Kundli
-from app.schemas.synastry import SynastryRequest, SynastryResponse
+from app.schemas.synastry import DualBlendInfo, SynastryRequest, SynastryResponse
 from app.services.chart_service import generate_chart
+from app.services.synastry_blend import compute_dual_blend
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +63,7 @@ async def post_synastry(
     # Resolve each Moon through the standard chart orchestration (cached or
     # computed — identical to what POST /chart would return).
     moons = []
+    suns = []
     for kundli, kundli_id in zip(kundlis, (request.kundli_id_a, request.kundli_id_b)):
         try:
             chart = await generate_chart(
@@ -83,10 +86,23 @@ async def post_synastry(
                 status_code=422,
                 detail=f"Moon position not found in chart for kundli {kundli_id}",
             )
+        sun = next(
+            (p for p in chart.get("planets", []) if p.get("name") == "Sun"), None
+        )
         moons.append(moon)
+        suns.append(sun)
 
     moon_a, moon_b = moons
     result = compute_ashta_koota(moon_a, moon_b)
+
+    # TASK-006: the Dual Blend — partner A's Sun picks the bean, partner B's
+    # Moon picks the roast. Degraded to None if A's chart lacks a Sun so the
+    # rest of the response always survives.
+    dual_blend = None
+    sun_a = suns[0]
+    if sun_a is not None and sun_a.get("sign_name"):
+        blend = compute_dual_blend(sun_a["sign_name"], moon_b["sign_name"])
+        dual_blend = DualBlendInfo(**asdict(blend))
 
     return SynastryResponse(
         kundli_id_a=request.kundli_id_a,
@@ -105,4 +121,5 @@ async def post_synastry(
         total_score=result.total_score,
         max_score=result.max_score,
         percentage=result.percentage,
+        dual_blend=dual_blend,
     )
