@@ -72,9 +72,9 @@ def compute_dignity(
 
     elif planet_name == "Venus":
         if sign_index == 11:  # Pisces
-            return "exalted" if degree_in_sign <= 15.0 else "neutral"
+            return "exalted" if degree_in_sign <= 27.0 else "neutral"
         if sign_index == 5:  # Virgo
-            return "debilitated" if degree_in_sign <= 15.0 else "neutral"
+            return "debilitated" if degree_in_sign <= 27.0 else "neutral"
         if sign_index == 6:  # Libra
             return "moolatrikona" if degree_in_sign <= 15.0 else "own"
         if sign_index == 1:  # Taurus

@@ -35,6 +35,30 @@ const CHART_VIEWS: { id: ChartView; label: string }[] = [
   { id: "kp", label: "KP" },
 ];
 
+// Classical house significations (bhava karakas) — mirrors the web
+// ChartTabs.tsx HOUSE_KARAKAS table; keep both in sync.
+const HOUSE_KARAKAS: Record<number, { title: string; karaka: string; significations: string }> = {
+  1: { title: "House of Self (Tanu Bhava)", karaka: "Sun", significations: "Physical body, appearance, health, personality, life path, and general disposition." },
+  2: { title: "House of Wealth (Dhana Bhava)", karaka: "Jupiter", significations: "Personal wealth, family, speech, liquid assets, food, throat, and right eye." },
+  3: { title: "House of Courage (Sahaja Bhava)", karaka: "Mars", significations: "Siblings, courage, short journeys, writing, communication, hands, and self-effort." },
+  4: { title: "House of Comforts (Bandhu Bhava)", karaka: "Moon", significations: "Mother, home, emotional security, vehicles, lands, domestic happiness, and chest." },
+  5: { title: "House of Intellect (Putra Bhava)", karaka: "Jupiter", significations: "Intelligence, children, romance, past-life merits (purvapunya), creativity, and speculation." },
+  6: { title: "House of Obstacles (Ari Bhava)", karaka: "Mars & Saturn", significations: "Debt, diseases, enemies, daily service, obstacles, litigation, and maternal uncles." },
+  7: { title: "House of Partnerships (Yuvati Bhava)", karaka: "Venus", significations: "Marriage, spouse, business partnerships, contract agreements, public relations, and legal unions." },
+  8: { title: "House of Transformation (Randhra Bhava)", karaka: "Saturn", significations: "Longevity, secrets, inheritance, sudden transformations, occult, mysteries, and joint assets." },
+  9: { title: "House of Fortune (Dharma Bhava)", karaka: "Jupiter", significations: "Dharma, father, religion, higher education, teachers, long-distance journeys, and luck." },
+  10: { title: "House of Career (Karma Bhava)", karaka: "Sun & Mercury", significations: "Profession, public status, fame, achievements, authority, career path, and knee joint." },
+  11: { title: "House of Gains (Labha Bhava)", karaka: "Jupiter", significations: "Gains, elder siblings, income, friends, professional networks, and fulfillment of desires." },
+  12: { title: "House of Liberation (Vyaya Bhava)", karaka: "Saturn", significations: "Moksha, expenses, losses, isolation, subconscious mind, foreign travels, and sleep." },
+};
+
+const DIGNITY_LABELS: Record<string, string> = {
+  exalted: "Exalted",
+  debilitated: "Debilitated",
+  own: "Own",
+  moolatrikona: "Moolatrikona",
+};
+
 /**
  * Birth chart viewer (Task 22; reskinned in Task 39 — the view tabs and
  * house-system selector now use the theme's `primary`/`surface`/`border`
@@ -63,6 +87,7 @@ export default function ChartScreen() {
   const [error, setError] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<ChartView>("north");
   const [divisionalChart, setDivisionalChart] = useState("D9");
+  const [selectedHouse, setSelectedHouse] = useState<number | null>(null);
 
   const styles = getStyles(c);
 
@@ -138,13 +163,103 @@ export default function ChartScreen() {
       {chart && !loading && !error && (
         <View style={styles.content}>
           {(activeView === "north" || activeView === "south") && (
-            <View style={styles.chartBox}>
-              {activeView === "north" ? (
-                <NorthIndianChartNative planets={chart.planets} />
-              ) : (
-                <SouthIndianChartNative planets={chart.planets} />
+            <>
+              <View style={styles.chartBox}>
+                {activeView === "north" ? (
+                  <NorthIndianChartNative
+                    planets={chart.planets}
+                    onSelectHouse={setSelectedHouse}
+                    selectedHouse={selectedHouse}
+                  />
+                ) : (
+                  <SouthIndianChartNative
+                    planets={chart.planets}
+                    onSelectHouse={setSelectedHouse}
+                    selectedHouse={selectedHouse}
+                  />
+                )}
+              </View>
+              {selectedHouse !== null && (
+                <View
+                  style={[styles.inspector, { backgroundColor: c.surface, borderColor: c.border }]}
+                  testID="house-inspector"
+                >
+                  <View style={styles.inspectorHeader}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.inspectorTag, { color: c.foreground }]}>
+                        BHAVA INSPECTOR
+                      </Text>
+                      <Text style={[styles.inspectorTitle, { color: c.primary }]}>
+                        House {selectedHouse} — {HOUSE_KARAKAS[selectedHouse].title}
+                      </Text>
+                    </View>
+                    <TouchableOpacity onPress={() => setSelectedHouse(null)} testID="house-inspector-close">
+                      <Text style={[styles.inspectorClose, { color: c.foreground }]}>Clear</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <Text style={[styles.inspectorHeading, { color: c.foreground }]}>
+                    Primary Karaka (Significator):
+                  </Text>
+                  <Text style={[styles.inspectorKaraka, { color: c.accent }]}>
+                    {HOUSE_KARAKAS[selectedHouse].karaka}
+                  </Text>
+
+                  <Text style={[styles.inspectorHeading, { color: c.foreground }]}>
+                    Significations:
+                  </Text>
+                  <Text style={[styles.inspectorBody, { color: c.foreground }]}>
+                    {HOUSE_KARAKAS[selectedHouse].significations}
+                  </Text>
+
+                  <View style={[styles.occupantsBox, { borderColor: c.border }]}>
+                    <Text style={[styles.inspectorHeading, { color: c.foreground }]}>
+                      Occupying Planets:
+                    </Text>
+                    {(() => {
+                      const occupants = chart.planets.filter(
+                        (p) => p.house_number === selectedHouse,
+                      );
+                      if (occupants.length === 0) {
+                        return (
+                          <Text style={[styles.occupantsEmpty, { color: c.foreground }]}>
+                            No planets occupy this house.
+                          </Text>
+                        );
+                      }
+                      return occupants.map((p) => (
+                        <View
+                          key={p.name}
+                          style={[
+                            styles.occupantRow,
+                            { backgroundColor: c.surfaceMuted, borderColor: c.border },
+                          ]}
+                        >
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.occupantName, { color: c.foreground }]}>
+                              {p.name}
+                              <Text style={{ opacity: 0.6, fontWeight: "400" }}>
+                                {"  "}in {p.sign_name} ({p.degree_in_sign.toFixed(2)}°)
+                              </Text>
+                            </Text>
+                          </View>
+                          {p.dignity && DIGNITY_LABELS[p.dignity] && (
+                            <View
+                              style={[styles.dignityBadge, { borderColor: c.accent }]}
+                              testID={`dignity-${p.name}`}
+                            >
+                              <Text style={[styles.dignityText, { color: c.accent }]}>
+                                {DIGNITY_LABELS[p.dignity]}
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+                      ));
+                    })()}
+                  </View>
+                </View>
               )}
-            </View>
+            </>
           )}
           {activeView === "divisional" && (
             <View style={styles.content}>
@@ -192,6 +307,39 @@ export default function ChartScreen() {
           )}
           {activeView === "dasha" && <DashaListNative dashas={chart.dashas} />}
           {activeView === "kp" && <KPTableNative cusps={chart.kp_cusps} />}
+
+          {/* Ephemeris list with dignity — native equivalent of the web
+              PlanetTable's dignity column. */}
+          <View
+            style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}
+            testID="planet-list"
+          >
+            <Text style={[styles.cardTitle, { color: c.foreground }]}>Planets</Text>
+            {chart.planets.map((planet) => (
+              <View
+                key={planet.name}
+                style={[styles.planetRow, { borderBottomColor: c.border }]}
+                testID={`planet-row-${planet.name}`}
+              >
+                <Text style={[styles.planetName, { color: c.foreground }]}>{planet.name}</Text>
+                <Text style={[styles.planetMeta, { color: c.foreground }]}>
+                  {planet.sign_name} {planet.degree_in_sign.toFixed(2)}°
+                </Text>
+                <Text style={[styles.planetMeta, { color: c.foreground, opacity: 0.6 }]}>
+                  {planet.retrograde ? "(R)" : ""}
+                </Text>
+                {planet.dignity && DIGNITY_LABELS[planet.dignity] ? (
+                  <View style={[styles.dignityBadge, { borderColor: c.accent }]}>
+                    <Text style={[styles.dignityText, { color: c.accent }]}>
+                      {DIGNITY_LABELS[planet.dignity]}
+                    </Text>
+                  </View>
+                ) : (
+                  <Text style={[styles.planetMeta, { color: c.foreground, opacity: 0.3 }]}>—</Text>
+                )}
+              </View>
+            ))}
+          </View>
         </View>
       )}
     </ScrollView>
@@ -230,6 +378,46 @@ const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
     error: { color: c.danger },
     content: { gap: 20 },
     chartBox: { width: "100%", aspectRatio: 1, maxWidth: 420, alignSelf: "center" },
+    inspector: {
+      borderRadius: 12,
+      borderWidth: 1,
+      padding: 14,
+      gap: 8,
+    },
+    inspectorHeader: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      justifyContent: "space-between",
+      gap: 8,
+    },
+    inspectorTag: { fontSize: 10, fontWeight: "600", letterSpacing: 1, opacity: 0.6 },
+    inspectorTitle: { fontSize: 15, fontWeight: "600", marginTop: 2 },
+    inspectorClose: { fontSize: 12, textDecorationLine: "underline", opacity: 0.5 },
+    inspectorHeading: { fontSize: 13, fontWeight: "600" },
+    inspectorKaraka: { fontSize: 13, fontWeight: "500" },
+    inspectorBody: { fontSize: 13, opacity: 0.7, lineHeight: 19 },
+    occupantsBox: {
+      borderTopWidth: StyleSheet.hairlineWidth,
+      paddingTop: 10,
+      gap: 6,
+    },
+    occupantsEmpty: { fontSize: 12, fontStyle: "italic", opacity: 0.5 },
+    occupantRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      borderRadius: 8,
+      borderWidth: StyleSheet.hairlineWidth,
+      padding: 8,
+    },
+    occupantName: { fontSize: 13, fontWeight: "600" },
+    dignityBadge: {
+      borderRadius: 4,
+      borderWidth: 1,
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+    },
+    dignityText: { fontSize: 10, fontWeight: "600", textTransform: "uppercase" },
     varRow: {
       flexDirection: "row",
       flexWrap: "wrap",
@@ -248,4 +436,21 @@ const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
     varButtonText: { fontSize: 11, fontWeight: "600", color: c.foreground },
     varButtonTextActive: { color: c.primaryForeground },
     varEmpty: { textAlign: "center", color: c.foreground, opacity: 0.7 },
+    card: {
+      borderRadius: 12,
+      borderWidth: StyleSheet.hairlineWidth,
+      padding: 14,
+      gap: 8,
+    },
+    cardTitle: { fontSize: 15, fontWeight: "600", marginBottom: 4 },
+    planetRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+      paddingVertical: 7,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+    },
+    planetName: { fontSize: 13, fontWeight: "600", width: 76 },
+    planetMeta: { fontSize: 12 },
   });

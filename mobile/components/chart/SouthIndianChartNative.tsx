@@ -54,10 +54,21 @@ function groupPlanetsBySign(
 
 export interface SouthIndianChartNativeProps {
   planets: ChartPlanet[];
+  onSelectHouse?: (houseNumber: number) => void;
+  selectedHouse?: number | null;
 }
 
-export function SouthIndianChartNative({ planets }: SouthIndianChartNativeProps) {
+export function SouthIndianChartNative({
+  planets,
+  onSelectHouse,
+  selectedHouse,
+}: SouthIndianChartNativeProps) {
   const planetsBySign = groupPlanetsBySign(planets);
+
+  // Find the Ascendant's sign index to map signs to houses — same mapping as
+  // the web version's `SouthIndianChart.tsx`.
+  const ascendantPlanet = planets.find((p) => p.name === "Ascendant");
+  const ascSignIndex = ascendantPlanet ? ascendantPlanet.sign_index : 0;
 
   return (
     <Svg
@@ -85,8 +96,20 @@ export function SouthIndianChartNative({ planets }: SouthIndianChartNativeProps)
         const signPlanets = planetsBySign.get(cell.signIndex) ?? [];
         const centerX = cell.col * CELL_SIZE + CELL_SIZE / 2;
         const centerY = cell.row * CELL_SIZE + CELL_SIZE / 2;
+        const houseNumber = ((cell.signIndex - ascSignIndex + 12) % 12) + 1;
+        const isSelected = selectedHouse === houseNumber;
         return (
           <Fragment key={cell.signIndex}>
+            {/* Tap hotspot + selection highlight (under labels/planets) */}
+            <Rect
+              x={cell.col * CELL_SIZE}
+              y={cell.row * CELL_SIZE}
+              width={CELL_SIZE}
+              height={CELL_SIZE}
+              fill={isSelected ? "currentColor" : "transparent"}
+              opacity={isSelected ? 0.12 : 1}
+              onPress={() => onSelectHouse?.(houseNumber)}
+            />
             <SvgText
               x={centerX}
               y={centerY - 30}

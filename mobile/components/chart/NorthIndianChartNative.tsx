@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import Svg, { Line, Rect, Text as SvgText } from "react-native-svg";
+import Svg, { Line, Polygon, Rect, Text as SvgText } from "react-native-svg";
 
 import { planetAbbreviation, type ChartPlanet } from "@/types/chart";
 
@@ -51,9 +51,52 @@ function groupPlanetsByHouse(
 
 export interface NorthIndianChartNativeProps {
   planets: ChartPlanet[];
+  onSelectHouse?: (houseNumber: number) => void;
+  selectedHouse?: number | null;
 }
 
-export function NorthIndianChartNative({ planets }: NorthIndianChartNativeProps) {
+// Tap-hotspot geometry per house — mirrors the web version's `renderHotspot`
+// in `frontend/components/chart/NorthIndianChart.tsx` (300x300 viewBox,
+// 100-unit cells, corner cells split by diagonals).
+const HOUSE_HOTSPOTS: Record<number, { x: number; y: number; width: number; height: number } | { points: string }> = {
+  1: { x: 100, y: 0, width: 100, height: 100 },
+  2: { points: "200,0 300,0 200,100" },
+  3: { points: "300,0 300,100 200,100" },
+  4: { x: 200, y: 100, width: 100, height: 100 },
+  5: { points: "200,200 300,200 300,300" },
+  6: { points: "200,200 200,300 300,300" },
+  7: { x: 100, y: 200, width: 100, height: 100 },
+  8: { points: "100,200 100,300 0,300" },
+  9: { points: "100,200 0,200 0,300" },
+  10: { x: 0, y: 100, width: 100, height: 100 },
+  11: { points: "0,0 100,100 0,100" },
+  12: { points: "0,0 100,0 100,100" },
+};
+
+function renderHotspot(
+  houseNumber: number,
+  selected: boolean,
+  onPress?: () => void,
+) {
+  const shape = HOUSE_HOTSPOTS[houseNumber];
+  if (!shape) return null;
+  const commonProps = {
+    fill: selected ? "currentColor" : "transparent",
+    opacity: selected ? 0.12 : 1,
+    onPress,
+  };
+  return "points" in shape ? (
+    <Polygon points={shape.points} {...commonProps} />
+  ) : (
+    <Rect {...shape} {...commonProps} />
+  );
+}
+
+export function NorthIndianChartNative({
+  planets,
+  onSelectHouse,
+  selectedHouse,
+}: NorthIndianChartNativeProps) {
   const planetsByHouse = groupPlanetsByHouse(planets);
 
   return (
@@ -82,6 +125,10 @@ export function NorthIndianChartNative({ planets }: NorthIndianChartNativeProps)
         const housePlanets = planetsByHouse.get(house.number) ?? [];
         return (
           <Fragment key={house.number}>
+            {/* Tap hotspot + selection highlight (under the labels/planets) */}
+            {renderHotspot(house.number, selectedHouse === house.number, () =>
+              onSelectHouse?.(house.number),
+            )}
             <SvgText
               x={house.labelX}
               y={house.labelY - 10}

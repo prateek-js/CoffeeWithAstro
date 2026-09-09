@@ -165,7 +165,8 @@ the brew timer plays the ritual FX — on both web and the Expo app.
 
 ### TASK-003 — Planetary dignity status + interactive Bhava (house) inspector
 
-**Added:** 2026-09-07 · **Priority:** medium · **Scope:** web + mobile.
+**Added:** 2026-09-07 · **Priority:** medium · **Scope:** web + mobile ·
+**Status:** **Completed 2026-09-09** (see Completed section at bottom of file).
 
 **What to build:**
 
@@ -429,7 +430,74 @@ of it.
 
 ---
 
+### TASK-008 — Vedic drishti (aspect rays) on the Bhava inspector
+
+**Added:** 2026-09-09 · **Priority:** low · **Scope:** web + mobile ·
+**Source:** split out of TASK-003 (deferred per that task's own guidance).
+
+**What to build:** aspect rays drawn onto the inspected house in the Bhava
+inspector (which planets aspect house N). The backend has **no** Vedic
+aspect engine today — `planet_in_house.py` checked first per TASK-003's
+instruction contains only house-membership logic. Needs a classical
+drishti calculator (Graha Drishti: 7th for all planets, 4th/8th for Mars,
+5th/9th for Jupiter, 3rd/10th for Saturn, Rahu/Ketu conventions vary) as a
+new small module, e.g. `backend/app/astro/drishti.py`, exposed per-house in
+the chart response or computed client-side from `planets[].sign_index` +
+Ascendant sign (pure sign-count math — no ephemeris needed, could be a
+shared constants function on each platform instead of an API change).
+Display: badge per aspecting planet in the inspector panel (web
+ChartTabs.tsx + mobile chart.tsx inspector).
+
+**Decisions needed:**
+- Client-side derivation (no backend change, sign math only) vs backend
+  module + API field — client-side is sufficient for the inspector UI
+  since it only needs sign separations; recommend client-side v1.
+
+---
+
 ## Completed
+
+### TASK-003 — Planetary dignity status + interactive Bhava (house) inspector
+
+**Added:** 2026-09-07 · **Priority:** medium · **Scope:** web + mobile ·
+**Completed:** 2026-09-09.
+
+**Resolution:** the backend half (items 1 + AC 3) pre-shipped in `e6355ee`
+along with the full **web** UI (PlanetTable dignity column, tap-hotspots +
+Bhava Inspector panel with HOUSE_KARAKAS in ChartTabs.tsx) — this session
+verified the wiring end-to-end and closed the remaining gaps:
+
+1. **Classical accuracy fix (dignity.py)** — Venus exaltation/debilitation
+   ranges were capped at 15° (0–15° Pisces / Virgo); classical Parashari
+   range is 0–27° (deep exaltation at 27° Pisces). Fixed both; added
+   `test_venus_dignity` pinning 26.9°/27°/28° boundaries plus new tests for
+   Mars, Mercury, Jupiter (all ranges + boundary-inclusive conventions),
+   unknown planets (Rahu/Ketu/Uranus → neutral), and all 7 planets exalted
+   at 0°. Test file grew 3 → 9 tests. No other shipped test asserted the
+   old range.
+2. **Mobile tap-to-inspect (the real gap)** — `NorthIndianChartNative.tsx`
+   + `SouthIndianChartNative.tsx` gained `onSelectHouse`/`selectedHouse`
+   props: transparent Rect/Polygon tap hotspots mirroring the web
+   `renderHotspot` geometry (north: 12-house diamond incl. corner-diagonal
+   triangles; south: sign cells mapped to houses via Ascendant's sign),
+   with selected-house highlight (currentColor at 0.12 opacity).
+   `mobile/.../chart.tsx` renders a Bhava Inspector card (house title,
+   primary karaka, significations, occupying planets with degree + dignity
+   badge, Clear button) below the chart, mirroring web ChartTabs; HOUSE_
+   KARAKAS table ported (kept in sync note on both sides). Also added a
+   compact "Planets" ephemeris list with dignity badges under all chart
+   views (mobile had no PlanetTable equivalent — the dignity column is the
+   AC-1 mobile surface). `mobile/types/chart.ts` `RawChartPlanet` gained
+   the optional `dignity` field to match the backend/web shape.
+3. **Aspect rays (drishti) — DEFERRED per the task's own guidance**: checked
+   `backend/app/services/conditions/planet_in_house.py` first as instructed;
+   it contains no aspect computation (house-membership only), and there is
+   no other Vedic drishti engine in the backend. Rather than invent one
+   here, aspect rays are recorded as a follow-up (see Open section,
+   TASK-008 note added below) — not blocking this task.
+
+Verification: backend 546 pytest (was 540; +6 net dignity tests), frontend
+324 jest + tsc clean, mobile tsc clean. No new dependencies.
 
 ### TASK-002 — Panchang & Planetary Hora clock + energy barometers + brew ritual FX
 
