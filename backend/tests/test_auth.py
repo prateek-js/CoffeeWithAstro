@@ -198,3 +198,64 @@ class TestChartEndpointAuthEnforcement:
             "/chart", json={"kundli_id": "some-id", "house_system": "P"}
         )
         assert response.status_code == 401
+
+
+class TestSecretKeyFailFast:
+    """
+    Config gate (review #1): a placeholder SECRET_KEY must fail the boot in
+    deployment contexts (DATABASE_URL configured) — an unset/misnamed env
+    var would otherwise silently verify JWTs against a public string. Local
+    dev / CI (no DATABASE_URL) keeps the placeholder so tests can mint
+    tokens without env setup.
+    """
+
+    def _build(self, **overrides) -> "Settings":
+        from app.config import Settings
+
+        values = {
+            "DATABASE_URL": "postgresql+asyncpg://u:p@localhost:5432/app",
+            "SECRET_KEY": "a-real-64-char-secret-value-for-tests-0123456789abcdef",
+            "ALLOWED_ORIGINS": "http://localhost:3000",
+        }
+        values.update(overrides)
+        # _env_file=None keeps the validator from picking up a local .env.
+        return Settings(**values, _env_file=None)
+
+    def test_placeholder_secret_rejected_when_database_configured(self):
+        with pytest.raises(Exception) as exc_info:
+            self._build(SECRET_KEY="change-me-in-production")
+        assert "SECRET_KEY" in str(exc_info.value)
+
+    def test_empty_secret_rejected_when_database_configured(self):
+        with pytest.raises(Exception) as exc_info:
+            self._build(SECRET_KEY="")
+        assert "SECRET_KEY" in str(exc_info.value)
+
+    def test_placeholder_secret_allowed_without_database(self):
+        # Local dev / CI: no DATABASE_URL → placeholder is fine.
+        built = self._build(DATABASE_URL="", SECRET_KEY="change-me-in-production")
+        assert built.SECRET_KEY == "change-me-in-production"
+
+    def test_real_secret_accepted_when_database_configured(self):
+        built = self._build()
+        assert built.SECRET_KEY.startswith("a-real-64-char")
+
+    def test_wildcard_origins_rejected_by_get_allowed_origins_list(self):
+        # Starlette's CORSMiddleware forbids "*" with allow_credentials=True;
+        # make that explicit and fail loudly instead of relying on the library.
+        built = self._build(ALLOWED_ORIGINS="*")
+        with pytest.raises(ValueError) as exc_info:
+            built.get_allowed_origins_list()
+        assert "ALLOWED_ORIGINS" in str(exc_info.value)
+
+    def test_mixed_origin_list_with_star_also_rejected(self):
+        built = self._build(ALLOWED_ORIGINS="http://localhost:3000, *")
+        with pytest.raises(ValueError):
+            built.get_allowed_origins_list()
+
+    def test_normal_origin_list_unchanged(self):
+        built = self._build(ALLOWED_ORIGINS="http://localhost:3000, https://app.example.com")
+        assert built.get_allowed_origins_list() == [
+            "http://localhost:3000",
+            "https://app.example.com",
+        ]

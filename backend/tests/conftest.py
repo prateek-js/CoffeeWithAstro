@@ -1,0 +1,145 @@
+"""Shared pytest fixtures and helpers for the CoffeeWithAstro backend suite.
+
+Extracted 2026-09-09 (codebase review, recommendation #3) from six test
+files that each re-declared near-identical copies of the same fixtures:
+``_override_authenticated_user`` (6 copies), the
+``_setup_overrides``/``_clear_overrides`` dependency-override pair
+(5 byte-similar copies + a sequence-returning variant in test_synastry.py),
+``_make_kundli`` (5 copies), and ``_make_db``/``_make_mock_db_session``
+mock-AsyncSession factories (test_chart_service.py's version, which
+returns kundli on the first ``execute`` and the cached chart afterwards).
+
+New tests should prefer the fixtures; existing files migrate opportunistically.
+"""
+
+from __future__ import annotations
+
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app.auth import UserContext, get_current_user
+from app.database import get_db
+
+TEST_USER_ID = "test-user-id"
+TEST_USER_ROLE = "USER"
+
+
+def make_authenticated_user(
+    user_id: str = TEST_USER_ID, role: str = TEST_USER_ROLE
+) -> UserContext:
+    """The stand-in ``UserContext`` returned by the auth override."""
+    return UserContext(user_id=user_id, role=role)
+
+
+def make_kundli(
+    kundli_id: str = "k-a",
+    owner: str = TEST_USER_ID,
+    **extra,
+):
+    """A mock Kundli row with ``id``/``user_id`` set (plus any extra attrs).
+
+    The extra-attrs escape hatch keeps test-specific fields (birth data,
+    lat/lon, name) out of the shared helper's signature.
+    """
+    kundli = MagicMock()
+    kundli.id = kundli_id
+    kundli.user_id = owner
+    for key, value in extra.items():
+        setattr(kundli, key, value)
+    return kundli
+
+
+class FakeResult:
+    """Result of ``db.execute``: only ``scalar_one_or_none`` is modeled."""
+
+    def __init__(self, value):
+        self._value = value
+
+    def scalar_one_or_none(self):
+        return self._value
+
+
+class FakeDB:
+    """Minimal AsyncSession stand-in with a scripted return sequence.
+
+    Each ``execute`` call pops the next value from ``returns``; the LAST
+    value repeats for any further calls (so a single-value script behaves
+    like the old always-return fixtures, and a two-value script models
+    kundli-lookup-then-cache-lookup without call-count bookkeeping).
+    """
+
+    def __init__(self, returns):
+        self._returns = list(returns)
+        self._calls = 0
+
+    async def execute(self, stmt, *args, **kwargs):
+        idx = min(self._calls, len(self._returns) - 1)
+        self._calls += 1
+        return FakeResult(self._returns[idx])
+
+    async def commit(self):
+        return None
+
+    async def rollback(self):
+        return None
+
+    def add(self, obj):
+        return None
+
+
+def make_fake_db(*returns):
+    """FakeDB over a return script: ``make_fake_db(kundli)`` or
+    ``make_fake_db(kundli, None)`` for lookup-then-cache."""
+    return FakeDB(list(returns))
+
+
+def override_app_dependencies(
+    app: FastAPI,
+    kundli=None,
+    user: UserContext | None = None,
+) -> FakeDB:
+    """Wire ``get_db``/``get_current_user`` overrides onto the FastAPI app.
+
+    ``kundli`` is the single scripted return for every ``scalar_one_or_none``
+    call (pass a FakeDB via ``override_db`` instead when the test needs a
+    multi-return sequence — e.g. kundli-then-cache lookups).
+
+    Returns the FakeDB so the test can inspect calls if needed.
+    """
+    db = FakeDB([kundli])
+    override_app_with_db(app, db, user=user)
+    return db
+
+
+def override_app_with_db(
+    app: FastAPI,
+    db: FakeDB,
+    user: UserContext | None = None,
+) -> None:
+    app.dependency_overrides[get_db] = _fake_db_dependency(db)
+    app.dependency_overrides[get_current_user] = (
+        lambda: user if user is not None else make_authenticated_user()
+    )
+
+
+def _fake_db_dependency(db: FakeDB):
+    async def fake_get_db():
+        yield db
+
+    return fake_get_db
+
+
+def clear_app_overrides(app: FastAPI) -> None:
+    app.dependency_overrides = {}
+
+
+def make_test_client() -> TestClient:
+    """TestClient over the real app with server exceptions surfaced as
+    500s (matching every migrated call site's ``raise_server_exceptions=
+    False``)."""
+    from app.main import app
+
+    return TestClient(app, raise_server_exceptions=False)

@@ -20,6 +20,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { getBackendToken } from "@/lib/backend-token";
+import { assertSameOrigin } from "@/lib/same-origin";
 import { resolveSession } from "@/lib/resolve-session";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -29,6 +30,9 @@ interface PurchasePackRequestBody {
 }
 
 export async function POST(request: NextRequest) {
+  const crossOrigin = assertSameOrigin(request);
+  if (crossOrigin) return crossOrigin;
+
   const session = await resolveSession(request);
   const token = await getBackendToken(session);
   if (!token) {

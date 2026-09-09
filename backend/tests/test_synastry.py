@@ -13,10 +13,12 @@ synthetic Moon positions.
 """
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
+
+from tests.conftest import FakeDB, clear_app_overrides, make_kundli, override_app_with_db
 
 from app.astro.synastry import (
     MAX_SCORE,
@@ -428,51 +430,21 @@ class TestTotals:
 # POST /synastry endpoint
 # ---------------------------------------------------------------------------
 
-def _override_authenticated_user():
-    from app.auth import UserContext
-
-    return UserContext(user_id="test-user-id", role="USER")
-
-
 class TestSynastryEndpoint:
     """Test the POST /synastry FastAPI endpoint via TestClient."""
 
     def _setup_overrides(self, app, kundlis, moon_positions=None):
         """
         Override get_db and get_current_user. The mock DB returns each kundli
-        in sequence for the ownership lookups; generate_chart is patched
-        separately by the caller when moon positions are needed.
+        in sequence for the ownership lookups (FakeDB's last value repeats);
+        generate_chart is patched separately by the caller when moon
+        positions are needed.
         """
-        from app.auth import get_current_user
-        from app.database import get_db
+        override_app_with_db(app, FakeDB(kundlis))
+        return None
 
-        call_count = [0]
-
-        async def mock_get_db():
-            db = AsyncMock()
-
-            async def mock_execute(stmt, *args, **kwargs):
-                mock_result = MagicMock()
-                idx = min(call_count[0], len(kundlis) - 1)
-                mock_result.scalar_one_or_none.return_value = kundlis[idx]
-                call_count[0] += 1
-                return mock_result
-
-            db.execute = mock_execute
-            yield db
-
-        app.dependency_overrides[get_db] = mock_get_db
-        app.dependency_overrides[get_current_user] = _override_authenticated_user
-        return mock_get_db
-
-    def _clear_overrides(self, app):
-        app.dependency_overrides = {}
-
-    def _make_kundli(self, kundli_id: str, owner: str = "test-user-id"):
-        kundli = MagicMock()
-        kundli.id = kundli_id
-        kundli.user_id = owner
-        return kundli
+    _clear_overrides = staticmethod(clear_app_overrides)
+    _make_kundli = staticmethod(make_kundli)
 
     def _moon_chart(self, nakshatra_index: int, sign_index: int, kundli_id: str):
         m = moon(nakshatra_index, sign_index)
@@ -496,28 +468,8 @@ class TestSynastryEndpoint:
     def test_missing_kundli_b_returns_404(self):
         from app.main import app
 
-        # First lookup returns a real kundli, second returns None
-        call_state = {"n": 0}
-
-        from app.auth import get_current_user
-        from app.database import get_db
-
-        async def mock_get_db():
-            db = AsyncMock()
-
-            async def mock_execute(stmt, *args, **kwargs):
-                mock_result = MagicMock()
-                call_state["n"] += 1
-                mock_result.scalar_one_or_none.return_value = (
-                    self._make_kundli("k-a") if call_state["n"] == 1 else None
-                )
-                return mock_result
-
-            db.execute = mock_execute
-            yield db
-
-        app.dependency_overrides[get_db] = mock_get_db
-        app.dependency_overrides[get_current_user] = _override_authenticated_user
+        # First lookup returns a real kundli, second (and any further) returns None
+        override_app_with_db(app, FakeDB([self._make_kundli("k-a"), None]))
         try:
             client = TestClient(app, raise_server_exceptions=False)
             response = client.post(

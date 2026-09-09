@@ -33,8 +33,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { isThemeName } from "@/lib/design-tokens";
 import { prisma } from "@/lib/prisma";
+import { assertSameOrigin } from "@/lib/same-origin";
 
 export async function PATCH(request: NextRequest) {
+  const crossOrigin = assertSameOrigin(request);
+  if (crossOrigin) return crossOrigin;
+
   const session = await auth();
   if (!session?.user?.id) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });

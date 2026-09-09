@@ -1,6 +1,7 @@
 import { jwtVerify } from "jose";
 import type { Role } from "@/app/generated/prisma/client";
 import type { Session } from "next-auth";
+import { NextResponse } from "next/server";
 
 import { auth } from "@/auth";
 

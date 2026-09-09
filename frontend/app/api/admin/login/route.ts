@@ -21,9 +21,16 @@ import {
   createAdminUiSessionToken,
   verifyAdminCredentials,
 } from "@/lib/admin-auth";
+import { assertSameOrigin } from "@/lib/same-origin";
 import { resolveSession } from "@/lib/resolve-session";
 
 export async function POST(request: Request) {
+  // Defense-in-depth CSRF check (see lib/same-origin.ts) — the admin
+  // login mints a privileged cookie, so reject browser-asserted cross-site
+  // origins before any session work.
+  const crossOrigin = assertSameOrigin(request);
+  if (crossOrigin) return crossOrigin;
+
   // Layer 1: ADMIN-role session gate (retained per Task 44).
   const session = await resolveSession(request);
   if (!session?.user?.id) {

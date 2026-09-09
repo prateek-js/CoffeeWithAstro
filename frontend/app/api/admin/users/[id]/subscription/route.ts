@@ -27,7 +27,7 @@ interface RouteParams {
 }
 
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
-  const guard = await requireAdminBackendToken();
+  const guard = await requireAdminBackendToken(request);
   if ("error" in guard) return guard.error;
 
   const { id } = await params;

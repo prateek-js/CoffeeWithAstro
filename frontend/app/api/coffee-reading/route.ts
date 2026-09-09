@@ -25,10 +25,14 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@/auth";
 import { getBackendToken } from "@/lib/backend-token";
+import { assertSameOrigin } from "@/lib/same-origin";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export async function POST(request: NextRequest) {
+  const crossOrigin = assertSameOrigin(request);
+  if (crossOrigin) return crossOrigin;
+
   const session = await auth();
   const token = await getBackendToken(session);
   if (!token) {

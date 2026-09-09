@@ -39,6 +39,15 @@ function fakeSession(role: "USER" | "ADMIN") {
   } as never;
 }
 
+/** Builds a NextRequest against this app's origin with the given headers —
+ * the shape mutating `/api/admin/*` handlers pass into the guard. */
+function mutationRequest(headers: Record<string, string> = {}): Request {
+  return new Request("http://localhost:3000/api/admin/categories", {
+    method: "POST",
+    headers,
+  });
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
 });
@@ -84,6 +93,50 @@ describe("requireAdminBackendToken — Task 44 admin-UI layer", () => {
     mockedGetCookie.mockResolvedValue("admin-ui-token");
     mockedIsValid.mockResolvedValue(true);
     mockedGetBackendToken.mockResolvedValue("minted-backend-token");
+    const result = await requireAdminBackendToken();
+    expect(result).toEqual({ token: "minted-backend-token" });
+  });
+});
+
+describe("requireAdminBackendToken — CSRF origin layer (request passed)", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedAuth.mockResolvedValue(fakeSession("ADMIN"));
+    mockedGetCookie.mockResolvedValue("admin-ui-token");
+    mockedIsValid.mockResolvedValue(true);
+    mockedGetBackendToken.mockResolvedValue("minted-backend-token");
+  });
+
+  it("403 cross_origin_rejected for a mutating request with a foreign Origin", async () => {
+    const result = await requireAdminBackendToken(
+      mutationRequest({ Origin: "https://evil.example" }),
+    );
+    expect("error" in result).toBe(true);
+    if ("error" in result) {
+      expect(result.error.status).toBe(403);
+      const body = await result.error.json();
+      expect(body.error).toBe("cross_origin_rejected");
+    }
+    // Rejected before any session work — auth() is never even consulted.
+    expect(mockedAuth).not.toHaveBeenCalled();
+  });
+
+  it("allows a mutating request whose Origin matches the Host-derived origin", async () => {
+    const result = await requireAdminBackendToken(
+      mutationRequest({ Origin: "http://localhost:3000" }),
+    );
+    expect(result).toEqual({ token: "minted-backend-token" });
+  });
+
+  it("allows a mutating request with no Origin header (native / server-to-server callers)", async () => {
+    const result = await requireAdminBackendToken(mutationRequest());
+    expect(result).toEqual({ token: "minted-backend-token" });
+  });
+
+  it("never runs the origin check for a request-less (GET) call", async () => {
+    // GET handlers call the guard without a request — the check must be
+    // skipped entirely so a stray Sec-Fetch-Site: cross-site header on a
+    // same-site GET (e.g. an <img> embed) can't break reads.
     const result = await requireAdminBackendToken();
     expect(result).toEqual({ token: "minted-backend-token" });
   });

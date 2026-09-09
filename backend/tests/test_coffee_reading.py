@@ -29,40 +29,12 @@ from app.services.ai_quota import QuotaResult
 JPEG_CONTENT_TYPE = "image/jpeg"
 
 
-def _override_authenticated_user():
-    from app.auth import UserContext
-
-    return UserContext(user_id="test-user-id", role="USER")
-
-
-def _make_kundli(kundli_id: str, owner: str = "test-user-id"):
-    kundli = MagicMock()
-    kundli.id = kundli_id
-    kundli.user_id = owner
-    return kundli
-
-
-def _setup_overrides(app, kundli):
-    from app.auth import get_current_user
-    from app.database import get_db
-
-    async def mock_get_db():
-        db = AsyncMock()
-
-        async def mock_execute(stmt, *args, **kwargs):
-            mock_result = MagicMock()
-            mock_result.scalar_one_or_none.return_value = kundli
-            return mock_result
-
-        db.execute = mock_execute
-        yield db
-
-    app.dependency_overrides[get_db] = mock_get_db
-    app.dependency_overrides[get_current_user] = _override_authenticated_user
-
-
-def _clear_overrides(app):
-    app.dependency_overrides = {}
+from tests.conftest import (
+    clear_app_overrides as _clear_overrides,
+    make_kundli as _make_kundli,
+    override_app_dependencies as _setup_overrides,
+    override_app_with_db,
+)
 
 
 def _post_reading(client, kundli_id="k-a", content_type=JPEG_CONTENT_TYPE,
@@ -350,25 +322,16 @@ class TestSuccessfulReading:
         raw = '{"symbols": [], "summary": "ok"}'
         from app.main import app
 
-        kundli = _make_kundli("k-a")
         executed_statements = []
-        from app.auth import get_current_user
-        from app.database import get_db
 
-        async def mock_get_db():
-            db = AsyncMock()
+        from tests.conftest import FakeDB
 
-            async def mock_execute(stmt, *args, **kwargs):
+        class _RecordingDB(FakeDB):
+            async def execute(self, stmt, *args, **kwargs):
                 executed_statements.append(str(stmt))
-                mock_result = MagicMock()
-                mock_result.scalar_one_or_none.return_value = kundli
-                return mock_result
+                return await super().execute(stmt, *args, **kwargs)
 
-            db.execute = mock_execute
-            yield db
-
-        app.dependency_overrides[get_db] = mock_get_db
-        app.dependency_overrides[get_current_user] = _override_authenticated_user
+        override_app_with_db(app, _RecordingDB([_make_kundli("k-a")]))
         with (
             patch(
                 "app.routers.coffee_reading.check_and_consume_quota",
@@ -401,10 +364,6 @@ class TestSuccessfulReading:
         assert executed_statements == [executed_statements[0]]
         assert "INSERT" not in executed_statements[0].upper()
         assert "img" not in executed_statements[0]
-        assert not any(
-            hasattr(kundli, attr) and getattr(kundli, attr)
-            for attr in ("_sa_instance_state",)
-        ) or True  # image stored only via Mock attribute assignment is n/a
 
 
 class TestTransitSynthesis:

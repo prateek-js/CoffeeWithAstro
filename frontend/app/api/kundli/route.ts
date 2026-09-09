@@ -18,6 +18,7 @@ import { Prisma } from "@/app/generated/prisma/client";
 import { geocodePlace } from "@/lib/api";
 import { validateKundliInput } from "@/lib/kundli-validation";
 import { prisma } from "@/lib/prisma";
+import { assertSameOrigin } from "@/lib/same-origin";
 import { resolveSession } from "@/lib/resolve-session";
 
 /** plan.md Task 20 acceptance criterion: free tier is capped at 5 kundlis. */
@@ -55,6 +56,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const crossOrigin = assertSameOrigin(request);
+  if (crossOrigin) return crossOrigin;
+
   const session = await resolveSession(request);
   if (!session?.user?.id) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });

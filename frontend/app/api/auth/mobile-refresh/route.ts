@@ -51,11 +51,18 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { mintBackendTokenForUser, mintRefreshTokenForUser } from "@/lib/backend-token";
 import { prisma } from "@/lib/prisma";
+import { assertSameOrigin } from "@/lib/same-origin";
 
 const JWT_ALGORITHM = "HS256";
 const REFRESH_TOKEN_TYPE = "mobile-refresh";
 
 export async function POST(request: NextRequest) {
+  // Defense-in-depth CSRF check (see lib/same-origin.ts). The Expo app
+  // sends no Origin header and passes through; a hostile web page POSTing
+  // cross-site is rejected.
+  const crossOrigin = assertSameOrigin(request);
+  if (crossOrigin) return crossOrigin;
+
   let body: unknown;
   try {
     body = await request.json();

@@ -32,6 +32,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@/auth";
 import { getBackendToken } from "@/lib/backend-token";
+import { assertSameOrigin } from "@/lib/same-origin";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -62,6 +63,9 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
 }
 
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
+  const crossOrigin = assertSameOrigin(request);
+  if (crossOrigin) return crossOrigin;
+
   const session = await auth();
   const token = await getBackendToken(session);
   if (!token) {
@@ -95,7 +99,10 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
   return NextResponse.json(data, { status: upstreamResponse.status });
 }
 
-export async function DELETE(_request: NextRequest, { params }: RouteParams) {
+export async function DELETE(request: NextRequest, { params }: RouteParams) {
+  const crossOrigin = assertSameOrigin(request);
+  if (crossOrigin) return crossOrigin;
+
   const session = await auth();
   const token = await getBackendToken(session);
   if (!token) {

@@ -20,6 +20,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.conftest import make_fake_db, make_kundli, override_app_with_db
+
 # ---------------------------------------------------------------------------
 # Reference chart data
 # ---------------------------------------------------------------------------
@@ -35,73 +37,31 @@ TIME_OF_BIRTH = "23:36"
 
 
 # ---------------------------------------------------------------------------
-# Auth override helper
+# Mock kundli and DB session helpers
 # ---------------------------------------------------------------------------
 #
-# The chart endpoints require authentication (Task 11's get_current_user
-# dependency). Tests below that exercise endpoint behavior unrelated to auth
-# (404/422 handling, etc.) override get_current_user with this stand-in
-# rather than fabricating a real signed JWT for every request.
-
-def _override_authenticated_user():
-    from app.auth import UserContext
-
-    return UserContext(user_id="test-user-id", role="USER")
-
-
-# ---------------------------------------------------------------------------
-# Helpers: mock kundli and DB session
-# ---------------------------------------------------------------------------
+# Auth + DB overrides come from tests/conftest.py (make_authenticated_user /
+# make_fake_db / override_app_with_db). The chart endpoints require
+# authentication (Task 11's get_current_user dependency); tests below that
+# exercise endpoint behavior unrelated to auth (404/422 handling, etc.)
+# override get_current_user with the conftest stand-in rather than
+# fabricating a real signed JWT for every request.
 
 def _make_mock_kundli(
     lat: float = LAT,
     lon: float = LON,
     time_of_birth: str = TIME_OF_BIRTH,
 ):
-    """Build a mock Kundli with Nehru's birth data."""
-    kundli = MagicMock()
-    kundli.id = "test-kundli-id"
-    kundli.date_of_birth = BIRTH_DATE
-    kundli.time_of_birth = time_of_birth
-    kundli.place_of_birth = "Allahabad, India"
-    kundli.latitude = lat
-    kundli.longitude = lon
-    kundli.name = "Jawaharlal Nehru"
-    return kundli
-
-
-def _make_mock_db_session(kundli, cached_chart=None):
-    """
-    Build a mock AsyncSession that returns the given kundli and optional cached chart.
-
-    The mock must handle two patterns:
-    - scalar_one_or_none() returning kundli (first execute call for Kundli lookup)
-    - scalar_one_or_none() returning None or cached_chart (second execute call for cache lookup)
-    """
-    db = AsyncMock()
-
-    # Track execute call count to return different results on successive calls
-    call_count = [0]
-
-    async def mock_execute(stmt, *args, **kwargs):
-        call_count[0] += 1
-        mock_result = MagicMock()
-
-        if call_count[0] == 1:
-            # First call: Kundli lookup
-            mock_result.scalar_one_or_none.return_value = kundli
-        else:
-            # Subsequent calls: cache lookup — return None to force computation
-            mock_result.scalar_one_or_none.return_value = cached_chart
-
-        return mock_result
-
-    db.execute = mock_execute
-    db.commit = AsyncMock()
-    db.rollback = AsyncMock()
-    db.add = MagicMock()
-
-    return db
+    """Build a mock Kundli row carrying Nehru's reference birth data."""
+    return make_kundli(
+        "test-kundli-id",
+        date_of_birth=BIRTH_DATE,
+        time_of_birth=time_of_birth,
+        place_of_birth="Allahabad, India",
+        latitude=lat,
+        longitude=lon,
+        name="Jawaharlal Nehru",
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -117,7 +77,7 @@ class TestGenerateChart:
         from app.services.chart_service import generate_chart
 
         kundli = _make_mock_kundli()
-        db = _make_mock_db_session(kundli)
+        db = make_fake_db(kundli)
 
         chart_data = await generate_chart(
             kundli_id="test-kundli-id",
@@ -145,7 +105,7 @@ class TestGenerateChart:
         from app.services.chart_service import generate_chart
 
         kundli = _make_mock_kundli()
-        db = _make_mock_db_session(kundli)
+        db = make_fake_db(kundli)
 
         chart_data = await generate_chart(
             kundli_id="test-kundli-id",
@@ -162,7 +122,7 @@ class TestGenerateChart:
         from app.services.chart_service import generate_chart
 
         kundli = _make_mock_kundli()
-        db = _make_mock_db_session(kundli)
+        db = make_fake_db(kundli)
 
         chart_data = await generate_chart(
             kundli_id="test-kundli-id",
@@ -179,7 +139,7 @@ class TestGenerateChart:
         from app.services.chart_service import generate_chart
 
         kundli = _make_mock_kundli()
-        db = _make_mock_db_session(kundli)
+        db = make_fake_db(kundli)
 
         chart_data = await generate_chart(
             kundli_id="test-kundli-id",
@@ -203,7 +163,7 @@ class TestGenerateChart:
         from app.services.chart_service import generate_chart
 
         kundli = _make_mock_kundli()
-        db = _make_mock_db_session(kundli)
+        db = make_fake_db(kundli)
 
         chart_data = await generate_chart(
             kundli_id="test-kundli-id",
@@ -220,7 +180,7 @@ class TestGenerateChart:
         from app.services.chart_service import generate_chart
 
         kundli = _make_mock_kundli()
-        db = _make_mock_db_session(kundli)
+        db = make_fake_db(kundli)
 
         chart_data = await generate_chart(
             kundli_id="test-kundli-id",
@@ -237,7 +197,7 @@ class TestGenerateChart:
         from app.services.chart_service import generate_chart
 
         kundli = _make_mock_kundli()
-        db = _make_mock_db_session(kundli)
+        db = make_fake_db(kundli)
 
         chart_data = await generate_chart(
             kundli_id="test-kundli-id",
@@ -257,7 +217,7 @@ class TestGenerateChart:
         from app.services.chart_service import generate_chart
 
         kundli = _make_mock_kundli()
-        db = _make_mock_db_session(kundli)
+        db = make_fake_db(kundli)
 
         chart_data = await generate_chart(
             kundli_id="test-kundli-id",
@@ -274,7 +234,7 @@ class TestGenerateChart:
         from app.services.chart_service import generate_chart
 
         kundli = _make_mock_kundli()
-        db = _make_mock_db_session(kundli)
+        db = make_fake_db(kundli)
 
         chart_data = await generate_chart(
             kundli_id="test-kundli-id",
@@ -292,10 +252,7 @@ class TestGenerateChart:
         from app.services.chart_service import generate_chart
 
         # DB returns None for kundli lookup
-        db = AsyncMock()
-        mock_result = MagicMock()
-        mock_result.scalar_one_or_none.return_value = None
-        db.execute = AsyncMock(return_value=mock_result)
+        db = make_fake_db(None)
 
         with pytest.raises(ValueError, match="not found"):
             await generate_chart(
@@ -311,7 +268,7 @@ class TestGenerateChart:
         from app.services.chart_service import generate_chart
 
         kundli = _make_mock_kundli(lat=None, lon=None)
-        db = _make_mock_db_session(kundli)
+        db = make_fake_db(kundli)
 
         with patch(
             "app.services.chart_service.geocode_place",
@@ -336,7 +293,7 @@ class TestGenerateChart:
         from app.services.chart_service import generate_chart
 
         kundli = _make_mock_kundli()
-        db = _make_mock_db_session(kundli)
+        db = make_fake_db(kundli)
 
         chart_data = await generate_chart(
             kundli_id="test-kundli-id",
@@ -355,7 +312,7 @@ class TestGenerateChart:
         from app.services.chart_service import generate_chart
 
         kundli = _make_mock_kundli()
-        db = _make_mock_db_session(kundli)
+        db = make_fake_db(kundli)
 
         chart_data = await generate_chart(
             kundli_id="test-kundli-id",
@@ -385,7 +342,7 @@ class TestGenerateChart:
         cached = MagicMock()
         cached.chart_data = cached_chart_data
 
-        db = _make_mock_db_session(kundli, cached_chart=cached)
+        db = make_fake_db(kundli, cached)
 
         chart_data = await generate_chart(
             kundli_id="test-kundli-id",
@@ -414,7 +371,7 @@ class TestGenerateChart:
         cached = MagicMock()
         cached.chart_data = cached_chart_data
 
-        db = _make_mock_db_session(kundli, cached_chart=cached)
+        db = make_fake_db(kundli, cached)
 
         chart_data = await generate_chart(
             kundli_id="test-kundli-id",
@@ -519,32 +476,11 @@ class TestChartEndpoints:
         so the fake DB must return None for the kundli lookup.
         """
         from app.main import app
-        from app.database import get_db
-        from app.auth import get_current_user
 
-        class _FakeResult:
-            def __init__(self, value):
-                self._value = value
-
-            def scalar_one_or_none(self):
-                return self._value
-
-        class _FakeDB:
-            def __init__(self, value):
-                self._value = value
-
-            async def execute(self, stmt):
-                return _FakeResult(self._value)
-
-        # Override get_db with a fake returning None for the kundli lookup
-        async def mock_get_db():
-            yield _FakeDB(None)
-
-        app.dependency_overrides[get_db] = mock_get_db
-        # This endpoint now requires authentication (Task 11) — override with
-        # an authenticated user so this test still exercises the 404 logic
-        # rather than being short-circuited by a 401.
-        app.dependency_overrides[get_current_user] = _override_authenticated_user
+        # This endpoint now requires authentication (Task 11) — the conftest
+        # override supplies an authenticated user so this test still exercises
+        # the 404 logic rather than being short-circuited by a 401.
+        override_app_with_db(app, make_fake_db(None))
 
         try:
             client = TestClient(app, raise_server_exceptions=False)
@@ -561,15 +497,9 @@ class TestChartEndpoints:
     def test_post_chart_returns_422_for_invalid_house_system(self):
         """POST /chart must return 422 when house_system is not 'P' or 'W'."""
         from app.main import app
-        from app.database import get_db
-        from app.auth import get_current_user
 
         # Override get_db so it doesn't raise on missing DATABASE_URL
-        async def mock_get_db():
-            yield AsyncMock()
-
-        app.dependency_overrides[get_db] = mock_get_db
-        app.dependency_overrides[get_current_user] = _override_authenticated_user
+        override_app_with_db(app, make_fake_db(None))
 
         try:
             client = TestClient(app, raise_server_exceptions=False)
@@ -586,26 +516,11 @@ class TestChartEndpoints:
     def test_get_chart_returns_404_for_missing_kundli(self):
         """GET /chart/{kundli_id} must return 404 when the kundli does not exist."""
         from app.main import app
-        from app.auth import get_current_user
 
-        with patch(
-            "app.routers.chart.get_db",
-        ):
-            # Patch the db.execute to return None for kundli
-            async def mock_get_db():
-                db = AsyncMock()
-                mock_result = MagicMock()
-                mock_result.scalar_one_or_none.return_value = None
-                db.execute = AsyncMock(return_value=mock_result)
-                yield db
+        override_app_with_db(app, make_fake_db(None))
 
-            app.dependency_overrides[__import__(
-                "app.database", fromlist=["get_db"]
-            ).get_db] = mock_get_db
-            app.dependency_overrides[get_current_user] = _override_authenticated_user
-
-            client = TestClient(app, raise_server_exceptions=False)
-            response = client.get("/chart/nonexistent-id")
+        client = TestClient(app, raise_server_exceptions=False)
+        response = client.get("/chart/nonexistent-id")
 
         # Clean up overrides
         app.dependency_overrides = {}

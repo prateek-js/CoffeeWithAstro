@@ -25,12 +25,11 @@ from fastapi.testclient import TestClient
 
 from app.services.ai_quota import QuotaResult
 from app.services.transit_forecast import IngressEvent, find_upcoming_ingresses
-
-
-def _override_authenticated_user():
-    from app.auth import UserContext
-
-    return UserContext(user_id="test-user-id", role="USER")
+from tests.conftest import (
+    clear_app_overrides,
+    make_kundli,
+    override_app_dependencies,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -301,32 +300,9 @@ class TestGetPrediction:
 # ---------------------------------------------------------------------------
 
 class TestPredictionEndpoint:
-    def _make_kundli(self, kundli_id: str, owner: str = "test-user-id"):
-        kundli = MagicMock()
-        kundli.id = kundli_id
-        kundli.user_id = owner
-        return kundli
-
-    def _setup_overrides(self, app, kundli):
-        from app.auth import get_current_user
-        from app.database import get_db
-
-        async def mock_get_db():
-            db = AsyncMock()
-
-            async def mock_execute(stmt, *args, **kwargs):
-                mock_result = MagicMock()
-                mock_result.scalar_one_or_none.return_value = kundli
-                return mock_result
-
-            db.execute = mock_execute
-            yield db
-
-        app.dependency_overrides[get_db] = mock_get_db
-        app.dependency_overrides[get_current_user] = _override_authenticated_user
-
-    def _clear_overrides(self, app):
-        app.dependency_overrides = {}
+    _make_kundli = staticmethod(make_kundli)
+    _setup_overrides = staticmethod(override_app_dependencies)
+    _clear_overrides = staticmethod(clear_app_overrides)
 
     def test_missing_kundli_returns_404(self):
         from app.main import app

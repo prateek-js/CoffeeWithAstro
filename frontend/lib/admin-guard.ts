@@ -27,6 +27,10 @@
  * password login gets 401 (see the layering order below), and password
  * access is impossible without the ADMIN role because the role check runs
  * first.
+ *
+ * Mutating handlers additionally pass the incoming `Request` so this guard
+ * can run the `assertSameOrigin` CSRF check (see `lib/same-origin.ts`)
+ * before any session work. Safe methods (GET) may omit the argument.
  */
 import { NextResponse } from "next/server";
 
@@ -36,10 +40,18 @@ import {
   isAdminUiSessionValid,
 } from "@/lib/admin-auth";
 import { getBackendToken } from "@/lib/backend-token";
+import { assertSameOrigin } from "@/lib/same-origin";
 
 export type AdminGuardResult = { token: string } | { error: NextResponse };
 
-export async function requireAdminBackendToken(): Promise<AdminGuardResult> {
+export async function requireAdminBackendToken(
+  request?: Request,
+): Promise<AdminGuardResult> {
+  if (request) {
+    const crossOrigin = assertSameOrigin(request);
+    if (crossOrigin) return { error: crossOrigin };
+  }
+
   const session = await auth();
 
   if (!session?.user?.id) {

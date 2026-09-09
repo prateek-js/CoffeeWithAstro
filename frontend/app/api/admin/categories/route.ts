@@ -49,7 +49,7 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const guard = await requireAdminBackendToken();
+  const guard = await requireAdminBackendToken(request);
   if ("error" in guard) return guard.error;
 
   let body: unknown;

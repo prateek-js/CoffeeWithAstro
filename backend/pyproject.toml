@@ -1,0 +1,29 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "strict"
+# `error` turns every unfiltered warning into a failure — new deprecations
+# surface at test time instead of silently accumulating. The two allows are
+# the known, un-fixable-here noise as of 2026-09-09:
+#  - PytestWarning from module-level `pytestmark = pytest.mark.asyncio`
+#    landing on the files' handful of genuinely-sync tests; the two affected
+#    files (test_task42_quota_config_and_packs.py, test_task46_tier_prediction.py)
+#    mix sync and async tests, so the module-level mark can't be removed
+#    without re-marking 30+ tests individually.
+#  - FutureWarning from google-auth's Python 3.9 EOL notice (import-time,
+#    inside site-packages, not fixable from this repo).
+#  - PydanticDeprecatedSince212 from google-genai's own model validators
+#    (`google/genai/types.py::Metric.validate_name`); under `error` this
+#    import-time deprecation raises inside `ai_provider.generate_vision`'s
+#    `from google.genai import types` and gets swallowed by its fallback
+#    handler, silently changing behavior. Upstream (google-genai) must fix it.
+filterwarnings = [
+    "error",
+    "ignore::pytest.PytestWarning",
+    "ignore::FutureWarning",
+    "ignore:Using `@model_validator` with mode='after' on a classmethod is deprecated:DeprecationWarning",
+    # urllib3 v2 refuses OpenSSL < 1.1.1; macOS system Python compiles `ssl`
+    # against LibreSSL, so the warning fires when requests/urllib3 is imported
+    # inside google-genai's import chain (see google-genai entry above for why
+    # that matters under `error`).
+    "ignore:urllib3 v2 only supports OpenSSL 1.1.1.*:Warning",
+]

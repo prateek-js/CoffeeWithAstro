@@ -15,8 +15,8 @@
 > - IDs are `TASK-###`, assigned sequentially; never reuse an ID, even for a
 >   reworked task — supersede the old one instead.
 >
-> Last updated: 2026-09-09 (TASK-009 completed — birth-time convention is
-> now civil time via IANA timezone lookup; CALC_VERSION 3)
+> Last updated: 2026-09-09 (TASK-010 added — AI Dream Interpreter
+> (Swapna Prasna), web + mobile)
 
 ---
 
@@ -455,6 +455,89 @@ ChartTabs.tsx + mobile chart.tsx inspector).
 - Client-side derivation (no backend change, sign math only) vs backend
   module + API field — client-side is sufficient for the inspector UI
   since it only needs sign separations; recommend client-side v1.
+
+---
+
+### TASK-010 — AI Dream Interpreter (Swapna Prasna)
+
+**Added:** 2026-09-09 · **Priority:** medium · **Scope:** web + mobile ·
+**Reference:** https://vedastro.org/AIDreamInterpreter.html (VedAstro's
+implementation — inspiration only, not integrable; its astro engine and
+backend are third-party).
+
+**What to build:**
+
+A dream interpreter that combines the dream's **timing** with Vedic
+astrology + AI. Note the key insight from the reference: it does **not**
+use birth charts at all — it casts a Prasna-style chart for the *dream
+moment* (date/time/location) and layers classical Swapna Prasna rules
+(Prasna Marga ch. 31) on top. Our app is built around kundlis, so ours can
+add the natal Moon / current dasha as optional enrichment — but the
+Prasna chart for the dream moment is the core mechanic.
+
+1. **Backend** — new `backend/app/astro/yama.py` (or fold into panchang):
+   for a dream date/time + location, compute the **Yama of Night**
+   (the night divided into 8 equal parts between sunset and sunrise,
+   1st just after sunset, 8th just before sunrise) and day/night dream
+   classification. Sunset/sunrise come from the same `pyswisseph`
+   rise/set machinery TASK-002's Hora already uses
+   (`backend/app/astro/panchang.py`) — don't duplicate it.
+2. **Backend** — new router, e.g. `backend/app/routers/dream.py` +
+   `backend/app/schemas/dream.py`: `POST /dream/interpret` accepting
+   `dream_text` (min 20 chars, mirror the reference's validation),
+   `dream_datetime`, `location` (reuse the existing
+   `backend/app/services/geocoding.py` to resolve lat/lon), optional
+   `kundli_id` for natal enrichment, and the context flags that modify
+   interpretation: `daytime_dream`, `recalled_late` (forgotten then
+   recalled), `after_nightmare`, `sick`, and `dreamer_role`
+   (`ordinary | scholar_priest | ruler_leader` — the Prasna Marga
+   querent-condition axis). Assemble a system prompt citing Swapna
+   Prasna rules + the dream-moment planetary positions (reuse the
+   `get_julian_day` + `get_planet_positions` Lahiri pattern from
+   TASK-004's `_transit_summary` in `backend/app/routers/coffee_reading.py`)
+   and route it through the existing Gemini provider
+   (`backend/app/services/ai_provider.py`) the same way coffee reading
+   and ai_chat do. Include the computed Yama + planet positions in the
+   response so the UI can show the "calculation details".
+3. **Web UI** — `frontend/app/dashboard/dream/page.tsx` +
+   `frontend/components/dream/DreamInterpreter.tsx`: form (textarea, date/
+   time picker, location input with geocode autocomplete — reuse the
+   `/geocode` proxy pattern from `frontend/app/api/`), context-flag
+   toggles, result panel (interpretation + a collapsible "Vedic
+   calculation details" section showing Yama, Moon sign, key planets).
+   Token-styled, no new deps.
+4. **Mobile UI** — `mobile/app/(tabs)/dream.tsx` +
+   `mobile/components/dream/DreamInterpreterNative.tsx` mirroring the
+   web form against `mobile/lib/api.ts`.
+
+**Acceptance Criteria:**
+- [ ] Yama computation verified against a hand-computed reference (known
+      sunset/sunrise for a date+location → correct yama index for sample
+      times, including a dream after sunrise → daytime), backend unit test.
+- [ ] `dream_text` shorter than 20 chars → 422 with a clear message.
+- [ ] Prompt assembly includes the dream-moment planetary positions and the
+      selected context flags (assert on the prompt text in a backend test,
+      not on live AI output — same approach as TASK-004's
+      `TestTransitSynthesis`).
+- [ ] `kundli_id` ownership enforced (BOLA) exactly like every other
+      kundli-scoped endpoint (conftest `make_kundli(owner=...)` pattern).
+- [ ] Both UIs render in all 4 themes with token utilities only.
+- [ ] `cd frontend && npx jest && npx tsc --noEmit`; backend:
+      `cd backend && .venv/bin/pytest`. No new dependencies.
+
+**Done when:** entering a dream (web + mobile) with when/where returns an
+interpretation grounded in the dream-moment chart + Yama, with the
+calculation details collapsible, and natal enrichment appears when a
+kundli is linked.
+
+**Decisions needed:**
+- Whether natal enrichment (natal Moon sign + current dasha lord) is v1 or
+  deferred — the reference doesn't have it; it's our differentiator given
+  kundlis are already first-class here, but it widens scope (dasha lookup).
+- Free vs tier-gated: ai_chat gates thinking mode by tier; dream
+  interpretation is a heavier prompt than coffee reading's — propose
+  free tier = instant-model single response, paid tier = premium model +
+  follow-up chat, but needs a product call.
 
 ---
 

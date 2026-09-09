@@ -5,11 +5,18 @@
  * session is untouched — logging out of the admin UI does not sign the
  * user out of the app.
  */
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
 import { ADMIN_UI_COOKIE_NAME } from "@/lib/admin-auth";
+import { assertSameOrigin } from "@/lib/same-origin";
 
-export async function POST() {
+export async function POST(request: NextRequest) {
+  // Defense-in-depth CSRF check — a forged cross-site logout would clear
+  // the admin's session cookie (logout CSRF). Safe-method exemption does
+  // not apply; non-browser clients send no Origin and pass through.
+  const crossOrigin = assertSameOrigin(request);
+  if (crossOrigin) return crossOrigin;
+
   const response = NextResponse.json({ ok: true });
   response.cookies.set(ADMIN_UI_COOKIE_NAME, "", {
     httpOnly: true,
