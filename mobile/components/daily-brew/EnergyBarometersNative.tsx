@@ -15,10 +15,10 @@ export function EnergyBarometersNative({ focus, creativity, serenity, vitality }
   const styles = getStyles(c);
 
   const gauges = [
-    { label: "Focus & Discipline (Saturn)", value: focus, color: "#d97706", desc: "Your analytical and work concentration potential." },
-    { label: "Creativity & Expressiveness (Mercury)", value: creativity, color: "#10b981", desc: "Mental quickness and conversational fluidity." },
-    { label: "Serenity & Harmony (Venus)", value: serenity, color: "#ec4899", desc: "Emotional calm, aesthetic appreciation, and relational flow." },
-    { label: "Vitality & Drive (Mars/Sun)", value: vitality, color: "#ef4444", desc: "Physical energy weather and inner solar power." },
+    { label: "Focus & Discipline (Saturn)", value: focus, color: c.warning, desc: "Your analytical and work concentration potential." },
+    { label: "Creativity & Expressiveness (Mercury)", value: creativity, color: c.success, desc: "Mental quickness and conversational fluidity." },
+    { label: "Serenity & Harmony (Venus)", value: serenity, color: c.accent, desc: "Emotional calm, aesthetic appreciation, and relational flow." },
+    { label: "Vitality & Drive (Mars/Sun)", value: vitality, color: c.danger, desc: "Physical energy weather and inner solar power." },
   ];
 
   return (

@@ -3,6 +3,7 @@
 import { RoastProfileCard } from "@/components/daily-brew/RoastProfileCard";
 import { PanchangCard } from "@/components/daily-brew/PanchangCard";
 import { EnergyBarometers } from "@/components/daily-brew/EnergyBarometers";
+import { BrewRitualCard } from "@/components/daily-brew/BrewRitualCard";
 import { Card } from "@/components/ui/Card";
 import { useDailyBrew } from "@/hooks/useDailyBrew";
 import { usePanchang } from "@/hooks/usePanchang";
@@ -74,6 +75,8 @@ export function DailyBrewView({ kundliId }: DailyBrewViewProps) {
             serenity={panchang.energy_barometers.serenity}
             vitality={panchang.energy_barometers.vitality}
           />
+
+          <BrewRitualCard />
 
           <Card>
             <h3 className="text-sm font-semibold text-foreground/70">

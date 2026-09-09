@@ -202,6 +202,95 @@ body {
 }
 
 /*
+ * Brew Ritual celebration FX (TASK-002). Pure CSS confetti/steam shown for
+ * ~5s when the pour-over timer completes. Colors read from theme tokens so
+ * the flourish follows the 4-theme switcher. `prefers-reduced-motion`
+ * disables the animation entirely — completion then only swaps the timer
+ * text to "Your brew is ready."
+ */
+.brew-ritual-celebration {
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.brew-ritual-particle {
+  position: absolute;
+  top: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0;
+  animation: brew-confetti-fall 2.6s ease-in forwards;
+}
+
+.brew-ritual-particle:nth-child(2n) {
+  background: var(--primary);
+  border-radius: 50%;
+}
+
+.brew-ritual-particle:nth-child(3n) {
+  background: var(--success);
+  width: 6px;
+  height: 10px;
+}
+
+@keyframes brew-confetti-fall {
+  0% {
+    transform: translateY(-12px) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(240px) rotate(540deg);
+    opacity: 0;
+  }
+}
+
+.brew-ritual-steam {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 10px;
+  height: 28px;
+  border-radius: 9999px;
+  background: var(--primary);
+  opacity: 0;
+  filter: blur(6px);
+  animation: brew-steam-rise 3.2s ease-out infinite;
+}
+
+.brew-ritual-steam-2 {
+  left: 62%;
+  animation-delay: 1.1s;
+}
+
+@keyframes brew-steam-rise {
+  0% {
+    transform: translateY(0) scaleX(1);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.5;
+  }
+  100% {
+    transform: translateY(-110px) scaleX(1.8);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brew-ritual-particle,
+  .brew-ritual-steam {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+/*
  * Print stylesheet for the Export Dossier feature (plan.md Task 36).
  *
  * `ExportDossierModal` renders the generated Markdown inside an element

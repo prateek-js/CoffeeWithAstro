@@ -9,10 +9,10 @@ export interface EnergyBarometersProps {
 
 export function EnergyBarometers({ focus, creativity, serenity, vitality }: EnergyBarometersProps) {
   const gauges = [
-    { label: "Focus & Discipline (Saturn)", value: focus, color: "bg-amber-600", desc: "Your analytical and work concentration potential." },
-    { label: "Creativity & Expressiveness (Mercury)", value: creativity, color: "bg-emerald-500", desc: "Mental quickness and conversational fluidity." },
-    { label: "Serenity & Harmony (Venus)", value: serenity, color: "bg-pink-500", desc: "Emotional calm, aesthetic appreciation, and relational flow." },
-    { label: "Vitality & Drive (Mars/Sun)", value: vitality, color: "bg-red-500", desc: "Physical energy weather and inner solar power." },
+    { label: "Focus & Discipline (Saturn)", value: focus, color: "bg-warning", desc: "Your analytical and work concentration potential." },
+    { label: "Creativity & Expressiveness (Mercury)", value: creativity, color: "bg-success", desc: "Mental quickness and conversational fluidity." },
+    { label: "Serenity & Harmony (Venus)", value: serenity, color: "bg-accent", desc: "Emotional calm, aesthetic appreciation, and relational flow." },
+    { label: "Vitality & Drive (Mars/Sun)", value: vitality, color: "bg-danger", desc: "Physical energy weather and inner solar power." },
   ];
 
   return (
@@ -39,10 +39,9 @@ export function EnergyBarometers({ focus, creativity, serenity, vitality }: Ener
               </div>
               
               <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface">
-                {/* Fallback to primary if custom color tailwind v4 class is nested */}
-                <div 
+                <div
                   className={`h-full rounded-full ${g.color} transition-all duration-500`}
-                  style={{ width: `${g.value}%` }} 
+                  style={{ width: `${g.value}%` }}
                 />
               </div>
 

@@ -15,6 +15,7 @@ import { useTheme } from "@/lib/theme";
 import { RoastProfileCardNative } from "@/components/daily-brew/RoastProfileCardNative";
 import { PanchangCardNative } from "@/components/daily-brew/PanchangCardNative";
 import { EnergyBarometersNative } from "@/components/daily-brew/EnergyBarometersNative";
+import { BrewRitualCardNative } from "@/components/daily-brew/BrewRitualCardNative";
 
 /**
  * Daily Brew screen (Task 39) — the native equivalent of the web Daily
@@ -126,6 +127,8 @@ export default function DailyBrewScreen() {
               />
             </>
           )}
+
+          <BrewRitualCardNative />
 
           {/* Hora + auspicious window facts — same data web's DailyBrewView
               renders below its hero card. */}

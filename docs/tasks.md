@@ -92,7 +92,8 @@
 
 ### TASK-002 — Panchang & Planetary Hora clock + energy barometers + brew ritual FX
 
-**Added:** 2026-09-07 · **Priority:** medium · **Scope:** web + mobile.
+**Added:** 2026-09-07 · **Priority:** medium · **Scope:** web + mobile ·
+**Status:** **Completed 2026-09-09** (see Completed section at bottom of file).
 
 **What to build:**
 
@@ -430,7 +431,40 @@ of it.
 
 ## Completed
 
-### TASK-009 — Civil-timezone (IST) birth-time convention — PRODUCT DECISION
+### TASK-002 — Panchang & Planetary Hora clock + energy barometers + brew ritual FX
+
+**Added:** 2026-09-07 · **Priority:** medium · **Scope:** web + mobile ·
+**Completed:** 2026-09-09.
+
+**Resolution:** all five build items shipped across two commits. Commit
+`e6355ee` delivered items 1–4: `backend/app/astro/panchang.py` (Tithi 30×12°
+Sun-Moon separation, Nakshatra 27×13⅓°, Yoga 27 (Sun+Moon)/13⅓°, plus
+`compute_gauge_score` = 50 + 25·cos θ + 25·sin 3θ transit-aspect wave),
+`calculate_energy_barometers` (Focus=Saturn/Sun, Creativity=Mercury/Moon,
+Serenity=Venus/Moon, Vitality=Mars/Sun), `GET /daily-brew/panchang` +
+PanchangResponse schema, and the four card components
+(PanchangCard/EnergyBarometers web + _Native mobile) already mounted on both
+daily-brew screens. Commit (this one) delivered the previously-missing item
+5 — **Brew Ritual FX**: new `BrewRitualCard.tsx` (web, client component —
+4-step pour-over timer Bloom/First pour/Second pour/Drawdown @45s each,
+daily mantra rotation, pause/resume/reset) mounted in
+`DailyBrewView.tsx`; celebration FX is pure CSS in `globals.css`
+(`.brew-ritual-particle` confetti + `.brew-ritual-steam`, colors from theme
+tokens, `prefers-reduced-motion` disables animation entirely) playing once
+for 5s per completed brew; native twin `BrewRitualCardNative.tsx` uses core
+`Animated` (NOT reanimated — the task text guessed it was a dependency; it
+isn't, and none was added) with per-particle translate/rotate/opacity
+interpolation, mounted in `mobile/.../daily-brew.tsx`. Also tokenized the
+previously-hardcoded gauge colors (web `bg-warning/success/accent/danger`,
+native `c.warning` etc.) so all cards follow the 4-theme switcher.
+Verification: 21 new backend tests in `test_panchang.py` — reference values
+hand-verified against Drik Panchang (New Delhi 2026-09-07 06:00 IST →
+Ekadashi Krishna #26, Punarvasu #7, Vyatipata #17) plus tithi/nakshatra
+boundary rules and gauge-score properties (harmonious > square, 0-100
+bounds, transit-sensitivity). Suites: backend 540 passed, frontend 324
+passed, both `tsc --noEmit` clean, no new dependencies.
+
+
 
 **Added:** 2026-09-09 · **Priority:** high (correctness-adjacent) · **Scope:** backend.
 
