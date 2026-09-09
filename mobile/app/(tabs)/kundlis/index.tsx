@@ -95,6 +95,14 @@ export default function KundliListScreen() {
         >
           <Text style={styles.chromeLinkText}>Design System</Text>
         </TouchableOpacity>
+        {/* TASK-010: Dream Interpreter — no kundli required. */}
+        <TouchableOpacity
+          style={styles.chromeLink}
+          onPress={() => router.push("/dream")}
+          testID="dream-link"
+        >
+          <Text style={styles.chromeLinkText}>Dream Interpreter</Text>
+        </TouchableOpacity>
       </View>
 
       {error && <Text style={styles.error}>{error}</Text>}

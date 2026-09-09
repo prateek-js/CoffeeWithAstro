@@ -562,3 +562,69 @@ export function isQuotaExhausted(error: unknown): boolean {
     String((error.body as Record<string, unknown>).detail ?? "").includes("quota_exhausted")
   );
 }
+
+// ---------------------------------------------------------------------------
+// Dream Interpreter (TASK-010, Swapna Prasna) — FastAPI directly
+// ---------------------------------------------------------------------------
+
+/**
+ * POST /dream/interpret — TASK-010's AI Dream Interpreter: a Swapna Prasna
+ * reading cast for the dream moment (dream text + datetime + location),
+ * answered with the Yama of Night context, the AI interpretation, omens,
+ * and remedy plus the updated quota state. Optional `kundli_id` enriches
+ * the prompt with natal Moon + current dasha (ownership enforced
+ * server-side). A 402 `quota_exhausted` is thrown as `ApiError` and must
+ * be handled by the caller via `isQuotaExhausted` (UpgradePrompt).
+ */
+export interface DreamYamaInfo {
+  yama_number: number;
+  yama_name: string;
+  night_start: string;
+  night_end: string;
+  yama_start: string;
+  yama_end: string;
+  is_daytime: boolean;
+  fallback: boolean;
+}
+
+export interface DreamInterpretData {
+  yama: DreamYamaInfo;
+  interpretation: string;
+  omens: string[];
+  remedy: string | null;
+  kundli_enriched: boolean;
+  free_questions_remaining: number;
+  token_balance: number;
+}
+
+export type DreamerRole = "ordinary" | "scholar_priest" | "ruler_leader";
+
+export function postDreamInterpret(
+  token: string,
+  input: {
+    dream_text: string;
+    dream_datetime: string;
+    location: string;
+    kundli_id?: string;
+    daytime_dream?: boolean;
+    recalled_late?: boolean;
+    after_nightmare?: boolean;
+    sick?: boolean;
+    dreamer_role?: DreamerRole;
+  },
+): Promise<DreamInterpretData> {
+  return requestJson<DreamInterpretData>(`${FASTAPI_URL}/dream/interpret`, token, {
+    method: "POST",
+    body: JSON.stringify({
+      dream_text: input.dream_text,
+      dream_datetime: input.dream_datetime,
+      location: input.location,
+      ...(input.kundli_id ? { kundli_id: input.kundli_id } : {}),
+      daytime_dream: input.daytime_dream ?? false,
+      recalled_late: input.recalled_late ?? false,
+      after_nightmare: input.after_nightmare ?? false,
+      sick: input.sick ?? false,
+      dreamer_role: input.dreamer_role ?? "ordinary",
+    }),
+  });
+}

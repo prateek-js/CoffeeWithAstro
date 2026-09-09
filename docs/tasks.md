@@ -15,8 +15,8 @@
 > - IDs are `TASK-###`, assigned sequentially; never reuse an ID, even for a
 >   reworked task — supersede the old one instead.
 >
-> Last updated: 2026-09-09 (TASK-010 added — AI Dream Interpreter
-> (Swapna Prasna), web + mobile)
+> Last updated: 2026-09-09 (TASK-010 completed — AI Dream Interpreter
+> (Swapna Prasna), backend + web + mobile)
 
 ---
 
@@ -538,6 +538,73 @@ kundli is linked.
   interpretation is a heavier prompt than coffee reading's — propose
   free tier = instant-model single response, paid tier = premium model +
   follow-up chat, but needs a product call.
+
+---
+
+### TASK-010 — AI Dream Interpreter (Swapna Prasna) — COMPLETED 2026-09-09
+
+**Added:** 2026-09-09 · **Priority:** medium · **Scope:** web + mobile ·
+**Completed:** 2026-09-09 (same session as spec; commit recorded in git
+log).
+
+**Resolution:** both open decisions closed during the session brief:
+(1) **natal enrichment ships in v1** — when `kundli_id` is linked,
+`generate_chart` already computes dashas, so natal Moon + current
+dasha lord costs nothing extra (`_natal_enrichment` in
+`backend/app/routers/dream.py`); (2) **tier handling follows the
+existing split** — free → `GEMINI_MODEL`, premium →
+`GEMINI_PREMIUM_MODEL`, quota consumed under the new `FEATURE_DREAM =
+"dream"` key (rate 1 default, env-overridable per Task 42); **follow-up
+chat deferred** — that is ai_chat's entire conversation machinery, not a
+dream add-on; record as a future ledger item if wanted.
+
+1. **Backend** — new `backend/app/astro/yama.py`: `get_yama(dream_utc,
+   lat, lon)` resolves the night bracketing the dream via
+   `swe.rise_trans` (the hora machinery), detects daytime dreams (the
+   Sun is up iff the next solar event is a *set*), divides the night
+   into 8 equal Yamas with a clamp at sunrise, and flags circumpolar
+   latitudes with `fallback=True` onto a clock-anchored 18:00→06:00
+   night. 21 tests in `backend/tests/test_yama.py` pin 9 boundary cases
+   against a hand-computed Delhi reference night (2026-09-09:
+   sunset 13:03:49 UT / sunrise 00:33:21 UT → yamas of ~1.4365h) plus
+   Tromsø polar-night fallback and a Reykjavik high-latitude daytime
+   check.
+2. **Backend endpoint** — `POST /dream/interpret` in
+   `backend/app/routers/dream.py` + `backend/app/schemas/dream.py`:
+   quota first (402 short-circuits before geocoding), then
+   `geocode_place` (422 when unresolvable — the Yama is
+   location-dependent), Yama resolution, optional kundli 404/403 +
+   enrichment, context modifiers and dreamer role injected into the
+   `DREAM_SYSTEM_PROMPT`, tier-model selection, FALLBACK_MARKER-aware
+   `_parse_interpretation`. Router registered in `app/main.py`.
+   17 tests in `backend/tests/test_dream.py` (validation, BOLA, quota
+   ordering, 422 unresolvable location, prompt-assertions, degraded
+   output shapes, tier model selection).
+3. **Web** — `frontend/app/api/dream/interpret/route.ts` (bearer-token
+   proxy with same-origin guard), `frontend/hooks/useDreamInterpret.ts`
+   (402 → outcome, not error), `frontend/components/dream/
+   DreamInterpreter.tsx` (textarea + datetime + location + flag toggles
+   + role select) and `DreamOutput.tsx` (Yama badge — 4th/8th Yamas get
+   accent as the classically prophetic ones — interpretation, omens,
+   remedy), `frontend/app/dashboard/dream/page.tsx` (auth-guarded,
+   kundli-independent), entry links on the dashboard home. Tests:
+   `DreamOutput.test.tsx` (5) + `route.test.ts` (4). Note: the web form
+   uses a plain location input — the backend re-geocodes free text, so
+   no autocomplete wiring was needed (the ledger's
+   "reuse the /geocode proxy pattern" was one option, not a
+   requirement).
+4. **Mobile** — `mobile/lib/api.ts` gains `postDreamInterpret` +
+   types; `mobile/components/dream/DreamInterpreterNative.tsx` (Switch
+   flags, role pills, result card); `mobile/app/dream.tsx` as a
+   top-level authenticated route (a Prasna reading needs no kundli, so
+   it doesn't nest under `[id]` — registered in `app/_layout.tsx` with
+   `Stack.Protected`), entry link on the kundlis list chrome row.
+   Typed routes regenerated (`.expo/types/router.d.ts`).
+
+**Suites:** 606 backend pytest / 356 frontend jest / tsc clean (frontend
++ mobile). Mobile has no jest setup — typecheck is its gate.
+
+**Decisions needed:** (resolved — see Resolution above)
 
 ---
 

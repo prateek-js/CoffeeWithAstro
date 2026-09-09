@@ -56,6 +56,11 @@ function RootNavigator() {
       <Stack.Protected guard={!!token}>
         <Stack.Screen name="design-system" options={{ headerShown: true, title: "Design System" }} />
       </Stack.Protected>
+      {/* TASK-010: Dream Interpreter — a Prasna reading needs no kundli, so
+          it sits as a top-level authenticated route like design-system. */}
+      <Stack.Protected guard={!!token}>
+        <Stack.Screen name="dream" />
+      </Stack.Protected>
     </Stack>
   );
 }

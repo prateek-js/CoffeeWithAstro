@@ -15,6 +15,7 @@ from app.routers.coffee_reading import router as coffee_reading_router
 from app.routers.chart import router as chart_router
 from app.routers.condition_types import router as condition_types_router
 from app.routers.daily_brew import router as daily_brew_router
+from app.routers.dream import router as dream_router
 from app.routers.evaluate import router as evaluate_router
 from app.routers.prediction import router as prediction_router
 from app.routers.rules import router as rules_router
@@ -101,6 +102,7 @@ def create_app() -> FastAPI:
     app.include_router(ai_chat_router)
     app.include_router(prediction_router)
     app.include_router(coffee_reading_router)
+    app.include_router(dream_router)
 
     return app
 

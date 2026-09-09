@@ -62,6 +62,7 @@ def get_free_questions_limit() -> int:
 FEATURE_CHAT = "chat"
 FEATURE_PREDICTION = "prediction"
 FEATURE_COFFEE_READING = "coffee_reading"
+FEATURE_DREAM = "dream"
 
 
 def get_credit_rate(feature: str) -> int:

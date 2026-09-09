@@ -1,0 +1,233 @@
+"use client";
+
+import { useState } from "react";
+
+import { DreamOutput } from "@/components/dream/DreamOutput";
+import { QuotaCounter } from "@/components/ai/QuotaCounter";
+import { TokenPurchaseModal } from "@/components/subscription/TokenPurchaseModal";
+import { useDreamInterpret } from "@/hooks/useDreamInterpret";
+
+/**
+ * Client-side orchestrator for the Dream Interpreter page (TASK-010):
+ * owns the `useDreamInterpret` state, the dream form (text, datetime,
+ * location, context flags, dreamer role), and the result rendering.
+ * A 402 `quota_exhausted` response opens Task 21's `TokenPurchaseModal`
+ * instead of showing an error — the same convention as the Coffee Reader
+ * and Barista Chat.
+ */
+
+const DREAMER_ROLES: {
+  value: "ordinary" | "scholar_priest" | "ruler_leader";
+  label: string;
+}[] = [
+  { value: "ordinary", label: "Ordinary" },
+  { value: "scholar_priest", label: "Scholar / Priest" },
+  { value: "ruler_leader", label: "Ruler / Leader" },
+];
+
+const CONTEXT_FLAGS: {
+  key: "daytimeDream" | "recalledLate" | "afterNightmare" | "sick";
+  label: string;
+}[] = [
+  { key: "daytimeDream", label: "Daytime dream (nap)" },
+  { key: "recalledLate", label: "Recalled late" },
+  { key: "afterNightmare", label: "After a nightmare" },
+  { key: "sick", label: "Feeling unwell" },
+];
+
+function localDatetimeValue(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
+    date.getDate()
+  )}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export interface DreamInterpreterProps {
+  kundliId?: string;
+}
+
+export function DreamInterpreter({ kundliId }: DreamInterpreterProps) {
+  const { result, quota, loading, error, interpret } = useDreamInterpret();
+  const [dreamText, setDreamText] = useState("");
+  const [dreamDatetime, setDreamDatetime] = useState(() =>
+    localDatetimeValue(new Date())
+  );
+  const [location, setLocation] = useState("");
+  const [flags, setFlags] = useState({
+    daytimeDream: false,
+    recalledLate: false,
+    afterNightmare: false,
+    sick: false,
+  });
+  const [dreamerRole, setDreamerRole] = useState<
+    "ordinary" | "scholar_priest" | "ruler_leader"
+  >("ordinary");
+  const [isPurchaseModalOpen, setIsPurchaseModalOpen] = useState(false);
+
+  const textTooShort = dreamText.trim().length < 20;
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (loading || textTooShort || !location.trim()) {
+      return;
+    }
+    const outcome = await interpret({
+      dreamText,
+      dreamDatetime: new Date(dreamDatetime).toISOString(),
+      location,
+      kundliId,
+      ...flags,
+      dreamerRole,
+    });
+    if (outcome.kind === "quota_exhausted") {
+      // Quota is gone — open the upgrade flow instead of erroring.
+      setIsPurchaseModalOpen(true);
+    }
+  }
+
+  function toggleFlag(key: keyof typeof flags) {
+    setFlags((prev) => ({ ...prev, [key]: !prev[key] }));
+  }
+
+  return (
+    <div
+      data-spec-id="dream-interpreter"
+      data-spec-label="Dream Interpreter"
+      className="flex flex-col gap-4"
+    >
+      <div className="flex items-center justify-between">
+        <QuotaCounter
+          freeQuestionsRemaining={quota?.freeQuestionsRemaining ?? null}
+          tokenBalance={quota?.tokenBalance ?? null}
+        />
+        <button
+          type="button"
+          onClick={() => setIsPurchaseModalOpen(true)}
+          className="text-sm underline underline-offset-4"
+        >
+          Buy tokens
+        </button>
+      </div>
+
+      <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+        <div className="flex flex-col gap-1">
+          <label htmlFor="dream-text" className="text-sm font-medium">
+            The dream
+          </label>
+          <textarea
+            id="dream-text"
+            value={dreamText}
+            onChange={(event) => setDreamText(event.target.value)}
+            rows={5}
+            maxLength={5000}
+            placeholder="Describe your dream — what happened, who appeared, how it felt. At least 20 characters."
+            className="rounded-lg border border-black/10 bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent dark:border-white/15"
+          />
+          <span className="text-xs text-foreground/50">
+            {textTooShort
+              ? `${20 - dreamText.trim().length} more characters needed`
+              : "Swapna Prasna reads the dream as an omen cast at the moment it occurred."}
+          </span>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="flex flex-col gap-1">
+            <label htmlFor="dream-datetime" className="text-sm font-medium">
+              When you had it
+            </label>
+            <input
+              id="dream-datetime"
+              type="datetime-local"
+              value={dreamDatetime}
+              onChange={(event) => setDreamDatetime(event.target.value)}
+              className="rounded-lg border border-black/10 bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent dark:border-white/15"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor="dream-location" className="text-sm font-medium">
+              Where you were
+            </label>
+            <input
+              id="dream-location"
+              type="text"
+              value={location}
+              onChange={(event) => setLocation(event.target.value)}
+              placeholder="e.g. Delhi, India"
+              className="rounded-lg border border-black/10 bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent dark:border-white/15"
+            />
+          </div>
+        </div>
+
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 text-sm font-medium">Context</legend>
+          <div className="flex flex-wrap gap-2">
+            {CONTEXT_FLAGS.map(({ key, label }) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={flags[key]}
+                onClick={() => toggleFlag(key)}
+                className={`rounded-full border px-3 py-1 text-xs ${
+                  flags[key]
+                    ? "border-accent bg-accent/10 text-accent"
+                    : "border-border text-foreground/70"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className="flex flex-col gap-1">
+          <label htmlFor="dreamer-role" className="text-sm font-medium">
+            Dreamer role <span className="text-foreground/60">(optional)</span>
+          </label>
+          <select
+            id="dreamer-role"
+            value={dreamerRole}
+            onChange={(event) =>
+              setDreamerRole(
+                event.target.value as
+                  | "ordinary"
+                  | "scholar_priest"
+                  | "ruler_leader"
+              )
+            }
+            className="w-fit rounded-lg border border-black/10 bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent dark:border-white/15"
+          >
+            {DREAMER_ROLES.map(({ value, label }) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <button
+          type="submit"
+          data-testid="dream-submit"
+          disabled={loading || textTooShort || !location.trim()}
+          className="w-fit rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-50"
+        >
+          {loading ? "Consulting the night…" : "Interpret my dream"}
+        </button>
+      </form>
+
+      {loading && (
+        <p role="status" className="text-sm text-foreground/60">
+          Casting the Prasna chart for your dream moment…
+        </p>
+      )}
+
+      {error && <p className="text-sm text-danger">{error}</p>}
+
+      {result && !loading && <DreamOutput result={result} />}
+
+      <TokenPurchaseModal
+        isOpen={isPurchaseModalOpen}
+        onClose={() => setIsPurchaseModalOpen(false)}
+      />
+    </div>
+  );
+}

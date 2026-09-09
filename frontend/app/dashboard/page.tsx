@@ -22,6 +22,12 @@ export default async function DashboardPage() {
       >
         My kundlis
       </a>
+      <a
+        href="/dashboard/dream"
+        className="text-sm underline underline-offset-4"
+      >
+        Dream Interpreter
+      </a>
       {session.user?.role === "ADMIN" && (
         <a href="/admin" className="text-sm underline underline-offset-4">
           Admin control panel
