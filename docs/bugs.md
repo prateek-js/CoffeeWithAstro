@@ -11,7 +11,7 @@
 > - When adding an item, fill every field — the Repro and Done-when sections
 >   are mandatory. Include real file paths and line numbers.
 >
-> Last updated: 2026-09-07
+> Last updated: 2026-09-09
 
 ---
 
@@ -49,26 +49,24 @@
 
 ---
 
-### BUG-002 — Chart/apis 401 "Please sign in to view this chart." after kundli creation (FIX APPLIED, needs user verification)
-
 **Reported:** 2026-09-04 (user: "after i created kundli it was saying sign in to view chart and api's were giving 401 un authorized")
 
 **Symptom:** Kundli create (201) and page loads (200) worked, but every FastAPI-backed call returned 401: `GET /api/chart/[id]`, `GET /api/daily-brew/[id]`, `POST /api/evaluate`, `GET /api/subscription`. Error string came from `frontend/hooks/useChart.ts:47`.
 
 **Root cause:** Railway `SECRET_KEY` ≠ Vercel `AUTH_SECRET`. The frontend's minted HS256 backend token was rejected by FastAPI's `get_current_user` (`backend/app/auth.py:67-75` → "Invalid or expired token"). Signature of this failure: **all FastAPI-backed proxies 401 while pure-Prisma routes (kundli CRUD) work.**
 
-**Fix applied 2026-09-04:**
-1. New 32-byte secret set as `AUTH_SECRET` on Vercel (production/preview/development) + production redeploy — **done**.
-2. Same value saved at `/tmp/cwa-railway-SECRET_KEY.txt` on the original machine (transient! if gone, regenerate: `openssl rand -base64 32`, set as Vercel `AUTH_SECRET` **and** Railway `SECRET_KEY`, redeploy both, then sign out/in).
-3. **User must:** set that value as `SECRET_KEY` on Railway (FastAPI service → Variables), let Railway redeploy, then **sign out and sign back in** on the web app (old session cookie was signed with the old secret — sign-in issues a fresh one).
+**Fix applied 2026-09-09 (final, verified):**
+1. New 32-byte secret rotated in on BOTH sides end-to-end via CLIs: Vercel `AUTH_SECRET` (production/preview/development) and Railway `SECRET_KEY` (FastAPI service) — both redeployed.
+2. Additional outage found during verification: the Railway backend service had **no `DATABASE_URL` at all** — fixed by setting the reference variable `DATABASE_URL=${{Postgres.DATABASE_URL}}` on the `CoffeeWithAstro` backend service.
+3. End-to-end verification: a freshly minted test JWT against `GET /chart/<random-uuid>` on Railway returned **404 "Kundli not found"** — proving signature verification (secret match) AND database connectivity both work. (A secret mismatch would 401; a DB failure would 500.)
 
-**Done when:** Signed in on prod → open a kundli → Chart tab renders planets; `/dashboard/[id]/daily-brew` loads; no 401s in Vercel logs for `/api/chart`.
+**Remaining user step:** sign out and sign back in on prod once — the old browser session cookie was signed with the previous secret.
 
 **Related trap:** values were originally set interactively (`vercel env add` prompts) so they were unrecoverable from transcripts — this is why both were rotated. To avoid recurrence, document secret values in a password manager, not chat/terminal history.
 
 ---
 
-### BUG-004 — Mobile UI redesign: Google AI Studio prototype → mobile (DESIGN)
+### BUG-004 — Mobile UI redesign: Google AI Studio prototype → mobile (WITHDRAWN — see below)
 
 **Reported:** 2026-09-04 (user: "for mobile and web ui we want to implement the designs from prototype generate via google ai studio so either we clone this project into antigravity or we ask antigravity to generate the figma and we do it here")
 
@@ -78,7 +76,7 @@
 1. **Clone the AI-Studio prototype into Antigravity** (Google's agentic IDE) and port components by hand/reference.
 2. **Ask Antigravity to export a Figma design**, then implement tokens/components in `mobile/` (theme layer there — do NOT hardcode colors; mirror the web token roles where they exist in Expo).
 
-**Done when:** chosen path produces a design spec the agents can implement; implementation tracked as its own task(s) once decided.
+**Update 2026-09-09 — WITHDRAWN by user decision:** the mobile redesign is deferred ("for now remove the bug-004"); no design spec was chosen and no mobile work was done. The WEB half had already shipped (RESOLVED-2026-09-07, commit `98ff4c9`). If the mobile redesign comes back, revive this entry as a new task.
 
 ---
 
@@ -127,6 +125,9 @@
 
 ### RESOLVED-2026-09-07 — UI reskin shipped (partial closure of BUG-004, web side)
 Commit `98ff4c9` (2026-09-07) implemented `frontend/DESIGN_PROPOSAL.md`: "Midnight Roast" (dark) and "Stardust Latte" (light) themes (labels changed from Roasted Mocha / Starlight Light; theme **keys** unchanged, so stored preferences still work), Lora serif headings (`--font-serif` in `app/globals.css` `@theme inline`), CSS/SVG animated celestial background (`AnimatedCelestialBackground.tsx`), `Card` rounded-xl, Button hover lift, new `Input` primitive. BUG-004 remains OPEN for the mobile redesign path only.
+
+### RESOLVED-2026-09-09 — Railway SECRET_KEY rotation + DATABASE_URL reconnect (BUG-002)
+Secret rotation done via CLIs end-to-end (no interactive prompts, no secrets in history): new 32-byte secret set as Vercel `AUTH_SECRET` (all 3 environments, `vercel env add` + production redeploy) and Railway `SECRET_KEY` (`railway variables --service CoffeeWithAstro --set`, Railway auto-redeployed). During verification a second outage surfaced: the backend service had **no `DATABASE_URL`** — reconnected with the reference variable `DATABASE_URL=${{Postgres.DATABASE_URL}}`. Verification: minted test JWT → `GET /chart/<uuid>` on Railway returned 404 "Kundli not found" (= auth + DB both proven; mismatch would be 401, DB failure would be 500). Residual user step: one sign-out/sign-in on prod for a fresh session cookie.
 
 ### RESOLVED-2026-09-07 — Dedicated ADMIN_UI_SESSION_SECRET set (BUG-007)
 Config-only fix, no code change. `openssl rand -base64 32` piped directly into `vercel env add ADMIN_UI_SESSION_SECRET` for production, preview, and development (separate random value per environment; value never appeared in terminal output or chat). Production redeployed via `vercel redeploy` (Ready in 1m). Verified post-deploy:
