@@ -1,4 +1,14 @@
 📜 Product & Engineering Specification: "Coffee with Astro"
+
+> **What this file is:** the ORIGINAL product spec (the vision — 7
+> functional modules + screen hierarchy). It is aspirational, not a status
+> document: check `docs/tasks.md` (feature ledger) and
+> `docs/bugs.md` before assuming anything here is unbuilt or built.
+> Designer-facing inventories of what actually ships: `docs/ui-features-web.md`
+> + `docs/ui-features-mobile.md`. Overridden in part by Amendments 6 (admin
+> network-exposure) and **7 (web chat removed — chat is mobile-only)** —
+> see `docs/README.md`.
+
 🌌 Core Concept
 An artisanal Vedic astrology, tasseography (coffee cup reading), and specialty coffee pairing platform that translates complex cosmic calculations (Kundli charts, planetary transits, dashas, horoscopes) into mindful daily coffee rituals, roast recommendations, and AI oracle readings.
 1. 🖥️ Core Functional Modules & Features

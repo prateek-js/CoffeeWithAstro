@@ -1,0 +1,75 @@
+# Web UI Feature Inventory (Next.js — `frontend/`)
+
+> **Purpose:** a designer-ready, brief-by-brief list of every surface the
+> Next.js web app ships today. Written so a designer (or any agent) can plan
+> UI work without reading the codebase.
+>
+> - **Companion file:** `docs/ui-features-mobile.md` (Expo app).
+> - **Design tokens:** two themes — **Midnight Roast** (dark) and
+>   **Stardust Latte** (light) — defined in `frontend/lib/design-tokens.ts`
+>   + `frontend/app/globals.css`; serif headings (Lora); live reference at
+>   `/design-system` (unauthenticated, static token sheet).
+> - **Key invariants for any new UI:** theme tokens only (never hardcode
+>   hex), z-50+ for overlays without intercepting background clicks,
+>   every mutating route self-guards (no middleware dependency).
+> - Last updated: 2026-09-09.
+
+## App shell & chrome
+
+| Surface | Route | What it does |
+|---|---|---|
+| Landing page | `/` | Marketing entry; sign-in / pricing CTAs |
+| Sign-in | `/signin` (in `(auth)`) | Google OAuth only |
+| Pricing | `/pricing` | Tier comparison; upgrade CTA |
+| Dashboard home | `/dashboard` | Greeting, kundli overview, nav to all features |
+| Theme switcher | nav (all pages) | Midnight Roast ↔ Stardust Latte |
+| Fidelity toggle | nav | Developer/inspection overlay control (`FidelityToggle`) |
+| Design system sheet | `/design-system` + nav modal | Live token/typography reference |
+| Export dossier modal | nav + kundli detail | Markdown/PDF report download (`ExportDossierModal`) |
+| Notification center | bell in nav | "Cosmic alerts" — transit-event toasts + notification center (TASK-001) |
+| Spec inspector overlay | dev aid | `SpecInspectorOverlay` |
+
+## Dashboard (authed) — per-kundli feature pages
+
+All under `/dashboard/kundlis/[id]/…`, sharing a kundli picker. Each is a
+distinct design surface:
+
+| Screen | Route | Features |
+|---|---|---|
+| Kundli detail | `/dashboard/kundlis/[id]` | Birth-data card, edit/delete, links to all sub-screens |
+| Birth chart | `…/chart` | North/South Indian SVG charts (tap house → **Bhava inspector**: karakas, occupants w/ dignity badges, **drishti planetary-aspect badges**), Divisional (D1–D60) tab, Dasha timeline, KP sublord table, planet ephemeris table w/ dignity |
+| Daily Brew | `…/daily-brew` | Panchang card (tithi/nakshatra/yoga/hora clock), roast profile pairing, 4 energy barometers (Focus/Creativity/Serenity/Vitality), interactive Brew Ritual timer w/ confetti+steam FX (reduced-motion honored) |
+| Run rules | `…/run-rules` | Runs the rules engine; matched rules grouped by category, sorted by strength |
+| Results | `…/results` | Rule-run output: sentiment, strength 1–10, summary per rule |
+| Predictions | `…/predictions` | Tier-personalized transit prediction (FREE/PREMIUM engine badge), transit category filter tabs (All/Career/Relationships/Health), Sade Sati/Dhaiya card w/ severity meter + coffee remedy, ingress timeline |
+| Synastry | `…/synastry` | Ashta Koota 36-point matrix (8 factors), partner selector, **Dual Blend** coffee synthesis card (bean + roast + combined note) |
+| Coffee cup reader | `…/coffee-reader` | Cup grounds scanner, Rim/Body/Base zone grouping, symbol list w/ interpretations, AI oracle synthesis w/ current transits |
+| AI chat | *(removed)* | **No web chat** — removed per Amendment 7; mobile-only |
+| Dream interpreter | `/dashboard/dream` (top-level) | Swapna Prasna: dream text + date/time + location + context toggles → interpretation + collapsible "Vedic calculation details" (Yama, planets) |
+
+## Kundli management
+
+- `/dashboard/kundlis` — card grid (`KundliCard`), free-tier cap 5.
+- `/dashboard/kundlis/new` + `…/edit` — KundliForm: name, DOB, TOB, place
+  w/ **location autocomplete** (Nominatim via `/api/places`, debounced,
+  keyboard-navigable).
+
+## Rules engine (user-facing)
+
+- `/dashboard/rules` — rule list (own rules; admin rules visible too).
+- `/dashboard/rules/new` + `…/[id]/edit` — visual AND/OR condition-tree
+  builder (React Flow), category tags, sentiment/strength metadata.
+
+## Admin panel (ADMIN role + second password layer)
+
+All under `/admin`, login at `/admin/login`, guarded pages in
+`app/admin/(panel)/` route group:
+
+- Dashboard, Rules (all users'), Condition types, Categories, Users,
+  **Rule Verification**, **Deployment Hub**.
+- Ops restrictions + exposure patterns: see `docs/admin-runbook.md`.
+
+## Subscription surface
+
+- `/dashboard/upgrade` — subscribe flow.
+- Credit-pack purchase lives in mobile chat only (web packs sheet not built).

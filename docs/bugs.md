@@ -2,7 +2,8 @@
 
 > **Purpose:** a portable, self-contained log of known bugs and issues. Any
 > agent (or human) on any computer should be able to pick up an item here and
-> fix it without prior session context.
+> fix it without prior session context. Feature work goes to `docs/tasks.md`,
+> not here. Full doc map: `docs/README.md`.
 >
 > **How to use this file:**
 > - Pick an item from [Open](#open), follow its Repro / Fix hints / Done-when.

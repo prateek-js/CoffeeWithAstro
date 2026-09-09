@@ -2,7 +2,7 @@
 
 > **Purpose:** a portable, self-contained log of feature tasks. Any agent (or
 > human) on any computer should be able to pick up an item here and implement
-> it without prior session context.
+> it without prior session context. Bugs go to `docs/bugs.md`, not here.
 >
 > **How to use this file:**
 > - Pick an item from [Open](#open), follow its Scope / Acceptance criteria /

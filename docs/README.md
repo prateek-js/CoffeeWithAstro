@@ -1,0 +1,60 @@
+# CoffeeWithAstro — Docs Index
+
+> **Purpose:** one page that tells any agent (or human) which document to
+> read for what. Read this first; everything else is self-contained.
+>
+> Last updated: 2026-09-09.
+
+## Read-first map
+
+| Document | Purpose | When to read |
+|---|---|---|
+| [`docs/bugs.md`](bugs.md) | **Bug & issue ledger** — portable, self-contained; Open → Resolved workflow, never delete entries | **Read FIRST before any code work.** Record new bugs here, not in tasks.md |
+| [`docs/tasks.md`](tasks.md) | **Feature-task ledger** (TASK-001..010, all completed) | Before feature work; update in the SAME commit as the work it closes |
+| [`docs/ui-features-web.md`](ui-features-web.md) | Brief inventory of every Next.js web surface | When designing/building web UI |
+| [`docs/ui-features-mobile.md`](ui-features-mobile.md) | Brief inventory of every Expo mobile surface | When designing/building mobile UI |
+| [`docs/admin-runbook.md`](admin-runbook.md) | Admin panel: auth layers + network-exposure patterns (Vercel Firewall / Cloudflare / nginx) | Ops changes to `/admin` |
+| [`docs/gcp-migration.md`](gcp-migration.md) | Contingency plan for moving off Vercel/Railway | Only if migration is on the table |
+| [`docs/n8n-workflows.json`](n8n-workflows.json) | n8n automation workflow export | Reference only |
+
+## Repo-root design & planning docs
+
+| File | Purpose | Status |
+|---|---|---|
+| [`ui-design.md`](../ui-design.md) | **Original product & engineering spec** — the 7 functional modules (Daily Brew, Kundli chart, Tasseography, Transits, Synastry, Barista Chat, Dossier) + screen hierarchy. Aspirational; features marked in the ledgers as shipped/deferred | Source of truth for the *vision*; several items since amended (see below) |
+| [`plan.md`](../plan.md) | Implementation plan for the 2026-09-07 **visual reskin** — themes (Midnight Roast / Stardust Latte), Lora serif, animated solar-system backgrounds, UI primitives | Executed; historical record of the design decisions |
+| [`README.md`](../README.md) | Repo overview + setup | Start here for a code-level tour |
+
+## Amendments that override ui-design.md
+
+- **Amendment 6** — `/admin` has deliberately no IP-allowlist/VPN middleware
+  in code (network-layer patterns instead).
+- **Amendment 7** (commit `7d66cee`, 2026-09-02) — **web chat surface
+  removed**; "Barista Astro AI" chat is mobile-only. Any new standalone web
+  chat feature is out of scope.
+
+## `.polaris/` directory
+
+Polaris workflow artifacts from the original 46-task build (requirements,
+plan, per-task review iterations + summaries, status.json). **Historical
+record only** — the build is finished and deployed; all feature work now
+runs through `docs/tasks.md`. Not referenced by any live code. Safe to
+ignore unless auditing how the original build was executed.
+
+## `reference/` directory
+
+- `reference/admin-scaffold/` — **archived design scaffold from an AI
+  Studio prototype, kept as design inspiration for the admin UX.** Not
+  built, deployed, or referenced by any live code; do not develop here
+  (header of its own README says the same). Safe to delete once the admin
+  UX direction is settled; flagged to the owner.
+
+## Conventions
+
+- Ledger discipline: code + ledger entry land in the same commit; memory
+  updated after push.
+- Theme tokens only in all web/mobile UI.
+- Tests are the gates: `backend/.venv/bin/pytest`,
+  `cd frontend && npx jest && npx tsc --noEmit`,
+  `cd mobile && npx tsc --noEmit` (mobile has no jest).
+- Push to `main` → Vercel + Railway auto-deploy.

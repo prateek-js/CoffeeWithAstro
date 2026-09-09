@@ -1,5 +1,15 @@
 # Implementation Plan: Visual Reskin, Solar System Animations & Theme Integration
 
+> **What this file is:** the 2026-09-07 plan for the visual reskin — Lora
+> serif, "Midnight Roast"/"Stardust Latte" themes, animated solar-system
+> backgrounds (web background + mobile splash), upgraded UI primitives.
+> **Executed and shipped; kept as the historical record of the design
+> decisions.** Current visual state lives in `frontend/lib/design-tokens.ts`
+> + `frontend/app/globals.css`; designer-facing inventories:
+> `docs/ui-features-web.md` + `docs/ui-features-mobile.md`. NOTE: the "web
+> moving planet background" described in Task 4 and the exact token hexes
+> below were refined during implementation — the code is authoritative.
+
 This plan details the step-by-step technical implementation to execute the visual overhaul of both the CoffeeWithAstro web frontend and mobile app, incorporating the user's specific request for **moving planet/solar system animations** on both platforms (web background and mobile splash screen).
 
 The goal is to transition the current interface from generic themes to a highly immersive, branded experience with elegant serif headings, upgraded UI primitives, a new unified form input component, and coordinated moving planet solar system animations.
