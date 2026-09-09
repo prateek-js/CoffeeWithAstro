@@ -420,6 +420,9 @@ export function postPrediction(
  */
 export type ChatMode = "instant" | "thinking";
 
+/** TASK-007 persona axis — independent of ChatMode (tone, not depth). */
+export type ChatPersona = "holistic" | "vedic_kundli" | "coffee_alchemy";
+
 export interface ChatHistoryMessage {
   role: "user" | "assistant";
   content: string;
@@ -428,6 +431,7 @@ export interface ChatHistoryMessage {
 export interface ChatResponseData {
   reply: string;
   mode: ChatMode;
+  persona: ChatPersona;
   free_questions_remaining: number;
   token_balance: number;
 }
@@ -438,6 +442,7 @@ export function postAiChat(
   message: string,
   conversationHistory?: ChatHistoryMessage[],
   mode: ChatMode = "instant",
+  persona: ChatPersona = "holistic",
 ): Promise<ChatResponseData> {
   return requestJson<ChatResponseData>(`${FASTAPI_URL}/ai/chat`, token, {
     method: "POST",
@@ -445,6 +450,7 @@ export function postAiChat(
       kundli_id: kundliId,
       message,
       mode,
+      persona,
       ...(conversationHistory?.length ? { conversation_history: conversationHistory } : {}),
     }),
   });

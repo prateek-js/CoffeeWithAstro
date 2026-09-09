@@ -21,6 +21,7 @@ import {
   purchaseCreditPack,
   type ChatHistoryMessage,
   type ChatMode,
+  type ChatPersona,
   type SubscriptionData,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -60,6 +61,7 @@ export default function AiChatScreen() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputValue, setInputValue] = useState("");
   const [mode, setMode] = useState<ChatMode>("instant");
+  const [persona, setPersona] = useState<ChatPersona>("holistic");
   const [freeQuestionsRemaining, setFreeQuestionsRemaining] = useState<number | null>(null);
   const [tokenBalance, setTokenBalance] = useState(0);
   const [sending, setSending] = useState(false);
@@ -112,7 +114,7 @@ export default function AiChatScreen() {
     }));
 
     try {
-      const response = await postAiChat(token, id, text, conversationHistory, mode);
+      const response = await postAiChat(token, id, text, conversationHistory, mode, persona);
       nextMessageId.current += 1;
       setMessages((prev) => [
         ...prev,
@@ -169,7 +171,7 @@ export default function AiChatScreen() {
     } finally {
       setSending(false);
     }
-  }, [inputValue, token, id, sending, messages, mode]);
+  }, [inputValue, token, id, sending, messages, mode, persona]);
 
   async function handleBuyPack(packId: string) {
     if (!token) return;
@@ -233,7 +235,9 @@ export default function AiChatScreen() {
         />
       )}
 
-      {/* Mode selector — Instant (default) vs Thinking (premium-only). */}
+      {/* Mode selector — Instant (default) vs Thinking (premium-only) —
+          plus the TASK-007 persona picker (reading style), an axis
+          independent of mode. */}
       <View
         style={[styles.modeBar, { borderBottomColor: c.border }]}
         testID="ai-chat-mode-bar"
@@ -265,6 +269,39 @@ export default function AiChatScreen() {
                 ]}
               >
                 {m === "instant" ? "Instant" : "Thinking ✦"}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+        <View style={styles.personaSwitch} testID="ai-chat-persona-bar">
+          {(
+            [
+              ["holistic", "Holistic"],
+              ["vedic_kundli", "Vedic Kundli"],
+              ["coffee_alchemy", "Coffee Alchemy"],
+            ] as [ChatPersona, string][]
+          ).map(([p, label]) => (
+            <TouchableOpacity
+              key={p}
+              onPress={() => setPersona(p)}
+              style={[
+                styles.modeButton,
+                {
+                  backgroundColor: persona === p ? c.primary : c.surface,
+                  borderColor: c.border,
+                },
+              ]}
+              testID={`ai-chat-persona-${p}`}
+            >
+              <Text
+                style={[
+                  styles.modeButtonText,
+                  {
+                    color: persona === p ? c.primaryForeground : c.foreground,
+                  },
+                ]}
+              >
+                {label}
               </Text>
             </TouchableOpacity>
           ))}
@@ -372,6 +409,7 @@ const styles = StyleSheet.create({
   },
   modeLabel: { fontSize: 12, fontWeight: "700" },
   modeSwitch: { flexDirection: "row", gap: 8 },
+  personaSwitch: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
   modeButton: {
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,

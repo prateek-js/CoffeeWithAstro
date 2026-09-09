@@ -322,6 +322,90 @@ class TestPromptConstruction:
 
 
 # ---------------------------------------------------------------------------
+# TASK-007: persona modes (independent of instant/thinking mode)
+# ---------------------------------------------------------------------------
+
+class TestPersonaFraming:
+    """Persona axis (TASK-007): the correct framing fragment must be
+    selected per persona and must be independent of the mode axis."""
+
+    @pytest.mark.asyncio
+    async def _chat_async(self, persona, mode="instant", tier="FREE"):
+        from app.services import chat_service
+
+        with (
+            patch.object(
+                chat_service, "check_and_consume_quota", new_callable=AsyncMock,
+                return_value=QuotaResult(free_questions_remaining=7, token_balance=42),
+            ),
+            patch.object(
+                chat_service, "generate_chart", new_callable=AsyncMock,
+                return_value={"planets": [], "dashas": {"dashas": []}, "kp_significators": {}},
+            ),
+            patch.object(
+                chat_service, "generate_text", new_callable=AsyncMock,
+                return_value='{"reply": "ok"}',
+            ) as mock_generate,
+        ):
+            result = await chat_service.get_barista_reply(
+                kundli_id="k-1",
+                message="hello",
+                conversation_history=None,
+                user_id="test-user-id",
+                db=AsyncMock(),
+                now=datetime(2026, 1, 1, 6, 0, 0),
+                mode=mode,
+                tier=tier,
+                persona=persona,
+            )
+        system_prompt = mock_generate.await_args.args[0]
+        return result, system_prompt
+
+    @pytest.mark.asyncio
+    async def test_default_persona_is_holistic(self):
+        _, prompt = await self._chat_async("holistic")
+        assert "WHOLE-PICTURE" in prompt
+        assert "CHART MECHANICS" not in prompt
+        assert "COFFEE RITUAL" not in prompt
+
+    @pytest.mark.asyncio
+    async def test_vedic_kundli_selects_mechanics_framing(self):
+        _, prompt = await self._chat_async("vedic_kundli")
+        assert "CHART MECHANICS" in prompt
+        assert "WHOLE-PICTURE" not in prompt
+        assert "COFFEE RITUAL" not in prompt
+
+    @pytest.mark.asyncio
+    async def test_coffee_alchemy_selects_ritual_framing(self):
+        _, prompt = await self._chat_async("coffee_alchemy")
+        assert "COFFEE RITUAL" in prompt
+        assert "WHOLE-PICTURE" not in prompt
+        assert "CHART MECHANICS" not in prompt
+
+    @pytest.mark.asyncio
+    async def test_persona_independent_of_thinking_mode(self):
+        # Same persona under thinking mode — framing still present, and the
+        # thinking-specific rules-context machinery still runs (no crash).
+        result, prompt = await self._chat_async(
+            "vedic_kundli", mode="thinking", tier="PREMIUM"
+        )
+        assert "CHART MECHANICS" in prompt
+        assert result["persona"] == "vedic_kundli"
+        assert result["mode"] == "thinking"
+
+    @pytest.mark.asyncio
+    async def test_unknown_persona_falls_back_to_holistic(self):
+        from app.services import chat_service
+        from app.services.chat_service import PERSONA_FRAMINGS
+
+        # build_system_prompt's defensive fallback: a value outside the
+        # Literal (e.g. an old client) must still produce a valid prompt.
+        prompt = chat_service.build_system_prompt("chart", None, persona="bogus")
+        assert "WHOLE-PICTURE" in prompt
+        assert set(PERSONA_FRAMINGS) == {"holistic", "vedic_kundli", "coffee_alchemy"}
+
+
+# ---------------------------------------------------------------------------
 # Endpoint tests (POST /ai/chat)
 # ---------------------------------------------------------------------------
 
@@ -416,6 +500,7 @@ class TestAiChatEndpoint:
                 "free_questions_remaining": 8,
                 "token_balance": 3,
                 "mode": "instant",
+                "persona": "holistic",
             },
         ) as mock_reply:
             try:
@@ -439,6 +524,7 @@ class TestAiChatEndpoint:
         assert data["reply"] == "Your Moon in Leo likes a strong brew."
         assert data["free_questions_remaining"] == 8
         assert data["token_balance"] == 3
+        assert data["persona"] == "holistic"
 
         # History forwarded to the service.
         kwargs = mock_reply.await_args.kwargs
@@ -448,6 +534,61 @@ class TestAiChatEndpoint:
             {"role": "assistant", "content": "Welcome back."},
         ]
         assert kwargs["user_id"] == "test-user-id"
+        # TASK-007: omitted persona defaults to holistic and is forwarded.
+        assert kwargs["persona"] == "holistic"
+
+    def test_persona_forwarded_and_echoed(self):
+        """TASK-007: persona passes through to the service and echoes back."""
+        from app.main import app
+
+        kundli = self._make_kundli("k-a")
+        self._setup_overrides(app, kundli=kundli)
+
+        with patch(
+            "app.routers.ai_chat.get_barista_reply",
+            new_callable=AsyncMock,
+            return_value={
+                "reply": "Saturn dasha says: slow-pour it.",
+                "free_questions_remaining": 8,
+                "token_balance": 3,
+                "mode": "instant",
+                "persona": "coffee_alchemy",
+            },
+        ) as mock_reply:
+            try:
+                client = TestClient(app, raise_server_exceptions=False)
+                response = client.post(
+                    "/ai/chat",
+                    json={
+                        "kundli_id": "k-a",
+                        "message": "What should I drink?",
+                        "persona": "coffee_alchemy",
+                    },
+                )
+            finally:
+                self._clear_overrides(app)
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["persona"] == "coffee_alchemy"
+        assert mock_reply.await_args.kwargs["persona"] == "coffee_alchemy"
+
+    def test_invalid_persona_rejected_422(self):
+        """A persona outside the Literal is a validation error, not a silent fallback."""
+        from app.main import app
+
+        kundli = self._make_kundli("k-a")
+        self._setup_overrides(app, kundli=kundli)
+        try:
+            client = TestClient(app, raise_server_exceptions=False)
+            response = client.post(
+                "/ai/chat",
+                json={"kundli_id": "k-a", "message": "hello", "persona": "zen_garden"},
+            )
+        finally:
+            self._clear_overrides(app)
+
+        assert response.status_code == 422
 
     def test_service_not_found_error_is_mapped_to_404(self):
         from app.main import app

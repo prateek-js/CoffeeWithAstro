@@ -15,8 +15,8 @@
 > - IDs are `TASK-###`, assigned sequentially; never reuse an ID, even for a
 >   reworked task — supersede the old one instead.
 >
-> Last updated: 2026-09-09 (TASK-006 completed — Synastry "Dual Blend"
-> coffee synthesis, backend + web + mobile)
+> Last updated: 2026-09-09 (TASK-007 completed — Barista Astro persona
+> modes + TTS narration + copy; mobile-only per Amendment 7)
 
 ---
 
@@ -331,61 +331,34 @@ card with phase and remedy.
 
 ---
 
-### TASK-007 — Barista Astro: persona modes + voice narration
+### TASK-007 — Barista Astro: persona modes + voice narration — COMPLETED 2026-09-09
 
-**Added:** 2026-09-07 · **Priority:** low · **Scope:** web + mobile.
+**Added:** 2026-09-07 · **Priority:** low · **Completed:** 2026-09-09.
 
-**What to build:**
-
-`ui-design.md` Module 6 (`/chat`). Multi-turn, chart-aware chat with
-instant/thinking modes already ships (`backend/app/routers/ai_chat.py`,
-`backend/app/schemas/ai_chat.py`'s `mode: Literal["instant","thinking"]`)
-— the spec's **persona modes** (Holistic / Vedic Kundli / Coffee Alchemy)
-are a different axis (tone/framing, not model depth) and don't exist yet,
-nor does voice output.
-
-1. **Backend** — add a `persona: Literal["holistic","vedic_kundli",
-   "coffee_alchemy"] = "holistic"` field to the chat request schema
-   (`backend/app/schemas/ai_chat.py`), independent of the existing `mode`
-   field (both apply simultaneously — persona changes system-prompt
-   framing, mode changes reasoning depth). Add three system-prompt
-   fragments in `backend/app/routers/ai_chat.py` (or wherever the prompt is
-   assembled) matching each persona's stated focus (holistic = whole-
-   picture, vedic_kundli = chart-mechanics-forward, coffee_alchemy =
-   coffee-ritual-forward).
-2. **Web/mobile UI** — a persona toggle in `frontend/components/ai/`
-   (mobile: `mobile/components/ai/ChatInterface.tsx`) near the existing
-   mode toggle; persisted per-session the same way mode is (check how mode
-   selection is currently persisted and mirror it).
-3. **Voice/TTS (web)** — "one-click copy" (trivial, `navigator.clipboard`)
-   plus text-to-speech narration of AI responses using the browser's
-   built-in `SpeechSynthesis` API (zero new dependencies) — a speaker-icon
-   button per AI message that plays/stops narration.
-4. **Voice/TTS (mobile)** — `expo-speech` (check if already in
-   `mobile/package.json`; it's a standard Expo SDK module so likely just
-   needs `expo install expo-speech`, not a new third-party dependency) for
-   the same play/stop narration per message.
-
-**Acceptance Criteria:**
-- [ ] Persona toggle changes response framing (verify via a backend test
-      asserting the correct system-prompt fragment is selected per
-      persona — not by asserting on live AI output text).
-- [ ] Copy button copies the message text; TTS button narrates and can be
-      stopped mid-playback, on both platforms.
-- [ ] Mode and persona are independent and both visible in the chat UI.
-- [ ] `cd frontend && npx jest && npx tsc --noEmit`; backend:
-      `cd backend && .venv/bin/pytest`.
-
-**Done when:** in the chat (web + mobile), a user can pick a persona
-independently of mode, copy any AI response, and play/stop voice narration
-of it.
-
-**Decisions needed:**
-- Exact wording of each persona's system-prompt framing — draft it, but
-  flag for product review since tone directly affects paid-tier
-  perceived value.
-
----
+**Resolution:** shipped — **mobile-only, per Amendment 7** (commit
+`7d66cee` removed the web chat surface on 2026-09-02; this task's web UI +
+web SpeechSynthesis items 2/3 predate that amendment and are **withdrawn
+as stale**, not skipped). 1. Backend — `persona:
+Literal["holistic","vedic_kundli","coffee_alchemy"] = "holistic"` on
+ChatRequest/ChatResponse (`schemas/ai_chat.py`); the three framings live in
+`chat_service.py::PERSONA_FRAMINGS` (holistic = WHOLE-PICTURE synthesis,
+vedic_kundli = CHART MECHANICS with signs/nakshatras/dasha, coffee_alchemy
+= COFFEE RITUAL roast/brew translation), each fragment additive to the
+Barista persona; `build_system_prompt(…, persona)` selects via
+`.get(persona, …["holistic"])` so an unknown value can never blank the
+prompt; persona is orthogonal to mode (both apply, incl. Thinking's
+rules-context) and echoed in ChatResponse. 2. Mobile — persona picker in
+`ai-chat.tsx`'s mode bar (testIDs `ai-chat-persona-*`, session-persisted
+state like mode, passed to `postAiChat`); `ChatInterface.tsx` gained per-
+assistant-message Copy (`expo-clipboard`, ToastAndroid on Android) and
+Play/Stop narration (`expo-speech`, en-IN, speakingId-tracked so starting
+one stops another, accent border while speaking). 3. Tests — 5 prompt-
+fragment tests asserting the uppercase anchor of each framing in the
+system prompt (not AI output), persona-independence in Thinking mode,
+unknown-persona fallback; endpoint tests for persona echo + 422 on an
+invalid persona. **Suites: 628 backend / 358 frontend, tsc clean (web +
+mobile).** Copy/TTS not device-verified (no simulator run — same caveat as
+TASK-005/006/010).
 
 ### TASK-008 — Vedic drishti (aspect rays) on the Bhava inspector
 

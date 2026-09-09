@@ -76,6 +76,7 @@ async def post_ai_chat(
             db=db,
             mode=request.mode,
             tier=tier,
+            persona=request.persona,
         )
     except ThinkingUpgradeRequiredError:
         raise HTTPException(
@@ -98,6 +99,7 @@ async def post_ai_chat(
     return ChatResponse(
         reply=result["reply"],
         mode=result["mode"],
+        persona=result["persona"],
         free_questions_remaining=result["free_questions_remaining"],
         token_balance=result["token_balance"],
     )

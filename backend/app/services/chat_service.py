@@ -65,6 +65,33 @@ BARISTA_SYSTEM_PERSONA = (
     'form {"reply": "<your answer>"} and nothing else.'
 )
 
+# TASK-007 persona modes — an axis independent of `mode` (instant/thinking).
+# The persona changes the system-prompt *framing* (what the Barista
+# emphasizes); the mode changes reasoning depth. Each fragment slots in
+# after BARISTA_SYSTEM_PERSONA and must stay additive to it.
+PERSONA_FRAMINGS: Dict[str, str] = {
+    "holistic": (
+        "Framing: WHOLE-PICTURE. Weave the chart's themes together — the "
+        "customer wants the broad shape of their moment, connections between "
+        "areas of life, and gentle guidance. Favor synthesis over mechanics; "
+        "mention house or dasha detail only when it serves the story."
+    ),
+    "vedic_kundli": (
+        "Framing: CHART MECHANICS. Lead with the classical machinery — signs, "
+        "nakshatras, house lords, the running Mahadasha/Antardasha and what "
+        "they classically signify. Name the technical factors explicitly and "
+        "explain them plainly; the customer here wants the jyotish reasoning, "
+        "not just the takeaway."
+    ),
+    "coffee_alchemy": (
+        "Framing: COFFEE RITUAL. Translate the chart into the cup — which "
+        "roast, brew method, or ritual this moment calls for and why. Every "
+        "answer should land on a concrete, sensory coffee suggestion that "
+        "carries the astrological insight; keep the chart talk light and "
+        "let the brew do the talking."
+    ),
+}
+
 
 def _find_planet(chart: Dict[str, Any], name: str) -> Optional[Dict[str, Any]]:
     return next(
@@ -131,7 +158,9 @@ def _summarize_chart(chart: Dict[str, Any], now: datetime) -> str:
 
 
 def build_system_prompt(
-    chart_summary: str, rules_context: Optional[str] = None
+    chart_summary: str,
+    rules_context: Optional[str] = None,
+    persona: str = "holistic",
 ) -> str:
     """Combine the barista persona with the real chart summary.
 
@@ -139,9 +168,15 @@ def build_system_prompt(
     rule-evaluation results matched against this user's chart — appended so
     the Thinking model can personalize its analysis with the rules engine's
     findings.
+
+    ``persona`` (TASK-007): selects the framing fragment from
+    PERSONA_FRAMINGS; unknown values fall back to "holistic" so a bad
+    client value can never blank the prompt.
     """
+    framing = PERSONA_FRAMINGS.get(persona, PERSONA_FRAMINGS["holistic"])
     prompt = (
         f"{BARISTA_SYSTEM_PERSONA}\n\n"
+        f"{framing}\n\n"
         "Here is the customer's birth chart (computed, real data):\n"
         f"{chart_summary}\n\n"
     )
@@ -223,6 +258,7 @@ async def get_barista_reply(
     now: Optional[datetime] = None,
     mode: str = "instant",
     tier: str = "FREE",
+    persona: str = "holistic",
 ) -> Dict[str, Any]:
     """
     Serve one Barista Astro AI turn for ``kundli_id`` owned by ``user_id``.
@@ -290,7 +326,7 @@ async def get_barista_reply(
             )
             rules_context = None
 
-    system_prompt = build_system_prompt(chart_summary, rules_context)
+    system_prompt = build_system_prompt(chart_summary, rules_context, persona)
     user_prompt = _build_user_prompt(message, conversation_history)
 
     raw_reply = await generate_text(system_prompt, user_prompt)
@@ -299,6 +335,7 @@ async def get_barista_reply(
     return {
         "reply": reply,
         "mode": mode,
+        "persona": persona,
         "free_questions_remaining": quota.free_questions_remaining,
         "token_balance": quota.token_balance,
     }
