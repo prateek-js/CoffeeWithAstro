@@ -33,13 +33,14 @@
   removed**; "Barista Astro AI" chat is mobile-only. Any new standalone web
   chat feature is out of scope.
 
-## `.polaris/` directory
+## `docs/history/` directory
 
-Polaris workflow artifacts from the original 46-task build (requirements,
-plan, per-task review iterations + summaries, status.json). **Historical
-record only** — the build is finished and deployed; all feature work now
-runs through `docs/tasks.md`. Not referenced by any live code. Safe to
-ignore unless auditing how the original build was executed.
+- `docs/history/.polaris/` — Polaris workflow artifacts from the original
+  46-task build (requirements, plan, per-task review iterations +
+  summaries, status.json). **Historical record only** — the build is
+  finished and deployed; all feature work now runs through
+  `docs/tasks.md`. Not referenced by any live code. Safe to ignore unless
+  auditing how the original build was executed.
 
 ## Conventions
 
