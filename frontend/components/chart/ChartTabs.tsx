@@ -10,13 +10,18 @@ import { SouthIndianChart } from "@/components/chart/SouthIndianChart";
 import { buttonVariants } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { useChart } from "@/hooks/useChart";
-import type { HouseSystem } from "@/types/chart";
+import {
+  DIVISIONAL_CHART_NAMES,
+  divisionalChartPlanets,
+  type HouseSystem,
+} from "@/types/chart";
 
-type ChartView = "north" | "south" | "dasha" | "kp";
+type ChartView = "north" | "south" | "dasha" | "divisional" | "kp";
 
 const CHART_VIEWS: { id: ChartView; label: string }[] = [
   { id: "north", label: "North Indian" },
   { id: "south", label: "South Indian" },
+  { id: "divisional", label: "Divisional" },
   { id: "dasha", label: "Dasha" },
   { id: "kp", label: "KP" },
 ];
@@ -45,6 +50,7 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
     useChart(kundliId);
   const [activeView, setActiveView] = useState<ChartView>("north");
   const [selectedHouse, setSelectedHouse] = useState<number | null>(null);
+  const [divisionalChart, setDivisionalChart] = useState("D9");
 
   return (
     <div className="flex flex-col gap-6">
@@ -175,6 +181,60 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
                   </p>
                 </Card>
               )}
+            </div>
+          )}
+          {activeView === "divisional" && (
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-wrap gap-2" role="tablist" aria-label="Divisional chart">
+                {DIVISIONAL_CHART_NAMES.map(({ id, label }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={divisionalChart === id}
+                    onClick={() => setDivisionalChart(id)}
+                    className={buttonVariants({
+                      variant: divisionalChart === id ? "primary" : "outline",
+                      size: "sm",
+                    })}
+                    data-testid={`divisional-tab-${id}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid gap-6 md:grid-cols-2 items-start">
+                <Card className="aspect-square max-w-md p-4 bg-surface border-border">
+                  {(() => {
+                    const vargaPlanets = divisionalChartPlanets(
+                      chart.divisional_charts[divisionalChart],
+                    );
+                    if (!vargaPlanets) {
+                      return (
+                        <p className="text-sm text-foreground/60">
+                          Divisional chart {divisionalChart} is not available.
+                        </p>
+                      );
+                    }
+                    return <NorthIndianChart planets={vargaPlanets} />;
+                  })()}
+                </Card>
+
+                <Card className="border-border/60 bg-surface-muted flex flex-col justify-center p-8">
+                  <p className="text-xs uppercase tracking-wide text-foreground/60">
+                    Divisional chart
+                  </p>
+                  <h3 className="text-lg font-serif font-semibold text-primary">
+                    {DIVISIONAL_CHART_NAMES.find((c) => c.id === divisionalChart)?.label}
+                  </h3>
+                  <p className="mt-2 text-sm text-foreground/65 leading-relaxed">
+                    Each varga divides a sign into equal parts and re-plots the
+                    planets. D9 (Navamsa) is the most consulted chart —
+                    marriage, inner strength, and the maturation of planets.
+                  </p>
+                </Card>
+              </div>
             </div>
           )}
           {activeView === "dasha" && <DashaTimeline dashas={chart.dashas} />}

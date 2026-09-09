@@ -26,8 +26,13 @@ from app.schemas.chart import (
     GeocodeRequest,
     GeocodeResponse,
 )
-from app.services.chart_service import generate_chart
+from app.services.chart_service import generate_chart, CALC_VERSION
 from app.services.geocoding import geocode_place
+
+
+def _is_stale(chart_data: dict) -> bool:
+    """True when a cached chart was produced by an older calculation version."""
+    return chart_data.get("calc_version") != CALC_VERSION
 
 logger = logging.getLogger(__name__)
 
@@ -131,10 +136,10 @@ async def get_chart(
     )
     cached = cache_result.scalar_one_or_none()
 
-    if cached is not None:
+    if cached is not None and not _is_stale(dict(cached.chart_data)):
         return dict(cached.chart_data)
 
-    # No cache — generate fresh
+    # No cache (or stale version) — generate fresh
     try:
         chart_data = await generate_chart(
             kundli_id=kundli_id,
@@ -198,7 +203,7 @@ async def get_divisional_chart(
     )
     cached = cache_result.scalar_one_or_none()
 
-    if cached is None:
+    if cached is None or _is_stale(dict(cached.chart_data)):
         # Generate the chart and cache it
         try:
             chart_data = await generate_chart(

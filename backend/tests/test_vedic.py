@@ -7,14 +7,22 @@ Reference birth chart: Jawaharlal Nehru
   UT: 1889-11-14 18:08:37 UTC
 
 Verified sidereal longitudes (Lahiri ayanamsa ~22.15° in 1889):
-  Sun:       210.2871° → Scorpio (7)
-  Moon:      108.1515° → Cancer  (3)
-  Neptune:    41.1352° → Taurus  (1)
+  Sun:       210.2871° → Scorpio (7), deg_in_sign 0.2871
+  Moon:      108.1514° → Cancer  (3), deg_in_sign 18.1514
+  Neptune:    41.1352° → Taurus  (1), deg_in_sign 11.1352
 
-D9 (Navamsa) formula verification (sign_d1 * 9 + int(deg_in_sign / 3.333...)) % 12:
-  Sun       lon=210.29:  Scorpio(7) → (7*9 + int(0.29/3.33))%12 = 63%12 = 3 (Cancer)
-  Moon      lon=108.15:  Cancer(3)  → (3*9 + int(18.15/3.33))%12 = 32%12 = 8 (Sagittarius)
-  Neptune   lon=41.14:   Taurus(1)  → (1*9 + int(11.14/3.33))%12 = 12%12 = 0 (Aries)
+Classical varga values for these positions (Parashari rules — see the
+_varga_d* functions in app/astro/vedic.py; hand-verified, also reproduced in
+TestClassicalVargaReferenceValues below):
+  Sun       D2=Cancer D3=Scorpio D4=Scorpio D7=Taurus  D9=Cancer
+            D10=Cancer D12=Scorpio D16=Leo D20=Sagittarius D24=Cancer
+            D30=Libra  D40=Libra   D45=Leo     D60=Scorpio
+  Moon      D2=Leo     D3=Scorpio D4=Capricorn D7=Taurus  D9=Sagittarius
+            D10=Virgo  D12=Aquarius D16=Capricorn D20=Aries
+            D24=Virgo  D30=Sagittarius D40=Libra D45=Cancer D60=Cancer
+  Neptune   D2=Cancer  D3=Virgo D4=Leo D7=Capricorn D9=Aries
+            D10=Aries  D12=Virgo D16=Capricorn D20=Cancer
+            D24=Pisces D30=Gemini D40=Sagittarius D45=Sagittarius D60=Pisces
 """
 from __future__ import annotations
 
@@ -198,7 +206,84 @@ class TestD9NavamsaReferencePositions:
 
 
 # ---------------------------------------------------------------------------
-# Tests: compute_vimshottari_dasha — structure and correctness
+# Tests: classical varga rules — D9 boundary cases and full reference table
+# ---------------------------------------------------------------------------
+
+class TestClassicalVargaReferenceValues:
+    """
+    Hand-computed varga signs for three reference longitudes (see module
+    docstring).  Guards each classical rule against silent regression to the
+    generic (sign*divisor) formula, which disagrees with the Parashari rules
+    for every chart except D1/D9.
+    """
+
+    _EXPECTED = {
+        "Sun": {
+            "D1": 7, "D2": 3, "D3": 7, "D4": 7, "D7": 1, "D9": 3,
+            "D10": 3, "D12": 7, "D16": 4, "D20": 8, "D24": 3,
+            "D30": 6, "D40": 6, "D45": 4, "D60": 7,
+        },
+        "Moon": {
+            "D1": 3, "D2": 4, "D3": 7, "D4": 9, "D7": 1, "D9": 8,
+            "D10": 5, "D12": 10, "D16": 9, "D20": 0, "D24": 5,
+            "D30": 8, "D40": 6, "D45": 3, "D60": 3,
+        },
+        "Neptune": {
+            "D1": 1, "D2": 3, "D3": 5, "D4": 4, "D7": 9, "D9": 0,
+            "D10": 0, "D12": 5, "D16": 9, "D20": 3, "D24": 11,
+            "D30": 2, "D40": 8, "D45": 8, "D60": 11,
+        },
+    }
+
+    @pytest.fixture(scope="class")
+    def charts_for_reference(self):
+        from app.astro.ephemeris import _build_planet_data
+
+        planets = [
+            _build_planet_data(0, "Sun", 210.2871, 1.0),
+            _build_planet_data(1, "Moon", 108.1514, 13.0),
+            _build_planet_data(8, "Neptune", 41.1352, 0.0),
+        ]
+        return compute_divisional_charts(planets, 0.0)
+
+    def test_all_reference_positions(self, charts_for_reference):
+        for planet_name, expected in self._REFERENCE_EXPECTED.items():
+            for chart_name, expected_sign in expected.items():
+                actual = next(
+                    p.sign_index
+                    for p in charts_for_reference[chart_name]
+                    if p.name == planet_name
+                )
+                assert actual == expected_sign, (
+                    f"{planet_name} in {chart_name}: expected sign "
+                    f"{expected_sign}, got {actual}"
+                )
+
+    # Alias kept separate so the dict literal above stays readable in diffs.
+    _REFERENCE_EXPECTED = {
+        "Sun": {
+            "D1": 7, "D2": 3, "D3": 7, "D4": 7, "D7": 1, "D9": 3,
+            "D10": 3, "D12": 7, "D16": 4, "D20": 8, "D24": 3,
+            "D30": 6, "D40": 6, "D45": 4, "D60": 7,
+        },
+        "Moon": {
+            "D1": 3, "D2": 4, "D3": 7, "D4": 9, "D7": 1, "D9": 8,
+            "D10": 5, "D12": 10, "D16": 9, "D20": 0, "D24": 5,
+            "D30": 8, "D40": 6, "D45": 3, "D60": 3,
+        },
+        "Neptune": {
+            "D1": 1, "D2": 3, "D3": 5, "D4": 4, "D7": 9, "D9": 0,
+            "D10": 0, "D12": 5, "D16": 9, "D20": 3, "D24": 11,
+            "D30": 2, "D40": 8, "D45": 8, "D60": 11,
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
+# Tests: D9 Navamsa reference positions
+#
+# These are verified manually against the classical D9 formula:
+#   D9_sign = (sign_d1 * 9 + floor(deg_in_sign / 3.3333)) % 12
 # ---------------------------------------------------------------------------
 
 class TestVimshottariDashaStructure:

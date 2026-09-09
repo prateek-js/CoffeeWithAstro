@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter, type Href } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -98,7 +98,7 @@ export default function KundliDetailScreen() {
     );
   }
 
-  const links: { label: string; route: string; testID: string }[] = [
+  const links: { label: string; route: Href; testID: string }[] = [
     {
       label: "View Birth Chart",
       route: `/(tabs)/kundlis/${kundli.id}/chart`,

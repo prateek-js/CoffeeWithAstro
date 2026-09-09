@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import uuid
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 from typing import Any, Dict, Optional
 
 import swisseph as swe
@@ -39,12 +39,18 @@ from app.astro.dignity import compute_dignity
 
 logger = logging.getLogger(__name__)
 
+# Bump when chart computation logic changes (formulas, ayanamsa, LMT
+# handling, …).  Cached rows stored with an older version are recomputed
+# instead of served.  v2: LMT→UT conversion + classical varga rules.
+CALC_VERSION = 2
+
 # ---------------------------------------------------------------------------
-# Chart cache lookup: (kundli_id, house_system, cache_date)
+# Chart cache lookup: (kundli_id, house_system, cache_date, calc_version)
 # ---------------------------------------------------------------------------
 # cache_date is datetime(1970, 1, 1) for natal charts or the parsed transit
 # date (datetime) for transit charts.  This matches the unique constraint on
-# the chart_cache DB table.
+# the chart_cache DB table (calc_version is embedded in chart_data, not a
+# column, so the unique key stays untouched).
 
 
 def _planet_data_to_dict(planet) -> Dict[str, Any]:
@@ -93,8 +99,8 @@ def _build_datetime_from_kundli(kundli: Kundli) -> datetime:
 
     dateOfBirth is a timezone-aware DateTime (PostgreSQL TIMESTAMPTZ); we take
     only the date portion.  timeOfBirth is a String like "23:36" or "23:36:00".
-    The result is treated as local mean time — no timezone conversion is applied
-    (standard practice in Vedic astrology: birth time is entered as local).
+    The result is local mean time (LMT) at the birth longitude — Vedic
+    astrology practice is to enter birth time as clock/local time.
     """
     dob = kundli.date_of_birth
     tob_str = kundli.time_of_birth.strip()
@@ -108,6 +114,24 @@ def _build_datetime_from_kundli(kundli: Kundli) -> datetime:
     # Use date portion of dateOfBirth + parsed time
     birth_date = dob.date() if hasattr(dob, "date") else dob
     return datetime(birth_date.year, birth_date.month, birth_date.day, hour, minute, second)
+
+
+def _lmt_to_utc(birth_dt: datetime, longitude: float) -> datetime:
+    """
+    Convert local mean time at the birth longitude to UTC.
+
+    Vedic charts are computed from the clock time recorded at the place of
+    birth.  Treating that local time as UTC shifts the chart by the full
+    longitude offset (≈82° for India → 5.5 h), which rotates the Ascendant
+    and every house by several signs.  LMT converts as:
+      UT = LMT − (longitude / 15) hours   (east positive)
+
+    This is mean (not civil/legal) time — the historically correct basis for
+    ephemeris lookup and the standard fallback when the birth timezone
+    (and pre-1970 DST rules) are unknown.
+    """
+    offset_hours = longitude / 15.0
+    return birth_dt - timedelta(hours=offset_hours)
 
 
 async def generate_chart(
@@ -197,14 +221,23 @@ async def generate_chart(
     )
     cached = existing_cache.scalar_one_or_none()
     if cached is not None:
-        logger.info("Cache hit for kundli %s / %s / %s", kundli_id, house_system, transit_key)
-        return dict(cached.chart_data)
+        cached_data = dict(cached.chart_data)
+        if cached_data.get("calc_version") == CALC_VERSION:
+            logger.info("Cache hit for kundli %s / %s / %s", kundli_id, house_system, transit_key)
+            return cached_data
+        logger.info(
+            "Stale cache (calc_version %s != %s) for kundli %s / %s / %s — recomputing",
+            cached_data.get("calc_version"), CALC_VERSION, kundli_id, house_system, transit_key,
+        )
 
     # ------------------------------------------------------------------
     # Step 4: Build birth datetime and Julian Day
     # ------------------------------------------------------------------
+    # Birth time is entered as local clock time (LMT at the birth place);
+    # convert to UT before the ephemeris lookup.
     birth_dt = _build_datetime_from_kundli(kundli)
-    jd = get_julian_day(birth_dt, lat, lon)
+    birth_dt_utc = _lmt_to_utc(birth_dt, lon)
+    jd = get_julian_day(birth_dt_utc, lat, lon)
 
     # ------------------------------------------------------------------
     # Step 5: Planetary positions with Lahiri ayanamsa
@@ -241,7 +274,7 @@ async def generate_chart(
     # ------------------------------------------------------------------
     # Moon is always at index 1 in PLANET_NAMES_ORDERED
     moon_planet = next(p for p in planets_lahiri if p.name == "Moon")
-    dashas = compute_vimshottari_dasha(moon_planet.longitude, birth_dt)
+    dashas = compute_vimshottari_dasha(moon_planet.longitude, birth_dt_utc)
 
     # ------------------------------------------------------------------
     # Step 9: Chalit chart
@@ -292,6 +325,7 @@ async def generate_chart(
     chart_data: Dict[str, Any] = {
         "kundli_id": kundli_id,
         "house_system": house_cusp_data.house_system,
+        "calc_version": CALC_VERSION,
         "planets": [_planet_data_to_dict(p) for p in planets_lahiri],
         "house_cusps": _house_cusp_data_to_dict(house_cusp_data),
         "divisional_charts": _divisional_charts_to_dict(divisional),

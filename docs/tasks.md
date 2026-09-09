@@ -15,8 +15,8 @@
 > - IDs are `TASK-###`, assigned sequentially; never reuse an ID, even for a
 >   reworked task — supersede the old one instead.
 >
-> Last updated: 2026-09-07 (TASK-002..007 added from `ui-design.md` gap
-> analysis — see note below)
+> Last updated: 2026-09-09 (TASK-008 added — divisional charts correctness +
+> UI, from the varga/LMT chart-accuracy fix)
 
 ---
 
@@ -428,7 +428,73 @@ of it.
 
 ---
 
+### TASK-009 — Civil-timezone (IST) birth-time convention — PRODUCT DECISION
+
+**Added:** 2026-09-09 · **Priority:** high (correctness-adjacent) · **Scope:** backend + web + mobile.
+
+**Context:** BUG-009's fix established that birth times are interpreted as
+**Local Mean Time** (UT = LMT − longitude/15) — the classical convention.
+Most users pasting a time from a birth certificate mean **civil time**
+(IST = UT + 5:30 for India). The two differ by up to ~30 minutes for
+Indian longitudes, enough to change the Ascendant. Full entry lives in
+`docs/bugs.md` as BUG-012.
+
+**Scope (if option 2 chosen):** store a UTC offset or IANA timezone per
+kundli (Prisma schema + FastAPI `KundliCreate`/`KundliUpdate` schemas +
+mobile form), default it from birth coordinates, convert civil → UT in
+`chart_service.generate_chart` instead of the LMT formula, and stamp
+`CALC_VERSION = 3` so all existing caches invalidate.
+
+**Done when:** product owner picks LMT-only (document the convention in the
+kundli form's helper text and close this task) or civil-time support
+(implement per above); either way BUG-012 closes.
+
+---
+
 ## Completed
+
+### TASK-008 — Chart correctness: LMT conversion + classical varga rules + divisional UI + cache invalidation
+
+**Added:** 2026-09-09 · **Priority:** high · **Scope:** backend + web + mobile.
+
+**Original spec (kept for history):** the user reported charts disagreed
+with classical Vedic software (reference: RoxyAPI/jyotish-vedic-astrology-app
+— an API client, useful as a data-shape reference only, not integrable).
+Investigation found four defects; all fixed:
+
+1. **LMT conversion (BUG-009)** — `chart_service.py` treated birth time as
+   UTC. Fixed with `_lmt_to_utc()`; `CALC_VERSION = 2` invalidates all
+   pre-fix cached charts.
+2. **Classical varga rules (BUG-010)** — `vedic.py` used one generic
+   `(sign × divisor + floor(deg/(30/divisor))) % 12` formula for all 15
+   divisional charts; only D9 is classically correct that way. Replaced
+   with 15 per-varga Parashari rule functions (`_VARGA_RULES`) and locked
+   against a hand-computed reference table
+   (`test_vedic.py::TestClassicalVargaReferenceValues`).
+3. **Divisional UI (web)** — `frontend/components/chart/ChartTabs.tsx` new
+   "Divisional" tab with 15-varga picker rendering `NorthIndianChart`;
+   helpers in `frontend/types/chart.ts`
+   (`DIVISIONAL_CHART_NAMES`, `divisionalChartPlanets`).
+4. **Divisional UI (mobile)** — `mobile/app/(tabs)/kundlis/[id]/chart.tsx`
+   new "Var" tab with the same picker; `mobile/types/chart.ts` mirrored.
+   Also fixed a pre-existing typed-routes error in
+   `mobile/app/(tabs)/kundlis/[id]/index.tsx` (`Href` type).
+5. **Cache invalidation (BUG-011)** — the web PATCH proxy
+   (`frontend/app/api/kundli/[id]/route.ts`) never cleared `chart_cache`
+   after birth-data edits; it now deletes cached rows on any
+   birth-data-touching update.
+
+**Verification:** Nehru reference chart (1889-11-14 23:30, Allahabad) →
+Ascendant Leo 0.18°, Sun Scorpio 0.29°, Moon Cancer 18.15°, D9 Moon
+Sagittarius — matches published Vedic sources. Backend 519 tests pass;
+frontend 324 tests + `tsc` clean; mobile `tsc` clean.
+
+**Completed:** 2026-09-09. Follow-up: BUG-012 / TASK-009 (LMT vs civil
+time is a product decision, not a defect).
+
+---
+
+### TASK-001 — Notification center: "cosmic alerts" toasts for transit events
 
 ### TASK-001 — Notification center: "cosmic alerts" toasts for transit events
 

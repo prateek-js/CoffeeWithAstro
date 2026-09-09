@@ -122,6 +122,19 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
   const kundli = await prisma.kundli.update({ where: { id }, data });
 
+  // Birth-data changes (date/time/place) invalidate every cached chart for
+  // this kundli — the backend's chart_cache is keyed by (kundli, house
+  // system, cache date) with no knowledge of the kundli's current values.
+  const touchesBirthData =
+    data.dateOfBirth !== undefined ||
+    data.timeOfBirth !== undefined ||
+    data.placeOfBirth !== undefined ||
+    data.latitude !== undefined ||
+    data.longitude !== undefined;
+  if (touchesBirthData) {
+    await prisma.chartCache.deleteMany({ where: { kundliId: id } });
+  }
+
   return NextResponse.json(kundli);
 }
 

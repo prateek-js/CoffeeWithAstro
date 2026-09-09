@@ -368,12 +368,18 @@ class TestGenerateChart:
     @pytest.mark.asyncio
     async def test_generate_chart_returns_cached_on_second_call(self):
         """generate_chart must return cached data when cache exists."""
-        from app.services.chart_service import generate_chart
+        from app.services.chart_service import generate_chart, CALC_VERSION
 
         kundli = _make_mock_kundli()
 
-        # Pre-built chart data to return from cache
-        cached_chart_data = {"kundli_id": "test-kundli-id", "planets": [], "cached": True}
+        # Pre-built chart data to return from cache (must carry the current
+        # calc_version or the stale-cache guard recomputes instead).
+        cached_chart_data = {
+            "kundli_id": "test-kundli-id",
+            "planets": [],
+            "cached": True,
+            "calc_version": CALC_VERSION,
+        }
         cached = MagicMock()
         cached.chart_data = cached_chart_data
 
@@ -388,6 +394,38 @@ class TestGenerateChart:
 
         # Should return the cached data verbatim
         assert chart_data.get("cached") is True
+
+    @pytest.mark.asyncio
+    async def test_generate_chart_recomputes_stale_cache(self):
+        """generate_chart must recompute when cached calc_version is outdated."""
+        from app.services.chart_service import generate_chart
+
+        kundli = _make_mock_kundli()
+
+        # Pre-built chart data from an older calculation version
+        cached_chart_data = {
+            "kundli_id": "test-kundli-id",
+            "planets": [],
+            "cached": True,
+            "calc_version": 0,
+        }
+        cached = MagicMock()
+        cached.chart_data = cached_chart_data
+
+        db = _make_mock_db_session(kundli, cached_chart=cached)
+
+        chart_data = await generate_chart(
+            kundli_id="test-kundli-id",
+            house_system="P",
+            transit_date=None,
+            db=db,
+        )
+
+        # Stale entry must not be served verbatim — a fresh computation
+        # produces the full key set and the current calc_version.
+        assert chart_data.get("cached") is None
+        assert chart_data.get("calc_version") == 2
+        assert "divisional_charts" in chart_data
 
 
 # ---------------------------------------------------------------------------

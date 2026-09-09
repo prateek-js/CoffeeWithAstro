@@ -1,15 +1,15 @@
 """
 Custom Vedic computation layer:
-- Divisional charts (varga) D1–D60 for all planets
+- Divisional charts (varga) D1–D60 for all planets (classical Parashari rules)
 - Vimshottari Dasha tree to 5 levels
 - Chalit chart via Bhava Madhya method
 """
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from typing import List
+from typing import Callable, List
 
-from app.astro.constants import SIGN_NAMES, VARGA_DIVISORS, NAKSHATRA_NAMES
+from app.astro.constants import NAKSHATRA_NAMES
 from app.astro.ephemeris import HouseCuspData, PlanetData, _build_planet_data
 
 
@@ -55,24 +55,166 @@ _MAX_DASHA_LEVELS: int = 5
 
 
 # ---------------------------------------------------------------------------
-# 1. Divisional Charts (Varga)
+# 1. Divisional Charts (Varga) — classical Parashari rules
 # ---------------------------------------------------------------------------
+#
+# Each varga maps a planet's sidereal longitude to a varga sign.  The input
+# convention throughout: sign_index_d1 = int(lon / 30)  (0 = Aries … 11 =
+# Pisces), degree_in_sign = lon % 30.  Formulas below follow B.V. Raman /
+# Parashara's standard definitions; D9 (the identity-equivalent navamsa
+# formula) and D1 are kept for the complete chart set.
+
+# D2 Hora: 0–15° of an odd sign → Leo (4), 15–30° → Cancer (3);
+#          even sign reversed: 0–15° → Cancer, 15–30° → Leo.
+def _varga_d2(sign_index: int, degree_in_sign: float) -> int:
+    if sign_index % 2 == 0:  # odd sign (Aries, Gemini, …; index even)
+        return 4 if degree_in_sign < 15.0 else 3
+    return 3 if degree_in_sign < 15.0 else 4
+
+
+# D3 Drekkana: 3 decanates of 10°; decan 0 → same sign, decan 1 → 5th from
+# it, decan 2 → 9th from it.
+def _varga_d3(sign_index: int, degree_in_sign: float) -> int:
+    decan = int(degree_in_sign / 10.0)
+    return (sign_index + [0, 4, 8][decan]) % 12
+
+
+# D4 Chaturthamsa: 4 parts of 7.5°; part 0 → same sign, 1 → 4th, 2 → 7th,
+# 3 → 10th from it.
+def _varga_d4(sign_index: int, degree_in_sign: float) -> int:
+    part = int(degree_in_sign / 7.5)
+    return (sign_index + part * 3) % 12
+
+
+# D7 Saptamsa: 7 parts of 30/7°.  Odd sign: part 0 → same sign, then
+# consecutive.  Even sign: part 0 → 7th from the sign, then consecutive.
+def _varga_d7(sign_index: int, degree_in_sign: float) -> int:
+    part = int(degree_in_sign / (30.0 / 7.0))
+    if sign_index % 2 == 0:
+        return (sign_index + part) % 12
+    return (sign_index + 6 + part) % 12
+
+
+# D9 Navamsa: (sign*9 + part) % 12 — equivalent to the classical rule that
+# navamsa 0 of every movable sign starts in the same sign, fixed signs
+# start in the 9th, dual in the 5th.
+def _varga_d9(sign_index: int, degree_in_sign: float) -> int:
+    part = int(degree_in_sign / (30.0 / 9.0))
+    return (sign_index * 9 + part) % 12
+
+
+# D10 Dasamsa: 10 parts of 3°.  Odd sign: count from the same sign; even
+# sign: count from the 9th from it.
+def _varga_d10(sign_index: int, degree_in_sign: float) -> int:
+    part = int(degree_in_sign / 3.0)
+    if sign_index % 2 == 0:
+        return (sign_index + part) % 12
+    return (sign_index + 8 + part) % 12
+
+
+# D12 Dwadasamsa: 12 parts of 2.5°, counted from the sign itself.
+def _varga_d12(sign_index: int, degree_in_sign: float) -> int:
+    part = int(degree_in_sign / 2.5)
+    return (sign_index + part) % 12
+
+
+# D16 Shodasamsa: 16 parts of 1.875°.  Movable signs count from Aries,
+# fixed from Leo, dual from Sagittarius.
+def _varga_d16(sign_index: int, degree_in_sign: float) -> int:
+    part = int(degree_in_sign / 1.875)
+    start = [0, 4, 8][sign_index % 3]
+    return (start + part) % 12
+
+
+# D20 Vimsamsa: 20 parts of 1.5°.  Movable → Aries, fixed → Sagittarius,
+# dual → Leo.
+def _varga_d20(sign_index: int, degree_in_sign: float) -> int:
+    part = int(degree_in_sign / 1.5)
+    start = [0, 8, 4][sign_index % 3]
+    return (start + part) % 12
+
+
+# D24 Chaturvimsamsa: 24 parts of 1.25°.  Odd signs from Leo, even from
+# Cancer.
+def _varga_d24(sign_index: int, degree_in_sign: float) -> int:
+    part = int(degree_in_sign / 1.25)
+    start = 4 if sign_index % 2 == 0 else 3
+    return (start + part) % 12
+
+
+# D30 Trimsamsa: unequal parts.  Odd sign: Mars 0–5, Saturn 5–10, Jupiter
+# 10–18, Mercury 18–25, Venus 25–30.  Even sign: Venus 0–5, Mercury 5–12,
+# Jupiter 12–20, Saturn 20–25, Mars 25–30.  Lords map to signs:
+# Mars→Aries, Saturn→Aquarius, Jupiter→Sagittarius, Mercury→Gemini,
+# Venus→Libra.
+_D30_ODD_BOUNDS = [5.0, 10.0, 18.0, 25.0, 30.0]
+_D30_EVEN_BOUNDS = [5.0, 12.0, 20.0, 25.0, 30.0]
+_D30_ODD_SIGNS = [0, 9, 8, 2, 6]      # Mars Aries, Saturn Aquarius, Jupiter Sag, Mercury Gemini, Venus Libra
+_D30_EVEN_SIGNS = [6, 2, 8, 9, 0]     # Venus, Mercury, Jupiter, Saturn, Mars
+
+
+def _varga_d30(sign_index: int, degree_in_sign: float) -> int:
+    if sign_index % 2 == 0:
+        bounds, signs = _D30_ODD_BOUNDS, _D30_ODD_SIGNS
+    else:
+        bounds, signs = _D30_EVEN_BOUNDS, _D30_EVEN_SIGNS
+    for bound, sign in zip(bounds, signs):
+        if degree_in_sign < bound:
+            return sign
+    return signs[-1]
+
+
+# D40 Khavedamsa: 40 parts of 0.75°.  Odd signs from Aries, even from
+# Libra.
+def _varga_d40(sign_index: int, degree_in_sign: float) -> int:
+    part = int(degree_in_sign / 0.75)
+    start = 0 if sign_index % 2 == 0 else 6
+    return (start + part) % 12
+
+
+# D45 Akshavedamsa: 45 parts of 30/45°.  Movable → Aries, fixed → Leo,
+# dual → Sagittarius.
+def _varga_d45(sign_index: int, degree_in_sign: float) -> int:
+    part = int(degree_in_sign / (30.0 / 45.0))
+    start = [0, 4, 8][sign_index % 3]
+    return (start + part) % 12
+
+
+# D60 Shashtiamsa: 60 parts of 0.5°.  Count from the sign itself: part n →
+# (sign + n) % 12.
+def _varga_d60(sign_index: int, degree_in_sign: float) -> int:
+    part = int(degree_in_sign / 0.5)
+    return (sign_index + part) % 12
+
+
+# Chart name → (rule, divisor).  The divisor is retained for the response
+# metadata; the rule fully determines the varga sign.
+_VARGA_RULES: dict[str, Callable[[int, float], int]] = {
+    "D1": lambda s, d: s,  # identity: Rasi chart
+    "D2": _varga_d2,
+    "D3": _varga_d3,
+    "D4": _varga_d4,
+    "D7": _varga_d7,
+    "D9": _varga_d9,
+    "D10": _varga_d10,
+    "D12": _varga_d12,
+    "D16": _varga_d16,
+    "D20": _varga_d20,
+    "D24": _varga_d24,
+    "D30": _varga_d30,
+    "D40": _varga_d40,
+    "D45": _varga_d45,
+    "D60": _varga_d60,
+}
+
 
 def compute_divisional_charts(
     planet_positions: List[PlanetData],
     ayanamsa_offset: float,
 ) -> dict[str, List[PlanetData]]:
     """
-    Compute all 15 varga (divisional chart) positions for each planet.
-
-    The varga formula for a planet at sidereal longitude ``lon`` (0–360°):
-
-    1. ``sign_index_d1 = int(lon / 30)``   — sign in D1 (0–11)
-    2. ``degree_in_sign = lon % 30``        — degrees within that sign
-    3. ``varga_sign = (sign_index_d1 * divisor + int(degree_in_sign / (30 / divisor))) % 12``
-
-    For D1 (divisor=1) the formula reduces to the planet's own sign, so D1
-    positions will match the input planet positions exactly.
+    Compute all 15 varga (divisional chart) positions for each planet using
+    the classical Parashari rules (see the ``_varga_d*`` functions above).
 
     Ketu uses its actual longitude (Rahu + 180°) — NOT recomputed from Rahu's
     varga position.  The ``ayanamsa_offset`` parameter is accepted for API
@@ -90,23 +232,18 @@ def compute_divisional_charts(
     """
     result: dict[str, List[PlanetData]] = {}
 
-    for chart_name, divisor in VARGA_DIVISORS.items():
+    for chart_name, rule in _VARGA_RULES.items():
         varga_planets: List[PlanetData] = []
 
         for planet in planet_positions:
-            lon = planet.longitude  # already sidereal
-
-            # Apply varga formula
+            lon = planet.longitude % 360.0  # already sidereal
             sign_index_d1 = int(lon / 30.0)
             degree_in_sign = lon % 30.0
-            varga_sign = (
-                sign_index_d1 * divisor + int(degree_in_sign / (30.0 / divisor))
-            ) % 12
 
-            # The planet's longitude in the varga chart is set to the start of
-            # the varga sign (sign * 30°) plus the fractional position within
-            # that navamsa division.  We use the varga sign as the key data
-            # point; the intra-sign position is a synthetic representative value.
+            varga_sign = rule(sign_index_d1, degree_in_sign) % 12
+
+            # The varga sign is the key data point; the longitude is set to
+            # the start of the varga sign as a synthetic representative value.
             varga_lon = varga_sign * 30.0
 
             varga_planet = _build_planet_data(

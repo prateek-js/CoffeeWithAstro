@@ -139,6 +139,58 @@ export interface ChartData extends Omit<RawChartData, "planets"> {
 }
 
 // ---------------------------------------------------------------------------
+// Divisional charts (varga)
+// ---------------------------------------------------------------------------
+
+/** The 15 varga chart names the backend computes, in display order. */
+export const DIVISIONAL_CHART_NAMES: readonly { id: string; label: string }[] = [
+  { id: "D1", label: "D1 Rasi" },
+  { id: "D2", label: "D2 Hora" },
+  { id: "D3", label: "D3 Drekkana" },
+  { id: "D4", label: "D4 Chaturthamsa" },
+  { id: "D7", label: "D7 Saptamsa" },
+  { id: "D9", label: "D9 Navamsa" },
+  { id: "D10", label: "D10 Dasamsa" },
+  { id: "D12", label: "D12 Dwadasamsa" },
+  { id: "D16", label: "D16 Shodasamsa" },
+  { id: "D20", label: "D20 Vimsamsa" },
+  { id: "D24", label: "D24 Chaturvimsamsa" },
+  { id: "D30", label: "D30 Trimsamsa" },
+  { id: "D40", label: "D40 Khavedamsa" },
+  { id: "D45", label: "D45 Akshavedamsa" },
+  { id: "D60", label: "D60 Shashtiamsa" },
+];
+
+/**
+ * Planets of one divisional chart augmented with house numbers derived from
+ * that chart's own Ascendant.  Divisional entries carry no `chalit` join, so
+ * the house number is the whole-sign position relative to the varga
+ * Ascendant — the standard way North/South Indian chart renderers place
+ * planets in varga charts.
+ */
+export interface DivisionalChartPlanet extends RawChartPlanet {
+  house_number: number;
+}
+
+/**
+ * Attach whole-sign house numbers to a divisional chart's planet list,
+ * relative to that chart's own Ascendant entry.  Returns null when the chart
+ * is missing or has no Ascendant (older cached payloads).
+ */
+export function divisionalChartPlanets(
+  chart: RawChartPlanet[] | undefined,
+): DivisionalChartPlanet[] | null {
+  if (!chart || chart.length === 0) return null;
+  const asc = chart.find((p) => p.name === "Ascendant");
+  if (!asc) return null;
+  const ascSign = asc.sign_index;
+  return chart.map((planet) => ({
+    ...planet,
+    house_number: (((planet.sign_index - ascSign) % 12) + 12) % 12 + 1,
+  }));
+}
+
+// ---------------------------------------------------------------------------
 // Display constants
 // ---------------------------------------------------------------------------
 

@@ -16,13 +16,21 @@ import { DashaListNative } from "@/components/chart/DashaListNative";
 import { KPTableNative } from "@/components/chart/KPTableNative";
 import { NorthIndianChartNative } from "@/components/chart/NorthIndianChartNative";
 import { SouthIndianChartNative } from "@/components/chart/SouthIndianChartNative";
-import type { ChartData, HouseSystem } from "@/types/chart";
+import type {
+  ChartData,
+  HouseSystem,
+} from "@/types/chart";
+import {
+  DIVISIONAL_CHART_NAMES,
+  divisionalChartPlanets,
+} from "@/types/chart";
 
-type ChartView = "north" | "south" | "dasha" | "kp";
+type ChartView = "north" | "south" | "divisional" | "dasha" | "kp";
 
 const CHART_VIEWS: { id: ChartView; label: string }[] = [
   { id: "north", label: "North" },
   { id: "south", label: "South" },
+  { id: "divisional", label: "Var" },
   { id: "dasha", label: "Dasha" },
   { id: "kp", label: "KP" },
 ];
@@ -54,6 +62,7 @@ export default function ChartScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<ChartView>("north");
+  const [divisionalChart, setDivisionalChart] = useState("D9");
 
   const styles = getStyles(c);
 
@@ -137,6 +146,50 @@ export default function ChartScreen() {
               )}
             </View>
           )}
+          {activeView === "divisional" && (
+            <View style={styles.content}>
+              <View style={styles.varRow}>
+                {DIVISIONAL_CHART_NAMES.map(({ id, label }) => (
+                  <TouchableOpacity
+                    key={id}
+                    onPress={() => setDivisionalChart(id)}
+                    style={[
+                      styles.varButton,
+                      divisionalChart === id && styles.varButtonActive,
+                    ]}
+                    testID={`divisional-tab-${id}`}
+                  >
+                    <Text
+                      style={[
+                        styles.varButtonText,
+                        divisionalChart === id && styles.varButtonTextActive,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {label}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              {(() => {
+                const vargaPlanets = divisionalChartPlanets(
+                  chart.divisional_charts[divisionalChart],
+                );
+                if (!vargaPlanets) {
+                  return (
+                    <Text style={styles.varEmpty}>
+                      Divisional chart {divisionalChart} is not available.
+                    </Text>
+                  );
+                }
+                return (
+                  <View style={styles.chartBox}>
+                    <NorthIndianChartNative planets={vargaPlanets} />
+                  </View>
+                );
+              })()}
+            </View>
+          )}
           {activeView === "dasha" && <DashaListNative dashas={chart.dashas} />}
           {activeView === "kp" && <KPTableNative cusps={chart.kp_cusps} />}
         </View>
@@ -177,4 +230,22 @@ const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
     error: { color: c.danger },
     content: { gap: 20 },
     chartBox: { width: "100%", aspectRatio: 1, maxWidth: 420, alignSelf: "center" },
+    varRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 6,
+      justifyContent: "center",
+    },
+    varButton: {
+      paddingVertical: 5,
+      paddingHorizontal: 8,
+      borderRadius: 6,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: c.border,
+      backgroundColor: c.surface,
+    },
+    varButtonActive: { backgroundColor: c.primary, borderColor: c.primary },
+    varButtonText: { fontSize: 11, fontWeight: "600", color: c.foreground },
+    varButtonTextActive: { color: c.primaryForeground },
+    varEmpty: { textAlign: "center", color: c.foreground, opacity: 0.7 },
   });

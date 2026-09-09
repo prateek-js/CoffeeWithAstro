@@ -104,7 +104,46 @@
 
 ---
 
+### BUG-012 — Birth-time convention is LMT; no civil-timezone (IST) support (PRODUCT DECISION NEEDED)
+
+**Reported:** 2026-09-09 (follow-up from BUG-009 fix)
+
+**Context:** charts are now computed assuming the entered birth time is **Local Mean Time** (`UT = LMT − longitude/15`), the classical astrology convention used by most classical software and the fix for BUG-009. However, most users (and most modern Indian astrology apps like Drik Panchang, AstroSage) expect the entered time to be **civil time** (IST for India, `UT = IST − 5:30`), and expect to paste times straight off a birth certificate.
+
+**Why it matters:** LMT and IST differ by up to ~30 minutes for Indian longitudes (IST is based on 82.5°E; Delhi at 77.2°E has LMT ≈ IST − 19 min). A 25-minute shift can change the Ascendant degree and move planets across sign boundaries — different chart.
+
+**Options (owner to decide):**
+1. Keep LMT as the documented convention (classical purist option) — add helper text to the kundli form: "Enter birth time in local time as shown on the birth certificate; charts use Local Mean Time".
+2. Add civil-timezone support: store an IANA timezone (or UTC offset) per kundli, default from the birth coordinates via a timezone lookup, convert civil → UT on compute. Migration + UI + backend change.
+
+**Done when:** the product owner picks an option and it's implemented/documented.
+
+---
+
 ## Resolved
+
+### RESOLVED-2026-09-09 — Charts computed with wrong timezone: birth time treated as UTC, not LMT (BUG-009)
+**Reported:** 2026-09-09 (user: "the kundli chart generated is not correct and divisional charts are not as per vedic astrology")
+**Symptom:** Every chart's Ascendant and house placements were shifted (Nehru test kundli showed Libra rising instead of Leo). All planetary signs off by roughly the longitude/timezone difference.
+**Root cause:** `backend/app/services/chart_service.py` passed the naive birth datetime straight to `get_julian_day()` as if it were UTC. Birth times are entered in **Local Mean Time** (the classical astrology convention — no political timezone offsets), so UT = LMT − longitude/15. Delhi (77.2°E) births were computed ~5h9m late, shifting the Ascendant by ~2–3 signs.
+**Fix:** added `_lmt_to_utc(birth_dt, longitude)` in `chart_service.py`; `generate_chart` now converts before `get_julian_day` and uses the converted `birth_dt_utc` as the Vimshottari dasha seed. Every existing cached chart was computed with the old (wrong) math, so `CALC_VERSION = 2` is stamped into new chart payloads and `generate_chart` + both routers (`GET /chart/{id}`, `GET /divisional/{id}/{name}`) treat cached payloads without `calc_version == 2` as stale and recompute.
+**Verification:** Jawaharlal Nehru (1889-11-14 23:30, Allahabad) → Ascendant Leo 0.18°, Sun Scorpio 0.29°, Moon Cancer 18.15° — matches published Vedic sources. 519 backend tests pass. Open follow-up on the LMT-vs-civil-time convention: BUG-012.
+
+### RESOLVED-2026-09-09 — Divisional (varga) charts used a generic formula, not classical Parashari rules (BUG-010)
+**Reported:** 2026-09-09 (same report as BUG-009)
+**Symptom:** D9 Navamsa and every other varga chart disagreed with classical software (Drik Panchang, Jagannatha Hora).
+**Root cause:** `backend/app/astro/vedic.py::compute_divisional_charts` mapped every varga with one generic formula `(sign × divisor + floor(deg/(30/divisor))) % 12`. Only D9 matches a classical rule (Parashari); D2, D30, D40, D45 etc. have completely different mappings (Hora Leo/Cancer split, unequal Trimsamsa bounds, movable/fixed/dual starting signs).
+**Fix:** replaced the generic formula with 15 classical rule functions in a `_VARGA_RULES` table (D2 Hora odd/even Leo/Cancer; D3 decans +0/+4/+8; D4 +part×3; D7 odd sign+part / even sign+6+part; D10 odd sign+part / even sign+8+part; D12 sign+part; D16 & D45 movable/fixed/dual starts [0,4,8]; D20 starts [0,8,4]; D24 odd from Leo / even from Cancer; D30 unequal Trimsamsa 5/10/18/25/30 (odd) and 5/12/20/25/30 (even) with lord→sign mapping; D40 odd from Aries / even from Libra; D60 sign+part). Hand-computed reference values for Sun/Moon/Neptune locked in `backend/tests/test_vedic.py::TestClassicalVargaReferenceValues` (15 charts × 3 planets). 519 backend tests pass.
+**UI:** divisional viewer added — web `frontend/components/chart/ChartTabs.tsx` (new "Divisional" tab, 15-varga picker, `divisionalChartPlanets` helper in `frontend/types/chart.ts`) and mobile `mobile/app/(tabs)/kundlis/[id]/chart.tsx` ("Var" tab, same picker rendered as wrapped chips).
+
+### RESOLVED-2026-09-09 — Stale chart cache after kundli edits (BUG-011)
+**Reported:** 2026-09-09 (found while fixing BUG-009)
+**Symptom:** After editing a kundli's birth date/time/place, `GET /api/chart/[id]` kept serving the chart computed from the OLD birth data (Prisma `chart_cache` is keyed by kundli id + house system + date only).
+**Root cause:** the Next.js PATCH proxy (`frontend/app/api/kundli/[id]/route.ts`) updated Prisma directly without clearing `chart_cache` rows.
+**Fix:** PATCH route now deletes all `chartCache` rows for the kundli whenever the update touches birth data (`dateOfBirth`, `timeOfBirth`, `placeOfBirth`, `latitude`, `longitude`). Combined with `CALC_VERSION` (BUG-009) this covers both stale-into-old-math and stale-into-old-birth-data.
+
+### RESOLVED-2026-09-09 — Mobile: divisional chart viewer shipped
+`mobile/types/chart.ts` gained `DIVISIONAL_CHART_NAMES` + `divisionalChartPlanets` (mirroring the web copy), and `mobile/app/(tabs)/kundlis/[id]/chart.tsx` gained a "Var" tab with the 15-varga chip picker rendering `NorthIndianChartNative` from `chart.divisional_charts[selected]`. Mobile `tsc --noEmit` clean. Also fixed a pre-existing typed-routes error in `mobile/app/(tabs)/kundlis/[id]/index.tsx` (route strings typed as `Href` instead of `string`).
 
 ### RESOLVED-2026-09-03 — Vercel 404 despite successful deploys
 **Root cause:** Vercel project Framework Preset was "Other" → `next build` ran but zero routes were packaged (`"output": []` in deployment JSON).
