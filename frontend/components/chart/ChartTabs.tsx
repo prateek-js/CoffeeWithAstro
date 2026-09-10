@@ -107,8 +107,8 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
         <div className="flex flex-col gap-8">
           {(activeView === "north" || activeView === "south") && (
             <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr] items-start">
-              <GlassCard className="aspect-square flex items-center justify-center p-8 bg-background/40">
-                <div className="w-full max-w-[500px]">
+              <GlassCard className="flex items-center justify-center p-8 bg-background/40 h-[520px] max-h-[520px]">
+                <div className="w-full max-w-[420px] aspect-square">
                   {activeView === "north" && (
                     <NorthIndianChart 
                       planets={chart.planets} 
@@ -128,7 +128,7 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
 
               {/* House Inspector Panel */}
               {selectedHouse !== null ? (
-                <GlassCard className="flex flex-col gap-6 bg-surface/40 backdrop-blur-xl border-accent/30 shadow-[0_0_40px_rgba(245,158,11,0.05)]">
+                <GlassCard className="flex flex-col gap-6 bg-surface/40 backdrop-blur-xl border-accent/30 shadow-[0_0_40px_rgba(245,158,11,0.05)] h-[520px] max-h-[520px] overflow-y-auto">
                   <div className="flex justify-between items-start border-b border-border/50 pb-4">
                     <div>
                       <span className="text-xs uppercase tracking-widest text-primary font-bold">
@@ -227,7 +227,7 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
                   </div>
                 </GlassCard>
               ) : (
-                <GlassCard className="border-border/20 bg-surface/20 flex flex-col justify-center items-center text-center p-12 h-full min-h-[400px]">
+                <GlassCard className="border-border/20 bg-surface/20 flex flex-col justify-center items-center text-center p-12 h-[520px] max-h-[520px]">
                   <div className="h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center mb-6">
                     <svg className="w-8 h-8 text-primary/60" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122" />
@@ -264,8 +264,8 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
               </div>
 
               <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr] items-start">
-                <GlassCard className="aspect-square flex items-center justify-center p-8 bg-background/40">
-                  <div className="w-full max-w-[500px]">
+                <GlassCard className="flex items-center justify-center p-8 bg-background/40 h-[520px] max-h-[520px]">
+                  <div className="w-full max-w-[420px] aspect-square">
                     {(() => {
                       const vargaPlanets = divisionalChartPlanets(
                         chart.divisional_charts[divisionalChart],
@@ -282,7 +282,7 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
                   </div>
                 </GlassCard>
 
-                <GlassCard className="flex flex-col justify-center p-12 bg-surface/30">
+                <GlassCard className="flex flex-col justify-center p-12 bg-surface/30 h-[520px] max-h-[520px] overflow-y-auto">
                   <p className="text-xs uppercase tracking-widest text-primary font-bold mb-2">
                     Divisional Chart
                   </p>
