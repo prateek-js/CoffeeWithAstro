@@ -91,6 +91,17 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ error: "upstream_unreachable" }, { status: 502 });
   }
 
-  const data = await upstreamResponse.json().catch(() => null);
-  return NextResponse.json(data, { status: upstreamResponse.status });
+  // Passed through byte-for-byte, not re-parsed/re-serialized: on success
+  // this is an AES-256-GCM-encrypted binary blob (see
+  // backend/app/services/payload_crypto.py), and re-encoding it as JSON
+  // would corrupt it. Error bodies (404/403/422 HTTPExceptions) are plain
+  // JSON from FastAPI, forwarded unchanged via the same passthrough.
+  const buf = await upstreamResponse.arrayBuffer();
+  return new NextResponse(buf, {
+    status: upstreamResponse.status,
+    headers: {
+      "Content-Type":
+        upstreamResponse.headers.get("content-type") ?? "application/octet-stream",
+    },
+  });
 }

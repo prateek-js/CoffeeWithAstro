@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import select, and_, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,11 +28,21 @@ from app.schemas.chart import (
 )
 from app.services.chart_service import generate_chart, CALC_VERSION
 from app.services.geocoding import geocode_place
+from app.services.payload_crypto import encrypt_payload
 
 
 def _is_stale(chart_data: dict) -> bool:
     """True when a cached chart was produced by an older calculation version."""
     return chart_data.get("calc_version") != CALC_VERSION
+
+
+def _encrypted_chart_response(chart_data: dict, kundli_id: str) -> Response:
+    """Validate ``chart_data`` against ChartResponse, encrypt it, and wrap it
+    in a raw binary Response — replaces FastAPI's response_model=ChartResponse
+    auto-serialization, which would otherwise re-emit plaintext JSON."""
+    payload = ChartResponse(**chart_data).model_dump(mode="json")
+    blob = encrypt_payload(payload, aad=kundli_id.encode("utf-8"))
+    return Response(content=blob, media_type="application/octet-stream")
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +53,7 @@ router = APIRouter(tags=["chart"])
 # POST /chart
 # ---------------------------------------------------------------------------
 
-@router.post("/chart", response_model=ChartResponse)
+@router.post("/chart")
 async def post_chart(
     request: ChartRequest,
     user: UserContext = Depends(get_current_user),
@@ -90,14 +100,14 @@ async def post_chart(
             raise HTTPException(status_code=404, detail=msg)
         raise HTTPException(status_code=422, detail=msg)
 
-    return chart_data
+    return _encrypted_chart_response(chart_data, request.kundli_id)
 
 
 # ---------------------------------------------------------------------------
 # GET /chart/{kundli_id}
 # ---------------------------------------------------------------------------
 
-@router.get("/chart/{kundli_id}", response_model=ChartResponse)
+@router.get("/chart/{kundli_id}")
 async def get_chart(
     kundli_id: str,
     house_system: str = Query(default="P", pattern="^[PW]$"),
@@ -137,7 +147,7 @@ async def get_chart(
     cached = cache_result.scalar_one_or_none()
 
     if cached is not None and not _is_stale(dict(cached.chart_data)):
-        return dict(cached.chart_data)
+        return _encrypted_chart_response(dict(cached.chart_data), kundli_id)
 
     # No cache (or stale version) — generate fresh
     try:
@@ -153,7 +163,7 @@ async def get_chart(
             raise HTTPException(status_code=404, detail=msg)
         raise HTTPException(status_code=422, detail=msg)
 
-    return chart_data
+    return _encrypted_chart_response(chart_data, kundli_id)
 
 
 # ---------------------------------------------------------------------------

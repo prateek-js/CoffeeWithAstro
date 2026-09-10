@@ -3,6 +3,7 @@
   "main": "expo-router/entry",
   "version": "1.0.0",
   "dependencies": {
+    "@noble/ciphers": "^2.4.0",
     "expo": "~57.0.15",
     "expo-auth-session": "~57.0.8",
     "expo-clipboard": "~57.0.1",

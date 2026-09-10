@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { decryptChartPayload } from "@/lib/chart-crypto";
 import {
   toChartData,
   type ChartData,
@@ -55,7 +56,8 @@ export function useChart(kundliId: string): UseChartResult {
         return;
       }
 
-      const raw = (await response.json()) as RawChartData;
+      const buf = await response.arrayBuffer();
+      const raw = await decryptChartPayload<RawChartData>(buf, kundliId);
       setChart(toChartData(raw));
     } catch {
       setError("Failed to load chart. Please try again.");

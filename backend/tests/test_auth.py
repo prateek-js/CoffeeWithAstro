@@ -215,6 +215,10 @@ class TestSecretKeyFailFast:
         values = {
             "DATABASE_URL": "postgresql+asyncpg://u:p@localhost:5432/app",
             "SECRET_KEY": "a-real-64-char-secret-value-for-tests-0123456789abcdef",
+            # 32 random bytes, base64 — a real (non-placeholder) value so
+            # these SECRET_KEY/ALLOWED_ORIGINS tests aren't tripped up by the
+            # CHART_PAYLOAD_KEY deployment-gate validator.
+            "CHART_PAYLOAD_KEY": "wZ4o1s0m0c2e8yqzr3n2j0mZs+6MTd6WQPfL8+4t0zY=",
             "ALLOWED_ORIGINS": "http://localhost:3000",
         }
         values.update(overrides)

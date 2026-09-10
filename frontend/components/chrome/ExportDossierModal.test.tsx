@@ -14,23 +14,34 @@
 import "@testing-library/jest-dom";
 import { render, screen, waitFor } from "@testing-library/react";
 
-import type { RawChartPlanet } from "@/types/chart";
-
 import { ExportDossierModal } from "./ExportDossierModal";
 
-const SUN: RawChartPlanet = {
-  planet_id: 0,
-  name: "Sun",
-  longitude: 132.35,
-  sign_index: 4,
-  sign_name: "Leo",
-  degree_in_sign: 12.35,
-  nakshatra_index: 9,
-  nakshatra_name: "Magha",
-  pada: 4,
-  retrograde: false,
-  speed: 1,
-};
+// The modal decrypts the chart response via `decryptChartPayload` (AES-GCM
+// over WebCrypto). Tests only care about the plaintext shape it resolves
+// to, not the wire encryption, so the module is mocked to hand back
+// whatever the mocked `/api/chart/[id]` fetch would have decrypted to.
+jest.mock("@/lib/chart-crypto", () => ({
+  decryptChartPayload: jest.fn().mockResolvedValue({
+    planets: [
+      {
+        planet_id: 0,
+        name: "Sun",
+        longitude: 132.35,
+        sign_index: 4,
+        sign_name: "Leo",
+        degree_in_sign: 12.35,
+        nakshatra_index: 9,
+        nakshatra_name: "Magha",
+        pada: 4,
+        retrograde: false,
+        speed: 1,
+      },
+    ],
+    houses: [],
+    dashas: { dashas: [] },
+    ascendant: { sign_name: "Leo", degree_in_sign: 3.2 },
+  }),
+}));
 
 function renderReadyModal() {
   global.fetch = jest.fn().mockImplementation((url: string) => {
@@ -46,16 +57,12 @@ function renderReadyModal() {
         }),
       });
     }
-    // /api/chart/k1
+    // /api/chart/k1 — the mocked `decryptChartPayload` above supplies the
+    // decrypted shape, so the raw bytes here are never actually inspected.
     return Promise.resolve({
       ok: true,
       status: 200,
-      json: async () => ({
-        planets: [SUN],
-        houses: [],
-        dashas: { dashas: [] },
-        ascendant: { sign_name: "Leo", degree_in_sign: 3.2 },
-      }),
+      arrayBuffer: async () => new ArrayBuffer(0),
     });
   });
 

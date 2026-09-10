@@ -14,6 +14,7 @@ import {
   persistToastedIds,
   type AlertsState,
 } from "@/lib/alerts-storage";
+import { decryptChartPayload } from "@/lib/chart-crypto";
 import { detectTransitEvents, todayIsoDate } from "@/lib/transit-events";
 import type { RawChartData } from "@/types/chart";
 
@@ -96,7 +97,8 @@ export function useTransitAlerts(): {
         `/api/chart/${kundli.id}?house_system=P&transit_date=${todayIsoDate()}`,
       );
       if (!chartResponse.ok) return;
-      const chartPayload: unknown = await chartResponse.json();
+      const chartBuf = await chartResponse.arrayBuffer();
+      const chartPayload: unknown = await decryptChartPayload(chartBuf, kundli.id);
       if (!isChartPayload(chartPayload)) return;
 
       const current = stateRef.current;

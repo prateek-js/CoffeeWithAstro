@@ -26,6 +26,7 @@
  *     depth. Direct mobile calls to FastAPI are therefore subject to the
  *     same ownership enforcement as web callers.
  */
+import { decryptChartPayload } from "@/lib/chart-crypto";
 import { FASTAPI_URL, WEB_API_URL } from "@/lib/config";
 import { toChartData, type ChartData, type HouseSystem, type RawChartData } from "@/types/chart";
 import type { EvaluateResults } from "@/types/evaluate";
@@ -155,15 +156,33 @@ export async function deleteKundli(token: string, id: string): Promise<void> {
 // Chart — FastAPI, direct (see this file's top-level doc comment)
 // ---------------------------------------------------------------------------
 
+/**
+ * Bypasses `requestJson` — the response body is an AES-256-GCM-encrypted
+ * binary blob (`backend/app/services/payload_crypto.py`), not JSON, so it
+ * needs `arrayBuffer()` + `decryptChartPayload` instead of `.json()`. The
+ * 401/`ApiError` handling below otherwise mirrors `requestJson` exactly, so
+ * an expired token behaves the same as every other call in this file.
+ */
 export async function fetchChart(
   token: string,
   kundliId: string,
   houseSystem: HouseSystem = "P",
 ): Promise<ChartData> {
-  const raw = await requestJson<RawChartData>(
+  const response = await fetch(
     `${FASTAPI_URL}/chart/${kundliId}?house_system=${houseSystem}`,
-    token,
+    { headers: { Authorization: `Bearer ${token}` } },
   );
+
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    if (response.status === 401) {
+      onUnauthorized?.();
+    }
+    throw new ApiError(response.status, body);
+  }
+
+  const buf = await response.arrayBuffer();
+  const raw = await decryptChartPayload<RawChartData>(buf, kundliId);
   return toChartData(raw);
 }
 

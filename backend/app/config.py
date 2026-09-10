@@ -1,3 +1,6 @@
+import base64
+import binascii
+
 from pydantic import ConfigDict, field_validator, ValidationInfo
 from pydantic_settings import BaseSettings
 from typing import List
@@ -10,12 +13,26 @@ from typing import List
 # JWTs against a public string.
 _PLACEHOLDER_SECRET = "change-me-in-production"
 
+# Sentinel default for CHART_PAYLOAD_KEY: unlike _PLACEHOLDER_SECRET, this one
+# must decode as valid base64 to exactly 32 bytes, so encryption "just works"
+# locally (no env setup required) the same way the placeholder above lets
+# JWTs sign/verify locally — it decodes to b"CHANGE-ME-IN-PRODUCTION-32BYTES!".
+# Rejected in real deployments by the validator below, same as SECRET_KEY.
+_PLACEHOLDER_CHART_KEY = "Q0hBTkdFLU1FLUlOLVBST0RVQ1RJT04tMzJCWVRFUyE="
+
 
 class Settings(BaseSettings):
     DATABASE_URL: str = ""
     EPHE_PATH: str = "./ephe"
     ALLOWED_ORIGINS: str = "http://localhost:3000"
     SECRET_KEY: str = _PLACEHOLDER_SECRET
+
+    # AES-256-GCM key (base64, 32 raw bytes) for encrypting chart payloads
+    # sent to web/mobile clients, so the response isn't plaintext-readable
+    # via DevTools' Network tab or a mobile network proxy. Deliberately a
+    # separate secret from SECRET_KEY (JWT signing) — see
+    # backend/app/services/payload_crypto.py.
+    CHART_PAYLOAD_KEY: str = _PLACEHOLDER_CHART_KEY
 
     # Google Gemini AI provider (Task 30). When GEMINI_API_KEY is unset the
     # AI provider falls back to a deterministic canned response so local
@@ -42,6 +59,36 @@ class Settings(BaseSettings):
                 "knows the default. Set SECRET_KEY to a long random value "
                 "matching the frontend's AUTH_SECRET."
             )
+        return v
+
+    @field_validator("CHART_PAYLOAD_KEY")
+    @classmethod
+    def reject_placeholder_chart_key_in_deployments(
+        cls, v: str, info: ValidationInfo
+    ) -> str:
+        is_deployment = bool(info.data.get("DATABASE_URL"))
+        if is_deployment:
+            if not v or v == _PLACEHOLDER_CHART_KEY:
+                raise ValueError(
+                    "CHART_PAYLOAD_KEY is unset or still the placeholder "
+                    f'("{_PLACEHOLDER_CHART_KEY}") while DATABASE_URL is '
+                    "configured. Refusing to boot: chart payloads would be "
+                    "encrypted with a public string. Generate one with: "
+                    'python -c "import secrets,base64;print(base64.b64encode('
+                    'secrets.token_bytes(32)).decode())" and set it to match '
+                    "the frontend's NEXT_PUBLIC_CHART_PAYLOAD_KEY."
+                )
+            try:
+                key_bytes = base64.b64decode(v, validate=True)
+            except (binascii.Error, ValueError) as exc:
+                raise ValueError(
+                    "CHART_PAYLOAD_KEY is not valid base64."
+                ) from exc
+            if len(key_bytes) != 32:
+                raise ValueError(
+                    "CHART_PAYLOAD_KEY must decode to exactly 32 bytes, got "
+                    f"{len(key_bytes)}."
+                )
         return v
 
     @field_validator("ALLOWED_ORIGINS", mode="before")

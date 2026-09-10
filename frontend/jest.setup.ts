@@ -22,3 +22,17 @@ if (typeof globalThis.structuredClone === "undefined") {
   const v8 = require("node:v8");
   globalThis.structuredClone = (value: unknown) => v8.deserialize(v8.serialize(value));
 }
+
+/**
+ * Same gap as above, for `TextEncoder`/`TextDecoder`: jsdom's sandboxed
+ * global object omits them even though they're globally available in Node.
+ * Tests that mock crypto/decode boundaries with real byte encoding (e.g.
+ * `hooks/useTransitAlerts.test.tsx`, which fakes `decryptChartPayload` via a
+ * UTF-8 JSON decode) need these under `@jest-environment jsdom`.
+ */
+if (typeof globalThis.TextEncoder === "undefined") {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { TextEncoder, TextDecoder } = require("node:util");
+  globalThis.TextEncoder = TextEncoder;
+  globalThis.TextDecoder = TextDecoder;
+}

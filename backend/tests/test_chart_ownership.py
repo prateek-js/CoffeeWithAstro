@@ -182,6 +182,7 @@ class TestPostChartOwnership:
         from unittest.mock import patch
 
         from app.main import app
+        from app.services.payload_crypto import decrypt_payload
 
         db = _FakeDB(_make_kundli(user_id="user-a", kundli_id="kundli-a"))
         _override("user-a", db)
@@ -212,7 +213,8 @@ class TestPostChartOwnership:
             _clear()
 
         assert response.status_code == 200
-        assert response.json()["kundli_id"] == "kundli-a"
+        decrypted = decrypt_payload(response.content, aad=b"kundli-a")
+        assert decrypted["kundli_id"] == "kundli-a"
         # The owner path must actually reach generate_chart — a gate mutated
         # to reject everyone would fail this assertion.
         mock_generate_chart.assert_awaited_once()

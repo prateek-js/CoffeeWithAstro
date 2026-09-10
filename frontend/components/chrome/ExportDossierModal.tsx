@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/Button";
+import { decryptChartPayload } from "@/lib/chart-crypto";
 import { buildDossierMarkdown } from "@/lib/dossier";
 import type { RawChartData } from "@/types/chart";
 import { evaluateResultStorageKey, type StoredEvaluateResult } from "@/types/evaluate";
@@ -76,7 +77,8 @@ export function ExportDossierModal({
       }
 
       const kundli = (await kundliResponse.json()) as KundliRecord;
-      const chart = (await chartResponse.json()) as RawChartData;
+      const chartBuf = await chartResponse.arrayBuffer();
+      const chart = await decryptChartPayload<RawChartData>(chartBuf, kundliId);
 
       let evaluateResult: StoredEvaluateResult | null = null;
       try {

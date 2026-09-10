@@ -10,6 +10,7 @@ httpx
 google-genai
 python-dotenv
 python-jose[cryptography]
+cryptography
 passlib
 pytest
 pytest-asyncio

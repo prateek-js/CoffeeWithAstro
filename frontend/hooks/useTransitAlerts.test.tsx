@@ -9,6 +9,16 @@ import { ToastProvider } from "@/components/ui/ToastProvider";
 import { emptyTransitSnapshot, type TransitSnapshot } from "@/lib/transit-events";
 import type { RawChartPlanet } from "@/types/chart";
 
+// The hook decrypts the chart response via `decryptChartPayload` (AES-GCM
+// over WebCrypto). Tests exercise the plaintext diff/toast logic, not the
+// wire encryption, so decryption is stubbed to a plain UTF-8 JSON decode of
+// whatever bytes `makeFetchMock`'s chart branch below produces.
+jest.mock("@/lib/chart-crypto", () => ({
+  decryptChartPayload: jest.fn(async (buf: ArrayBuffer) =>
+    JSON.parse(new TextDecoder().decode(new Uint8Array(buf))),
+  ),
+}));
+
 function makePlanet(overrides: Partial<RawChartPlanet> = {}): RawChartPlanet {
   return {
     planet_id: 1,
@@ -52,7 +62,12 @@ function makeFetchMock(options: {
         status === 200
           ? { kundli_id: "k1", transit_planets: options.transitPlanets ?? [] }
           : { error: "boom" };
-      return { ok: status === 200, status, json: async () => body } as Response;
+      return {
+        ok: status === 200,
+        status,
+        json: async () => body,
+        arrayBuffer: async () => new TextEncoder().encode(JSON.stringify(body)).buffer,
+      } as unknown as Response;
     }
     throw new Error(`unexpected fetch: ${url}`);
   });

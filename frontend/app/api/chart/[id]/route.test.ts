@@ -64,7 +64,9 @@ describe("GET /api/chart/[id]", () => {
     jest.clearAllMocks();
     mockedFetch = jest.fn().mockResolvedValue({
       status: 200,
-      json: async () => ({ kundli_id: OWN_KUNDLI.id }),
+      headers: new Headers({ "content-type": "application/octet-stream" }),
+      arrayBuffer: async () =>
+        new TextEncoder().encode(JSON.stringify({ kundli_id: OWN_KUNDLI.id })).buffer,
     });
     global.fetch = mockedFetch as unknown as typeof fetch;
 
