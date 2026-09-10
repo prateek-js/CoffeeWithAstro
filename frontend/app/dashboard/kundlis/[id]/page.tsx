@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { setActiveKundli } from "@/lib/active-kundli";
+import { SetActiveChartClient } from "./SetActiveChartClient";
 
 interface KundliDetailPageProps {
   params: Promise<{ id: string }>;
@@ -23,9 +23,5 @@ export default async function KundliDetailPage({
     notFound();
   }
 
-  // Set this as the globally active chart
-  await setActiveKundli(kundli.id);
-
-  // Redirect to the flattened chart view
-  redirect("/dashboard/chart");
+  return <SetActiveChartClient id={kundli.id} />;
 }
