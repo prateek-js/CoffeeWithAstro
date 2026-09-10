@@ -83,17 +83,15 @@
 
 ### BUG-005 — Mobile refresh-token rotation is stateless & non-atomic (SECURITY, residual)
 
-**Files:** `frontend/lib/backend-token.ts::mintRefreshTokenForUser` (30-day JWT, no `role` claim), `frontend/app/api/auth/mobile-refresh/route.ts`.
-**Risk:** refresh tokens are stateless — no server-side revocation list; rotation is best-effort (old token valid until natural 30-day expiry). Acceptable pre-production; before real users: add jti blocklist or DB-backed rotation, plus a grace-window strategy.
-**Done when:** rotation is atomic (or a revocation list exists) OR the team consciously accepts the stateless model with the 30-day bound documented as the risk bound.
+**Status:** **Resolved 2026-09-09** (see RESOLVED-2026-09-09 — DB-backed
+refresh-token rotation at the bottom of file).
 
 ---
 
 ### BUG-006 — Admin-UI lockout is per-process in-memory (SECURITY, residual)
 
-**Files:** `frontend/lib/admin-auth.ts:61` (`failureStore = new Map()`), rate limit 5 fails / 15 min.
-**Risk:** Vercel serverless = many isolated instances; the counter resets per instance, so effective lockout is much weaker than 5 attempts. Mitigations already in place: private-network runbook (`docs/admin-runbook.md`), separate password layer, bcrypt hash. If admin panel stays private-network-only, accept; otherwise move to shared store (Upstash Redis / Postgres table).
-**Done when:** either a shared store backs the counter, or the runbook documents that the panel is only ever reached via the private network and the in-process limit is defense-in-depth only.
+**Status:** **Resolved 2026-09-09** (see RESOLVED-2026-09-09 — shared
+DB-backed admin lockout at the bottom of file).
 
 ---
 
@@ -106,6 +104,17 @@
 ---
 
 ## Resolved
+
+### RESOLVED-2026-09-09 — DB-backed single-use refresh-token rotation (BUG-005)
+**Reported:** pre-production hardening residual (stateless 30-day refresh JWTs; no revocation, best-effort rotation).
+**Risk closed:** refresh tokens were stateless — a replayed old token stayed valid until natural 30-day expiry, and rotation was not atomic.
+**Fix (commit `37df499`):** a `refresh_tokens` table now registers each minted refresh token's `jti`. `POST /api/auth/mobile-refresh` revokes the presented token's row first (row-level atomic single-use rotation: consumed token → 401 with **no side effects**, replay of an already-consumed token also 401s) and prunes expired rows. Migration `0004` adds the table; replay test cases added to `frontend/app/api/auth/mobile-refresh/route.test.ts`.
+**Result:** rotation is atomic and revocable; the 30-day JWT expiry remains as an outer bound only.
+
+### RESOLVED-2026-09-09 — Shared DB-backed admin lockout (BUG-006)
+**Reported:** pre-production hardening residual (per-process in-memory `failureStore = new Map()`; Vercel serverless instances reset the counter independently, so effective lockout was far weaker than 5 fails / 15 min).
+**Fix (commit `37df499`):** an `admin_login_failures` Postgres table replaces the in-memory Map — the 5-fails/15-min counter is now shared across all Vercel instances. `frontend/lib/admin-auth.ts` reads/writes via Prisma; `docs/admin-runbook.md` updated to describe the DB-backed counter. Same migration `0004`; tests in `frontend/lib/admin-auth.test.ts` + `frontend/app/api/admin/login/route.test.ts`.
+**Result:** lockout strength no longer depends on instance count; in-process Map removed.
 
 ### RESOLVED-2026-09-09 — Birth-time convention switched from LMT to civil time (BUG-012)
 **Reported:** 2026-09-09 (follow-up from BUG-009 fix; user decision: "use IST civil time instead of LMT")
