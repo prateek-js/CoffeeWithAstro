@@ -200,6 +200,113 @@ class TestGetBaristaReply:
         assert result["reply"] == "plain text, not JSON"
 
     @pytest.mark.asyncio
+    async def test_canned_fallback_output_refunds_quota(self):
+        from app.services import chat_service
+        from app.services.ai_provider import FALLBACK_MARKER
+
+        canned = FALLBACK_MARKER + '\n{"fallback": true, "reply": "unavailable"}'
+        fake_chart = {"planets": [], "dashas": [], "kp_significators": {}}
+        with (
+            patch.object(
+                chat_service, "check_and_consume_quota", new_callable=AsyncMock,
+                return_value=QuotaResult(free_questions_remaining=0, token_balance=5),
+            ) as mock_quota,
+            patch.object(
+                chat_service, "generate_chart", new_callable=AsyncMock,
+                return_value=fake_chart,
+            ),
+            patch.object(
+                chat_service, "generate_text", new_callable=AsyncMock,
+                return_value=canned,
+            ) as mock_generate,
+            patch.object(
+                chat_service, "refund_quota", new_callable=AsyncMock,
+            ) as mock_refund,
+        ):
+            result = await chat_service.get_barista_reply(
+                kundli_id="k-1",
+                message="hi",
+                conversation_history=None,
+                user_id="test-user-id",
+                db=self._make_db(),
+            )
+
+        # The degraded response is still served (shape holds)…
+        assert FALLBACK_MARKER in result["reply"]
+        # …but the charge was reversed with the same user identity.
+        mock_refund.assert_awaited_once()
+        args, kwargs = mock_refund.await_args
+        assert args[0] == "test-user-id"
+        assert kwargs.get("feature", "chat") == "chat"
+        # Consume-then-refund ordering.
+        assert mock_quota.await_count == 1
+        assert mock_generate.await_count == 1
+
+    @pytest.mark.asyncio
+    async def test_empty_provider_output_refunds_quota(self):
+        from app.services import chat_service
+
+        fake_chart = {"planets": [], "dashas": [], "kp_significators": {}}
+        with (
+            patch.object(
+                chat_service, "check_and_consume_quota", new_callable=AsyncMock,
+                return_value=QuotaResult(free_questions_remaining=0, token_balance=5),
+            ),
+            patch.object(
+                chat_service, "generate_chart", new_callable=AsyncMock,
+                return_value=fake_chart,
+            ),
+            patch.object(
+                chat_service, "generate_text", new_callable=AsyncMock,
+                return_value="",
+            ),
+            patch.object(
+                chat_service, "refund_quota", new_callable=AsyncMock,
+            ) as mock_refund,
+        ):
+            await chat_service.get_barista_reply(
+                kundli_id="k-1",
+                message="hi",
+                conversation_history=None,
+                user_id="test-user-id",
+                db=self._make_db(),
+            )
+
+        mock_refund.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_successful_reply_does_not_refund(self):
+        from app.services import chat_service
+
+        fake_chart = {"planets": [], "dashas": [], "kp_significators": {}}
+        with (
+            patch.object(
+                chat_service, "check_and_consume_quota", new_callable=AsyncMock,
+                return_value=QuotaResult(free_questions_remaining=0, token_balance=5),
+            ),
+            patch.object(
+                chat_service, "generate_chart", new_callable=AsyncMock,
+                return_value=fake_chart,
+            ),
+            patch.object(
+                chat_service, "generate_text", new_callable=AsyncMock,
+                return_value='{"reply": "A strong brew."}',
+            ),
+            patch.object(
+                chat_service, "refund_quota", new_callable=AsyncMock,
+            ) as mock_refund,
+        ):
+            await chat_service.get_barista_reply(
+                kundli_id="k-1",
+                message="hi",
+                conversation_history=None,
+                user_id="test-user-id",
+                db=self._make_db(),
+            )
+
+        mock_refund.assert_not_awaited()
+
+    @pytest.mark.asyncio
     async def test_user_prompt_includes_conversation_history(self):
         from app.services import chat_service
 

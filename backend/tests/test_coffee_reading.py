@@ -183,7 +183,7 @@ def _run_success(raw_model_output, transit_patch=None):
     Drive a successful POST /coffee-reading through the app with all
     externalities mocked. ``transit_patch=None`` lets the real ephemeris
     run; the transit-synthesis tests pass fakes (or raisers) instead.
-    Returns (response, mock_vision, mock_quota).
+    Returns (response, mock_vision, mock_quota, mock_refund).
     """
     from app.main import app
 
@@ -215,6 +215,10 @@ def _run_success(raw_model_output, transit_patch=None):
             new_callable=AsyncMock,
             return_value=raw_model_output,
         ) as mock_vision,
+        patch(
+            "app.routers.coffee_reading.refund_quota",
+            new_callable=AsyncMock,
+        ) as mock_refund,
         patch("builtins.open", side_effect=AssertionError(
             "no filesystem writes allowed"
         )),
@@ -229,57 +233,12 @@ def _run_success(raw_model_output, transit_patch=None):
         finally:
             _clear_overrides(app)
 
-    return response, mock_vision, mock_quota
+    return response, mock_vision, mock_quota, mock_refund
 
 
 class TestSuccessfulReading:
     def _run_success(self, raw_model_output):
         return _run_success(raw_model_output)
-        from app.main import app
-
-        kundli = _make_kundli("k-a")
-        _setup_overrides(app, kundli=kundli)
-        with (
-            patch(
-                "app.routers.coffee_reading.check_and_consume_quota",
-                new_callable=AsyncMock,
-                return_value=QuotaResult(
-                    free_questions_remaining=7, token_balance=42
-                ),
-            ) as mock_quota,
-            patch(
-                "app.routers.coffee_reading.generate_chart",
-                new_callable=AsyncMock,
-                return_value={
-                    "planets": [
-                        {"name": "Sun", "sign_name": "Scorpio",
-                         "degree_in_sign": 28.33,
-                         "nakshatra_name": "Jyeshtha", "pada": 4},
-                    ],
-                    "dashas": {"dashas": []},
-                    "kp_significators": {},
-                },
-            ),
-            patch(
-                "app.routers.coffee_reading.generate_vision",
-                new_callable=AsyncMock,
-                return_value=raw_model_output,
-            ) as mock_vision,
-            patch("builtins.open", side_effect=AssertionError(
-                "no filesystem writes allowed"
-            )),
-            patch(
-                "app.routers.coffee_reading.get_planet_positions",
-                side_effect=transit_patch,
-            ),
-        ):
-            try:
-                client = TestClient(app, raise_server_exceptions=False)
-                response = _post_reading(client, data=b"real-image-bytes")
-            finally:
-                _clear_overrides(app)
-
-        return response, mock_vision, mock_quota
 
     def test_success_returns_symbols_and_summary(self):
         raw = (
@@ -287,7 +246,7 @@ class TestSuccessfulReading:
             '{"symbol": "ring", "meaning": "a commitment"}], '
             '"summary": "An uplifting cup."}'
         )
-        response, mock_vision, _ = self._run_success(raw)
+        response, mock_vision, _, _ = self._run_success(raw)
 
         assert response.status_code == 200
         data = response.json()
@@ -299,9 +258,33 @@ class TestSuccessfulReading:
         assert data["free_questions_remaining"] == 7
         assert data["token_balance"] == 42
 
+    def test_canned_fallback_output_refunds_quota(self):
+        from app.services.ai_provider import FALLBACK_MARKER
+
+        canned = (
+            FALLBACK_MARKER
+            + '\n{"fallback": true, "symbols": [], "summary": "unavailable"}'
+        )
+        response, _, _, mock_refund = self._run_success(canned)
+
+        # The degraded reading is still served (shape holds)…
+        assert response.status_code == 200
+        assert FALLBACK_MARKER in response.json()["summary"]
+        # …but the charge was reversed with the coffee feature key.
+        mock_refund.assert_awaited_once()
+        args, kwargs = mock_refund.await_args
+        assert kwargs["feature"] == "coffee_reading"
+
+    def test_successful_reading_does_not_refund(self):
+        raw = '{"symbols": [], "summary": "An uplifting cup."}'
+        response, _, _, mock_refund = self._run_success(raw)
+
+        assert response.status_code == 200
+        mock_refund.assert_not_awaited()
+
     def test_image_forwarded_in_memory_not_written_to_disk(self):
         raw = '{"symbols": [], "summary": "ok"}'
-        response, mock_vision, _ = self._run_success(raw)
+        response, mock_vision, _, _ = self._run_success(raw)
 
         assert response.status_code == 200
         assert mock_vision.await_count == 1
@@ -380,7 +363,7 @@ class TestTransitSynthesis:
             ]
 
         raw = '{"symbols": [], "summary": "ok"}'
-        response, mock_vision, _ = _run_success(
+        response, mock_vision, _, _ = _run_success(
             raw, transit_patch=fake_positions
         )
 
@@ -397,7 +380,7 @@ class TestTransitSynthesis:
             raise RuntimeError("swiss ephemeris unavailable")
 
         raw = '{"symbols": [], "summary": "ok"}'
-        response, mock_vision, _ = _run_success(
+        response, mock_vision, _, _ = _run_success(
             raw, transit_patch=exploding_positions
         )
 

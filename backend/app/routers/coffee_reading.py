@@ -28,9 +28,9 @@ from app.auth import UserContext, get_current_user
 from app.database import get_db
 from app.models.kundli import Kundli
 from app.schemas.coffee_reading import CoffeeReadingResponse, SymbolReading
-from app.services.ai_provider import FALLBACK_MARKER, generate_vision
+from app.services.ai_provider import FALLBACK_MARKER, generate_vision, is_ai_failure
 from app.ai_quota_config import FEATURE_COFFEE_READING
-from app.services.ai_quota import check_and_consume_quota
+from app.services.ai_quota import check_and_consume_quota, refund_quota
 from app.services.chart_service import generate_chart
 from app.services.chat_service import _summarize_chart
 
@@ -223,6 +223,11 @@ async def post_coffee_reading(
     # The image bytes are discarded here — never written to disk, never
     # logged, and not referenced anywhere after this point.
     del image_bytes
+
+    if is_ai_failure(raw_text):
+        # Provider degraded (canned fallback / empty) — the charge must
+        # not stand; refund what the quota step consumed.
+        await refund_quota(user.user_id, db, feature=FEATURE_COFFEE_READING)
 
     parsed = _parse_reading(raw_text)
     symbols: List[SymbolReading] = [

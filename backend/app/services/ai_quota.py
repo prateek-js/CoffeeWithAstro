@@ -26,14 +26,17 @@ spend the free counter or token balance (fix iteration 1, Finding 2).
 
 Transactionality: state changes are applied and committed inside this
 helper (one commit per consumed call). A caller whose AI call fails
-afterwards does not get the deduction rolled back — the charge stands
-(the question was served). Callers must invoke this helper at most once
-per request; no-retry/double-charge discipline is the caller's
-obligation, not something this module enforces.
+afterwards must call refund_quota (same user/feature) so the charge does
+not stand — a degraded canned fallback or empty provider response is not
+a served question. Callers must invoke each helper at most once per
+request; no-retry/double-charge discipline is the caller's obligation,
+not something this module enforces.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
+
+import logging
 
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -44,6 +47,8 @@ from app.ai_quota_config import (
     get_free_questions_limit,
 )
 from app.services.subscription_service import get_subscription
+
+logger = logging.getLogger(__name__)
 
 # Kept as a module-level alias for backwards compatibility with existing
 # imports/tests; the live value is read dynamically per call via
@@ -108,3 +113,51 @@ async def check_and_consume_quota(
         )
 
     raise HTTPException(status_code=402, detail=_QUOTA_EXHAUSTED_DETAIL)
+
+
+async def refund_quota(
+    user_id: str,
+    db: AsyncSession,
+    *,
+    feature: str = FEATURE_CHAT,
+) -> None:
+    """
+    Reverse one consumption made by check_and_consume_quota for `user_id`
+    and `feature` — used when the AI provider fails AFTER the deduction
+    (degraded canned fallback or empty output, detected via
+    ai_provider.is_ai_failure). A failed call is not a served question, so
+    the charge must not stand.
+
+    Mirror of the consumption path: if the consumption hit the free
+    counter, decrement it (bounded at 0 so a concurrent boundary case can
+    never drive it negative); if it deducted tokens, credit the feature's
+    rate back. Row is re-read FOR UPDATE so the reversal serializes
+    against concurrent requests exactly like consumption does. A missing
+    row or a raise inside the refund is logged and swallowed — the refund
+    must never mask the response the caller is already serving.
+    """
+    try:
+        subscription = await get_subscription(db, user_id, for_update=True)
+        if subscription is None:
+            logger.warning(
+                "refund_quota: no Subscription row for %s — nothing to refund",
+                user_id,
+            )
+            return
+
+        rate = get_credit_rate(feature)
+        if subscription.free_questions_used < get_free_questions_limit():
+            # The consumption incremented the free counter; reverse it.
+            subscription.free_questions_used = max(
+                0, subscription.free_questions_used - 1
+            )
+        elif rate > 0:
+            # The consumption deducted tokens; credit them back.
+            subscription.token_balance += rate
+        await db.commit()
+    except Exception:
+        logger.exception(
+            "refund_quota: failed to refund %s for feature %r — charge stands",
+            user_id,
+            feature,
+        )

@@ -31,6 +31,18 @@ logger = logging.getLogger(__name__)
 
 FALLBACK_MARKER = "[LOCAL CANNED RESPONSE — GEMINI_API_KEY not configured]"
 
+
+def is_ai_failure(raw_text: str) -> bool:
+    """
+    True when the returned string carries no real model output: the canned
+    fallback (FALLBACK_MARKER prefix — no key configured, or the API call
+    failed) or an empty string (_extract_text can return "" for a
+    well-formed but empty response). Callers that consume quota BEFORE the
+    AI call use this to refund that quota — a degraded canned response is
+    not a served question.
+    """
+    return not raw_text or raw_text.lstrip().startswith(FALLBACK_MARKER)
+
 _CANNED_TEXT = (
     FALLBACK_MARKER
     + "\n"

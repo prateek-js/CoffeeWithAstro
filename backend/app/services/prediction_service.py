@@ -25,9 +25,9 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import UserContext
-from app.services.ai_provider import generate_text
+from app.services.ai_provider import generate_text, is_ai_failure
 from app.ai_quota_config import FEATURE_PREDICTION
-from app.services.ai_quota import check_and_consume_quota
+from app.services.ai_quota import check_and_consume_quota, refund_quota
 from app.services.chart_service import generate_chart
 from app.services.daily_brew_service import _current_dasha_lords
 from app.services.evaluator import evaluate_rules
@@ -320,6 +320,10 @@ async def get_prediction(
         settings.GEMINI_PREMIUM_MODEL if is_premium else settings.GEMINI_MODEL
     )
     raw_reply = await generate_text(system_prompt, user_prompt, model=model)
+    if is_ai_failure(raw_reply):
+        # Provider degraded (canned fallback / empty) — the charge must
+        # not stand; refund what Step 1 consumed.
+        await refund_quota(user_id, db, feature=FEATURE_PREDICTION)
     parsed = _parse_narrative(raw_reply)
 
     sade_sati_analysis = compute_sade_sati_analysis(chart, now)

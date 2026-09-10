@@ -37,9 +37,9 @@ from app.schemas.dream import (
     DreamInterpretResponse,
     DreamYamaInfo,
 )
-from app.services.ai_provider import FALLBACK_MARKER, generate_text
+from app.services.ai_provider import FALLBACK_MARKER, generate_text, is_ai_failure
 from app.ai_quota_config import FEATURE_DREAM
-from app.services.ai_quota import check_and_consume_quota
+from app.services.ai_quota import check_and_consume_quota, refund_quota
 from app.services.chart_service import generate_chart
 from app.services.chat_service import _summarize_chart
 from app.services.daily_brew_service import _current_dasha_lords
@@ -280,6 +280,10 @@ async def post_dream_interpret(
     model = settings.GEMINI_PREMIUM_MODEL if is_premium else settings.GEMINI_MODEL
 
     raw_text = await generate_text(system_prompt, user_prompt, model=model)
+    if is_ai_failure(raw_text):
+        # Provider degraded (canned fallback / empty) — the charge must
+        # not stand; refund what the quota step consumed.
+        await refund_quota(user.user_id, db, feature=FEATURE_DREAM)
     parsed = _parse_interpretation(raw_text)
 
     return DreamInterpretResponse(

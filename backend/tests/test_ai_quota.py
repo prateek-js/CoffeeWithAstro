@@ -108,3 +108,82 @@ class TestCheckAndConsumeQuota:
         # Exactly one commit per consumed call, after the deduction was applied
         assert db.commit_count == 1
         assert sub.token_balance == 1
+
+
+class TestRefundQuota:
+    """refund_quota reverses one consumption after an AI-provider failure."""
+
+    async def test_refund_after_free_question_consumption_decrements_counter(self):
+        sub = _make_subscription(free_questions_used=4)
+        db = _CapturingDB(sub)
+        await ai_quota.refund_quota("user-1", db)
+        assert sub.free_questions_used == 3
+        assert db.commit_count == 1
+
+    async def test_refund_is_bounded_at_zero(self):
+        # The counter can never be driven negative by a refund.
+        sub = _make_subscription(free_questions_used=0)
+        db = _CapturingDB(sub)
+        await ai_quota.refund_quota("user-1", db)
+        assert sub.free_questions_used == 0
+
+    async def test_refund_after_token_deduction_credits_rate_back(self):
+        sub = _make_subscription(free_questions_used=10, token_balance=4)
+        db = _CapturingDB(sub)
+        await ai_quota.refund_quota("user-1", db)
+        assert sub.token_balance == 5
+        assert sub.free_questions_used == 10  # untouched past the free limit
+
+    async def test_refund_uses_feature_rate_not_flat_one(self, monkeypatch):
+        monkeypatch.setenv("AI_CREDIT_RATE_CHAT", "2")
+        sub = _make_subscription(free_questions_used=10, token_balance=3)
+        db = _CapturingDB(sub)
+        await ai_quota.refund_quota("user-1", db)  # feature defaults to chat
+        assert sub.token_balance == 5
+
+    async def test_refund_row_is_read_for_update(self):
+        sub = _make_subscription(free_questions_used=10, token_balance=4)
+        db = _CapturingDB(sub)
+        await ai_quota.refund_quota("user-1", db)
+        # Serialized against concurrent consumption like the consume path.
+        assert "FOR UPDATE" in str(db.captured_stmt)
+
+    async def test_refund_with_missing_row_is_a_logged_noop(self):
+        db = _CapturingDB(None)
+        await ai_quota.refund_quota("user-1", db)
+        assert db.commit_count == 0
+
+    async def test_refund_swallows_db_errors(self):
+        # A refund failure must never mask the response being served.
+        class _RaisingDB(_CapturingDB):
+            async def execute(self, stmt):
+                raise RuntimeError("db down")
+
+        db = _RaisingDB(None)
+        await ai_quota.refund_quota("user-1", db)  # does not raise
+
+
+class TestIsAiFailure:
+    """ai_provider.is_ai_failure: the detector the refund callers rely on."""
+
+    def test_marker_prefixed_output_is_a_failure(self):
+        from app.services.ai_provider import FALLBACK_MARKER, is_ai_failure
+
+        assert is_ai_failure(FALLBACK_MARKER + '\n{"fallback": true}') is True
+
+    def test_empty_output_is_a_failure(self):
+        from app.services.ai_provider import is_ai_failure
+
+        assert is_ai_failure("") is True
+
+    def test_real_model_output_is_not_a_failure(self):
+        from app.services.ai_provider import is_ai_failure
+
+        assert is_ai_failure('{"reply": "A strong brew."}') is False
+
+    def test_output_containing_marker_midway_is_not_a_failure(self):
+        # Only a leading marker signals degradation — a model echoing the
+        # marker inside real content is still a served response.
+        from app.services.ai_provider import FALLBACK_MARKER, is_ai_failure
+
+        assert is_ai_failure('{"reply": "about ' + FALLBACK_MARKER + '"}') is False

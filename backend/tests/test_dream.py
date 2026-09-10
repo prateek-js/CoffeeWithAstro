@@ -49,7 +49,7 @@ def _post(client, body=None):
 
 
 def _patch_success_path(interpretation='{"interpretation": "A climbing dream.", "omens": ["mountain"], "remedy": "rest"}'):
-    """Patch quota, geocode, generate_text for a happy-path call."""
+    """Patch quota, geocode, generate_text, refund for a happy-path call."""
     return (
         patch(
             "app.routers.dream.check_and_consume_quota",
@@ -65,6 +65,10 @@ def _patch_success_path(interpretation='{"interpretation": "A climbing dream.", 
             "app.routers.dream.generate_text",
             new_callable=AsyncMock,
             return_value=interpretation,
+        ),
+        patch(
+            "app.routers.dream.refund_quota",
+            new_callable=AsyncMock,
         ),
     )
 
@@ -228,20 +232,21 @@ class TestSuccessfulInterpretation:
         if db_returns is None:
             db_returns = [None]
         override_app_with_db(app, FakeDB(db_returns))
-        quota_patch, geo_patch, ai_patch = _patch_success_path(raw)
+        quota_patch, geo_patch, ai_patch, refund_patch = _patch_success_path(raw)
         with ExitStack() as stack:
             mock_quota = stack.enter_context(quota_patch)
             mock_geo = stack.enter_context(geo_patch)
             mock_ai = stack.enter_context(ai_patch)
+            mock_refund = stack.enter_context(refund_patch)
             try:
                 client = TestClient(app, raise_server_exceptions=False)
                 response = _post(client, body)
             finally:
                 _clear_overrides(app)
-        return response, mock_quota, mock_geo, mock_ai
+        return response, mock_quota, mock_geo, mock_ai, mock_refund
 
     def test_success_returns_yama_interpretation_and_quota(self):
-        response, mock_quota, mock_geo, _ = self._run()
+        response, mock_quota, mock_geo, _, _ = self._run()
 
         assert response.status_code == 200
         data = response.json()
@@ -258,7 +263,7 @@ class TestSuccessfulInterpretation:
         assert yama["fallback"] is False
 
     def test_prompt_carries_dream_text_yama_and_location(self):
-        response, _, _, mock_ai = self._run()
+        response, _, _, mock_ai, _ = self._run()
 
         assert response.status_code == 200
         system_prompt = mock_ai.await_args.args[0]
@@ -278,7 +283,7 @@ class TestSuccessfulInterpretation:
             "sick": True,
             "dreamer_role": "ruler_leader",
         }
-        response, _, _, mock_ai = self._run(body=body)
+        response, _, _, mock_ai, _ = self._run(body=body)
 
         assert response.status_code == 200
         system_prompt = mock_ai.await_args.args[0]
@@ -309,7 +314,7 @@ class TestSuccessfulInterpretation:
         from app.main import app
 
         override_app_with_db(app, FakeDB(db_returns))
-        quota_patch, geo_patch, ai_patch = _patch_success_path()
+        quota_patch, geo_patch, ai_patch, refund_patch = _patch_success_path()
         chart_patch = patch(
             "app.routers.dream.generate_chart",
             new_callable=AsyncMock,
@@ -331,6 +336,7 @@ class TestSuccessfulInterpretation:
             mock_quota = stack.enter_context(quota_patch)
             stack.enter_context(geo_patch)
             mock_ai = stack.enter_context(ai_patch)
+            stack.enter_context(refund_patch)
             stack.enter_context(chart_patch)
             try:
                 client = TestClient(app, raise_server_exceptions=False)
@@ -345,7 +351,7 @@ class TestSuccessfulInterpretation:
             **VALID_BODY,
             "dream_datetime": "2026-09-09T04:30:00+00:00",
         }
-        response, _, _, _ = self._run(body=body)
+        response, _, _, _, _ = self._run(body=body)
 
         assert response.status_code == 200
         yama = response.json()["yama"]
@@ -369,13 +375,39 @@ class TestDegradedOutput:
                 }
             )
         )
-        response, _, _, _ = TestSuccessfulInterpretation()._run(raw=canned)
+        response, _, _, _, _ = TestSuccessfulInterpretation()._run(raw=canned)
 
         assert response.status_code == 200
         assert response.json()["interpretation"].startswith(FALLBACK_MARKER)
 
+    def test_canned_fallback_output_refunds_quota(self):
+        from app.services.ai_provider import FALLBACK_MARKER
+
+        canned = (
+            FALLBACK_MARKER
+            + "\n"
+            + json.dumps({"interpretation": "unavailable", "omens": [], "remedy": None})
+        )
+        _, _, _, _, mock_refund = TestSuccessfulInterpretation()._run(raw=canned)
+
+        # The degraded response is still served (above), but the charge
+        # was reversed with the dream feature key.
+        mock_refund.assert_awaited_once()
+        kwargs = mock_refund.await_args.kwargs
+        assert kwargs["feature"] == "dream"
+
+    def test_empty_output_refunds_quota(self):
+        _, _, _, _, mock_refund = TestSuccessfulInterpretation()._run(raw="")
+
+        mock_refund.assert_awaited_once()
+
+    def test_successful_interpretation_does_not_refund(self):
+        _, _, _, _, mock_refund = TestSuccessfulInterpretation()._run()
+
+        mock_refund.assert_not_awaited()
+
     def test_non_json_output_served_as_interpretation(self):
-        response, _, _, _ = TestSuccessfulInterpretation()._run(
+        response, _, _, _, _ = TestSuccessfulInterpretation()._run(
             raw="The stars are quiet tonight."
         )
 
@@ -385,7 +417,7 @@ class TestDegradedOutput:
         assert data["omens"] == []
 
     def test_empty_output_gets_placeholders(self):
-        response, _, _, _ = TestSuccessfulInterpretation()._run(raw="")
+        response, _, _, _, _ = TestSuccessfulInterpretation()._run(raw="")
 
         assert response.status_code == 200
         assert response.json()["interpretation"]
@@ -402,11 +434,12 @@ class TestTierModelSelection:
                 [SimpleNamespace(tier=tier_value, free_questions_used=0, token_balance=99)]
             ),
         )
-        quota_patch, geo_patch, ai_patch = _patch_success_path()
+        quota_patch, geo_patch, ai_patch, refund_patch = _patch_success_path()
         with ExitStack() as stack:
             mock_quota = stack.enter_context(quota_patch)
             stack.enter_context(geo_patch)
             mock_ai = stack.enter_context(ai_patch)
+            stack.enter_context(refund_patch)
             try:
                 client = TestClient(app, raise_server_exceptions=False)
                 response = _post(client)

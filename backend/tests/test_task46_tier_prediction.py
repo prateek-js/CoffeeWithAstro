@@ -261,6 +261,95 @@ class TestQuotaFlowUnchanged:
         assert ctx.user_id == "user-1"
 
 
+class TestQuotaRefundOnProviderFailure:
+    """A degraded AI response is not a served question — the prediction
+    charge is refunded (mirrors the chat_service refund contract)."""
+
+    async def test_canned_fallback_output_refunds_with_prediction_feature(self):
+        from app.services import prediction_service
+        from app.services.ai_provider import FALLBACK_MARKER
+
+        canned = FALLBACK_MARKER + '\n{"fallback": true, "reply": "unavailable"}'
+        with (
+            patch.object(
+                prediction_service, "check_and_consume_quota", new_callable=AsyncMock,
+                return_value=QuotaResult(0, 95),
+            ),
+            patch.object(
+                prediction_service.subscription_service, "get_subscription_tier",
+                new_callable=AsyncMock, return_value="FREE",
+            ),
+            patch.object(
+                prediction_service, "generate_chart", new_callable=AsyncMock,
+                return_value=_fake_chart(),
+            ),
+            patch.object(
+                prediction_service.rule_service, "list_rules", new_callable=AsyncMock,
+                return_value=[],
+            ),
+            patch.object(
+                prediction_service, "generate_text", new_callable=AsyncMock,
+                return_value=canned,
+            ),
+            patch.object(
+                prediction_service, "find_upcoming_ingresses", return_value=[],
+            ),
+            patch.object(
+                prediction_service, "refund_quota", new_callable=AsyncMock,
+            ) as mock_refund,
+        ):
+            result = await prediction_service.get_prediction(
+                kundli_id="k-1", category="career", question=None,
+                user_id="user-1", db=MagicMock(), now=None,
+            )
+
+        # Degraded narrative still served, but the charge was reversed
+        # with the prediction feature key.
+        assert FALLBACK_MARKER in result["narrative"]
+        mock_refund.assert_awaited_once()
+        args, kwargs = mock_refund.await_args
+        assert args[0] == "user-1"
+        assert kwargs["feature"] == FEATURE_PREDICTION
+
+    async def test_successful_narrative_does_not_refund(self):
+        from app.services import prediction_service
+
+        with (
+            patch.object(
+                prediction_service, "check_and_consume_quota", new_callable=AsyncMock,
+                return_value=QuotaResult(0, 95),
+            ),
+            patch.object(
+                prediction_service.subscription_service, "get_subscription_tier",
+                new_callable=AsyncMock, return_value="FREE",
+            ),
+            patch.object(
+                prediction_service, "generate_chart", new_callable=AsyncMock,
+                return_value=_fake_chart(),
+            ),
+            patch.object(
+                prediction_service.rule_service, "list_rules", new_callable=AsyncMock,
+                return_value=[],
+            ),
+            patch.object(
+                prediction_service, "generate_text", new_callable=AsyncMock,
+                return_value='{"narrative": "The reading", "highlights": ["a"]}',
+            ),
+            patch.object(
+                prediction_service, "find_upcoming_ingresses", return_value=[],
+            ),
+            patch.object(
+                prediction_service, "refund_quota", new_callable=AsyncMock,
+            ) as mock_refund,
+        ):
+            await prediction_service.get_prediction(
+                kundli_id="k-1", category="career", question=None,
+                user_id="user-1", db=MagicMock(), now=None,
+            )
+
+        mock_refund.assert_not_awaited()
+
+
 class TestPredictionEndpointEngineMarker:
     def test_response_carries_engine_marker(self):
         from fastapi.testclient import TestClient
