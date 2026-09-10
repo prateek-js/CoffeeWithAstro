@@ -3,7 +3,7 @@ import { planetAbbreviation, type ChartPlanet } from "@/types/chart";
 /**
  * North Indian style birth chart: a fixed 12-house diamond layout where
  * house 1 (Lagna) always occupies the top cell and the remaining houses
- * follow clockwise — signs move, houses stay put.
+ * follow anti-clockwise — signs move, houses stay put.
  */
 
 interface HousePosition {
@@ -14,17 +14,17 @@ interface HousePosition {
 
 const HOUSE_POSITIONS: HousePosition[] = [
   { number: 1, labelX: 150, labelY: 50 },
-  { number: 2, labelX: 233, labelY: 33 },
-  { number: 3, labelX: 267, labelY: 67 },
-  { number: 4, labelX: 250, labelY: 150 },
-  { number: 5, labelX: 267, labelY: 233 },
-  { number: 6, labelX: 233, labelY: 267 },
-  { number: 7, labelX: 150, labelY: 250 },
-  { number: 8, labelX: 67, labelY: 267 },
-  { number: 9, labelX: 33, labelY: 233 },
-  { number: 10, labelX: 50, labelY: 150 },
-  { number: 11, labelX: 33, labelY: 67 },
-  { number: 12, labelX: 67, labelY: 33 },
+  { number: 2, labelX: 67, labelY: 33 },     // Top-Left
+  { number: 3, labelX: 33, labelY: 67 },     // Left-Top
+  { number: 4, labelX: 50, labelY: 150 },    // Left Diamond
+  { number: 5, labelX: 33, labelY: 233 },    // Left-Bottom
+  { number: 6, labelX: 67, labelY: 267 },    // Bottom-Left
+  { number: 7, labelX: 150, labelY: 250 },   // Bottom Diamond
+  { number: 8, labelX: 233, labelY: 267 },   // Bottom-Right
+  { number: 9, labelX: 267, labelY: 233 },   // Right-Bottom
+  { number: 10, labelX: 250, labelY: 150 },  // Right Diamond
+  { number: 11, labelX: 267, labelY: 67 },   // Right-Top
+  { number: 12, labelX: 233, labelY: 33 },   // Top-Right
 ];
 
 function groupPlanetsByHouse(
@@ -48,17 +48,17 @@ function renderHotspot(houseNumber: number, selected: boolean) {
 
   switch (houseNumber) {
     case 1: return <polygon points="150,0 225,75 150,150 75,75" {...commonProps} />;
-    case 2: return <polygon points="150,0 300,0 225,75" {...commonProps} />;
-    case 3: return <polygon points="300,0 300,150 225,75" {...commonProps} />;
-    case 4: return <polygon points="300,150 225,225 150,150 225,75" {...commonProps} />;
-    case 5: return <polygon points="300,150 300,300 225,225" {...commonProps} />;
-    case 6: return <polygon points="300,300 150,300 225,225" {...commonProps} />;
+    case 2: return <polygon points="0,0 150,0 75,75" {...commonProps} />; 
+    case 3: return <polygon points="0,150 0,0 75,75" {...commonProps} />;
+    case 4: return <polygon points="0,150 75,75 150,150 75,225" {...commonProps} />;
+    case 5: return <polygon points="0,300 0,150 75,225" {...commonProps} />;
+    case 6: return <polygon points="150,300 0,300 75,225" {...commonProps} />;
     case 7: return <polygon points="150,300 225,225 150,150 75,225" {...commonProps} />;
-    case 8: return <polygon points="150,300 0,300 75,225" {...commonProps} />;
-    case 9: return <polygon points="0,300 0,150 75,225" {...commonProps} />;
-    case 10: return <polygon points="0,150 75,75 150,150 75,225" {...commonProps} />;
-    case 11: return <polygon points="0,150 0,0 75,75" {...commonProps} />;
-    case 12: return <polygon points="0,0 150,0 75,75" {...commonProps} />;
+    case 8: return <polygon points="300,300 150,300 225,225" {...commonProps} />;
+    case 9: return <polygon points="300,150 300,300 225,225" {...commonProps} />;
+    case 10: return <polygon points="300,150 225,225 150,150 225,75" {...commonProps} />;
+    case 11: return <polygon points="300,0 300,150 225,75" {...commonProps} />;
+    case 12: return <polygon points="150,0 300,0 225,75" {...commonProps} />;
     default: return null;
   }
 }

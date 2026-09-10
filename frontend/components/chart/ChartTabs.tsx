@@ -106,7 +106,7 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
       {chart && !loading && !error && (
         <div className="flex flex-col gap-8">
           {(activeView === "north" || activeView === "south") && (
-            <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr] items-stretch">
+            <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr] items-start">
               <GlassCard className="aspect-square flex items-center justify-center p-8 bg-background/40">
                 <div className="w-full max-w-[500px]">
                   {activeView === "north" && (
@@ -263,7 +263,7 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
                 ))}
               </div>
 
-              <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr] items-stretch">
+              <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr] items-start">
                 <GlassCard className="aspect-square flex items-center justify-center p-8 bg-background/40">
                   <div className="w-full max-w-[500px]">
                     {(() => {

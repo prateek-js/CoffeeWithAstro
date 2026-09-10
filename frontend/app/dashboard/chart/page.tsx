@@ -73,6 +73,33 @@ export default async function FlatChartPage() {
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-3 border-b border-border/50 pb-4">
+        <Link
+          href={`/dashboard/kundlis/${kundli.id}/daily-brew`}
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+        >
+          Daily Brew
+        </Link>
+        <Link
+          href={`/dashboard/kundlis/${kundli.id}/synastry`}
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+        >
+          Synastry
+        </Link>
+        <Link
+          href={`/dashboard/kundlis/${kundli.id}/run-rules`}
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+        >
+          Run Rules
+        </Link>
+        <Link
+          href={`/dashboard/kundlis/${kundli.id}/coffee-reader`}
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+        >
+          Coffee Reader
+        </Link>
+      </div>
+
       <ChartTabs kundliId={kundli.id} />
     </div>
   );
