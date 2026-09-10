@@ -8,7 +8,7 @@ import { NorthIndianChart } from "@/components/chart/NorthIndianChart";
 import { PlanetTable } from "@/components/chart/PlanetTable";
 import { SouthIndianChart } from "@/components/chart/SouthIndianChart";
 import { buttonVariants } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
+import { GlassCard } from "@/components/ui/GlassCard";
 import { useChart } from "@/hooks/useChart";
 import { planetsAspectingHouse } from "@/lib/drishti";
 import {
@@ -55,8 +55,8 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex gap-2" role="tablist">
+      <div className="flex items-center justify-between gap-4 border-b border-border pb-4">
+        <div className="flex gap-2 overflow-x-auto pb-1" role="tablist">
           {CHART_VIEWS.map((view) => (
             <button
               key={view.id}
@@ -75,14 +75,14 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
           ))}
         </div>
 
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex items-center gap-2 text-sm text-foreground/70">
           House system
           <select
             value={houseSystem}
             onChange={(event) =>
               setHouseSystem(event.target.value as HouseSystem)
             }
-            className="rounded-md border border-border bg-surface px-2 py-1"
+            className="rounded-lg border border-border bg-surface/50 px-3 py-1.5 font-medium text-foreground outline-none backdrop-blur-sm transition-colors focus:border-primary"
             data-testid="house-system-select"
           >
             <option value="P">Placidus</option>
@@ -91,80 +91,97 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
         </label>
       </div>
 
-      {loading && <p className="text-sm text-foreground/70">Loading chart…</p>}
-      {error && <p className="text-sm text-danger">{error}</p>}
+      {loading && (
+        <div className="flex justify-center p-12">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent"></div>
+        </div>
+      )}
+      
+      {error && (
+        <GlassCard className="border-danger/20 bg-danger/5">
+          <p className="text-sm text-danger">{error}</p>
+        </GlassCard>
+      )}
 
       {chart && !loading && !error && (
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-8">
           {(activeView === "north" || activeView === "south") && (
-            <div className="grid gap-6 md:grid-cols-2 items-start">
-              <Card className="aspect-square max-w-md p-4 bg-surface border-border">
-                {activeView === "north" && (
-                  <NorthIndianChart 
-                    planets={chart.planets} 
-                    onSelectHouse={setSelectedHouse}
-                    selectedHouse={selectedHouse}
-                  />
-                )}
-                {activeView === "south" && (
-                  <SouthIndianChart 
-                    planets={chart.planets} 
-                    onSelectHouse={setSelectedHouse}
-                    selectedHouse={selectedHouse}
-                  />
-                )}
-              </Card>
+            <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr] items-stretch">
+              <GlassCard className="aspect-square flex items-center justify-center p-8 bg-background/40">
+                <div className="w-full max-w-[500px]">
+                  {activeView === "north" && (
+                    <NorthIndianChart 
+                      planets={chart.planets} 
+                      onSelectHouse={setSelectedHouse}
+                      selectedHouse={selectedHouse}
+                    />
+                  )}
+                  {activeView === "south" && (
+                    <SouthIndianChart 
+                      planets={chart.planets} 
+                      onSelectHouse={setSelectedHouse}
+                      selectedHouse={selectedHouse}
+                    />
+                  )}
+                </div>
+              </GlassCard>
 
               {/* House Inspector Panel */}
               {selectedHouse !== null ? (
-                <Card className="border-accent/40 bg-surface flex flex-col gap-4">
-                  <div className="flex justify-between items-start">
+                <GlassCard className="flex flex-col gap-6 bg-surface/40 backdrop-blur-xl border-accent/30 shadow-[0_0_40px_rgba(245,158,11,0.05)]">
+                  <div className="flex justify-between items-start border-b border-border/50 pb-4">
                     <div>
-                      <span className="text-xs uppercase tracking-wide text-foreground/60">
+                      <span className="text-xs uppercase tracking-widest text-primary font-bold">
                         Bhava Inspector
                       </span>
-                      <h3 className="text-lg font-serif font-semibold text-primary">
-                        House {selectedHouse} — {HOUSE_KARAKAS[selectedHouse].title}
+                      <h3 className="text-2xl font-serif font-medium mt-1">
+                        House {selectedHouse}
                       </h3>
+                      <p className="text-sm text-foreground/70 mt-1">{HOUSE_KARAKAS[selectedHouse].title}</p>
                     </div>
                     <button 
                       type="button" 
                       onClick={() => setSelectedHouse(null)}
-                      className="text-xs underline text-foreground/50 hover:text-foreground"
+                      className="text-xs font-medium uppercase tracking-wider text-foreground/50 hover:text-foreground transition-colors px-2 py-1 rounded bg-surface-muted"
                     >
-                      Clear
+                      Close
                     </button>
                   </div>
 
                   <div className="text-sm">
-                    <p className="font-semibold text-foreground/85">Primary Karaka (Significator):</p>
-                    <p className="mt-1 text-accent font-medium">{HOUSE_KARAKAS[selectedHouse].karaka}</p>
+                    <p className="text-xs uppercase tracking-wider text-foreground/50 mb-1">Primary Karaka (Significator)</p>
+                    <p className="text-base text-accent font-serif font-medium">{HOUSE_KARAKAS[selectedHouse].karaka}</p>
                   </div>
 
                   <div className="text-sm">
-                    <p className="font-semibold text-foreground/85">Significations:</p>
-                    <p className="mt-1 text-foreground/70 leading-relaxed">{HOUSE_KARAKAS[selectedHouse].significations}</p>
+                    <p className="text-xs uppercase tracking-wider text-foreground/50 mb-1">Significations</p>
+                    <p className="text-foreground/80 leading-relaxed">{HOUSE_KARAKAS[selectedHouse].significations}</p>
                   </div>
 
-                  <div className="text-sm border-t border-border pt-3">
-                    <p className="font-semibold text-foreground/85 mb-2">Occupying Planets:</p>
+                  <div className="text-sm border-t border-border/50 pt-4">
+                    <p className="text-xs uppercase tracking-wider text-foreground/50 mb-3">Occupying Planets</p>
                     {(() => {
                       const occupants = chart.planets.filter((p) => p.house_number === selectedHouse);
                       if (occupants.length === 0) {
-                        return <p className="text-foreground/50 italic text-xs">No planets occupy this house.</p>;
+                        return <p className="text-foreground/40 italic text-sm">No planets occupy this house.</p>;
                       }
                       return (
-                        <div className="flex flex-col gap-2 mt-2">
+                        <div className="flex flex-col gap-3">
                           {occupants.map((p) => (
-                            <div key={p.name} className="flex justify-between items-center bg-surface-muted p-2 rounded-md border border-border/50">
-                              <div>
-                                <span className="font-medium text-foreground">{p.name}</span>
-                                <span className="text-xs text-foreground/60 ml-2">
-                                  in {p.sign_name} ({p.degree_in_sign.toFixed(2)}°)
+                            <div key={p.name} className="flex justify-between items-center bg-surface/30 p-3 rounded-lg border border-border/30">
+                              <div className="flex flex-col">
+                                <span className="font-serif font-medium text-base text-primary">{p.name}</span>
+                                <span className="text-xs text-foreground/60">
+                                  {p.sign_name} ({p.degree_in_sign.toFixed(2)}°)
                                 </span>
                               </div>
                               {p.dignity && p.dignity !== "neutral" && (
-                                <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded border bg-surface text-accent border-accent/20">
+                                <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                                  p.dignity === 'exalted' ? 'bg-success/20 text-success border-success/30' :
+                                  p.dignity === 'debilitated' ? 'bg-danger/20 text-danger border-danger/30' :
+                                  p.dignity === 'own' ? 'bg-accent/20 text-accent border-accent/30' :
+                                  'bg-primary/20 text-primary border-primary/30'
+                                }`}>
                                   {p.dignity}
                                 </span>
                               )}
@@ -175,32 +192,32 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
                     })()}
                   </div>
 
-                  <div className="text-sm border-t border-border pt-3">
-                    <p className="font-semibold text-foreground/85 mb-2">Drishti (Planetary Aspects):</p>
+                  <div className="text-sm border-t border-border/50 pt-4">
+                    <p className="text-xs uppercase tracking-wider text-foreground/50 mb-3">Drishti (Aspects)</p>
                     {(() => {
                       const aspects = planetsAspectingHouse(
                         chart.planets.filter((p) => p.name !== "Ascendant"),
                         selectedHouse,
                       );
                       if (aspects.length === 0) {
-                        return <p className="text-foreground/50 italic text-xs">No planetary aspects fall on this house.</p>;
+                        return <p className="text-foreground/40 italic text-sm">No planetary aspects fall on this house.</p>;
                       }
                       return (
-                        <div className="flex flex-col gap-2 mt-2">
+                        <div className="flex flex-col gap-3">
                           {aspects.map((a) => (
                             <div
                               key={`${a.name}-${a.aspect}`}
-                              className="flex justify-between items-center bg-surface-muted p-2 rounded-md border border-border/50"
+                              className="flex justify-between items-center bg-surface/30 p-3 rounded-lg border border-border/30"
                               data-testid={`drishti-${selectedHouse}-${a.name}-${a.aspect.split(" ")[0]}`}
                             >
-                              <div>
-                                <span className="font-medium text-foreground">{a.name}</span>
-                                <span className="text-xs text-foreground/60 ml-2">
+                              <div className="flex flex-col">
+                                <span className="font-serif font-medium text-base">{a.name}</span>
+                                <span className="text-xs text-foreground/60">
                                   {a.aspect} from house {a.fromHouse}
                                 </span>
                               </div>
-                              <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded border bg-surface text-primary border-primary/20">
-                                drishti
+                              <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full border bg-primary/10 text-primary border-primary/20">
+                                Aspect
                               </span>
                             </div>
                           ))}
@@ -208,18 +225,25 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
                       );
                     })()}
                   </div>
-                </Card>
+                </GlassCard>
               ) : (
-                <Card className="border-border/60 bg-surface-muted flex flex-col justify-center items-center text-center p-8 h-full min-h-[300px]">
-                  <p className="text-sm text-foreground/65 leading-relaxed max-w-sm">
-                    Tap or click any house/sign on the chart to inspect its occupants, significations, and cosmic dignity status.
+                <GlassCard className="border-border/20 bg-surface/20 flex flex-col justify-center items-center text-center p-12 h-full min-h-[400px]">
+                  <div className="h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center mb-6">
+                    <svg className="w-8 h-8 text-primary/60" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122" />
+                    </svg>
+                  </div>
+                  <h3 className="font-serif text-xl font-medium mb-2">Inspect a Bhava</h3>
+                  <p className="text-sm text-foreground/60 leading-relaxed max-w-sm">
+                    Tap or click any house in the chart to reveal its cosmic significations, current planetary occupants, and aspects.
                   </p>
-                </Card>
+                </GlassCard>
               )}
             </div>
           )}
+          
           {activeView === "divisional" && (
-            <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-6">
               <div className="flex flex-wrap gap-2" role="tablist" aria-label="Divisional chart">
                 {DIVISIONAL_CHART_NAMES.map(({ id, label }) => (
                   <button
@@ -239,41 +263,54 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
                 ))}
               </div>
 
-              <div className="grid gap-6 md:grid-cols-2 items-start">
-                <Card className="aspect-square max-w-md p-4 bg-surface border-border">
-                  {(() => {
-                    const vargaPlanets = divisionalChartPlanets(
-                      chart.divisional_charts[divisionalChart],
-                    );
-                    if (!vargaPlanets) {
-                      return (
-                        <p className="text-sm text-foreground/60">
-                          Divisional chart {divisionalChart} is not available.
-                        </p>
+              <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr] items-stretch">
+                <GlassCard className="aspect-square flex items-center justify-center p-8 bg-background/40">
+                  <div className="w-full max-w-[500px]">
+                    {(() => {
+                      const vargaPlanets = divisionalChartPlanets(
+                        chart.divisional_charts[divisionalChart],
                       );
-                    }
-                    return <NorthIndianChart planets={vargaPlanets} />;
-                  })()}
-                </Card>
+                      if (!vargaPlanets) {
+                        return (
+                          <p className="text-sm text-foreground/60 text-center">
+                            Divisional chart {divisionalChart} is not available.
+                          </p>
+                        );
+                      }
+                      return <NorthIndianChart planets={vargaPlanets} />;
+                    })()}
+                  </div>
+                </GlassCard>
 
-                <Card className="border-border/60 bg-surface-muted flex flex-col justify-center p-8">
-                  <p className="text-xs uppercase tracking-wide text-foreground/60">
-                    Divisional chart
+                <GlassCard className="flex flex-col justify-center p-12 bg-surface/30">
+                  <p className="text-xs uppercase tracking-widest text-primary font-bold mb-2">
+                    Divisional Chart
                   </p>
-                  <h3 className="text-lg font-serif font-semibold text-primary">
+                  <h3 className="text-3xl font-serif font-medium mb-4">
                     {DIVISIONAL_CHART_NAMES.find((c) => c.id === divisionalChart)?.label}
                   </h3>
-                  <p className="mt-2 text-sm text-foreground/65 leading-relaxed">
+                  <div className="h-px w-12 bg-border mb-4"></div>
+                  <p className="text-sm text-foreground/70 leading-relaxed">
                     Each varga divides a sign into equal parts and re-plots the
-                    planets. D9 (Navamsa) is the most consulted chart —
-                    marriage, inner strength, and the maturation of planets.
+                    planets. D9 (Navamsa) is the most consulted chart — shedding light on
+                    marriage, inner strength, and the true maturation of planetary energies over time.
                   </p>
-                </Card>
+                </GlassCard>
               </div>
             </div>
           )}
-          {activeView === "dasha" && <DashaTimeline dashas={chart.dashas} />}
-          {activeView === "kp" && <KPTable cusps={chart.kp_cusps} />}
+          
+          {activeView === "dasha" && (
+            <GlassCard className="p-6">
+               <DashaTimeline dashas={chart.dashas} />
+            </GlassCard>
+          )}
+          
+          {activeView === "kp" && (
+            <GlassCard className="p-6">
+              <KPTable cusps={chart.kp_cusps} />
+            </GlassCard>
+          )}
 
           <PlanetTable planets={chart.planets} />
         </div>

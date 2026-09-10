@@ -1,12 +1,6 @@
-import { Card } from "@/components/ui/Card";
+import { GlassCard } from "@/components/ui/GlassCard";
 import type { ChartPlanet } from "@/types/chart";
 
-/**
- * Tabular listing of every body's position: sign, degree within sign,
- * nakshatra, pada, and retrograde status. Lists all 13 bodies present in
- * `planets` (Sun through Ascendant, including Rahu/Ketu) in whatever order
- * the backend returned them.
- */
 export interface PlanetTableProps {
   planets: ChartPlanet[];
 }
@@ -18,60 +12,69 @@ export function PlanetTable({ planets }: PlanetTableProps) {
     let colorClasses = "";
     switch (dignity) {
       case "exalted":
-        colorClasses = "bg-red-500/10 text-red-500 border-red-500/20";
+        colorClasses = "bg-success/20 text-success border-success/30";
         break;
       case "debilitated":
-        colorClasses = "bg-slate-500/10 text-slate-400 border-slate-500/20";
+        colorClasses = "bg-danger/20 text-danger border-danger/30";
         break;
       case "moolatrikona":
-        colorClasses = "bg-purple-500/10 text-purple-400 border-purple-500/20";
+        colorClasses = "bg-primary/20 text-primary border-primary/30";
         break;
       case "own":
-        colorClasses = "bg-amber-500/10 text-amber-500 border-amber-500/20";
+        colorClasses = "bg-accent/20 text-accent border-accent/30";
         break;
       default:
         return null;
     }
     
     return (
-      <span className={`inline-block rounded-full border px-2 py-0.5 text-xs font-medium capitalize ${colorClasses}`}>
+      <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${colorClasses}`}>
         {dignity}
       </span>
     );
   };
 
   return (
-    <Card className="overflow-x-auto p-0">
-      <table className="w-full text-left text-sm" data-testid="planet-table">
-        <thead>
-          <tr className="border-b border-border">
-            <th className="px-4 py-2 font-medium">Planet</th>
-            <th className="px-4 py-2 font-medium">Sign</th>
-            <th className="px-4 py-2 font-medium">Degree</th>
-            <th className="px-4 py-2 font-medium">Nakshatra</th>
-            <th className="px-4 py-2 font-medium">Pada</th>
-            <th className="px-4 py-2 font-medium">Retrograde</th>
-            <th className="px-4 py-2 font-medium">Dignity</th>
-          </tr>
-        </thead>
-        <tbody>
-          {planets.map((planet) => (
-            <tr
-              key={planet.name}
-              className="border-b border-border/60"
-              data-testid={`planet-row-${planet.name}`}
-            >
-              <td className="px-4 py-2">{planet.name}</td>
-              <td className="px-4 py-2">{planet.sign_name}</td>
-              <td className="px-4 py-2">{planet.degree_in_sign.toFixed(2)}°</td>
-              <td className="px-4 py-2">{planet.nakshatra_name}</td>
-              <td className="px-4 py-2">{planet.pada}</td>
-              <td className="px-4 py-2">{planet.retrograde ? "Yes" : "No"}</td>
-              <td className="px-4 py-2">{getDignityBadge(planet.dignity)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </Card>
+    <div className="flex flex-col gap-4">
+      <h2 className="font-serif text-xl font-medium tracking-tight">Planetary Positions</h2>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {planets.map((planet) => (
+          <GlassCard key={planet.name} className="flex flex-col gap-3 !p-4">
+            <div className="flex items-center justify-between">
+              <span className="font-serif text-lg font-medium text-primary">
+                {planet.name}
+              </span>
+              <div className="flex items-center gap-2">
+                {planet.retrograde && (
+                  <span className="inline-flex items-center rounded-full bg-danger/10 border border-danger/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-danger">
+                    Retrograde
+                  </span>
+                )}
+                {getDignityBadge(planet.dignity)}
+              </div>
+            </div>
+            
+            <div className="grid grid-cols-2 gap-y-2 text-sm">
+              <div className="flex flex-col">
+                <span className="text-xs text-foreground/50 uppercase tracking-wider">Sign</span>
+                <span className="font-medium">{planet.sign_name}</span>
+              </div>
+              <div className="flex flex-col">
+                <span className="text-xs text-foreground/50 uppercase tracking-wider">Degree</span>
+                <span className="font-medium">{planet.degree_in_sign.toFixed(2)}°</span>
+              </div>
+              <div className="flex flex-col">
+                <span className="text-xs text-foreground/50 uppercase tracking-wider">Nakshatra</span>
+                <span className="font-medium">{planet.nakshatra_name}</span>
+              </div>
+              <div className="flex flex-col">
+                <span className="text-xs text-foreground/50 uppercase tracking-wider">Pada</span>
+                <span className="font-medium">{planet.pada}</span>
+              </div>
+            </div>
+          </GlassCard>
+        ))}
+      </div>
+    </div>
   );
 }

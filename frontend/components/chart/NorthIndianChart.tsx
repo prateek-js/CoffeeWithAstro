@@ -71,6 +71,11 @@ export interface NorthIndianChartProps {
 
 export function NorthIndianChart({ planets, onSelectHouse, selectedHouse }: NorthIndianChartProps) {
   const planetsByHouse = groupPlanetsByHouse(planets);
+  
+  // Vedic charts label the cells with the Zodiac Sign number (1=Aries, 12=Pisces).
+  // The top cell (House 1) gets the Ascendant's sign index + 1.
+  const ascendantPlanet = planets.find((p) => p.name === "Ascendant");
+  const ascSignIndex = ascendantPlanet ? ascendantPlanet.sign_index : 0;
 
   return (
     <svg
@@ -107,6 +112,9 @@ export function NorthIndianChart({ planets, onSelectHouse, selectedHouse }: Nort
         const housePlanets = planetsByHouse.get(house.number) ?? [];
         const isSelected = selectedHouse === house.number;
         
+        // Calculate the Zodiac sign number for this house (1-based index)
+        const zodiacSignNumber = ((ascSignIndex + house.number - 1) % 12) + 1;
+        
         return (
           <g 
             key={house.number} 
@@ -122,7 +130,7 @@ export function NorthIndianChart({ planets, onSelectHouse, selectedHouse }: Nort
               textAnchor="middle"
               className="fill-current text-[7px] opacity-50 pointer-events-none"
             >
-              {house.number}
+              {zodiacSignNumber}
             </text>
             {housePlanets.map((planet, index) => (
               <text

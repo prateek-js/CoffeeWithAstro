@@ -4,7 +4,7 @@ import "./globals.css";
 import { Providers } from "./providers";
 
 import { auth } from "@/auth";
-import { AnimatedCelestialBackground } from "@/components/ui/AnimatedCelestialBackground";
+import { CosmicCanvasBackground } from "@/components/ui/CosmicCanvasBackground";
 import { DEFAULT_THEME_NAME, isThemeName, type ThemeName } from "@/lib/design-tokens";
 import { prisma } from "@/lib/prisma";
 import { ThemeProvider } from "@/lib/theme-provider";
@@ -115,7 +115,7 @@ export default async function RootLayout({
       >
         <Providers>
           <ThemeProvider initialTheme={initialTheme}>
-            <AnimatedCelestialBackground />
+            <CosmicCanvasBackground />
             {children}
           </ThemeProvider>
         </Providers>
