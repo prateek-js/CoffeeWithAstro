@@ -1,8 +1,8 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { DreamInterpreter } from "@/components/dream/DreamInterpreter";
+import { GlassCard } from "@/components/ui/GlassCard";
 
 /**
  * Dream Interpreter page (TASK-010, Swapna Prasna): an async Server
@@ -19,24 +19,20 @@ export default async function DreamPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6 p-8">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Dream Interpreter</h1>
-        <Link
-          href="/dashboard"
-          className="text-sm underline underline-offset-4"
-        >
-          Back to dashboard
-        </Link>
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-2">
+        <h1 className="font-serif text-3xl font-medium tracking-tight">Dream Oracle</h1>
+        <p className="max-w-2xl text-sm text-foreground/70 leading-relaxed">
+          Swapna Prasna reads a dream as an omen cast at the moment it
+          occurred — the night&rsquo;s eight Yamas, counted from sunset, give
+          the dream its classical weight. Describe the dream, when and where
+          you had it, and the interpreter casts the chart for that instant.
+        </p>
       </div>
-      <p className="max-w-2xl text-sm text-foreground/70">
-        Swapna Prasna reads a dream as an omen cast at the moment it
-        occurred — the night&rsquo;s eight Yamas, counted from sunset, give
-        the dream its classical weight. Describe the dream, when and where
-        you had it, and the interpreter casts the chart for that instant.
-      </p>
 
-      <DreamInterpreter />
+      <GlassCard>
+        <DreamInterpreter />
+      </GlassCard>
     </div>
   );
 }

@@ -25,17 +25,17 @@
  * `data-theme` attribute at all.
  */
 :root {
-  --background: #0b0a12;
-  --foreground: #f2eefb;
-  --surface: #161425;
-  --surface-muted: #1f1c33;
-  --border: #332f4d;
-  --primary: #8b5cf6;
-  --primary-foreground: #ffffff;
+  --background: #2a1c13;
+  --foreground: #f5e9dc;
+  --surface: #35251a;
+  --surface-muted: #422e21;
+  --border: #4a3626;
+  --primary: #d97706;
+  --primary-foreground: #1c130d;
   --accent: #f59e0b;
-  --success: #22c55e;
-  --warning: #eab308;
-  --danger: #ef4444;
+  --success: #84cc16;
+  --warning: #facc15;
+  --danger: #f87171;
   --radius-sm: 0.25rem;
   --radius-md: 0.5rem;
   --radius-lg: 1rem;
@@ -43,21 +43,6 @@
 }
 
 [data-theme="cosmic-dark"] {
-  color-scheme: dark;
-  --background: #0b0a12;
-  --foreground: #f2eefb;
-  --surface: #161425;
-  --surface-muted: #1f1c33;
-  --border: #332f4d;
-  --primary: #8b5cf6;
-  --primary-foreground: #ffffff;
-  --accent: #f59e0b;
-  --success: #22c55e;
-  --warning: #eab308;
-  --danger: #ef4444;
-}
-
-[data-theme="roasted-mocha"] {
   color-scheme: dark;
   --background: #2a1c13;
   --foreground: #f5e9dc;
@@ -72,22 +57,7 @@
   --danger: #f87171;
 }
 
-[data-theme="paper-blueprint"] {
-  color-scheme: light;
-  --background: #f4f6fb;
-  --foreground: #101828;
-  --surface: #ffffff;
-  --surface-muted: #e6eaf5;
-  --border: #c7d0e6;
-  --primary: #1d4ed8;
-  --primary-foreground: #ffffff;
-  --accent: #0891b2;
-  --success: #15803d;
-  --warning: #a16207;
-  --danger: #b91c1c;
-}
-
-[data-theme="starlight-light"] {
+[data-theme="latte-light"] {
   color-scheme: light;
   --background: #fbfaf8;
   --foreground: #4a3626;
@@ -122,7 +92,7 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans), system-ui, sans-serif;
 }
 
 /*

@@ -536,6 +536,24 @@ dream add-on; record as a future ledger item if wanted.
 
 ---
 
+### TASK-011 — Backend Support for User Preferences (Web UI Overhaul)
+
+**Added:** 2026-09-10 · **Priority:** low · **Scope:** backend + frontend API proxy.
+
+**What to build:**
+During the Web UI overhaul (Phase 1-5 of the glassmorphism redesign), the layout was restructured into a tabbed dashboard (Daily Brew, Birth Chart, Dream Oracle). Currently, navigation state (like the last visited tab) or user preference for the default tab is not persisted.
+1. **Backend** — Add a `default_dashboard_tab` field to the User schema/model (or a generic `preferences` JSON column). Update the user profile endpoint to accept updates to this field.
+2. **Frontend** — Update the `DashboardNav` to read and set this preference via a server action or API call, so users land on their preferred tool.
+
+**Acceptance Criteria:**
+- [ ] User schema includes a mechanism to store dashboard preferences.
+- [ ] API endpoint allows updating the preference.
+- [ ] Next.js frontend fetches this preference on login/dashboard load and redirects/defaults to the correct tab.
+
+**Done when:** A user can set their default tab to "Dream Oracle", sign out, sign back in, and immediately land on the Dream Oracle tab.
+
+---
+
 ## Completed
 
 ### TASK-008 — Vedic drishti (aspect rays) on the Bhava inspector

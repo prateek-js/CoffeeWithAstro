@@ -24,9 +24,7 @@
 
 export type ThemeName =
   | "cosmic-dark"
-  | "roasted-mocha"
-  | "paper-blueprint"
-  | "starlight-light";
+  | "latte-light";
 
 /**
  * Core color roles every theme must define. Deliberately generic
@@ -81,7 +79,7 @@ export interface Theme {
 
 const SHARED_TYPOGRAPHY: ThemeTypography = {
   fontSans: "var(--font-geist-sans), system-ui, sans-serif",
-  fontSerif: "Georgia, 'Times New Roman', serif",
+  fontSerif: "var(--font-lora), Georgia, 'Times New Roman', serif",
   fontMono: "var(--font-geist-mono), 'Courier New', monospace",
 };
 
@@ -104,27 +102,6 @@ export const THEMES: Record<ThemeName, Theme> = {
     label: "Cosmic Dark",
     colorScheme: "dark",
     colors: {
-      background: "#0b0a12",
-      foreground: "#f2eefb",
-      surface: "#161425",
-      surfaceMuted: "#1f1c33",
-      border: "#332f4d",
-      primary: "#8b5cf6",
-      primaryForeground: "#ffffff",
-      accent: "#f59e0b",
-      success: "#22c55e",
-      warning: "#eab308",
-      danger: "#ef4444",
-    },
-    typography: SHARED_TYPOGRAPHY,
-    radii: SHARED_RADII,
-    elevation: SHARED_ELEVATION,
-  },
-  "roasted-mocha": {
-    name: "roasted-mocha",
-    label: "Midnight Roast",
-    colorScheme: "dark",
-    colors: {
       background: "#2a1c13",
       foreground: "#f5e9dc",
       surface: "#35251a",
@@ -141,30 +118,9 @@ export const THEMES: Record<ThemeName, Theme> = {
     radii: SHARED_RADII,
     elevation: SHARED_ELEVATION,
   },
-  "paper-blueprint": {
-    name: "paper-blueprint",
-    label: "Paper Blueprint",
-    colorScheme: "light",
-    colors: {
-      background: "#f4f6fb",
-      foreground: "#101828",
-      surface: "#ffffff",
-      surfaceMuted: "#e6eaf5",
-      border: "#c7d0e6",
-      primary: "#1d4ed8",
-      primaryForeground: "#ffffff",
-      accent: "#0891b2",
-      success: "#15803d",
-      warning: "#a16207",
-      danger: "#b91c1c",
-    },
-    typography: SHARED_TYPOGRAPHY,
-    radii: SHARED_RADII,
-    elevation: SHARED_ELEVATION,
-  },
-  "starlight-light": {
-    name: "starlight-light",
-    label: "Stardust Latte",
+  "latte-light": {
+    name: "latte-light",
+    label: "Latte Light",
     colorScheme: "light",
     colors: {
       background: "#fbfaf8",
@@ -188,20 +144,9 @@ export const THEMES: Record<ThemeName, Theme> = {
 export const THEME_NAMES = Object.keys(THEMES) as ThemeName[];
 
 /**
- * Fallback theme used whenever no preference is known yet (a brand-new
- * unauthenticated visitor with nothing in `localStorage`, or an
- * authenticated user whose `User.themePreference` column is still `null`).
- *
- * Deliberately one of the two *light* themes, not `cosmic-dark`: this
- * value is what every existing, unreskinned page from Tasks 1-24 (kundli,
- * chart, rules, admin, pricing, dashboard) renders against today, since
- * none of them has opted into a theme yet. `starlight-light` (plain
- * white background, near-black text) is the closest match to Tailwind's
- * untouched default, so picking it here keeps this task's "does not
- * restyle any existing page" scope statement true in practice, not just
- * in intent. Task 26 (real re-skin) is free to revisit this default.
+ * Fallback theme used whenever no preference is known yet.
  */
-export const DEFAULT_THEME_NAME: ThemeName = "starlight-light";
+export const DEFAULT_THEME_NAME: ThemeName = "cosmic-dark";
 
 /** Narrows an arbitrary string (e.g. from `localStorage` or a DB column) to a known `ThemeName`. */
 export function isThemeName(value: unknown): value is ThemeName {

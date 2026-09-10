@@ -6,6 +6,7 @@ import { KundliCard } from "@/components/kundli/KundliCard";
 import { buttonVariants } from "@/components/ui/Button";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { prisma } from "@/lib/prisma";
+import { GlassCard } from "@/components/ui/GlassCard";
 
 export default async function KundliListPage() {
   const session = await auth();
@@ -19,20 +20,22 @@ export default async function KundliListPage() {
   });
 
   return (
-    <div className="flex flex-col gap-6 p-8">
+    <div className="flex flex-col gap-6">
       <SectionHeading
-        title="Your kundlis"
+        title="Your Birth Charts"
         action={
           <Link href="/dashboard/kundlis/new" className={buttonVariants()}>
-            New kundli
+            New chart
           </Link>
         }
       />
 
       {kundlis.length === 0 ? (
-        <p className="text-sm text-foreground/70">
-          You haven&apos;t created any kundlis yet.
-        </p>
+        <GlassCard>
+          <p className="text-sm text-foreground/70">
+            You haven&apos;t created any birth charts yet.
+          </p>
+        </GlassCard>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {kundlis.map((kundli) => (
