@@ -19,7 +19,7 @@ export default async function DashboardLayout({
 
   const initials = session.user.name 
     ? session.user.name.substring(0, 2).toUpperCase() 
-    : session.user.email?.substring(0, 2).toUpperCase();
+    : (session.user.email ? session.user.email.substring(0, 2).toUpperCase() : "U");
 
   return (
     <div className="relative z-10 flex min-h-screen flex-col">

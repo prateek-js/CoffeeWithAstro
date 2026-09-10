@@ -89,10 +89,15 @@
   --font-serif: var(--font-lora);
 }
 
-body {
-  background: var(--background);
+html, body {
+  min-height: 100vh;
+  background-color: var(--background);
   color: var(--foreground);
+}
+
+body {
   font-family: var(--font-sans), system-ui, sans-serif;
+  transition: background-color 0.3s ease, color 0.3s ease;
 }
 
 /*
