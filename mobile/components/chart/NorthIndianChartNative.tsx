@@ -9,10 +9,10 @@ import { planetAbbreviation, type ChartPlanet } from "@/types/chart";
  *
  * A fixed 12-house diamond layout where house 1 (Lagna) always occupies the
  * top cell and the remaining houses follow clockwise — signs move, houses
- * stay put. Drawn as a 3x3 outer grid (300x300 viewBox, 100-unit cells)
- * whose four corner cells are each split by a diagonal into two triangular
- * houses, and whose four edge-middle cells each hold a single house. The
- * center cell is left empty, matching the traditional chart's blank middle.
+ * stay put. Drawn as the classical outer square + inner "Kendra Diamond"
+ * (connecting the midpoints of each side) + two full corner-to-corner
+ * diagonals, which together carve out 4 kite-shaped kendra houses
+ * (1, 4, 7, 10) and 8 triangular houses.
  */
 
 interface HousePosition {
@@ -57,20 +57,20 @@ export interface NorthIndianChartNativeProps {
 
 // Tap-hotspot geometry per house — mirrors the web version's `renderHotspot`
 // in `frontend/components/chart/NorthIndianChart.tsx` (300x300 viewBox,
-// 100-unit cells, corner cells split by diagonals).
-const HOUSE_HOTSPOTS: Record<number, { x: number; y: number; width: number; height: number } | { points: string }> = {
-  1: { x: 100, y: 0, width: 100, height: 100 },
-  2: { points: "200,0 300,0 200,100" },
-  3: { points: "300,0 300,100 200,100" },
-  4: { x: 200, y: 100, width: 100, height: 100 },
-  5: { points: "200,200 300,200 300,300" },
-  6: { points: "200,200 200,300 300,300" },
-  7: { x: 100, y: 200, width: 100, height: 100 },
-  8: { points: "100,200 100,300 0,300" },
-  9: { points: "100,200 0,200 0,300" },
-  10: { x: 0, y: 100, width: 100, height: 100 },
-  11: { points: "0,0 100,100 0,100" },
-  12: { points: "0,0 100,0 100,100" },
+// kite shapes for kendra houses 1/4/7/10, triangles for the rest).
+const HOUSE_HOTSPOTS: Record<number, string> = {
+  1: "150,0 225,75 150,150 75,75",
+  2: "150,0 300,0 225,75",
+  3: "300,0 300,150 225,75",
+  4: "300,150 225,225 150,150 225,75",
+  5: "300,150 300,300 225,225",
+  6: "300,300 150,300 225,225",
+  7: "150,300 225,225 150,150 75,225",
+  8: "150,300 0,300 75,225",
+  9: "0,300 0,150 75,225",
+  10: "0,150 75,75 150,150 75,225",
+  11: "0,150 0,0 75,75",
+  12: "0,0 150,0 75,75",
 };
 
 function renderHotspot(
@@ -78,17 +78,15 @@ function renderHotspot(
   selected: boolean,
   onPress?: () => void,
 ) {
-  const shape = HOUSE_HOTSPOTS[houseNumber];
-  if (!shape) return null;
-  const commonProps = {
-    fill: selected ? "currentColor" : "transparent",
-    opacity: selected ? 0.12 : 1,
-    onPress,
-  };
-  return "points" in shape ? (
-    <Polygon points={shape.points} {...commonProps} />
-  ) : (
-    <Rect {...shape} {...commonProps} />
+  const points = HOUSE_HOTSPOTS[houseNumber];
+  if (!points) return null;
+  return (
+    <Polygon
+      points={points}
+      fill={selected ? "currentColor" : "transparent"}
+      opacity={selected ? 0.12 : 1}
+      onPress={onPress}
+    />
   );
 }
 
@@ -108,18 +106,15 @@ export function NorthIndianChartNative({
       accessibilityLabel="North Indian birth chart"
       testID="north-indian-chart"
     >
-      {/* Outer square + 3x3 grid lines */}
+      {/* Outer square */}
       <Rect x={0} y={0} width={300} height={300} fill="none" stroke="currentColor" strokeWidth={1} />
-      <Line x1={0} y1={100} x2={300} y2={100} stroke="currentColor" strokeWidth={0.75} />
-      <Line x1={0} y1={200} x2={300} y2={200} stroke="currentColor" strokeWidth={0.75} />
-      <Line x1={100} y1={0} x2={100} y2={300} stroke="currentColor" strokeWidth={0.75} />
-      <Line x1={200} y1={0} x2={200} y2={300} stroke="currentColor" strokeWidth={0.75} />
 
-      {/* Corner diagonals splitting each corner cell into two houses */}
-      <Line x1={0} y1={0} x2={100} y2={100} stroke="currentColor" strokeWidth={0.75} />
-      <Line x1={300} y1={0} x2={200} y2={100} stroke="currentColor" strokeWidth={0.75} />
-      <Line x1={200} y1={200} x2={300} y2={300} stroke="currentColor" strokeWidth={0.75} />
-      <Line x1={100} y1={200} x2={0} y2={300} stroke="currentColor" strokeWidth={0.75} />
+      {/* Kendra diamond (connects the midpoints of each side) */}
+      <Polygon points="150,0 300,150 150,300 0,150" fill="none" stroke="currentColor" strokeWidth={0.75} />
+
+      {/* Corner-to-corner diagonals */}
+      <Line x1={0} y1={0} x2={300} y2={300} stroke="currentColor" strokeWidth={0.75} />
+      <Line x1={300} y1={0} x2={0} y2={300} stroke="currentColor" strokeWidth={0.75} />
 
       {HOUSE_POSITIONS.map((house) => {
         const housePlanets = planetsByHouse.get(house.number) ?? [];

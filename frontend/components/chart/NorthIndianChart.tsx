@@ -47,18 +47,18 @@ function renderHotspot(houseNumber: number, selected: boolean) {
   };
 
   switch (houseNumber) {
-    case 1: return <rect x={100} y={0} width={100} height={100} {...commonProps} />;
-    case 2: return <polygon points="200,0 300,0 200,100" {...commonProps} />;
-    case 3: return <polygon points="300,0 300,100 200,100" {...commonProps} />;
-    case 4: return <rect x={200} y={100} width={100} height={100} {...commonProps} />;
-    case 5: return <polygon points="200,200 300,200 300,300" {...commonProps} />;
-    case 6: return <polygon points="200,200 200,300 300,300" {...commonProps} />;
-    case 7: return <rect x={100} y={200} width={100} height={100} {...commonProps} />;
-    case 8: return <polygon points="100,200 100,300 0,300" {...commonProps} />;
-    case 9: return <polygon points="100,200 0,200 0,300" {...commonProps} />;
-    case 10: return <rect x={0} y={100} width={100} height={100} {...commonProps} />;
-    case 11: return <polygon points="0,0 100,100 0,100" {...commonProps} />;
-    case 12: return <polygon points="0,0 100,0 100,100" {...commonProps} />;
+    case 1: return <polygon points="150,0 225,75 150,150 75,75" {...commonProps} />;
+    case 2: return <polygon points="150,0 300,0 225,75" {...commonProps} />;
+    case 3: return <polygon points="300,0 300,150 225,75" {...commonProps} />;
+    case 4: return <polygon points="300,150 225,225 150,150 225,75" {...commonProps} />;
+    case 5: return <polygon points="300,150 300,300 225,225" {...commonProps} />;
+    case 6: return <polygon points="300,300 150,300 225,225" {...commonProps} />;
+    case 7: return <polygon points="150,300 225,225 150,150 75,225" {...commonProps} />;
+    case 8: return <polygon points="150,300 0,300 75,225" {...commonProps} />;
+    case 9: return <polygon points="0,300 0,150 75,225" {...commonProps} />;
+    case 10: return <polygon points="0,150 75,75 150,150 75,225" {...commonProps} />;
+    case 11: return <polygon points="0,150 0,0 75,75" {...commonProps} />;
+    case 12: return <polygon points="0,0 150,0 75,75" {...commonProps} />;
     default: return null;
   }
 }
@@ -80,7 +80,7 @@ export function NorthIndianChart({ planets, onSelectHouse, selectedHouse }: Nort
       className="h-full w-full select-none"
       data-testid="north-indian-chart"
     >
-      {/* Outer square + 3x3 grid lines */}
+      {/* Outer square */}
       <rect
         x={0}
         y={0}
@@ -90,16 +90,18 @@ export function NorthIndianChart({ planets, onSelectHouse, selectedHouse }: Nort
         stroke="currentColor"
         strokeWidth={1}
       />
-      <line x1={0} y1={100} x2={300} y2={100} stroke="currentColor" strokeWidth={0.75} />
-      <line x1={0} y1={200} x2={300} y2={200} stroke="currentColor" strokeWidth={0.75} />
-      <line x1={100} y1={0} x2={100} y2={300} stroke="currentColor" strokeWidth={0.75} />
-      <line x1={200} y1={0} x2={200} y2={300} stroke="currentColor" strokeWidth={0.75} />
 
-      {/* Corner diagonals splitting each corner cell into two houses */}
-      <line x1={0} y1={0} x2={100} y2={100} stroke="currentColor" strokeWidth={0.75} />
-      <line x1={300} y1={0} x2={200} y2={100} stroke="currentColor" strokeWidth={0.75} />
-      <line x1={200} y1={200} x2={300} y2={300} stroke="currentColor" strokeWidth={0.75} />
-      <line x1={100} y1={200} x2={0} y2={300} stroke="currentColor" strokeWidth={0.75} />
+      {/* Kendra diamond (connects the midpoints of each side) */}
+      <polygon
+        points="150,0 300,150 150,300 0,150"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={0.75}
+      />
+
+      {/* Corner-to-corner diagonals */}
+      <line x1={0} y1={0} x2={300} y2={300} stroke="currentColor" strokeWidth={0.75} />
+      <line x1={300} y1={0} x2={0} y2={300} stroke="currentColor" strokeWidth={0.75} />
 
       {HOUSE_POSITIONS.map((house) => {
         const housePlanets = planetsByHouse.get(house.number) ?? [];
