@@ -164,11 +164,14 @@ class DailyBrewProfile:
     auspicious_window_is_current: bool
 
 
-def _current_dasha_lords(mahadashas: List[dict], now: datetime) -> tuple[str, str]:
+def _current_dasha_lords(
+    mahadashas: List[dict], now: datetime
+) -> tuple[Optional[str], Optional[str]]:
     """
     Walk the Vimshottari Mahadasha list (as produced by
     ``compute_vimshottari_dasha``) and return the ``(mahadasha_lord,
-    antardasha_lord)`` active at ``now``.
+    antardasha_lord)`` active at ``now``, or ``(None, None)`` when the
+    list is empty (anomalous/corrupt chart data).
 
     Dasha node ``start_date``/``end_date`` are date-only ISO strings
     ("YYYY-MM-DD"); ISO date strings compare correctly with plain string
@@ -179,6 +182,9 @@ def _current_dasha_lords(mahadashas: List[dict], now: datetime) -> tuple[str, st
     120-year Vimshottari cycle from birth), the nearest boundary period is
     used rather than raising.
     """
+    if not mahadashas:
+        return None, None
+
     now_date = now.date().isoformat()
 
     def _select(chapters: List[dict]) -> dict:
@@ -268,12 +274,23 @@ async def get_daily_brew_profile(
     energy_weather = MOON_SIGN_ENERGY_BLURBS[moon_sign]
 
     mahadashas = chart.get("dashas", {}).get("dashas", [])
-    mahadasha_lord, antardasha_lord = _current_dasha_lords(mahadashas, now)
-    planetary_governor = PLANET_GOVERNOR_LABELS[antardasha_lord]
+    resolved_maha, resolved_antar = _current_dasha_lords(mahadashas, now)
+    if resolved_maha is None or resolved_antar is None:
+        # Anomalous chart data (empty dasha tree) — degrade the dasha-driven
+        # display fields rather than 500ing the profile; the auspicious
+        # window falls back to the Sun (a universal Hora planet) so the
+        # rest of the shape still renders from real data.
+        mahadasha_lord = "Unknown"
+        antardasha_lord = "Unknown"
+        planetary_governor = "No active dasha — the dasha tree is unavailable."
+        auspicious_target = "Sun"
+    else:
+        mahadasha_lord = resolved_maha
+        antardasha_lord = resolved_antar
+        planetary_governor = PLANET_GOVERNOR_LABELS[antardasha_lord]
+        auspicious_target = HORA_CO_RULER.get(antardasha_lord, antardasha_lord)
 
     current_hora = hora.get_current_hora(now, lat, lon)
-
-    auspicious_target = HORA_CO_RULER.get(antardasha_lord, antardasha_lord)
     auspicious_window = hora.get_next_auspicious_window(auspicious_target, now, lat, lon)
 
     return DailyBrewProfile(

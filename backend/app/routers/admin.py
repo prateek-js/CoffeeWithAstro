@@ -33,6 +33,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai_quota_config import get_free_questions_limit
 from app.auth import UserContext, get_current_user
 from app.database import get_db
 from app.models.subscription import Subscription
@@ -92,4 +93,5 @@ async def update_user_subscription(
         tier=subscription.tier,
         token_balance=subscription.token_balance,
         free_questions_used=subscription.free_questions_used,
+        free_questions_limit=get_free_questions_limit(),
     )

@@ -26,7 +26,6 @@ import {
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
-import { FREE_AI_QUESTION_LIMIT } from "@/lib/config";
 
 /**
  * Barista Astro AI screen (Task 42 — the rebrand and extension of Task 40's
@@ -83,7 +82,7 @@ export default function AiChatScreen() {
         const data = await getSubscription(token);
         setSubscription(data);
         setFreeQuestionsRemaining(
-          Math.max(FREE_AI_QUESTION_LIMIT - data.freeQuestionsUsed, 0),
+          Math.max(data.freeQuestionsLimit - data.freeQuestionsUsed, 0),
         );
         setTokenBalance(data.tokenBalance);
       } catch {
@@ -206,7 +205,9 @@ export default function AiChatScreen() {
               style={[styles.statusText, { color: c.foreground }]}
               testID="ai-chat-question-counter"
             >
-              {freeQuestionsRemaining ?? FREE_AI_QUESTION_LIMIT} free questions left
+              {freeQuestionsRemaining === null
+                ? "…"
+                : `${freeQuestionsRemaining} free questions left`}
             </Text>
           </>
         )}

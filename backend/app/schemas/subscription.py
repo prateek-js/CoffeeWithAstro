@@ -13,6 +13,12 @@ matches `GeocodeResponse.display_name` exactly), so this is read as an
 intentional, literal contract rather than a paraphrase. Camelcasing is
 achieved via `Field(alias=...)` + `populate_by_name=True` so the Python
 side can stay snake_case while the wire format matches the plan.
+
+`freeQuestionsLimit` (added post-plan) exposes the backend's
+env-overridable free-question allowance (`AI_FREE_QUESTIONS_LIMIT`) so
+clients — the Expo app's quota counter in particular — can render the
+remaining-questions display from the authoritative limit instead of a
+hardcoded local constant.
 """
 from __future__ import annotations
 
@@ -29,3 +35,4 @@ class SubscriptionResponse(BaseModel):
     tier: Literal["FREE", "PREMIUM"]
     token_balance: int = Field(alias="tokenBalance")
     free_questions_used: int = Field(alias="freeQuestionsUsed")
+    free_questions_limit: int = Field(alias="freeQuestionsLimit")

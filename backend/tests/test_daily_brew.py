@@ -264,6 +264,11 @@ class TestCurrentDashaLords:
         maha, antar = _current_dasha_lords(self.MAHADASHAS, datetime(1990, 1, 1))
         assert (maha, antar) == ("Ketu", "Ketu")
 
+    def test_empty_dasha_tree_returns_none_pair(self):
+        # Anomalous/corrupt chart data (empty dasha tree) must not raise
+        # IndexError — callers degrade to "not available" instead.
+        assert _current_dasha_lords([], datetime(2021, 1, 1)) == (None, None)
+
 
 # ---------------------------------------------------------------------------
 # Lookup table completeness
@@ -453,6 +458,28 @@ class TestGetDailyBrewProfile:
 
         with pytest.raises(ValueError, match="not found"):
             await get_daily_brew_profile("missing-kundli", db, now=datetime(2020, 1, 1))
+
+    @pytest.mark.asyncio
+    async def test_empty_dasha_tree_degrades_to_unknown_lords(self):
+        # Anomalous chart data (empty dasha tree) must not 500 the profile —
+        # the dasha section degrades to Unknown placeholders instead.
+        swe.set_ephe_path("./ephe")
+        kundli = _make_mock_kundli()
+        db = _make_mock_db_session(kundli)
+
+        with patch(
+            "app.services.chart_service.compute_vimshottari_dasha",
+            return_value={"dashas": []},
+        ):
+            profile = await get_daily_brew_profile(
+                "test-kundli-id", db, now=datetime(1958, 1, 1, 6, 0, 0)
+            )
+
+        assert profile.mahadasha_lord == "Unknown"
+        assert profile.antardasha_lord == "Unknown"
+        assert "unavailable" in profile.planetary_governor.lower()
+        # The rest of the profile still renders from real chart data.
+        assert profile.sun_sign == "Scorpio"
 
 
 # ---------------------------------------------------------------------------

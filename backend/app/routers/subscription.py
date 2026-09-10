@@ -32,6 +32,7 @@ from app.auth import UserContext, get_current_user
 from app.ai_quota_config import (
     CREDIT_PACKS,
     get_credit_pack,
+    get_free_questions_limit,
     pack_total_credits,
 )
 from app.database import get_db
@@ -68,12 +69,14 @@ async def get_my_subscription(
             tier=subscription_service.FREE_TIER,
             token_balance=0,
             free_questions_used=0,
+            free_questions_limit=get_free_questions_limit(),
         )
 
     return SubscriptionResponse(
         tier=subscription.tier,
         token_balance=subscription.token_balance,
         free_questions_used=subscription.free_questions_used,
+        free_questions_limit=get_free_questions_limit(),
     )
 
 

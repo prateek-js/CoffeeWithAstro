@@ -16,6 +16,7 @@ from unittest.mock import MagicMock
 import pytest
 from fastapi.testclient import TestClient
 
+from app.ai_quota_config import get_free_questions_limit
 from app.auth import UserContext
 from app.models.subscription import Subscription
 from app.services import subscription_service
@@ -122,6 +123,7 @@ class TestSubscriptionMeEndpoint:
             "tier": "PREMIUM",
             "tokenBalance": 42,
             "freeQuestionsUsed": 3,
+            "freeQuestionsLimit": get_free_questions_limit(),
         }
 
     def test_defaults_to_free_zero_usage_when_no_subscription_row_exists(self):
@@ -138,4 +140,20 @@ class TestSubscriptionMeEndpoint:
             "tier": "FREE",
             "tokenBalance": 0,
             "freeQuestionsUsed": 0,
+            "freeQuestionsLimit": get_free_questions_limit(),
         }
+
+    def test_free_questions_limit_reflects_env_override(self, monkeypatch):
+        # The limit is read dynamically from AI_FREE_QUESTIONS_LIMIT (not a
+        # hardcoded 10) so clients render the counter from the authoritative
+        # backend allowance.
+        monkeypatch.setenv("AI_FREE_QUESTIONS_LIMIT", "7")
+        db = _CapturingDB(subscription_return=None)
+        app = self._setup(db)
+        try:
+            response = TestClient(app, raise_server_exceptions=False).get("/subscription/me")
+        finally:
+            self._teardown()
+
+        assert response.status_code == 200
+        assert response.json()["freeQuestionsLimit"] == 7

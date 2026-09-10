@@ -204,6 +204,8 @@ export interface SubscriptionData {
   tier: "FREE" | "PREMIUM";
   tokenBalance: number;
   freeQuestionsUsed: number;
+  /** Backend's authoritative free-question allowance (env-overridable there). */
+  freeQuestionsLimit: number;
 }
 
 export function getSubscription(token: string): Promise<SubscriptionData> {
