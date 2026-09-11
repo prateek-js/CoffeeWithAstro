@@ -1,17 +1,36 @@
+import Link from "next/link";
 import { signIn } from "@/auth";
 import { GlassCard } from "@/components/ui/GlassCard";
+import { ThemeToggle } from "@/components/chrome/ThemeToggle";
 
 export default function SignInPage() {
   return (
-    <div className="relative z-10 flex min-h-screen flex-col items-center justify-center p-8">
-      <GlassCard className="flex w-full max-w-md flex-col items-center gap-8 sm:p-10">
+    <div className="relative z-10 flex min-h-screen flex-col items-center justify-center p-6">
+      {/* Top Bar with Home Link & Theme Toggle */}
+      <div className="absolute top-6 left-6 right-6 flex items-center justify-between max-w-5xl mx-auto">
+        <Link
+          href="/"
+          className="flex items-center gap-2 text-sm font-semibold text-foreground/80 hover:text-primary transition-colors"
+        >
+          <span>←</span>
+          <span>Return to CoffeeWithAstro</span>
+        </Link>
+        <ThemeToggle />
+      </div>
+
+      <GlassCard glow className="flex w-full max-w-md flex-col items-center gap-8 sm:p-10">
         <div className="flex flex-col items-center gap-3 text-center">
-          <h1 className="font-serif text-3xl font-medium tracking-tight">Welcome Back</h1>
-          <p className="text-sm text-foreground/70">
-            Sign in with your Google account to access your cosmic dashboard.
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-accent text-2xl shadow-md shadow-primary/20">
+            ☕
+          </span>
+          <h1 className="font-serif text-3xl font-semibold tracking-tight text-foreground">
+            Step into the Cosmic Café
+          </h1>
+          <p className="text-sm text-foreground/75 leading-relaxed">
+            Sign in to unlock your personalized birth chart, daily coffee transits, and auspicious hours.
           </p>
         </div>
-        
+
         <form
           action={async () => {
             "use server";
@@ -21,7 +40,7 @@ export default function SignInPage() {
         >
           <button
             type="submit"
-            className="flex w-full items-center justify-center gap-3 rounded-xl bg-surface px-6 py-4 font-semibold text-foreground shadow-sm ring-1 ring-border transition-all hover:bg-surface-muted"
+            className="flex w-full items-center justify-center gap-3 rounded-xl bg-surface px-6 py-4 font-semibold text-foreground shadow-md ring-1 ring-border transition-all hover:-translate-y-0.5 hover:bg-surface-muted hover:border-primary/50"
           >
             {/* Minimal SVG for Google G */}
             <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
@@ -42,9 +61,13 @@ export default function SignInPage() {
                 fill="#EA4335"
               />
             </svg>
-            Sign in with Google
+            <span>Continue with Google</span>
           </button>
         </form>
+
+        <p className="text-center text-xs text-foreground/60">
+          Your celestial data is treated with utmost privacy and warmth.
+        </p>
       </GlassCard>
     </div>
   );

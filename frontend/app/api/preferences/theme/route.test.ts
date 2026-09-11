@@ -43,13 +43,13 @@ function makeRequest(body: unknown) {
 describe("PATCH /api/preferences/theme", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockedUpdate.mockResolvedValue({ id: "user-1", themePreference: "roasted-mocha" });
+    mockedUpdate.mockResolvedValue({ id: "user-1", themePreference: "latte-light" });
   });
 
   it("returns 401 and never touches Prisma when there is no session", async () => {
     mockedAuth.mockResolvedValue(null);
 
-    const response = await PATCH(makeRequest({ theme: "roasted-mocha" }));
+    const response = await PATCH(makeRequest({ theme: "latte-light" }));
 
     expect(response.status).toBe(401);
     expect(mockedUpdate).not.toHaveBeenCalled();
@@ -58,14 +58,14 @@ describe("PATCH /api/preferences/theme", () => {
   it("persists a valid theme for the authenticated user and returns it", async () => {
     mockedAuth.mockResolvedValue(fakeSession("user-1"));
 
-    const response = await PATCH(makeRequest({ theme: "roasted-mocha" }));
+    const response = await PATCH(makeRequest({ theme: "latte-light" }));
     const body = await response.json();
 
     expect(response.status).toBe(200);
-    expect(body).toEqual({ theme: "roasted-mocha" });
+    expect(body).toEqual({ theme: "latte-light" });
     expect(mockedUpdate).toHaveBeenCalledWith({
       where: { id: "user-1" },
-      data: { themePreference: "roasted-mocha" },
+      data: { themePreference: "latte-light" },
     });
   });
 

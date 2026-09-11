@@ -34,21 +34,19 @@ describe("ThemeSwitcher", () => {
     global.fetch = jest.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}) });
   });
 
-  it("renders a button for all 4 themes", () => {
+  it("renders a button for both themes", () => {
     useSessionMock.mockReturnValue({ status: "unauthenticated" });
     renderSwitcher();
 
     expect(screen.getByRole("button", { name: "Cosmic Dark" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Midnight Roast" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Paper Blueprint" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Stardust Latte" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Latte Light" })).toBeInTheDocument();
   });
 
   it("for an authenticated caller: selecting a theme applies it immediately and calls the preference API with the correct payload", async () => {
     useSessionMock.mockReturnValue({ status: "authenticated" });
     renderSwitcher();
 
-    const button = screen.getByRole("button", { name: "Paper Blueprint" });
+    const button = screen.getByRole("button", { name: "Latte Light" });
     await act(async () => {
       button.click();
     });
@@ -63,7 +61,7 @@ describe("ThemeSwitcher", () => {
         expect.objectContaining({
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ theme: "paper-blueprint" }),
+          body: JSON.stringify({ theme: "latte-light" }),
         }),
       );
     });
@@ -73,7 +71,7 @@ describe("ThemeSwitcher", () => {
     useSessionMock.mockReturnValue({ status: "unauthenticated" });
     renderSwitcher();
 
-    const button = screen.getByRole("button", { name: "Midnight Roast" });
+    const button = screen.getByRole("button", { name: "Latte Light" });
     await act(async () => {
       button.click();
     });
@@ -82,16 +80,13 @@ describe("ThemeSwitcher", () => {
     expect(global.fetch).not.toHaveBeenCalled();
 
     await waitFor(() => {
-      expect(window.localStorage.getItem("coffeewithastro:theme")).toBe("roasted-mocha");
+      expect(window.localStorage.getItem("coffeewithastro:theme")).toBe("latte-light");
     });
   });
 
   it("for an authenticated caller: reverts the optimistic update when the PATCH response is not ok (e.g. a 401 from session expiry mid-session)", async () => {
     useSessionMock.mockReturnValue({ status: "authenticated" });
 
-    // Deferred manually (rather than `mockResolvedValue`) so the test can
-    // assert on the optimistic, pre-network-completion state before
-    // resolving the response and asserting the rollback.
     let resolveFetch: (value: { ok: boolean; status: number }) => void;
     global.fetch = jest.fn().mockReturnValue(
       new Promise((resolve) => {
@@ -102,10 +97,8 @@ describe("ThemeSwitcher", () => {
 
     renderSwitcher();
 
-    // Default theme (no stored/initial preference) is "starlight-light" —
-    // see design-tokens.ts's DEFAULT_THEME_NAME.
-    const defaultButton = screen.getByRole("button", { name: "Stardust Latte" });
-    const nextButton = screen.getByRole("button", { name: "Paper Blueprint" });
+    const defaultButton = screen.getByRole("button", { name: "Cosmic Dark" });
+    const nextButton = screen.getByRole("button", { name: "Latte Light" });
     expect(defaultButton).toHaveAttribute("aria-pressed", "true");
 
     act(() => {
@@ -123,7 +116,7 @@ describe("ThemeSwitcher", () => {
     // Once the non-2xx response resolves, the switch is rolled back.
     expect(defaultButton).toHaveAttribute("aria-pressed", "true");
     expect(nextButton).toHaveAttribute("aria-pressed", "false");
-    expect(document.documentElement.getAttribute("data-theme")).toBe("starlight-light");
+    expect(document.documentElement.getAttribute("data-theme")).toBe("cosmic-dark");
     expect(consoleErrorSpy).toHaveBeenCalled();
 
     consoleErrorSpy.mockRestore();
@@ -134,11 +127,11 @@ describe("ThemeSwitcher", () => {
     renderSwitcher();
 
     await act(async () => {
-      screen.getByRole("button", { name: "Stardust Latte" }).click();
+      screen.getByRole("button", { name: "Latte Light" }).click();
     });
 
     await waitFor(() => {
-      expect(document.documentElement.getAttribute("data-theme")).toBe("starlight-light");
+      expect(document.documentElement.getAttribute("data-theme")).toBe("latte-light");
     });
   });
 });

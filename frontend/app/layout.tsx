@@ -25,8 +25,9 @@ const lora = Lora({
 });
 
 export const metadata: Metadata = {
-  title: "CoffeeWithAstro",
-  description: "Astrology prediction engine",
+  title: "CoffeeWithAstro — Astrology as Simple as a Morning Sip of Coffee",
+  description:
+    "Demystify your Vedic birth chart, daily planetary transits, and auspicious hours over your morning brew. Warm celestial clarity crafted for everyday life.",
 };
 
 /**

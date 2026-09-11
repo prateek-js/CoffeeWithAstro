@@ -23,9 +23,16 @@ export default async function DashboardLayout({
 
   return (
     <div className="relative z-10 flex min-h-screen flex-col">
-      <header className="flex items-center justify-between border-b border-border bg-background/80 px-8 py-4 backdrop-blur-md">
-        <Link href="/dashboard" className="font-serif text-2xl font-medium tracking-tight text-primary">
-          CoffeeWithAstro
+      <header className="flex items-center justify-between border-b border-border bg-background/80 px-6 sm:px-8 py-3.5 backdrop-blur-md">
+        <Link href="/dashboard" className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-accent text-base shadow-sm">
+            ☕
+          </span>
+          <div className="flex flex-col">
+            <span className="font-serif text-xl font-bold tracking-tight text-foreground">
+              CoffeeWithAstro
+            </span>
+          </div>
         </Link>
         <div className="flex items-center gap-6">
           <ThemeSwitcher />

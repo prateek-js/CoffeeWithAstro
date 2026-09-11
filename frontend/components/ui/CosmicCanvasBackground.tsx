@@ -1,9 +1,29 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useTheme } from "@/lib/theme-provider";
+
+interface Star {
+  x: number;
+  y: number;
+  z: number;
+  size: number;
+  alpha: number;
+  colorType: "white" | "gold" | "crema";
+}
+
+interface Nebula {
+  x: number;
+  y: number;
+  radius: number;
+  color: string;
+  vx: number;
+  vy: number;
+}
 
 export function CosmicCanvasBackground() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const { theme } = useTheme();
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -15,13 +35,64 @@ export function CosmicCanvasBackground() {
     let animationFrameId: number;
     let width = 0;
     let height = 0;
-    
+
+    const isLight = theme === "latte-light";
+
     // Star properties
-    const stars: { x: number; y: number; z: number; size: number; alpha: number }[] = [];
-    const numStars = 400;
-    
+    const stars: Star[] = [];
+    const numStars = isLight ? 180 : 320;
+
     // Nebulas
-    const nebulas: { x: number; y: number; radius: number; color: string; vx: number; vy: number }[] = [];
+    const nebulas: Nebula[] = [];
+
+    const getThemeColors = () => {
+      const styles = getComputedStyle(document.documentElement);
+      const primary = styles.getPropertyValue("--primary").trim();
+      const accent = styles.getPropertyValue("--accent").trim();
+      return {
+        primary: primary || (isLight ? "#b85d19" : "#e58e26"),
+        accent: accent || (isLight ? "#d97706" : "#f59e0b"),
+        bgRgb: isLight ? "250, 246, 240" : "21, 13, 9",
+      };
+    };
+
+    const initStars = () => {
+      stars.length = 0;
+      for (let i = 0; i < numStars; i++) {
+        const rand = Math.random();
+        stars.push({
+          x: Math.random() * width - width / 2,
+          y: Math.random() * height - height / 2,
+          z: Math.random() * 2000,
+          size: Math.random() * 1.6 + 0.4,
+          alpha: Math.random() * 0.7 + 0.3,
+          colorType: rand > 0.6 ? "gold" : rand > 0.3 ? "crema" : "white",
+        });
+      }
+    };
+
+    const initNebulas = () => {
+      nebulas.length = 0;
+      const colors = getThemeColors();
+
+      nebulas.push({
+        x: width * 0.25,
+        y: height * 0.35,
+        radius: Math.min(width, height) * 0.55,
+        color: colors.primary,
+        vx: 0.08,
+        vy: -0.04,
+      });
+
+      nebulas.push({
+        x: width * 0.75,
+        y: height * 0.65,
+        radius: Math.min(width, height) * 0.65,
+        color: colors.accent,
+        vx: -0.06,
+        vy: 0.07,
+      });
+    };
 
     const resize = () => {
       width = window.innerWidth;
@@ -32,107 +103,81 @@ export function CosmicCanvasBackground() {
       initNebulas();
     };
 
-    const getThemeColors = () => {
-      // Extract CSS variables from body (handled by ThemeProvider)
-      const styles = getComputedStyle(document.body);
-      const primary = styles.getPropertyValue("--primary").trim();
-      const accent = styles.getPropertyValue("--accent").trim();
-      return {
-        primary: primary || "#d97706",
-        accent: accent || "#f59e0b",
-      };
-    };
-
-    const initStars = () => {
-      stars.length = 0;
-      for (let i = 0; i < numStars; i++) {
-        stars.push({
-          x: Math.random() * width - width / 2,
-          y: Math.random() * height - height / 2,
-          z: Math.random() * 2000,
-          size: Math.random() * 1.5 + 0.5,
-          alpha: Math.random(),
-        });
-      }
-    };
-
-    const initNebulas = () => {
-      nebulas.length = 0;
-      const colors = getThemeColors();
-      
-      nebulas.push({
-        x: width * 0.3,
-        y: height * 0.3,
-        radius: Math.min(width, height) * 0.6,
-        color: colors.primary,
-        vx: 0.1,
-        vy: -0.05,
-      });
-      
-      nebulas.push({
-        x: width * 0.7,
-        y: height * 0.7,
-        radius: Math.min(width, height) * 0.7,
-        color: colors.accent,
-        vx: -0.08,
-        vy: 0.1,
-      });
-    };
-
     const render = () => {
-      // Clear with slight trailing effect for motion blur
-      ctx.fillStyle = "rgba(0, 0, 0, 0.2)";
-      ctx.fillRect(0, 0, width, height);
+      const { bgRgb } = getThemeColors();
 
-      // Draw Nebulas (very soft)
+      if (isLight) {
+        // In light mode, clear with transparent wash so light backgrounds stay bright and creamy
+        ctx.fillStyle = `rgba(${bgRgb}, 0.35)`;
+        ctx.fillRect(0, 0, width, height);
+      } else {
+        // Deep espresso galaxy space in dark mode
+        ctx.fillStyle = `rgba(${bgRgb}, 0.22)`;
+        ctx.fillRect(0, 0, width, height);
+      }
+
+      // Draw Nebulas (soft cosmic latte & stellar glow)
       nebulas.forEach((n) => {
-        // Slowly drift nebulas
         n.x += n.vx;
         n.y += n.vy;
-        
-        // Bounce off invisible boundaries loosely
+
         if (n.x < -n.radius || n.x > width + n.radius) n.vx *= -1;
         if (n.y < -n.radius || n.y > height + n.radius) n.vy *= -1;
 
         const gradient = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, n.radius);
-        gradient.addColorStop(0, `color-mix(in srgb, ${n.color} 8%, transparent)`);
+        const opacity = isLight ? "4%" : "9%";
+        gradient.addColorStop(0, `color-mix(in srgb, ${n.color} ${opacity}, transparent)`);
         gradient.addColorStop(1, "transparent");
-        
+
         ctx.fillStyle = gradient;
         ctx.beginPath();
         ctx.arc(n.x, n.y, n.radius, 0, Math.PI * 2);
         ctx.fill();
       });
 
-      // Draw Stars (warp speed effect)
+      // Draw Stars and Cosmic Stardust
       const centerX = width / 2;
       const centerY = height / 2;
 
       stars.forEach((star) => {
-        // Move stars closer (z decreases)
-        star.z -= 1.5;
+        star.z -= 0.8;
         if (star.z <= 0) {
           star.x = Math.random() * width - width / 2;
           star.y = Math.random() * height - height / 2;
           star.z = 2000;
         }
 
-        // Perspective projection
-        const k = 128.0 / star.z;
+        const k = 140.0 / star.z;
         const px = star.x * k + centerX;
         const py = star.y * k + centerY;
-
-        // Scale size based on depth
-        const pSize = star.size * k * 2;
+        const pSize = Math.min(star.size * k * 1.5, 3.5);
 
         if (px >= 0 && px <= width && py >= 0 && py <= height) {
-          // Twinkle
-          star.alpha += (Math.random() - 0.5) * 0.1;
-          star.alpha = Math.max(0.1, Math.min(1, star.alpha));
+          star.alpha += (Math.random() - 0.5) * 0.04;
+          star.alpha = Math.max(0.15, Math.min(0.9, star.alpha));
 
-          ctx.fillStyle = `rgba(255, 255, 255, ${star.alpha})`;
+          if (isLight) {
+            // Golden and roasted caramel stardust for light theme
+            if (star.colorType === "gold") {
+              ctx.fillStyle = `rgba(217, 119, 6, ${star.alpha * 0.75})`;
+            } else if (star.colorType === "crema") {
+              ctx.fillStyle = `rgba(184, 93, 25, ${star.alpha * 0.6})`;
+            } else {
+              ctx.fillStyle = `rgba(120, 80, 50, ${star.alpha * 0.4})`;
+            }
+          } else {
+            // Radiant starlight and golden embers for dark theme
+            if (star.colorType === "gold") {
+              ctx.fillStyle = `rgba(245, 158, 11, ${star.alpha})`;
+            } else if (star.colorType === "crema") {
+              ctx.fillStyle = `rgba(255, 235, 210, ${star.alpha})`;
+            } else {
+              ctx.fillStyle = `rgba(255, 255, 255, ${star.alpha})`;
+            }
+          }
+
           ctx.beginPath();
-          ctx.arc(px, py, pSize, 0, Math.PI * 2);
+          ctx.arc(px, py, Math.max(0.6, pSize), 0, Math.PI * 2);
           ctx.fill();
         }
       });
@@ -141,18 +186,14 @@ export function CosmicCanvasBackground() {
     };
 
     window.addEventListener("resize", resize);
-    
-    // Slight delay to ensure CSS variables are applied by ThemeProvider
-    setTimeout(() => {
-      resize();
-      render();
-    }, 50);
+    resize();
+    render();
 
     return () => {
       window.removeEventListener("resize", resize);
       cancelAnimationFrame(animationFrameId);
     };
-  }, []);
+  }, [theme]);
 
   return (
     <canvas
