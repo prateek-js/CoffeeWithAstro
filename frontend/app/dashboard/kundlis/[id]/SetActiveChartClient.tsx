@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { setActiveKundli } from "@/lib/active-kundli";
+import { CosmicBrewLoader } from "@/components/ui/CosmicBrewLoader";
 
 export function SetActiveChartClient({ id }: { id: string }) {
   const router = useRouter();
@@ -14,9 +15,11 @@ export function SetActiveChartClient({ id }: { id: string }) {
   }, [id, router]);
 
   return (
-    <div className="flex min-h-[400px] flex-col items-center justify-center gap-4">
-      <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent"></div>
-      <p className="text-sm text-foreground/70 animate-pulse">Loading chart...</p>
+    <div className="flex min-h-[400px] flex-col items-center justify-center p-8">
+      <CosmicBrewLoader
+        title="Selecting Celestial Chart..."
+        subtitle="Aligning birth coordinates with your fresh cosmic brew"
+      />
     </div>
   );
 }

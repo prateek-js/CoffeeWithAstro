@@ -103,7 +103,7 @@ export function NotificationCenter({ events, readIds, onMarkRead, onMarkAllRead,
         <div
           role="region"
           aria-labelledby={panelTitleId}
-          className="absolute right-0 top-full z-50 mt-2 w-80"
+          className="absolute right-0 top-full z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] shadow-2xl"
         >
           <div className="lofi-target rounded-xl border border-border bg-surface p-4 shadow-lg">
             <div className="mb-3 flex items-center justify-between gap-2">

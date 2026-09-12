@@ -56,12 +56,27 @@ export default async function FlatChartPage() {
             {new Date(kundli.dateOfBirth).toLocaleDateString()} at {kundli.timeOfBirth} • {kundli.placeOfBirth}
           </p>
         </div>
-        <div className="flex items-center gap-4">
-           <Link
+        <div className="flex items-center gap-3">
+          <Link
             href={`/dashboard/kundlis/${kundli.id}/edit`}
-            className="text-sm font-medium text-foreground/70 hover:text-foreground transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-foreground/80 transition-all hover:border-primary/60 hover:text-foreground hover:-translate-y-0.5 hover:shadow-sm"
+            title="Edit Profile"
+            aria-label="Edit Profile"
           >
-            Edit Profile
+            <svg
+              className="h-3.5 w-3.5 text-primary shrink-0"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={1.8}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10"
+              />
+            </svg>
+            <span>Edit Profile</span>
           </Link>
           <DeleteKundliButton kundliId={kundli.id} />
           <Link

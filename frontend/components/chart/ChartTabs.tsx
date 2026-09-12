@@ -8,6 +8,7 @@ import { NorthIndianChart } from "@/components/chart/NorthIndianChart";
 import { PlanetTable } from "@/components/chart/PlanetTable";
 import { SouthIndianChart } from "@/components/chart/SouthIndianChart";
 import { buttonVariants } from "@/components/ui/Button";
+import { CosmicBrewLoader } from "@/components/ui/CosmicBrewLoader";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { useChart } from "@/hooks/useChart";
 import { planetsAspectingHouse } from "@/lib/drishti";
@@ -92,9 +93,12 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
       </div>
 
       {loading && (
-        <div className="flex justify-center p-12">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent"></div>
-        </div>
+        <GlassCard className="p-8 my-4 flex items-center justify-center">
+          <CosmicBrewLoader
+            title="Brewing Celestial Birth Chart..."
+            subtitle="Calculating sidereal longitudes, house cusps & vimshottari dashas"
+          />
+        </GlassCard>
       )}
       
       {error && (
