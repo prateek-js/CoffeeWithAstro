@@ -31,12 +31,6 @@ export default function Home() {
             <a href="#philosophy" className="transition-colors hover:text-primary">
               The Philosophy
             </a>
-            <a href="#tasseography" className="transition-colors hover:text-primary">
-              Coffee Oracle
-            </a>
-            <a href="#planetary-horas" className="transition-colors hover:text-primary">
-              Planetary Horas
-            </a>
           </nav>
 
           {/* Controls: Theme Switcher & Auth */}
@@ -111,10 +105,6 @@ export default function Home() {
                 <p className="text-sm text-foreground/75 leading-relaxed">
                   Your Sun, Moon, and Rising signs map directly to artisanal roast archetypes. Whether you are a fiery Dark Espresso or an intuitive Oat Milk Flat White, know your elemental frequency.
                 </p>
-                <div className="mt-auto pt-4 border-t border-border/40 text-xs text-primary font-semibold flex items-center gap-1">
-                  <span>Explore Your Profile</span>
-                  <span>→</span>
-                </div>
               </GlassCard>
 
               {/* Card 2 */}
@@ -128,10 +118,6 @@ export default function Home() {
                 <p className="text-sm text-foreground/75 leading-relaxed">
                   Every hour of the day is governed by a specific Graha (Sun, Jupiter, Mercury, Venus...). Timing your coffee and highest-stakes work with the right hour turns effort into serendipity.
                 </p>
-                <div className="mt-auto pt-4 border-t border-border/40 text-xs text-accent font-semibold flex items-center gap-1">
-                  <span>Live Auspicious Clock</span>
-                  <span>→</span>
-                </div>
               </GlassCard>
 
               {/* Card 3 */}
@@ -145,121 +131,7 @@ export default function Home() {
                 <p className="text-sm text-foreground/75 leading-relaxed">
                   Savor your brew to the last drop, then upload a photograph of your cup's residual grounds. Our multimodal AI deciphers celestial symbols, animals, and omens left in the crema.
                 </p>
-                <div className="mt-auto pt-4 border-t border-border/40 text-xs text-primary font-semibold flex items-center gap-1">
-                  <span>Try Coffee Grounds Vision</span>
-                  <span>→</span>
-                </div>
               </GlassCard>
-            </div>
-          </div>
-        </section>
-
-        {/* Feature Teaser: Planetary Horas Table */}
-        <section id="planetary-horas" className="relative px-6 py-20 sm:px-10 lg:py-24">
-          <div className="mx-auto max-w-5xl">
-            <GlassCard className="p-8 sm:p-12">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-                <div className="lg:col-span-5">
-                  <span className="text-xs uppercase font-bold tracking-widest text-accent">
-                    Cosmic Chronometry
-                  </span>
-                  <h2 className="font-serif text-2xl sm:text-3xl font-semibold mt-2 text-foreground">
-                    Sip with the Stars: The 7 Planetary Horas
-                  </h2>
-                  <p className="mt-3 text-sm text-foreground/75 leading-relaxed">
-                    Vedic astrology divides each day and night into planetary hours. Aligning your beverage and actions with these planetary rulers creates effortless flow.
-                  </p>
-                  <div className="mt-6">
-                    <Link
-                      href="/signin"
-                      className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-md transition-all hover:bg-primary/90"
-                    >
-                      <span>Check Today's Horas</span>
-                      <span>→</span>
-                    </Link>
-                  </div>
-                </div>
-
-                <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="rounded-xl border border-border bg-surface/70 p-3.5 flex items-start gap-3">
-                    <span className="text-xl">☉</span>
-                    <div>
-                      <p className="text-xs font-semibold text-primary">Sun (Surya) Hora</p>
-                      <p className="text-xs text-foreground/70 mt-0.5">Bold Americano • High vitality, meeting leaders, self-confidence.</p>
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl border border-border bg-surface/70 p-3.5 flex items-start gap-3">
-                    <span className="text-xl">♃</span>
-                    <div>
-                      <p className="text-xs font-semibold text-accent">Jupiter (Guru) Hora</p>
-                      <p className="text-xs text-foreground/70 mt-0.5">Spiced Latte • Wisdom, financial decisions, high spiritual alignment.</p>
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl border border-border bg-surface/70 p-3.5 flex items-start gap-3">
-                    <span className="text-xl">☿</span>
-                    <div>
-                      <p className="text-xs font-semibold text-primary">Mercury (Budha) Hora</p>
-                      <p className="text-xs text-foreground/70 mt-0.5">Pour-Over • Writing, coding, negotiations, quick analytical tasks.</p>
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl border border-border bg-surface/70 p-3.5 flex items-start gap-3">
-                    <span className="text-xl">♀</span>
-                    <div>
-                      <p className="text-xs font-semibold text-accent">Venus (Shukra) Hora</p>
-                      <p className="text-xs text-foreground/70 mt-0.5">Mocha / Sweet Crema • Creative arts, love, romance, peaceful design.</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </GlassCard>
-          </div>
-        </section>
-
-        {/* Tasseography Coffee Reader Showcase */}
-        <section id="tasseography" className="relative border-t border-border/40 bg-surface/30 px-6 py-20 sm:px-10 lg:py-24">
-          <div className="mx-auto max-w-5xl">
-            <div className="text-center max-w-2xl mx-auto mb-14">
-              <span className="text-xs uppercase font-bold tracking-widest text-primary">
-                Tasseography AI
-              </span>
-              <h2 className="font-serif text-3xl sm:text-4xl font-semibold mt-2 text-foreground">
-                Read the Omens in Your Coffee Cup
-              </h2>
-              <p className="mt-3 text-sm text-foreground/70">
-                Centuries-old coffee ground reading infused with modern AI vision. Snap your empty cup and uncover the symbols left for you.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="rounded-2xl border border-border bg-surface/80 p-6 flex flex-col items-center text-center">
-                <span className="text-4xl mb-3">🦅</span>
-                <h4 className="font-serif text-lg font-semibold text-foreground">The Eagle in Crema</h4>
-                <span className="text-[11px] font-mono text-accent uppercase tracking-wider mt-1">Ambition & Victory</span>
-                <p className="text-xs text-foreground/70 mt-2 leading-relaxed">
-                  "A strong eagle formation detected at the top rim signifies an upcoming breakthrough in your career and a perspective shift."
-                </p>
-              </div>
-
-              <div className="rounded-2xl border border-border bg-surface/80 p-6 flex flex-col items-center text-center">
-                <span className="text-4xl mb-3">⛵</span>
-                <h4 className="font-serif text-lg font-semibold text-foreground">The Ship on Bottom Grounds</h4>
-                <span className="text-[11px] font-mono text-primary uppercase tracking-wider mt-1">Voyage & Transition</span>
-                <p className="text-xs text-foreground/70 mt-2 leading-relaxed">
-                  "Gentle sailing patterns on the base ground layer suggest a long-awaited journey or a positive transition in domestic life."
-                </p>
-              </div>
-
-              <div className="rounded-2xl border border-border bg-surface/80 p-6 flex flex-col items-center text-center">
-                <span className="text-4xl mb-3">💍</span>
-                <h4 className="font-serif text-lg font-semibold text-foreground">The Golden Ring</h4>
-                <span className="text-[11px] font-mono text-accent uppercase tracking-wider mt-1">Sacred Bond & Honor</span>
-                <p className="text-xs text-foreground/70 mt-2 leading-relaxed">
-                  "A circular ring on the cup's interior wall points toward a loyal partnership, deep alliance, or an auspicious new contract."
-                </p>
-              </div>
             </div>
           </div>
         </section>
