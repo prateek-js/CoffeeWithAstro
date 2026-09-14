@@ -1,125 +1,176 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+
+import type { SubscriptionPlan } from "@/types/subscription";
 
 /**
- * Shared Free/Premium plan comparison, rendered by both `/pricing`
- * (public marketing page) and `/dashboard/upgrade` (shown to a signed-in
- * free user who hit a subscription gate — plan.md Task 21).
+ * Admin-configurable subscription-plan cards (Task D), rendered by both
+ * `/pricing` (public marketing page) and `/dashboard/upgrade` (shown to a
+ * signed-in free user who hit a subscription gate — plan.md Task 21).
  *
- * The "Upgrade" CTA is a deliberate placeholder: there is no payment
- * gateway integration yet (that's out of scope for this task per
- * plan.md), so clicking it just flips the button to a "Coming soon"
- * label instead of performing any real upgrade action.
+ * Replaces the old static FREE/PREMIUM comparison with the real plan
+ * catalog fetched from `GET /api/subscription/plans` (active plans only,
+ * admin-managed via `/admin/subscription-plans`). Subscribing calls
+ * `POST /api/payments/initiate` with `kind: "subscription_plan"` and
+ * navigates to the returned `redirect_url` — Task C's existing
+ * `/checkout/[id]` polling page handles the rest unchanged.
  */
 
-interface PlanFeature {
-  label: string;
-  free: boolean;
-  premium: boolean;
-}
-
-const FEATURES: PlanFeature[] = [
-  { label: "Up to 5 kundlis", free: true, premium: true },
-  { label: "Unlimited kundlis", free: false, premium: true },
-  { label: "Birth chart, dasha timeline & KP table", free: true, premium: true },
-  { label: "Standard prediction rules", free: true, premium: true },
-  { label: "Premium admin-curated rules", free: false, premium: true },
-  { label: "AI assistant access", free: false, premium: true },
-];
+const CADENCE_LABELS: Record<SubscriptionPlan["cadence"], string> = {
+  MONTHLY: "/ month",
+  QUARTERLY: "/ 3 months",
+  YEARLY: "/ year",
+};
 
 export function PricingCards() {
+  const router = useRouter();
+  const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [discountCode, setDiscountCode] = useState("");
+  const [subscribingSlug, setSubscribingSlug] = useState<string | null>(null);
+  const [subscribeError, setSubscribeError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      try {
+        const response = await fetch("/api/subscription/plans");
+        if (!response.ok) {
+          if (!cancelled) setLoadError("Failed to load plans.");
+          return;
+        }
+        const data = (await response.json()) as SubscriptionPlan[];
+        if (!cancelled) setPlans(data);
+      } catch {
+        if (!cancelled) setLoadError("Failed to load plans.");
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function handleSubscribe(slug: string) {
+    setSubscribeError(null);
+    setSubscribingSlug(slug);
+
+    try {
+      const trimmedCode = discountCode.trim();
+      const response = await fetch("/api/payments/initiate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "subscription_plan",
+          reference_id: slug,
+          ...(trimmedCode ? { discount_code: trimmedCode } : {}),
+        }),
+      });
+
+      if (response.status === 401) {
+        router.push("/signin");
+        return;
+      }
+
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        setSubscribeError(
+          (data && typeof data.message === "string" && data.message) ||
+            "Failed to start checkout. Please try again.",
+        );
+        setSubscribingSlug(null);
+        return;
+      }
+
+      router.push(data.redirect_url as string);
+    } catch {
+      setSubscribeError("Failed to start checkout. Please try again.");
+      setSubscribingSlug(null);
+    }
+  }
+
+  if (isLoading) {
+    return <p className="text-sm text-foreground/60">Loading plans...</p>;
+  }
+
+  if (loadError) {
+    return <p className="text-sm text-red-600">{loadError}</p>;
+  }
+
+  if (plans.length === 0) {
+    return <p className="text-sm text-foreground/60">No plans are available right now.</p>;
+  }
+
   return (
-    <div className="grid gap-6 sm:grid-cols-2">
-      <PlanCard
-        tier="FREE"
-        name="Free"
-        price="₹0"
-        cadence="forever"
-        description="Get started with the essentials."
-      />
-      <PlanCard
-        tier="PREMIUM"
-        name="Premium"
-        price="₹499"
-        cadence="/ month"
-        description="Unlock everything CoffeeWithAstro offers."
-        highlighted
-      />
+    <div className="flex flex-col gap-6">
+      <label className="flex max-w-xs flex-col gap-1 text-sm font-medium" htmlFor="discount-code">
+        Discount code (optional)
+        <input
+          id="discount-code"
+          data-testid="discount-code-field"
+          type="text"
+          value={discountCode}
+          onChange={(event) => setDiscountCode(event.target.value)}
+          className="rounded border border-black/15 px-3 py-2 dark:border-white/20"
+        />
+      </label>
+
+      {subscribeError && <p className="text-sm text-red-600">{subscribeError}</p>}
+
+      <div className="grid gap-6 sm:grid-cols-3" data-testid="plans-grid">
+        {plans.map((plan) => (
+          <PlanCard
+            key={plan.slug}
+            plan={plan}
+            isSubscribing={subscribingSlug === plan.slug}
+            onSubscribe={() => handleSubscribe(plan.slug)}
+          />
+        ))}
+      </div>
     </div>
   );
 }
 
 interface PlanCardProps {
-  tier: "FREE" | "PREMIUM";
-  name: string;
-  price: string;
-  cadence: string;
-  description: string;
-  highlighted?: boolean;
+  plan: SubscriptionPlan;
+  isSubscribing: boolean;
+  onSubscribe: () => void;
 }
 
-function PlanCard({
-  tier,
-  name,
-  price,
-  cadence,
-  description,
-  highlighted,
-}: PlanCardProps) {
-  const [upgradeClicked, setUpgradeClicked] = useState(false);
-
+function PlanCard({ plan, isSubscribing, onSubscribe }: PlanCardProps) {
   return (
     <div
-      className={`flex flex-col gap-4 rounded-lg border p-6 ${
-        highlighted
-          ? "border-foreground"
-          : "border-black/10 dark:border-white/15"
-      }`}
+      className="flex flex-col gap-4 rounded-lg border border-black/10 p-6 dark:border-white/15"
+      data-testid={`plan-card-${plan.slug}`}
     >
       <div>
-        <h3 className="text-xl font-semibold">{name}</h3>
-        <p className="text-sm text-foreground/70">{description}</p>
+        <h3 className="text-xl font-semibold">{plan.name}</h3>
       </div>
 
       <p className="text-3xl font-bold">
-        {price}{" "}
+        ₹{plan.price_in_rupees}{" "}
         <span className="text-sm font-normal text-foreground/60">
-          {cadence}
+          {CADENCE_LABELS[plan.cadence]}
         </span>
       </p>
 
-      <ul className="flex flex-col gap-2 text-sm">
-        {FEATURES.map((feature) => {
-          const included = tier === "FREE" ? feature.free : feature.premium;
-          return (
-            <li
-              key={feature.label}
-              className={`flex items-center gap-2 ${
-                included ? "" : "text-foreground/40 line-through"
-              }`}
-            >
-              <span aria-hidden="true">{included ? "✓" : "✕"}</span>
-              {feature.label}
-            </li>
-          );
-        })}
-      </ul>
-
-      {tier === "PREMIUM" ? (
-        <button
-          type="button"
-          onClick={() => setUpgradeClicked(true)}
-          disabled={upgradeClicked}
-          className="mt-auto rounded bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-60"
-        >
-          {upgradeClicked ? "Coming soon" : "Upgrade"}
-        </button>
-      ) : (
-        <span className="mt-auto rounded border border-black/15 px-4 py-2 text-center text-sm font-medium text-foreground/60 dark:border-white/20">
-          No payment required
-        </span>
-      )}
+      <button
+        type="button"
+        onClick={onSubscribe}
+        disabled={isSubscribing}
+        data-testid={`subscribe-button-${plan.slug}`}
+        className="mt-auto rounded bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-60"
+      >
+        {isSubscribing ? "Redirecting..." : "Subscribe"}
+      </button>
     </div>
   );
 }

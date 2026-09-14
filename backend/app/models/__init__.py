@@ -8,15 +8,21 @@ creating tables or running Alembic migrations.
 from app.models.category import Category  # noqa: F401
 from app.models.chart_cache import ChartCache  # noqa: F401
 from app.models.condition_type import ConditionType  # noqa: F401
+from app.models.discount_code import DiscountCode  # noqa: F401
 from app.models.kundli import Kundli  # noqa: F401
+from app.models.payment import Payment  # noqa: F401
 from app.models.rule import Rule  # noqa: F401
 from app.models.subscription import Subscription  # noqa: F401
+from app.models.subscription_plan import SubscriptionPlan  # noqa: F401
 
 __all__ = [
     "Category",
     "ChartCache",
     "ConditionType",
+    "DiscountCode",
     "Kundli",
+    "Payment",
     "Rule",
     "Subscription",
+    "SubscriptionPlan",
 ]

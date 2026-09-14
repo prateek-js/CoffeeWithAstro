@@ -291,9 +291,72 @@ model Payment {
   resolvesAt       DateTime
   createdAt        DateTime      @default(now())
   completedAt      DateTime?
+  discountCodeId   String?
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  discountCode DiscountCode? @relation(fields: [discountCodeId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@map("payments")
+}
+
+// ---------------------------------------------------------------------------
+// Subscription Plan (Task D)
+// Admin-configurable catalog of subscription plans (monthly/quarterly/
+// yearly), priced in whole rupees. Read publicly via `GET /subscription/
+// plans` (active only); written by the backend admin routers. Purchased via
+// the same `payments.initiate_payment("subscription_plan", slug)` contract
+// Task C built for `credit_pack` — this model exists on the frontend purely
+// so its migration history stays in sync with the backend's table, mirroring
+// the `Payment` model's existing convention above.
+// ---------------------------------------------------------------------------
+
+enum PlanCadence {
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+model SubscriptionPlan {
+  id             String      @id @default(cuid())
+  slug           String      @unique
+  name           String
+  cadence        PlanCadence
+  durationDays   Int
+  priceInRupees  Int
+  active         Boolean     @default(true)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  @@map("subscription_plans")
+}
+
+// ---------------------------------------------------------------------------
+// Discount Code (Task D)
+// Admin-configurable, universal (kind-agnostic) discount codes applied at
+// `payments.initiate_payment` time. `maxRedemptions` is nullable (= no cap);
+// `redeemedCount` increments only when the associated payment resolves to
+// SUCCEEDED (see `backend/app/services/discount_service.redeem`).
+// ---------------------------------------------------------------------------
+
+enum DiscountType {
+  PERCENT
+  FIXED_AMOUNT
+}
+
+model DiscountCode {
+  id             String       @id @default(cuid())
+  code           String       @unique
+  discountType   DiscountType
+  discountValue  Int
+  maxRedemptions Int?
+  redeemedCount  Int          @default(0)
+  active         Boolean      @default(true)
+  expiresAt      DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  payments Payment[]
+
+  @@map("discount_codes")
 }

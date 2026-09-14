@@ -34,6 +34,26 @@ model, the router's request/response contract, and every caller of
     the registry pattern against real domain logic. The existing
     `POST /subscription/purchase-pack` endpoint is deliberately left
     untouched; wiring the frontend to this new flow is Task E's job.
+
+  - "subscription_plan" (Task D) is the second registered kind.
+    `validate_and_price` is DB-backed (an admin-configurable
+    `SubscriptionPlan` row, not a static in-memory list like
+    `credit_pack`), which is why `PaymentKindHandler.validate_and_price`
+    takes `db` — `credit_pack`'s handler was widened to the same async
+    signature for a single uniform registry contract, even though it
+    still ignores `db`. `apply_effect` extends the caller's
+    `Subscription.expires_at` if still in the future, or resets it to
+    `now + duration_days` if lapsed/absent (see
+    `_subscription_plan_apply_effect`).
+
+  - Discount codes (Task D) are a cross-cutting concern, not a per-kind
+    one — decision: any registered `kind` can be paid for with a
+    universal `DiscountCode`. `initiate_payment` validates + prices the
+    discount generically (via `app.services.discount_service`) after the
+    handler's own price, and `resolve_if_due` redeems it (increments
+    `redeemed_count`) exactly once, at the same PENDING -> SUCCEEDED
+    transition `apply_effect` fires at — inheriting that transition's
+    existing exactly-once guarantee rather than needing a separate one.
 """
 from __future__ import annotations
 
@@ -47,8 +67,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai_quota_config import get_credit_pack, pack_total_credits
 from app.models.payment import Payment
+from app.models.subscription import Subscription
 from app.payment_config import get_provider, get_simulation_delay_seconds
-from app.services import subscription_service
+from app.services import discount_service, subscription_plan_service, subscription_service
 
 STATUS_PENDING = "PENDING"
 STATUS_SUCCEEDED = "SUCCEEDED"
@@ -74,11 +95,11 @@ class PaymentKindHandler:
     inside `get_payment_status` at the PENDING -> SUCCEEDED transition.
     """
 
-    validate_and_price: Callable[[str], int]
+    validate_and_price: Callable[[AsyncSession, str], Awaitable[int]]
     apply_effect: Callable[[AsyncSession, Payment], Awaitable[None]]
 
 
-def _credit_pack_validate_and_price(reference_id: str) -> int:
+async def _credit_pack_validate_and_price(db: AsyncSession, reference_id: str) -> int:
     pack = get_credit_pack(reference_id)
     if pack is None:
         raise UnknownReferenceError(reference_id)
@@ -101,10 +122,55 @@ async def _credit_pack_apply_effect(db: AsyncSession, payment: Payment) -> None:
     subscription.token_balance += pack_total_credits(pack)
 
 
+async def _subscription_plan_validate_and_price(db: AsyncSession, reference_id: str) -> int:
+    plan = await subscription_plan_service.get_plan_by_slug(db, reference_id, only_active=True)
+    if plan is None:
+        raise UnknownReferenceError(reference_id)
+    return plan.price_in_rupees
+
+
+async def _subscription_plan_apply_effect(db: AsyncSession, payment: Payment) -> None:
+    # `only_active=False`: a plan deactivated between initiate and
+    # resolution must still be honoured for the payment already in flight.
+    plan = await subscription_plan_service.get_plan_by_slug(
+        db, payment.reference_id, only_active=False
+    )
+    if plan is None:
+        return
+
+    subscription = await subscription_service.get_subscription(
+        db, payment.user_id, for_update=True
+    )
+    now = datetime.now(timezone.utc)
+    if subscription is None:
+        subscription = Subscription(
+            id=str(uuid.uuid4()),
+            user_id=payment.user_id,
+            tier="PREMIUM",
+            token_balance=0,
+            free_questions_used=0,
+            expires_at=now + timedelta(days=plan.duration_days),
+        )
+        db.add(subscription)
+        return
+
+    base = subscription.expires_at
+    if base is not None and base.tzinfo is None:
+        base = base.replace(tzinfo=timezone.utc)
+    if base is None or base < now:
+        base = now
+    subscription.tier = "PREMIUM"
+    subscription.expires_at = base + timedelta(days=plan.duration_days)
+
+
 KIND_HANDLERS: Dict[str, PaymentKindHandler] = {
     "credit_pack": PaymentKindHandler(
         validate_and_price=_credit_pack_validate_and_price,
         apply_effect=_credit_pack_apply_effect,
+    ),
+    "subscription_plan": PaymentKindHandler(
+        validate_and_price=_subscription_plan_validate_and_price,
+        apply_effect=_subscription_plan_apply_effect,
     ),
 }
 
@@ -123,6 +189,7 @@ async def initiate_payment(
     kind: str,
     reference_id: str,
     simulate_outcome: str,
+    discount_code: Optional[str] = None,
 ) -> Payment:
     """
     Create a new PENDING Payment row for `kind`/`reference_id`.
@@ -130,9 +197,21 @@ async def initiate_payment(
     Raises `UnknownKindError` / `UnknownReferenceError` for invalid input
     (callers map these to 422). The price is always computed here from
     the registered handler — never taken from caller input.
+
+    `discount_code`, if given, is validated and applied generically here
+    (any `kind` accepts any active, universal `DiscountCode` — decision
+    #3) via `app.services.discount_service`; an invalid code raises
+    `InvalidDiscountCodeError` (callers map this to 422 too) before the
+    `Payment` row is written.
     """
     handler = _get_handler(kind)
-    amount_in_rupees = handler.validate_and_price(reference_id)
+    amount_in_rupees = await handler.validate_and_price(db, reference_id)
+
+    discount_code_id: Optional[str] = None
+    if discount_code is not None:
+        discount = await discount_service.validate_discount_code(db, discount_code)
+        discount_code_id = discount.id
+        amount_in_rupees = discount_service.apply_discount(amount_in_rupees, discount)
 
     now = datetime.now(timezone.utc)
     payment = Payment(
@@ -145,6 +224,7 @@ async def initiate_payment(
         provider=get_provider(),
         simulated_outcome=simulate_outcome,
         resolves_at=now + timedelta(seconds=get_simulation_delay_seconds()),
+        discount_code_id=discount_code_id,
     )
     db.add(payment)
     await db.commit()
@@ -213,6 +293,7 @@ async def resolve_if_due(db: AsyncSession, payment: Payment) -> Payment:
         handler = KIND_HANDLERS.get(payment.kind)
         if handler is not None:
             await handler.apply_effect(db, payment)
+        await discount_service.redeem(db, payment.discount_code_id)
         payment.status = STATUS_SUCCEEDED
 
     payment.completed_at = now

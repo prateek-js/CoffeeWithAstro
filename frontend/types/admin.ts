@@ -43,3 +43,22 @@ export interface AdminUserSummary {
   role: "USER" | "ADMIN";
   tier: "FREE" | "PREMIUM";
 }
+
+/**
+ * Row shape for the admin discount-code table (Task D), as returned by
+ * `GET /api/admin/discount-codes`. Mirrors
+ * `backend/app/schemas/discount_code.py::DiscountCodeResponse` field-for-field
+ * (plain snake_case, no aliasing).
+ */
+export interface AdminDiscountCode {
+  id: string;
+  code: string;
+  discount_type: "PERCENT" | "FIXED_AMOUNT";
+  discount_value: number;
+  max_redemptions: number | null;
+  redeemed_count: number;
+  active: boolean;
+  expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+}

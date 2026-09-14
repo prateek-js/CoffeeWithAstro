@@ -33,6 +33,7 @@ interface InitiatePaymentRequestBody {
   kind?: unknown;
   reference_id?: unknown;
   simulate_outcome?: unknown;
+  discount_code?: unknown;
 }
 
 export async function POST(request: NextRequest) {
@@ -60,6 +61,11 @@ export async function POST(request: NextRequest) {
   }
   const simulateOutcome = body.simulate_outcome === "fail" ? "fail" : "succeed";
 
+  const discountCode =
+    typeof body.discount_code === "string" && body.discount_code.length > 0
+      ? body.discount_code
+      : undefined;
+
   let upstreamResponse: Response;
   try {
     upstreamResponse = await fetch(`${API_BASE_URL}/payments/initiate`, {
@@ -72,6 +78,7 @@ export async function POST(request: NextRequest) {
         kind: body.kind,
         reference_id: body.reference_id,
         simulate_outcome: simulateOutcome,
+        ...(discountCode ? { discount_code: discountCode } : {}),
       }),
     });
   } catch {

@@ -33,6 +33,7 @@ class InitiatePaymentRequest(BaseModel):
     kind: str = Field(..., min_length=1)
     reference_id: str = Field(..., min_length=1)
     simulate_outcome: Literal["succeed", "fail"] = "succeed"
+    discount_code: Optional[str] = Field(default=None, min_length=1)
 
 
 class InitiatePaymentResponse(BaseModel):
@@ -44,6 +45,7 @@ class InitiatePaymentResponse(BaseModel):
     reference_id: str
     amount_in_rupees: int
     redirect_url: str
+    discount_code: Optional[str] = None
 
 
 class PaymentStatusResponse(BaseModel):

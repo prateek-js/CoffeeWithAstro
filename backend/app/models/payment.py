@@ -17,6 +17,7 @@ Mirrors the Prisma Payment model:
   - resolvesAt        DateTime                                    → "resolvesAt"
   - createdAt         DateTime      @default(now())               → "createdAt"
   - completedAt       DateTime?                                   → "completedAt"
+  - discountCodeId    String?                                     → "discountCodeId" (FK)
 
 Table name: "payments"  (@@map("payments") in Prisma)
 """
@@ -64,4 +65,10 @@ class Payment(Base):
     )
     completed_at: Mapped[Optional[datetime]] = mapped_column(
         "completedAt", DateTime(timezone=True), nullable=True
+    )
+    discount_code_id: Mapped[Optional[str]] = mapped_column(
+        "discountCodeId",
+        String,
+        ForeignKey("discount_codes.id", ondelete="SET NULL"),
+        nullable=True,
     )

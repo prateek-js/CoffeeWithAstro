@@ -15,12 +15,14 @@ from app.routers.coffee_reading import router as coffee_reading_router
 from app.routers.chart import router as chart_router
 from app.routers.condition_types import router as condition_types_router
 from app.routers.daily_brew import router as daily_brew_router
+from app.routers.discount_codes import router as discount_codes_router
 from app.routers.dream import router as dream_router
 from app.routers.evaluate import router as evaluate_router
 from app.routers.payments import router as payments_router
 from app.routers.prediction import router as prediction_router
 from app.routers.rules import router as rules_router
 from app.routers.subscription import router as subscription_router
+from app.routers.subscription_plans import router as subscription_plans_router
 from app.routers.synastry import router as synastry_router
 
 logger = logging.getLogger(__name__)
@@ -105,6 +107,8 @@ def create_app() -> FastAPI:
     app.include_router(coffee_reading_router)
     app.include_router(dream_router)
     app.include_router(payments_router)
+    app.include_router(subscription_plans_router)
+    app.include_router(discount_codes_router)
 
     return app
 

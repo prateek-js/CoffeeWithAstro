@@ -30,6 +30,7 @@ from app.schemas.payments import (
     PaymentStatusResponse,
 )
 from app.services import payment_service
+from app.services.discount_service import InvalidDiscountCodeError, normalize_code
 from app.services.payment_service import UnknownKindError, UnknownReferenceError
 
 router = APIRouter(tags=["payments"])
@@ -54,6 +55,7 @@ async def initiate_payment(
             kind=request.kind,
             reference_id=request.reference_id,
             simulate_outcome=request.simulate_outcome,
+            discount_code=request.discount_code,
         )
     except UnknownKindError:
         raise HTTPException(
@@ -74,6 +76,15 @@ async def initiate_payment(
                 ),
             },
         )
+    except InvalidDiscountCodeError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "invalid_discount_code",
+                "reason": exc.reason,
+                "message": f"Discount code {exc.code!r} is not valid: {exc.reason}.",
+            },
+        )
 
     return InitiatePaymentResponse(
         payment_id=payment.id,
@@ -82,6 +93,9 @@ async def initiate_payment(
         reference_id=payment.reference_id,
         amount_in_rupees=payment.amount_in_rupees,
         redirect_url=f"/checkout/{payment.id}",
+        discount_code=normalize_code(request.discount_code)
+        if request.discount_code
+        else None,
     )
 
 

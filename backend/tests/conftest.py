@@ -53,13 +53,20 @@ def make_kundli(
 
 
 class FakeResult:
-    """Result of ``db.execute``: only ``scalar_one_or_none`` is modeled."""
+    """Result of ``db.execute``: models ``scalar_one_or_none`` and the
+    ``scalars().all()`` chain used by list-returning queries."""
 
     def __init__(self, value):
         self._value = value
 
     def scalar_one_or_none(self):
         return self._value
+
+    def scalars(self):
+        return self
+
+    def all(self):
+        return list(self._value) if self._value is not None else []
 
 
 class FakeDB:

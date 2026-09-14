@@ -116,6 +116,57 @@ describe("POST /api/payments/initiate", () => {
     });
   });
 
+  it("forwards discount_code when present in the request body", async () => {
+    await POST(
+      postRequest({
+        kind: "subscription_plan",
+        reference_id: "monthly",
+        discount_code: "WELCOME10",
+      }),
+    );
+
+    const [, options] = mockedFetch.mock.calls[0];
+    expect(JSON.parse(options.body)).toEqual({
+      kind: "subscription_plan",
+      reference_id: "monthly",
+      simulate_outcome: "succeed",
+      discount_code: "WELCOME10",
+    });
+  });
+
+  it("omits discount_code from the forwarded body when absent", async () => {
+    await POST(postRequest({ kind: "credit_pack", reference_id: "pack-500" }));
+
+    const [, options] = mockedFetch.mock.calls[0];
+    expect(JSON.parse(options.body)).not.toHaveProperty("discount_code");
+  });
+
+  it("passes through the upstream 422 invalid_discount_code response verbatim", async () => {
+    mockedFetch.mockResolvedValue({
+      status: 422,
+      json: async () => ({
+        detail: {
+          error: "invalid_discount_code",
+          reason: "expired",
+          message: "This discount code has expired.",
+        },
+      }),
+    });
+
+    const response = await POST(
+      postRequest({
+        kind: "subscription_plan",
+        reference_id: "monthly",
+        discount_code: "EXPIRED10",
+      }),
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(422);
+    expect(body.detail.error).toBe("invalid_discount_code");
+    expect(body.detail.reason).toBe("expired");
+  });
+
   it("returns 422 when kind is missing or not a string", async () => {
     const response = await POST(postRequest({ reference_id: "pack-500" }));
     expect(response.status).toBe(422);
