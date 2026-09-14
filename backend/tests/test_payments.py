@@ -1,0 +1,284 @@
+"""
+Tests for the payment gateway simulation (Task C):
+app.services.payment_service and the /payments/* router endpoints.
+
+Follows conftest.py's shared fixture conventions (FakeDB,
+override_app_with_db, make_test_client, make_authenticated_user).
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from unittest.mock import MagicMock
+
+import pytest
+
+from app.ai_quota_config import get_credit_pack, pack_total_credits
+from app.models.payment import Payment
+from app.models.subscription import Subscription
+from app.services import payment_service
+from tests.conftest import (
+    FakeDB,
+    clear_app_overrides,
+    make_authenticated_user,
+    make_test_client,
+    override_app_with_db,
+)
+
+
+def _make_payment(
+    *,
+    payment_id: str = "pay-1",
+    user_id: str = "test-user-id",
+    kind: str = "credit_pack",
+    reference_id: str = "pack-500",
+    amount_in_rupees: int = 1000,
+    status: str = "PENDING",
+    simulated_outcome: str = "succeed",
+    resolves_at: datetime | None = None,
+) -> Payment:
+    return Payment(
+        id=payment_id,
+        user_id=user_id,
+        kind=kind,
+        reference_id=reference_id,
+        amount_in_rupees=amount_in_rupees,
+        status=status,
+        provider="simulated",
+        simulated_outcome=simulated_outcome,
+        resolves_at=resolves_at or (datetime.now(timezone.utc) + timedelta(minutes=5)),
+        created_at=datetime.now(timezone.utc),
+        completed_at=None,
+    )
+
+
+def _make_subscription(*, user_id: str = "test-user-id", token_balance: int = 0) -> Subscription:
+    return Subscription(
+        id=f"sub-{user_id}",
+        user_id=user_id,
+        tier="FREE",
+        token_balance=token_balance,
+        free_questions_used=0,
+        started_at=datetime.now(timezone.utc),
+        expires_at=None,
+    )
+
+
+# ---------------------------------------------------------------------------
+# payment_service.initiate_payment
+# ---------------------------------------------------------------------------
+
+class TestInitiatePayment:
+    @pytest.mark.asyncio
+    async def test_unknown_kind_raises(self):
+        db = FakeDB([None])
+        with pytest.raises(payment_service.UnknownKindError):
+            await payment_service.initiate_payment(
+                db,
+                user_id="user-1",
+                kind="not-a-kind",
+                reference_id="whatever",
+                simulate_outcome="succeed",
+            )
+
+    @pytest.mark.asyncio
+    async def test_unknown_reference_raises(self):
+        db = FakeDB([None])
+        with pytest.raises(payment_service.UnknownReferenceError):
+            await payment_service.initiate_payment(
+                db,
+                user_id="user-1",
+                kind="credit_pack",
+                reference_id="not-a-pack",
+                simulate_outcome="succeed",
+            )
+
+    @pytest.mark.asyncio
+    async def test_computes_price_from_pack_catalog_and_stays_pending(self):
+        db = FakeDB([None])
+        pack = get_credit_pack("pack-1000")
+        assert pack is not None
+
+        payment = await payment_service.initiate_payment(
+            db,
+            user_id="user-1",
+            kind="credit_pack",
+            reference_id="pack-1000",
+            simulate_outcome="succeed",
+        )
+
+        assert payment.amount_in_rupees == pack.price_in_rupees
+        assert payment.status == payment_service.STATUS_PENDING
+        assert payment.resolves_at > datetime.now(timezone.utc)
+
+
+# ---------------------------------------------------------------------------
+# payment_service.resolve_if_due
+# ---------------------------------------------------------------------------
+
+class TestResolveIfDue:
+    @pytest.mark.asyncio
+    async def test_not_yet_due_stays_pending(self):
+        payment = _make_payment(resolves_at=datetime.now(timezone.utc) + timedelta(minutes=5))
+        db = FakeDB([None])
+
+        resolved = await payment_service.resolve_if_due(db, payment)
+
+        assert resolved.status == payment_service.STATUS_PENDING
+        assert resolved.completed_at is None
+
+    @pytest.mark.asyncio
+    async def test_due_succeeds_and_credits_pack_exactly_once(self):
+        subscription = _make_subscription(token_balance=50)
+        payment = _make_payment(
+            resolves_at=datetime.now(timezone.utc) - timedelta(seconds=1),
+            reference_id="pack-500",
+        )
+        db = FakeDB([subscription])
+
+        resolved = await payment_service.resolve_if_due(db, payment)
+
+        pack = get_credit_pack("pack-500")
+        assert resolved.status == payment_service.STATUS_SUCCEEDED
+        assert resolved.completed_at is not None
+        assert subscription.token_balance == 50 + pack_total_credits(pack)
+
+        # A second resolution attempt on an already-SUCCEEDED payment must
+        # not re-apply the effect.
+        again = await payment_service.resolve_if_due(db, resolved)
+        assert again.status == payment_service.STATUS_SUCCEEDED
+        assert subscription.token_balance == 50 + pack_total_credits(pack)
+
+    @pytest.mark.asyncio
+    async def test_due_with_fail_outcome_does_not_apply_effect(self):
+        subscription = _make_subscription(token_balance=50)
+        payment = _make_payment(
+            resolves_at=datetime.now(timezone.utc) - timedelta(seconds=1),
+            simulated_outcome="fail",
+        )
+        db = FakeDB([subscription])
+
+        resolved = await payment_service.resolve_if_due(db, payment)
+
+        assert resolved.status == payment_service.STATUS_FAILED
+        assert resolved.completed_at is not None
+        assert subscription.token_balance == 50
+
+
+# ---------------------------------------------------------------------------
+# POST /payments/initiate
+# ---------------------------------------------------------------------------
+
+class TestInitiateEndpoint:
+    def test_unknown_kind_returns_422(self):
+        app = _app()
+        db = override_app_with_db(app, FakeDB([None]), user=make_authenticated_user())
+        try:
+            response = make_test_client().post(
+                "/payments/initiate",
+                json={"kind": "not-a-kind", "reference_id": "x"},
+            )
+        finally:
+            clear_app_overrides(app)
+
+        assert response.status_code == 422
+        assert response.json()["detail"]["error"] == "unknown_kind"
+
+    def test_unknown_pack_returns_422(self):
+        app = _app()
+        override_app_with_db(app, FakeDB([None]), user=make_authenticated_user())
+        try:
+            response = make_test_client().post(
+                "/payments/initiate",
+                json={"kind": "credit_pack", "reference_id": "not-a-pack"},
+            )
+        finally:
+            clear_app_overrides(app)
+
+        assert response.status_code == 422
+        assert response.json()["detail"]["error"] == "unknown_reference"
+
+    def test_success_returns_pending_with_redirect_url(self):
+        app = _app()
+        override_app_with_db(app, FakeDB([None]), user=make_authenticated_user())
+        try:
+            response = make_test_client().post(
+                "/payments/initiate",
+                json={"kind": "credit_pack", "reference_id": "pack-500"},
+            )
+        finally:
+            clear_app_overrides(app)
+
+        assert response.status_code == 200
+        body = response.json()
+        pack = get_credit_pack("pack-500")
+        assert body["status"] == "PENDING"
+        assert body["kind"] == "credit_pack"
+        assert body["reference_id"] == "pack-500"
+        assert body["amount_in_rupees"] == pack.price_in_rupees
+        assert body["redirect_url"] == f"/checkout/{body['payment_id']}"
+
+
+# ---------------------------------------------------------------------------
+# GET /payments/{id}/status
+# ---------------------------------------------------------------------------
+
+class TestStatusEndpoint:
+    def test_missing_payment_returns_404(self):
+        app = _app()
+        override_app_with_db(app, FakeDB([None]), user=make_authenticated_user())
+        try:
+            response = make_test_client().get("/payments/does-not-exist/status")
+        finally:
+            clear_app_overrides(app)
+
+        assert response.status_code == 404
+
+    def test_other_users_payment_returns_404(self):
+        app = _app()
+        payment = _make_payment(user_id="someone-else")
+        override_app_with_db(app, FakeDB([payment]), user=make_authenticated_user())
+        try:
+            response = make_test_client().get(f"/payments/{payment.id}/status")
+        finally:
+            clear_app_overrides(app)
+
+        assert response.status_code == 404
+
+    def test_pending_before_due_stays_pending(self):
+        app = _app()
+        payment = _make_payment(resolves_at=datetime.now(timezone.utc) + timedelta(minutes=5))
+        override_app_with_db(app, FakeDB([payment]), user=make_authenticated_user())
+        try:
+            response = make_test_client().get(f"/payments/{payment.id}/status")
+        finally:
+            clear_app_overrides(app)
+
+        assert response.status_code == 200
+        assert response.json()["status"] == "PENDING"
+
+    def test_due_payment_resolves_to_succeeded_and_credits_pack(self):
+        app = _app()
+        subscription = _make_subscription(token_balance=0)
+        payment = _make_payment(
+            resolves_at=datetime.now(timezone.utc) - timedelta(seconds=1),
+            reference_id="pack-500",
+        )
+        # Sequence: unlocked lookup, locked lookup, subscription lookup.
+        db = FakeDB([payment, payment, subscription])
+        override_app_with_db(app, db, user=make_authenticated_user())
+        try:
+            response = make_test_client().get(f"/payments/{payment.id}/status")
+        finally:
+            clear_app_overrides(app)
+
+        assert response.status_code == 200
+        body = response.json()
+        pack = get_credit_pack("pack-500")
+        assert body["status"] == "SUCCEEDED"
+        assert subscription.token_balance == pack_total_credits(pack)
+
+
+def _app():
+    from app.main import app
+
+    return app

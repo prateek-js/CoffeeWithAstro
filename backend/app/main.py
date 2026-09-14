@@ -17,6 +17,7 @@ from app.routers.condition_types import router as condition_types_router
 from app.routers.daily_brew import router as daily_brew_router
 from app.routers.dream import router as dream_router
 from app.routers.evaluate import router as evaluate_router
+from app.routers.payments import router as payments_router
 from app.routers.prediction import router as prediction_router
 from app.routers.rules import router as rules_router
 from app.routers.subscription import router as subscription_router
@@ -103,6 +104,7 @@ def create_app() -> FastAPI:
     app.include_router(prediction_router)
     app.include_router(coffee_reading_router)
     app.include_router(dream_router)
+    app.include_router(payments_router)
 
     return app
 

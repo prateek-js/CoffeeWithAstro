@@ -46,6 +46,7 @@ model User {
   rules        Rule[]
   subscription Subscription?
   refreshTokens RefreshToken[]
+  payments     Payment[]
 
   @@map("users")
 }
@@ -260,4 +261,39 @@ model AdminLoginFailure {
   lockedUntil DateTime?
 
   @@map("admin_login_failures")
+}
+
+// ---------------------------------------------------------------------------
+// Payment (payment gateway simulation)
+// Generic, kind-agnostic payment record written directly by the FastAPI
+// backend (`backend/app/models/payment.py`, `backend/app/services/
+// payment_service.py`) — this Prisma model exists so the frontend's Payment
+// type/migration history stays in sync with that table; the frontend never
+// creates or resolves rows itself, it only proxies to the backend's
+// `/payments/initiate` and `/payments/{id}/status` endpoints.
+// ---------------------------------------------------------------------------
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+model Payment {
+  id               String        @id @default(cuid())
+  userId           String
+  kind             String
+  referenceId      String
+  amountInRupees   Int
+  status           PaymentStatus @default(PENDING)
+  provider         String        @default("simulated")
+  simulatedOutcome String        @default("succeed")
+  resolvesAt       DateTime
+  createdAt        DateTime      @default(now())
+  completedAt      DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("payments")
 }
