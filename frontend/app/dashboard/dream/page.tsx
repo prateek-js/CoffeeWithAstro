@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { DreamInterpreter } from "@/components/dream/DreamInterpreter";
 import { GlassCard } from "@/components/ui/GlassCard";
+import { SectionHeading } from "@/components/ui/SectionHeading";
 
 /**
  * Dream Interpreter page (TASK-010, Swapna Prasna): an async Server
@@ -21,7 +22,7 @@ export default async function DreamPage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
-        <h1 className="font-serif text-3xl font-medium tracking-tight">Dream Oracle</h1>
+        <SectionHeading title="Dream Oracle" />
         <p className="max-w-2xl text-sm text-foreground/70 leading-relaxed">
           Swapna Prasna reads a dream as an omen cast at the moment it
           occurred — the night&rsquo;s eight Yamas, counted from sunset, give

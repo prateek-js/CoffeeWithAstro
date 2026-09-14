@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import type { AdminUserSummary } from "@/types/admin";
+import { SectionHeading } from "@/components/ui/SectionHeading";
 
 /**
  * Admin user-management view (Task 24).
@@ -81,11 +82,10 @@ export default function AdminUsersPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Users</h1>
-      <p className="text-sm text-foreground/70">
-        Every registered user, their role, and their current subscription tier. Change a tier
-        with the dropdown in the last column.
-      </p>
+      <SectionHeading
+        title="Users"
+        subtitle="Every registered user, their role, and their current subscription tier. Change a tier with the dropdown in the last column."
+      />
 
       {isLoading && <p className="text-sm text-foreground/60">Loading...</p>}
       {error && <p className="text-sm text-red-600">{error}</p>}

@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { RunRulesForm } from "@/components/rules/RunRulesForm";
 import { prisma } from "@/lib/prisma";
+import { SectionHeading } from "@/components/ui/SectionHeading";
 
 interface RunRulesPageProps {
   params: Promise<{ id: string }>;
@@ -32,15 +33,17 @@ export default async function RunRulesPage({ params }: RunRulesPageProps) {
 
   return (
     <div className="flex flex-col gap-6 p-8">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Run rules for {kundli.name}</h1>
-        <Link
-          href={`/dashboard/kundlis/${kundli.id}`}
-          className="text-sm underline underline-offset-4"
-        >
-          Back to kundli
-        </Link>
-      </div>
+      <SectionHeading
+        title={`Run rules for ${kundli.name}`}
+        action={
+          <Link
+            href={`/dashboard/kundlis/${kundli.id}`}
+            className="text-sm underline underline-offset-4"
+          >
+            Back to kundli
+          </Link>
+        }
+      />
 
       <RunRulesForm kundliId={kundli.id} />
     </div>

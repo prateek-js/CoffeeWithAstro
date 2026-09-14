@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { KundliForm } from "@/components/kundli/KundliForm";
 import { prisma } from "@/lib/prisma";
+import { SectionHeading } from "@/components/ui/SectionHeading";
 
 interface EditKundliPageProps {
   params: Promise<{ id: string }>;
@@ -30,7 +31,7 @@ export default async function EditKundliPage({ params }: EditKundliPageProps) {
 
   return (
     <div className="flex flex-col gap-6 p-8">
-      <h1 className="text-2xl font-semibold">Edit {kundli.name}</h1>
+      <SectionHeading title={`Edit ${kundli.name}`} />
       <KundliForm
         mode="edit"
         kundliId={kundli.id}

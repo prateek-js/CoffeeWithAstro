@@ -6,7 +6,7 @@ export default function SignOutPage() {
     <div className="relative z-10 flex min-h-screen flex-col items-center justify-center p-8">
       <GlassCard className="flex w-full max-w-md flex-col items-center gap-8 sm:p-10 text-center">
         <div className="flex flex-col items-center gap-3">
-          <h1 className="font-serif text-3xl font-medium tracking-tight">Sign out</h1>
+          <h1 className="font-serif text-3xl font-semibold tracking-tight">Sign out</h1>
           <p className="text-sm text-foreground/70">
             Are you sure you want to log out of your cosmic dashboard?
           </p>

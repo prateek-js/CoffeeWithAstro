@@ -1,4 +1,5 @@
 import type { DeployTarget } from "@/lib/deployment-targets";
+import { SectionHeading } from "@/components/ui/SectionHeading";
 
 /**
  * Deployment Hub tab content (Task 41).
@@ -12,13 +13,10 @@ import type { DeployTarget } from "@/lib/deployment-targets";
 export default function DeploymentHub({ targets }: { targets: DeployTarget[] }) {
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Deployment Hub</h1>
-        <p className="mt-1 text-sm text-foreground/70">
-          Links and runbooks for the three deploy targets. This tab never triggers deploys and
-          stores no credentials.
-        </p>
-      </div>
+      <SectionHeading
+        title="Deployment Hub"
+        subtitle="Links and runbooks for the three deploy targets. This tab never triggers deploys and stores no credentials."
+      />
 
       <div className="grid gap-4 md:grid-cols-3">
         {targets.map((target) => (

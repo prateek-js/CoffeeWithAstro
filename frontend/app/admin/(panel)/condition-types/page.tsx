@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { ConditionTypeForm } from "@/components/admin/ConditionTypeForm";
+import { SectionHeading } from "@/components/ui/SectionHeading";
 import type { ConditionType } from "@/types/rule-builder";
 
 /**
@@ -55,19 +56,21 @@ export default function AdminConditionTypesPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Condition Types</h1>
-        {!showForm && (
-          <button
-            type="button"
-            onClick={() => setShowForm(true)}
-            data-testid="add-condition-type-button"
-            className="rounded bg-foreground px-4 py-2 text-sm font-medium text-background"
-          >
-            Add New
-          </button>
-        )}
-      </div>
+      <SectionHeading
+        title="Condition Types"
+        action={
+          !showForm && (
+            <button
+              type="button"
+              onClick={() => setShowForm(true)}
+              data-testid="add-condition-type-button"
+              className="rounded bg-foreground px-4 py-2 text-sm font-medium text-background"
+            >
+              Add New
+            </button>
+          )
+        }
+      />
 
       {showForm && (
         <ConditionTypeForm onCreated={handleCreated} onCancel={() => setShowForm(false)} />

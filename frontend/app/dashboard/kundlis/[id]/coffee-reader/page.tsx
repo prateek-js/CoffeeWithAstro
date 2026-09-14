@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { CoffeeReaderView } from "@/components/coffee/CoffeeReaderView";
 import { prisma } from "@/lib/prisma";
+import { SectionHeading } from "@/components/ui/SectionHeading";
 
 interface CoffeeReaderPageProps {
   params: Promise<{ id: string }>;
@@ -35,17 +36,17 @@ export default async function CoffeeReaderPage({
 
   return (
     <div className="flex flex-col gap-6 p-8">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">
-          Coffee Cup Reader — {kundli.name}
-        </h1>
-        <Link
-          href={`/dashboard/kundlis/${kundli.id}`}
-          className="text-sm underline underline-offset-4"
-        >
-          Back to kundli
-        </Link>
-      </div>
+      <SectionHeading
+        title={`Coffee Cup Reader — ${kundli.name}`}
+        action={
+          <Link
+            href={`/dashboard/kundlis/${kundli.id}`}
+            className="text-sm underline underline-offset-4"
+          >
+            Back to kundli
+          </Link>
+        }
+      />
 
       <CoffeeReaderView kundliId={kundli.id} />
     </div>

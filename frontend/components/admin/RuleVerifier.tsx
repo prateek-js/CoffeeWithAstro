@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import type { AdminKundliOption, VerifyRuleResult } from "@/types/admin-verify";
+import { SectionHeading } from "@/components/ui/SectionHeading";
 
 /**
  * Rule Verification tab client orchestrator (Task 41).
@@ -111,13 +112,10 @@ export default function RuleVerifier() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Rule Verification</h1>
-        <p className="mt-1 text-sm text-foreground/70">
-          Run a rule through the real evaluation pipeline against saved kundlis to sanity-check
-          it before relying on it.
-        </p>
-      </div>
+      <SectionHeading
+        title="Rule Verification"
+        subtitle="Run a rule through the real evaluation pipeline against saved kundlis to sanity-check it before relying on it."
+      />
 
       {isLoading && <p className="text-sm text-foreground/60">Loading...</p>}
       {error && <p className="text-sm text-red-600">{error}</p>}

@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { ResultsView } from "@/components/rules/ResultsView";
 import { prisma } from "@/lib/prisma";
+import { SectionHeading } from "@/components/ui/SectionHeading";
 
 interface ResultsPageProps {
   params: Promise<{ id: string }>;
@@ -31,23 +32,25 @@ export default async function ResultsPage({ params }: ResultsPageProps) {
 
   return (
     <div className="flex flex-col gap-6 p-8">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Results for {kundli.name}</h1>
-        <div className="flex gap-4">
-          <Link
-            href={`/dashboard/kundlis/${kundli.id}/run-rules`}
-            className="text-sm underline underline-offset-4"
-          >
-            Run again
-          </Link>
-          <Link
-            href={`/dashboard/kundlis/${kundli.id}`}
-            className="text-sm underline underline-offset-4"
-          >
-            Back to kundli
-          </Link>
-        </div>
-      </div>
+      <SectionHeading
+        title={`Results for ${kundli.name}`}
+        action={
+          <div className="flex gap-4">
+            <Link
+              href={`/dashboard/kundlis/${kundli.id}/run-rules`}
+              className="text-sm underline underline-offset-4"
+            >
+              Run again
+            </Link>
+            <Link
+              href={`/dashboard/kundlis/${kundli.id}`}
+              className="text-sm underline underline-offset-4"
+            >
+              Back to kundli
+            </Link>
+          </div>
+        }
+      />
 
       <ResultsView kundliId={kundli.id} />
     </div>

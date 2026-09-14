@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { RuleEditorPage } from "@/components/rule-builder/RuleEditorPage";
+import { SectionHeading } from "@/components/ui/SectionHeading";
 
 interface EditRulePageProps {
   params: Promise<{ id: string }>;
@@ -27,7 +28,7 @@ export default async function EditRulePage({ params }: EditRulePageProps) {
 
   return (
     <div className="flex flex-col gap-6 p-8">
-      <h1 className="text-2xl font-semibold">Edit rule</h1>
+      <SectionHeading title="Edit rule" />
       <RuleEditorPage mode="edit" ruleId={id} />
     </div>
   );

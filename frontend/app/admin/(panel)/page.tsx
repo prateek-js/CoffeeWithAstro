@@ -1,13 +1,14 @@
 import Link from "next/link";
 
+import { SectionHeading } from "@/components/ui/SectionHeading";
+
 export default function AdminHomePage() {
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-semibold">Admin control panel</h1>
-      <p className="text-sm text-foreground/70">
-        Manage condition types, categories, view all rules across every user, verify rules against
-        saved kundlis, and consult deployment runbooks.
-      </p>
+      <SectionHeading
+        title="Admin control panel"
+        subtitle="Manage condition types, categories, view all rules across every user, verify rules against saved kundlis, and consult deployment runbooks."
+      />
       <div className="flex flex-col gap-2">
         <Link href="/admin/condition-types" className="underline underline-offset-4">
           Condition Types

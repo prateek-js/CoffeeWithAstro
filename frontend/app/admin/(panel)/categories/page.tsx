@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 
 import { slugify } from "@/lib/slugify";
+import { SectionHeading } from "@/components/ui/SectionHeading";
 import type { CategoryWithSlug } from "@/types/rule-builder";
 
 /**
@@ -96,19 +97,21 @@ export default function AdminCategoriesPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Categories</h1>
-        {!showForm && (
-          <button
-            type="button"
-            onClick={() => setShowForm(true)}
-            data-testid="add-category-button"
-            className="rounded bg-foreground px-4 py-2 text-sm font-medium text-background"
-          >
-            Add New
-          </button>
-        )}
-      </div>
+      <SectionHeading
+        title="Categories"
+        action={
+          !showForm && (
+            <button
+              type="button"
+              onClick={() => setShowForm(true)}
+              data-testid="add-category-button"
+              className="rounded bg-foreground px-4 py-2 text-sm font-medium text-background"
+            >
+              Add New
+            </button>
+          )
+        }
+      />
 
       {showForm && (
         <form

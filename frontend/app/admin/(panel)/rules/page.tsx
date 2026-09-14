@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { SENTIMENT_LABEL } from "@/lib/sentiment";
+import { SectionHeading } from "@/components/ui/SectionHeading";
 import type { AdminRuleSummary } from "@/types/admin";
 import type { CategoryOption } from "@/types/rule-builder";
 
@@ -65,11 +66,10 @@ export default function AdminRulesPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">All Rules</h1>
-      <p className="text-sm text-foreground/70">
-        Every rule across every user, for attribution purposes only. Edit and delete are only
-        available from the rules list for rules you own.
-      </p>
+      <SectionHeading
+        title="All Rules"
+        subtitle="Every rule across every user, for attribution purposes only. Edit and delete are only available from the rules list for rules you own."
+      />
 
       {isLoading && <p className="text-sm text-foreground/60">Loading...</p>}
       {error && <p className="text-sm text-red-600">{error}</p>}

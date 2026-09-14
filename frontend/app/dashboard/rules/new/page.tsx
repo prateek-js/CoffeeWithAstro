@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { RuleEditorPage } from "@/components/rule-builder/RuleEditorPage";
+import { SectionHeading } from "@/components/ui/SectionHeading";
 
 export default async function NewRulePage() {
   const session = await auth();
@@ -11,7 +12,7 @@ export default async function NewRulePage() {
 
   return (
     <div className="flex flex-col gap-6 p-8">
-      <h1 className="text-2xl font-semibold">New rule</h1>
+      <SectionHeading title="New rule" />
       <RuleEditorPage mode="create" />
     </div>
   );

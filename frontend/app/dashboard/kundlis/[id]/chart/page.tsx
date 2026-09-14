@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { ChartTabs } from "@/components/chart/ChartTabs";
 import { prisma } from "@/lib/prisma";
+import { SectionHeading } from "@/components/ui/SectionHeading";
 
 interface ChartPageProps {
   params: Promise<{ id: string }>;
@@ -33,15 +34,17 @@ export default async function ChartPage({ params }: ChartPageProps) {
 
   return (
     <div className="flex flex-col gap-6 p-8">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">{kundli.name}&rsquo;s Chart</h1>
-        <Link
-          href={`/dashboard/kundlis/${kundli.id}`}
-          className="text-sm underline underline-offset-4"
-        >
-          Back to kundli
-        </Link>
-      </div>
+      <SectionHeading
+        title={`${kundli.name}’s Chart`}
+        action={
+          <Link
+            href={`/dashboard/kundlis/${kundli.id}`}
+            className="text-sm underline underline-offset-4"
+          >
+            Back to kundli
+          </Link>
+        }
+      />
 
       <ChartTabs kundliId={kundli.id} />
     </div>

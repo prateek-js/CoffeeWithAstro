@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { PricingCards } from "@/components/subscription/PricingCards";
+import { SectionHeading } from "@/components/ui/SectionHeading";
 
 /**
  * Upgrade prompt page (plan.md Task 21) — shown to a signed-in free user
@@ -39,7 +40,7 @@ export default async function UpgradePage({
   return (
     <div className="flex flex-col gap-8 p-8">
       <div className="flex flex-col gap-3">
-        <h1 className="text-2xl font-semibold">Upgrade to Premium</h1>
+        <SectionHeading title="Upgrade to Premium" />
         <p className="rounded border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-200">
           {explanation}
         </p>
