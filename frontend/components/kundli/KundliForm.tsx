@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ChangeEvent, type FormEvent } from "react";
 
@@ -38,6 +39,9 @@ export function KundliForm({ mode, kundliId, initialValues }: KundliFormProps) {
   } | null>(null);
   const [errors, setErrors] = useState<KundliValidationErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
+  // Non-null = the free-tier limit message should show; `limit` is the
+  // server-reported cap when included in the 403 body (it can be omitted).
+  const [limitReached, setLimitReached] = useState<{ limit: number | null } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   function handleChange(field: keyof KundliFormValues) {
@@ -58,6 +62,7 @@ export function KundliForm({ mode, kundliId, initialValues }: KundliFormProps) {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitError(null);
+    setLimitReached(null);
 
     const { valid, errors: validationErrors } = validateKundliInput(values);
     setErrors(validationErrors);
@@ -86,15 +91,20 @@ export function KundliForm({ mode, kundliId, initialValues }: KundliFormProps) {
         const data = await response.json().catch(() => null);
 
         // Free-tier kundli cap (plan.md Task 20's `POST /api/kundli` 403
-        // response) gets its own redirect rather than an inline error —
-        // Task 21's acceptance criterion is that hitting the limit sends
-        // the user to `/dashboard/upgrade` with an explanation, not that
-        // they see a dead-end error on this form.
+        // response, limit admin-configurable since Task E): show the limit
+        // message in place with a link to the saved-charts list, where the
+        // card delete affordance lets the user free a slot and retry —
+        // instead of redirecting away to /dashboard/upgrade and losing the
+        // entered form values.
         if (
           response.status === 403 &&
           data?.error === "kundli_limit_reached"
         ) {
-          router.push("/dashboard/upgrade?reason=kundli_limit");
+          setLimitReached({
+            limit:
+              typeof data?.limit === "number" ? (data.limit as number) : null,
+          });
+          setIsSubmitting(false);
           return;
         }
 
@@ -155,6 +165,25 @@ export function KundliForm({ mode, kundliId, initialValues }: KundliFormProps) {
       />
       {errors.placeOfBirth && (
         <p className="text-sm text-danger">{errors.placeOfBirth}</p>
+      )}
+
+      {limitReached !== null && (
+        <div
+          data-testid="kundli-limit-message"
+          className="rounded-lg border border-accent/40 bg-accent/10 p-3 text-sm text-foreground"
+        >
+          <p>
+            You&apos;ve reached your free plan&apos;s chart limit
+            {limitReached.limit !== null ? ` of ${limitReached.limit} saved charts` : ""}.
+            Remove an existing chart to make room for this one.
+          </p>
+          <Link
+            href="/dashboard/kundlis"
+            className="mt-1 inline-block text-sm font-semibold text-accent underline underline-offset-4"
+          >
+            Manage saved charts →
+          </Link>
+        </div>
       )}
 
       {submitError && <p className="text-sm text-danger">{submitError}</p>}
