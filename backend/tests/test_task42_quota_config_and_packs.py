@@ -5,9 +5,11 @@ Thinking premium gate.
 Covers:
   - app/ai_quota_config.py: free-limit + per-feature rates are env-driven,
     dynamic (read at call time), and fail-closed on bad overrides
-  - the pack catalog: 3 packs, bonus math (500 / 1100 / 6000)
   - POST /subscription/purchase-pack: success crediting (+bonus),
     unknown-pack 422, row-less fail-closed 402, sequential full crediting
+    (the pack catalog itself is DB-backed since Task G — covered in
+    test_task_g_credit_packs.py; this file scripts the pack rows its
+    purchase paths need)
   - Thinking premium gate: rejected for FREE tier even with positive token
     balance (service + endpoint); PREMIUM Thinking response marked
     mode="thinking" and prompt augmented with rules context
@@ -27,19 +29,20 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app.ai_quota_config import (
-    CREDIT_PACKS,
     FEATURE_CHAT,
     FEATURE_COFFEE_READING,
     FEATURE_PREDICTION,
-    get_credit_pack,
     get_credit_rate,
     get_free_questions_limit,
-    pack_total_credits,
 )
 from app.models.subscription import Subscription
 from app.services import ai_quota
 
 pytestmark = pytest.mark.asyncio
+
+# Sentinel distinguishing "no pack scripted" (quota paths) from an
+# explicit None (unknown-pack miss on the purchase path).
+_NO_PACK = object()
 
 
 def _make_subscription(
@@ -61,19 +64,42 @@ def _make_subscription(
 
 
 class _CapturingDB:
-    def __init__(self, subscription_return=None):
+    """Scripted AsyncSession stand-in.
+
+    Quota-consumption paths execute a single subscription lookup, so the
+    default mode returns `subscription_return` on every execute. Task G's
+    purchase path executes a credit-pack lookup FIRST, so purchase tests
+    pass `pack_return=<pack row>` (or None for an unknown-pack miss) to
+    script the first execute; subsequent calls return the subscription.
+    """
+
+    def __init__(self, subscription_return=None, *, pack_return=_NO_PACK):
         self.commit_count = 0
         self.captured_stmts = []
+        self._pack_return = pack_return
         self._subscription_return = subscription_return
 
     async def execute(self, stmt):
         self.captured_stmts.append(stmt)
         result = MagicMock()
-        result.scalar_one_or_none.return_value = self._subscription_return
+        if len(self.captured_stmts) == 1 and self._pack_return is not _NO_PACK:
+            result.scalar_one_or_none.return_value = self._pack_return
+        else:
+            result.scalar_one_or_none.return_value = self._subscription_return
         return result
 
     async def commit(self):
         self.commit_count += 1
+
+
+def _make_pack(pack_id: str, credits: int, bonus: int, price_in_rupees: int):
+    """A minimal DB-row stand-in for the credit-pack lookup."""
+    pack = MagicMock()
+    pack.id = pack_id
+    pack.credits = credits
+    pack.bonus = bonus
+    pack.price_in_rupees = price_in_rupees
+    return pack
 
 
 # ---------------------------------------------------------------------------
@@ -121,14 +147,6 @@ class TestQuotaConfig:
         assert get_credit_rate("chat") == 1
         monkeypatch.setenv("AI_CREDIT_RATE_CHAT", "-3")
         assert get_credit_rate("chat") == 1
-
-    def test_pack_catalog_exactly_3_packs_with_bonus_math(self):
-        ids = [p.id for p in CREDIT_PACKS]
-        assert ids == ["pack-500", "pack-1000", "pack-5000"]
-        totals = [pack_total_credits(p) for p in CREDIT_PACKS]
-        assert totals == [500, 1100, 6000]  # 500; 1000 +10%; 5000 +20%
-        assert get_credit_pack("pack-1000") is CREDIT_PACKS[1]
-        assert get_credit_pack("pack-9999") is None
 
 
 # ---------------------------------------------------------------------------
@@ -214,7 +232,7 @@ class TestConfigDrivenConsumption:
 _PACK_AUTH_IMPORTS = ("app.auth", "app.database")
 
 
-def _install_overrides(app, subscription):
+def _install_overrides(app, subscription, *, pack_return=_NO_PACK):
     from app.auth import UserContext, get_current_user
     from app.database import get_db
 
@@ -222,7 +240,7 @@ def _install_overrides(app, subscription):
         return UserContext(user_id="test-user-id", role="USER")
 
     async def db_override():
-        return _CapturingDB(subscription)
+        return _CapturingDB(subscription, pack_return=pack_return)
 
     app.dependency_overrides[get_current_user] = user_override
     app.dependency_overrides[get_db] = db_override
@@ -245,7 +263,9 @@ class TestPurchasePackEndpoint:
         from app.main import app
 
         sub = _make_subscription(token_balance=50)
-        _install_overrides(app, sub)
+        _install_overrides(
+            app, sub, pack_return=_make_pack("pack-1000", 1000, 100, 2000)
+        )
         try:
             response = TestClient(app).post(
                 "/subscription/purchase-pack", json={"pack_id": "pack-1000"}
@@ -264,7 +284,9 @@ class TestPurchasePackEndpoint:
         from app.main import app
 
         sub = _make_subscription(token_balance=0)
-        _install_overrides(app, sub)
+        _install_overrides(
+            app, sub, pack_return=_make_pack("pack-5000", 5000, 1000, 7000)
+        )
         try:
             response = TestClient(app).post(
                 "/subscription/purchase-pack", json={"pack_id": "pack-5000"}
@@ -278,7 +300,7 @@ class TestPurchasePackEndpoint:
         from app.main import app
 
         sub = _make_subscription(token_balance=50)
-        _install_overrides(app, sub)
+        _install_overrides(app, sub, pack_return=None)  # lookup miss
         try:
             response = TestClient(app).post(
                 "/subscription/purchase-pack", json={"pack_id": "pack-9999"}
@@ -294,13 +316,14 @@ class TestPurchasePackEndpoint:
         # Direct service-level lock assertion: the purchase reads the
         # Subscription row with FOR UPDATE (same discipline as the quota
         # helper), so concurrent purchases serialize on the row lock.
-        from app.ai_quota_config import get_credit_pack, pack_total_credits
         from app.auth import UserContext
         from app.routers.subscription import PurchasePackRequest, purchase_pack
         from sqlalchemy import select
 
         sub = _make_subscription(token_balance=0)
-        captured = _CapturingDB(sub)
+        captured = _CapturingDB(
+            sub, pack_return=_make_pack("pack-1000", 1000, 100, 2000)
+        )
 
         async def run():
             await purchase_pack(
@@ -313,35 +336,39 @@ class TestPurchasePackEndpoint:
 
         asyncio.run(run())
 
-        assert len(captured.captured_stmts) == 1
-        compiled = str(captured.captured_stmts[0])
+        # Statement 0 = the pack lookup; statement 1 = the locked
+        # subscription read.
+        assert len(captured.captured_stmts) == 2
+        compiled = str(captured.captured_stmts[1])
         assert "FOR UPDATE" in compiled.upper()
-        # And the crediting landed.
-        assert sub.token_balance == pack_total_credits(get_credit_pack("pack-1000"))
+        # And the crediting landed (1000 base + 100 bonus).
+        assert sub.token_balance == 1100
 
     def test_sequential_purchases_credit_fully(self):
         from app.main import app
 
         sub = _make_subscription(token_balance=0)
-        _install_overrides(app, sub)
+        _install_overrides(
+            app, sub, pack_return=_make_pack("pack-500", 500, 0, 1000)
+        )
         try:
             client = TestClient(app)
             r1 = client.post(
                 "/subscription/purchase-pack", json={"pack_id": "pack-500"}
             )
             r2 = client.post(
-                "/subscription/purchase-pack", json={"pack_id": "pack-1000"}
+                "/subscription/purchase-pack", json={"pack_id": "pack-500"}
             )
         finally:
             _clear_overrides()
 
         assert r1.status_code == 200 and r2.status_code == 200
-        assert sub.token_balance == 500 + 1100  # nothing lost between calls
+        assert sub.token_balance == 500 + 500  # nothing lost between calls
 
     def test_missing_subscription_row_fails_closed_402(self):
         from app.main import app
 
-        _install_overrides(app, None)
+        _install_overrides(app, None, pack_return=_make_pack("pack-500", 500, 0, 1000))
         try:
             response = TestClient(app).post(
                 "/subscription/purchase-pack", json={"pack_id": "pack-500"}

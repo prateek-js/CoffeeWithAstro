@@ -27,13 +27,14 @@ model, the router's request/response contract, and every caller of
     `simulated_outcome`, the effect is applied (SUCCEEDED only), and the
     change is committed before returning.
 
-  - "credit_pack" is registered as the first concrete kind, reusing the
-    exact crediting logic `app.routers.subscription.purchase_pack` already
-    ships (row-lock the caller's Subscription, add
-    `pack_total_credits(pack)` to `token_balance`, commit) — this proves
-    the registry pattern against real domain logic. The existing
-    `POST /subscription/purchase-pack` endpoint is deliberately left
-    untouched; wiring the frontend to this new flow is Task E's job.
+  - "credit_pack" is registered as the first concrete kind. Since Task G,
+    its pricing/effect read the admin-configurable `credit_packs` table
+    (via `app.services.credit_pack_service`) instead of the old hardcoded
+    in-memory catalog in `app/ai_quota_config.py` — crediting is
+    row-locking the caller's Subscription and adding
+    `credit_pack_service.total_credits(pack)` to `token_balance`. A pack
+    deactivated between initiate and resolution is still honoured at
+    resolution (only_active=False), mirroring subscription_plan's rule.
 
   - "subscription_plan" (Task D) is the second registered kind.
     `validate_and_price` is DB-backed (an admin-configurable
@@ -65,11 +66,15 @@ from typing import Awaitable, Callable, Dict, Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai_quota_config import get_credit_pack, pack_total_credits
 from app.models.payment import Payment
 from app.models.subscription import Subscription
 from app.payment_config import get_provider, get_simulation_delay_seconds
-from app.services import discount_service, subscription_plan_service, subscription_service
+from app.services import (
+    credit_pack_service,
+    discount_service,
+    subscription_plan_service,
+    subscription_service,
+)
 
 STATUS_PENDING = "PENDING"
 STATUS_SUCCEEDED = "SUCCEEDED"
@@ -100,26 +105,26 @@ class PaymentKindHandler:
 
 
 async def _credit_pack_validate_and_price(db: AsyncSession, reference_id: str) -> int:
-    pack = get_credit_pack(reference_id)
+    pack = await credit_pack_service.get_pack_by_id(db, reference_id, only_active=True)
     if pack is None:
         raise UnknownReferenceError(reference_id)
     return pack.price_in_rupees
 
 
 async def _credit_pack_apply_effect(db: AsyncSession, payment: Payment) -> None:
-    pack = get_credit_pack(payment.reference_id)
+    # only_active=False: a pack deactivated between initiate and
+    # resolution must still be honoured for the payment already in flight.
+    pack = await credit_pack_service.get_pack_by_id(
+        db, payment.reference_id, only_active=False
+    )
     if pack is None:
-        # Unreachable in practice — the reference_id was already validated
-        # at initiate time and the pack catalog is static — but guards
-        # against a pack being removed from the catalog between initiate
-        # and resolution.
         return
     subscription = await subscription_service.get_subscription(
         db, payment.user_id, for_update=True
     )
     if subscription is None:
         return
-    subscription.token_balance += pack_total_credits(pack)
+    subscription.token_balance += credit_pack_service.total_credits(pack)
 
 
 async def _subscription_plan_validate_and_price(db: AsyncSession, reference_id: str) -> int:

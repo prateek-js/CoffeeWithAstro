@@ -1,95 +1,114 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+
+import type { CreditPack } from "@/types/subscription";
 
 /**
- * Simulated credit-pack purchase modal (plan.md Task 42).
+ * Credit-pack purchase modal (Task G).
  *
- * Supersedes the Task 21 placeholder ("Coming soon"): each pack now calls
- * `POST /api/subscription/purchase-pack` (proxied to FastAPI's
- * `POST /subscription/purchase-pack`), which credits the pack's base amount
- * + bonus to the caller's `tokenBalance` — a clearly-labeled SIMULATED
- * checkout; no payment provider is contacted (real payments are Task 43).
+ * Fetches the live, admin-configurable pack catalog from
+ * `GET /api/subscription/credit-packs` (replacing the hardcoded mirror of
+ * `backend/app/ai_quota_config.py`'s old in-memory list). Each pack's Buy
+ * button starts a checkout via `POST /api/payments/initiate` with
+ * `kind: "credit_pack"` and navigates to the returned `redirect_url` —
+ * Task C's existing `/checkout/[id]` polling page handles the rest
+ * unchanged (the mobile app keeps the old instant
+ * `POST /subscription/purchase-pack` flow).
  *
- * Pack ids/amounts/bonuses mirror the backend catalog in
- * `backend/app/ai_quota_config.py` (validation lives there — an unknown id
- * is rejected 422 upstream and surfaces as an inline error here).
+ * An unknown pack id is rejected 422 upstream (`unknown_reference`) and
+ * surfaces as an inline error.
  */
-
-interface TokenPack {
-  id: string;
-  priceInRupees: number;
-  label: string;
-}
-
-const TOKEN_PACKS: TokenPack[] = [
-  {
-    id: "pack-500",
-    priceInRupees: 1000,
-    label: "500 credits",
-  },
-  {
-    id: "pack-1000",
-    priceInRupees: 2000,
-    label: "1000 credits + 10% bonus (1100 total)",
-  },
-  {
-    id: "pack-5000",
-    priceInRupees: 7000,
-    label: "5000 credits + 20% bonus (6000 total)",
-  },
-];
 
 interface TokenPurchaseModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-type PurchaseState =
+type LoadState =
+  | { kind: "loading" }
+  | { kind: "loaded"; packs: CreditPack[] }
+  | { kind: "loadError" };
+
+type BuyState =
   | { kind: "idle" }
-  | { kind: "purchasing"; packId: string }
-  | { kind: "done"; packId: string; creditsAdded: number }
+  | { kind: "buying"; packId: string }
   | { kind: "error"; packId: string; message: string };
 
 export function TokenPurchaseModal({
   isOpen,
   onClose,
 }: TokenPurchaseModalProps) {
-  const [state, setState] = useState<PurchaseState>({ kind: "idle" });
+  const router = useRouter();
+  const [loadState, setLoadState] = useState<LoadState>({ kind: "loading" });
+  const [buyState, setBuyState] = useState<BuyState>({ kind: "idle" });
+
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+    let cancelled = false;
+
+    async function load() {
+      setLoadState({ kind: "loading" });
+      try {
+        const response = await fetch("/api/subscription/credit-packs");
+        if (!response.ok) {
+          if (!cancelled) setLoadState({ kind: "loadError" });
+          return;
+        }
+        const packs = (await response.json()) as CreditPack[];
+        if (!cancelled) setLoadState({ kind: "loaded", packs });
+      } catch {
+        if (!cancelled) setLoadState({ kind: "loadError" });
+      }
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
 
   if (!isOpen) {
     return null;
   }
 
   async function handleBuy(packId: string) {
-    setState({ kind: "purchasing", packId });
+    setBuyState({ kind: "buying", packId });
     try {
-      const response = await fetch("/api/subscription/purchase-pack", {
+      const response = await fetch("/api/payments/initiate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pack_id: packId }),
+        body: JSON.stringify({ kind: "credit_pack", reference_id: packId }),
       });
+
+      if (response.status === 401) {
+        router.push("/signin");
+        return;
+      }
+
       const data = (await response.json().catch(() => null)) as {
-        credits_added?: number;
+        redirect_url?: string;
+        message?: string;
       } | null;
-      if (!response.ok) {
-        setState({
+
+      if (!response.ok || !data?.redirect_url) {
+        setBuyState({
           kind: "error",
           packId,
           message:
             response.status === 422
               ? "That pack is not available. Please pick one of the listed packs."
-              : "Purchase failed. Please try again.",
+              : "Checkout could not start. Please try again.",
         });
         return;
       }
-      setState({
-        kind: "done",
-        packId,
-        creditsAdded: data?.credits_added ?? 0,
-      });
+
+      router.push(data.redirect_url);
     } catch {
-      setState({
+      setBuyState({
         kind: "error",
         packId,
         message: "Could not reach the server. Please try again.",
@@ -98,7 +117,7 @@ export function TokenPurchaseModal({
   }
 
   function handleClose() {
-    setState({ kind: "idle" });
+    setBuyState({ kind: "idle" });
     onClose();
   }
 
@@ -141,45 +160,60 @@ export function TokenPurchaseModal({
           Simulated checkout — no real payment is taken (coming in a later release).
         </p>
 
-        <div className="mt-4 flex flex-col gap-3">
-          {TOKEN_PACKS.map((pack) => (
-            <div
-              key={pack.id}
-              className="flex items-center justify-between rounded border border-black/10 px-4 py-3 dark:border-white/15"
-            >
-              <div>
-                <p className="font-medium">{pack.label}</p>
-                <p className="text-sm text-foreground/70">
-                  ₹{pack.priceInRupees.toLocaleString("en-IN")}
-                </p>
-              </div>
+        <div className="mt-4 flex flex-col gap-3" data-testid="token-packs-list">
+          {loadState.kind === "loading" && (
+            <p className="text-sm text-foreground/60" data-testid="token-packs-loading">
+              Loading packs...
+            </p>
+          )}
+          {loadState.kind === "loadError" && (
+            <p className="text-sm text-red-600" data-testid="token-packs-load-error">
+              Failed to load packs. Please close and reopen.
+            </p>
+          )}
+          {loadState.kind === "loaded" && loadState.packs.length === 0 && (
+            <p className="text-sm text-foreground/60" data-testid="token-packs-empty">
+              No packs are available right now.
+            </p>
+          )}
+          {loadState.kind === "loaded" &&
+            loadState.packs.map((pack) => {
+              const total = pack.credits + pack.bonus;
+              return (
+                <div
+                  key={pack.id}
+                  className="flex items-center justify-between rounded border border-black/10 px-4 py-3 dark:border-white/15"
+                >
+                  <div>
+                    <p className="font-medium">
+                      {pack.credits} credits
+                      {pack.bonus > 0 ? ` + ${pack.bonus} bonus (${total} total)` : ""}
+                    </p>
+                    <p className="text-sm text-foreground/70">
+                      ₹{pack.price_in_rupees.toLocaleString("en-IN")}
+                    </p>
+                  </div>
 
-              {state.kind === "done" && state.packId === pack.id ? (
-                <span
-                  className="text-sm font-medium text-foreground/70"
-                  data-testid={`pack-${pack.id}-success`}
-                >
-                  +{state.creditsAdded} credits added
-                </span>
-              ) : state.kind === "error" && state.packId === pack.id ? (
-                <span className="text-sm text-red-600 dark:text-red-400">
-                  {state.message}
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  disabled={state.kind === "purchasing"}
-                  onClick={() => handleBuy(pack.id)}
-                  data-testid={`pack-${pack.id}-buy`}
-                  className="rounded bg-foreground px-3 py-1.5 text-sm font-medium text-background disabled:opacity-60"
-                >
-                  {state.kind === "purchasing" && state.packId === pack.id
-                    ? "Buying…"
-                    : "Buy"}
-                </button>
-              )}
-            </div>
-          ))}
+                  {buyState.kind === "error" && buyState.packId === pack.id ? (
+                    <span className="text-sm text-red-600 dark:text-red-400">
+                      {buyState.message}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={buyState.kind === "buying"}
+                      onClick={() => handleBuy(pack.id)}
+                      data-testid={`pack-${pack.id}-buy`}
+                      className="rounded bg-foreground px-3 py-1.5 text-sm font-medium text-background disabled:opacity-60"
+                    >
+                      {buyState.kind === "buying" && buyState.packId === pack.id
+                        ? "Starting checkout…"
+                        : "Buy"}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
         </div>
       </div>
     </div>

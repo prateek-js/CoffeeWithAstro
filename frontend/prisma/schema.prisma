@@ -377,3 +377,26 @@ model AppSettings {
 
   @@map("app_settings")
 }
+
+// ---------------------------------------------------------------------------
+// Credit Packs (Task G)
+// Admin-configurable catalog of purchasable token packs. The `id` doubles
+// as the payment `reference_id`, so the 3 seeded rows keep their legacy
+// hardcoded-catalog ids (pack-500/pack-1000/pack-5000) and identical values —
+// in-flight payments keep resolving and behavior is unchanged until an admin
+// edits a pack. Soft-deactivate via `active` only, never hard-deleted (same
+// rule as plans/codes).
+// ---------------------------------------------------------------------------
+
+model CreditPack {
+  id            String   @id
+  label         String
+  credits       Int
+  bonus         Int      @default(0)
+  priceInRupees Int
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("credit_packs")
+}

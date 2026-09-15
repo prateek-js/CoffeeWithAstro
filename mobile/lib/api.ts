@@ -483,36 +483,34 @@ export function postAiChat(
  * purchase-pack/route.ts`, which accepts the mobile bearer token through
  * `resolveSession`). Credits the pack's base amount + bonus to
  * `tokenBalance`; no payment provider is contacted (real payments are
- * Task 43). Mirrors the backend catalog in
- * `backend/app/ai_quota_config.py` — an unknown pack id is rejected 422
- * `unknown_pack`.
+ * Task 43). An unknown pack id is rejected 422 `unknown_pack`.
  */
 export interface CreditPackData {
   id: string;
-  tokens: number;
-  bonus: number;
-  priceInRupees: number;
   label: string;
+  credits: number;
+  bonus: number;
+  price_in_rupees: number;
+  active: boolean;
 }
 
-/** Display-only mirror of `CREDIT_PACKS` (backend validates for real). */
-export const CREDIT_PACKS: CreditPackData[] = [
-  { id: "pack-500", tokens: 500, bonus: 0, priceInRupees: 1000, label: "500 credits" },
-  {
-    id: "pack-1000",
-    tokens: 1000,
-    bonus: 100,
-    priceInRupees: 2000,
-    label: "1000 credits + 10% bonus (1100 total)",
-  },
-  {
-    id: "pack-5000",
-    tokens: 5000,
-    bonus: 1000,
-    priceInRupees: 7000,
-    label: "5000 credits + 20% bonus (6000 total)",
-  },
-];
+/**
+ * GET /api/subscription/credit-packs — Task G: fetches the live,
+ * admin-configurable pack catalog from the web app's unauthenticated proxy
+ * (`frontend/app/api/subscription/credit-packs/route.ts`), replacing the
+ * deleted hardcoded `CREDIT_PACKS` mirror of the backend's old in-memory
+ * list. Active packs only.
+ */
+export function fetchCreditPacks(): Promise<CreditPackData[]> {
+  return fetch(`${WEB_API_URL}/api/subscription/credit-packs`).then(
+    (response) => {
+      if (!response.ok) {
+        throw new ApiError(response.status, null);
+      }
+      return response.json() as Promise<CreditPackData[]>;
+    },
+  );
+}
 
 export interface PurchasePackResponseData {
   pack_id: string;

@@ -4,12 +4,15 @@ FastAPI route handler for the current user's subscription.
 Routes:
   GET /subscription/me — return the authenticated caller's subscription
                           tier, token balance, and free-question usage.
-  POST /subscription/purchase-pack — simulated credit-pack purchase
-                          (Task 42): validates the pack id against the
-                          backend pack catalog and credits the pack's
-                          amount + bonus to `tokenBalance` atomically
-                          (row-locked like the quota helper). Real payment
-                          integration is deferred to placeholder Task 43.
+  POST /subscription/purchase-pack — simulated credit-pack purchase:
+                          validates the pack id against the
+                          admin-configurable `credit_packs` table (Task G)
+                          and credits the pack's amount + bonus to
+                          `tokenBalance` atomically (row-locked like the
+                          quota helper). Kept as the mobile app's instant
+                          simulated-buy path; the web app uses the
+                          checkout flow (`POST /payments/initiate` +
+                          `/checkout/{id}` polling) instead.
 
 Auth dependency (`get_current_user`) is declared before the DB dependency
 in the endpoint signature, per the ordering established in Task 11.
@@ -29,15 +32,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import UserContext, get_current_user
-from app.ai_quota_config import (
-    CREDIT_PACKS,
-    get_credit_pack,
-    get_free_questions_limit,
-    pack_total_credits,
-)
+from app.ai_quota_config import get_free_questions_limit
 from app.database import get_db
 from app.schemas.subscription import SubscriptionResponse
-from app.services import subscription_service
+from app.services import credit_pack_service, subscription_service
 
 router = APIRouter(tags=["subscription"])
 
@@ -87,28 +85,28 @@ async def purchase_pack(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Simulated credit-pack purchase (Task 42).
+    Simulated credit-pack purchase (Task 42; catalog DB-backed since
+    Task G).
 
-    Validates `pack_id` against the backend pack catalog (422 for unknown
-    packs), then credits the pack's base amount + bonus to the caller's
-    `tokenBalance` atomically: the Subscription row is read with
-    SELECT ... FOR UPDATE (the same row-lock discipline as the quota
-    helper) so concurrent purchases for the same user serialize and cannot
-    lose credits.
+    Validates `pack_id` against the admin-configurable `credit_packs`
+    table (422 for unknown or deactivated packs), then credits the pack's
+    base amount + bonus to the caller's `tokenBalance` atomically: the
+    Subscription row is read with SELECT ... FOR UPDATE (the same
+    row-lock discipline as the quota helper) so concurrent purchases for
+    the same user serialize and cannot lose credits.
 
     This is a clearly-labeled SIMULATED checkout — no payment provider is
-    contacted and no real money moves; real payments are Task 43. Packs
-    are purchasable on both web and mobile (web features — prediction,
-    coffee reading — also consume tokens).
+    contacted and no real money moves; real payments are Task 43. The web
+    app buys through the checkout flow instead; this endpoint remains the
+    mobile app's instant-buy path.
     """
-    pack = get_credit_pack(request.pack_id)
+    pack = await credit_pack_service.get_pack_by_id(db, request.pack_id)
     if pack is None:
-        valid = ", ".join(p.id for p in CREDIT_PACKS)
         raise HTTPException(
             status_code=422,
             detail={
                 "error": "unknown_pack",
-                "message": f"Unknown credit pack: {request.pack_id!r}. Valid packs: {valid}.",
+                "message": f"Unknown credit pack: {request.pack_id!r}.",
             },
         )
 
@@ -124,7 +122,7 @@ async def purchase_pack(
             detail={"error": "subscription_missing"},
         )
 
-    total = pack_total_credits(pack)
+    total = credit_pack_service.total_credits(pack)
     subscription.token_balance += total
     await db.commit()
 

@@ -45,6 +45,7 @@ describe("admin route-group structure (login outside the guarded layout)", () =>
       "rules/page.tsx",
       "users/page.tsx",
       "subscription-plans/page.tsx",
+      "credit-packs/page.tsx",
       "discount-codes/page.tsx",
       "settings/page.tsx",
       "verify/page.tsx",

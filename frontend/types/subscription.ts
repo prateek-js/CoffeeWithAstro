@@ -18,3 +18,21 @@ export interface SubscriptionPlan {
   created_at: string;
   updated_at: string;
 }
+
+/**
+ * A purchasable token pack (Task G), as returned by the credit-pack
+ * endpoints. Mirrors
+ * `backend/app/schemas/credit_pack.py::CreditPackResponse` field-for-field
+ * (plain snake_case, no aliasing). `id` doubles as the payment
+ * `reference_id` at checkout.
+ */
+export interface CreditPack {
+  id: string;
+  label: string;
+  credits: number;
+  bonus: number;
+  price_in_rupees: number;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+}

@@ -14,6 +14,7 @@ from app.routers.categories import router as categories_router
 from app.routers.coffee_reading import router as coffee_reading_router
 from app.routers.chart import router as chart_router
 from app.routers.condition_types import router as condition_types_router
+from app.routers.credit_packs import router as credit_packs_router
 from app.routers.daily_brew import router as daily_brew_router
 from app.routers.discount_codes import router as discount_codes_router
 from app.routers.dream import router as dream_router
@@ -109,6 +110,7 @@ def create_app() -> FastAPI:
     app.include_router(payments_router)
     app.include_router(subscription_plans_router)
     app.include_router(discount_codes_router)
+    app.include_router(credit_packs_router)
 
     return app
 

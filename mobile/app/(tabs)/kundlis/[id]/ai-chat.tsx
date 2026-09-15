@@ -14,7 +14,7 @@ import {
 import { ChatInterface, type ChatMessage } from "@/components/ai/ChatInterface";
 import { UpgradePrompt } from "@/components/subscription/UpgradePrompt";
 import {
-  CREDIT_PACKS,
+  fetchCreditPacks,
   getSubscription,
   isQuotaExhausted,
   postAiChat,
@@ -22,6 +22,7 @@ import {
   type ChatHistoryMessage,
   type ChatMode,
   type ChatPersona,
+  type CreditPackData,
   type SubscriptionData,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -68,6 +69,9 @@ export default function AiChatScreen() {
   const [quotaExhausted, setQuotaExhausted] = useState(false);
   const [thinkingUpgradeRequired, setThinkingUpgradeRequired] = useState(false);
   const [packsVisible, setPacksVisible] = useState(false);
+  const [packs, setPacks] = useState<CreditPackData[]>([]);
+  const [packsLoading, setPacksLoading] = useState(false);
+  const [packsError, setPacksError] = useState<string | null>(null);
   const [packBusy, setPackBusy] = useState<string | null>(null);
   const [packResult, setPackResult] = useState<string | null>(null);
   const [packError, setPackError] = useState<string | null>(null);
@@ -92,6 +96,26 @@ export default function AiChatScreen() {
       }
     })();
   }, [token]);
+
+  useEffect(() => {
+    if (!packsVisible) return;
+    let cancelled = false;
+    (async () => {
+      setPacksLoading(true);
+      setPacksError(null);
+      try {
+        const data = await fetchCreditPacks();
+        if (!cancelled) setPacks(data);
+      } catch {
+        if (!cancelled) setPacksError("Failed to load packs — please close and reopen.");
+      } finally {
+        if (!cancelled) setPacksLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [packsVisible]);
 
   const handleSend = useCallback(async () => {
     const text = inputValue.trim();
@@ -342,18 +366,32 @@ export default function AiChatScreen() {
               Purchased tokens unlock Instant answers.
             </Text>
             <ScrollView>
-              {CREDIT_PACKS.map((pack) => (
+              {packsLoading && (
+                <Text style={[styles.sheetNote, { color: c.foreground }]}>Loading packs…</Text>
+              )}
+              {packsError && <Text style={[styles.error, { color: c.danger }]}>{packsError}</Text>}
+              {!packsLoading && !packsError && packs.length === 0 && (
+                <Text style={[styles.sheetNote, { color: c.foreground }]}>
+                  No packs are available right now.
+                </Text>
+              )}
+              {packs.map((pack) => {
+                const total = pack.credits + pack.bonus;
+                return (
                 <View
                   key={pack.id}
                   style={[styles.packRow, { borderColor: c.border }]}
                   testID={`pack-${pack.id}-row`}
                 >
                   <View style={styles.packInfo}>
-                    <Text style={[styles.packLabel, { color: c.foreground }]}>{pack.label}</Text>
+                    <Text style={[styles.packLabel, { color: c.foreground }]}>
+                      {pack.credits} credits
+                      {pack.bonus > 0 ? ` + ${pack.bonus} bonus (${total} total)` : ""}
+                    </Text>
                   </View>
                   <View style={styles.packRight}>
                     <Text style={[styles.packPrice, { color: c.foreground }]}>
-                      ₹{pack.priceInRupees.toLocaleString("en-IN")}
+                      ₹{pack.price_in_rupees.toLocaleString("en-IN")}
                     </Text>
                     {packResult && packBusy !== pack.id ? (
                       <Text style={[styles.packResult, { color: c.success }]}>{packResult}</Text>
@@ -373,7 +411,8 @@ export default function AiChatScreen() {
                     )}
                   </View>
                 </View>
-              ))}
+                );
+              })}
             </ScrollView>
             {packError && <Text style={[styles.error, { color: c.danger }]}>{packError}</Text>}
             <TouchableOpacity
