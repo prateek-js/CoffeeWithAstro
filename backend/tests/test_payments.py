@@ -21,6 +21,7 @@ from app.models.payment import Payment
 from app.models.subscription import Subscription
 from app.services import credit_pack_service, payment_service
 from tests.conftest import (
+    CapturingFakeDB,
     FakeDB,
     clear_app_overrides,
     make_authenticated_user,
@@ -172,6 +173,29 @@ class TestResolveIfDue:
         again = await payment_service.resolve_if_due(db, resolved)
         assert again.status == payment_service.STATUS_SUCCEEDED
         assert subscription.token_balance == 50 + 500
+
+    @pytest.mark.asyncio
+    async def test_due_succeeds_creates_subscription_when_none_exists(self):
+        # A user can reach checkout before their Subscription row exists
+        # (e.g. a signup racing this request) — the payment must still
+        # credit them instead of silently dropping the tokens.
+        pack = _make_pack(pack_id="pack-500", credits=500, bonus=100)
+        payment = _make_payment(
+            resolves_at=datetime.now(timezone.utc) - timedelta(seconds=1),
+            reference_id="pack-500",
+            user_id="user-no-sub",
+        )
+        # Sequence: pack lookup (apply_effect), subscription lookup (None).
+        db = CapturingFakeDB([pack, None])
+
+        resolved = await payment_service.resolve_if_due(db, payment)
+
+        assert resolved.status == payment_service.STATUS_SUCCEEDED
+        assert len(db.added) == 1
+        new_sub = db.added[0]
+        assert new_sub.user_id == "user-no-sub"
+        assert new_sub.tier == "FREE"
+        assert new_sub.token_balance == 600
 
     @pytest.mark.asyncio
     async def test_due_with_fail_outcome_does_not_apply_effect(self):

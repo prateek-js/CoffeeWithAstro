@@ -122,9 +122,22 @@ async def _credit_pack_apply_effect(db: AsyncSession, payment: Payment) -> None:
     subscription = await subscription_service.get_subscription(
         db, payment.user_id, for_update=True
     )
+    total_credits = credit_pack_service.total_credits(pack)
     if subscription is None:
+        # A user can reach checkout before their Subscription row exists
+        # (see subscription_service's module docstring on the normal
+        # signIn-upsert timing) — mirror _subscription_plan_apply_effect's
+        # create-if-missing behaviour so the credits aren't lost.
+        subscription = Subscription(
+            id=str(uuid.uuid4()),
+            user_id=payment.user_id,
+            tier=subscription_service.FREE_TIER,
+            token_balance=total_credits,
+            free_questions_used=0,
+        )
+        db.add(subscription)
         return
-    subscription.token_balance += credit_pack_service.total_credits(pack)
+    subscription.token_balance += total_credits
 
 
 async def _subscription_plan_validate_and_price(db: AsyncSession, reference_id: str) -> int:
