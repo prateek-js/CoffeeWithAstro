@@ -3,8 +3,9 @@
  *
  * GET  /api/kundli — list kundlis belonging to the authenticated user
  * POST /api/kundli — create a kundli owned by the authenticated user;
- *                     free-tier callers are capped at
- *                     `FREE_TIER_KUNDLI_LIMIT` kundlis (plan.md Task 20).
+ *                     free-tier callers are capped at the admin-configured
+ *                     `maxFreeKundlis` setting (plan.md Task 20; made
+ *                     admin-configurable in Task E).
  *
  * Both handlers require an authenticated caller — either an Auth.js v5
  * cookie session, or (for the Expo mobile app, Task 22) an
@@ -15,14 +16,12 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { Prisma } from "@/app/generated/prisma/client";
+import { getMaxFreeKundlis } from "@/lib/app-settings";
 import { geocodePlace } from "@/lib/api";
 import { validateKundliInput } from "@/lib/kundli-validation";
 import { prisma } from "@/lib/prisma";
 import { assertSameOrigin } from "@/lib/same-origin";
 import { resolveSession } from "@/lib/resolve-session";
-
-/** plan.md Task 20 acceptance criterion: free tier is capped at 5 kundlis. */
-const FREE_TIER_KUNDLI_LIMIT = 5;
 
 /**
  * Postgres error code Prisma surfaces (as `PrismaClientKnownRequestError`
@@ -101,15 +100,20 @@ export async function POST(request: NextRequest) {
     clientLongitude >= -180 &&
     clientLongitude <= 180;
 
-  // Free-tier kundli limit (plan.md Task 20). A missing Subscription row
-  // (e.g. a user who signed in before this feature existed, or a race with
-  // the signIn-time auto-creation below) is treated as FREE, matching the
-  // backend's `subscription_service.get_subscription_tier` default —
+  // Free-tier kundli limit (plan.md Task 20; admin-configurable via Task E's
+  // AppSettings.maxFreeKundlis — see /admin/settings). A missing Subscription
+  // row (e.g. a user who signed in before this feature existed, or a race
+  // with the signIn-time auto-creation below) is treated as FREE, matching
+  // the backend's `subscription_service.get_subscription_tier` default —
   // premium users are exempt entirely.
   const subscription = await prisma.subscription.findUnique({
     where: { userId: session.user.id },
   });
   const tier = subscription?.tier ?? "FREE";
+
+  // Read once per request and share between the pre-check and the
+  // transaction re-check below — both must see the same number.
+  const maxFreeKundlis = tier !== "PREMIUM" ? await getMaxFreeKundlis() : 0;
 
   // Cheap, non-atomic pre-check: skip geocoding (an external network call)
   // and the transaction below entirely for the common case of a free-tier
@@ -122,9 +126,9 @@ export async function POST(request: NextRequest) {
     const precheckCount = await prisma.kundli.count({
       where: { userId: session.user.id },
     });
-    if (precheckCount >= FREE_TIER_KUNDLI_LIMIT) {
+    if (precheckCount >= maxFreeKundlis) {
       return NextResponse.json(
-        { error: "kundli_limit_reached", limit: FREE_TIER_KUNDLI_LIMIT },
+        { error: "kundli_limit_reached", limit: maxFreeKundlis },
         { status: 403 },
       );
     }
@@ -162,7 +166,7 @@ export async function POST(request: NextRequest) {
             const kundliCount = await tx.kundli.count({
               where: { userId: session.user.id! },
             });
-            if (kundliCount >= FREE_TIER_KUNDLI_LIMIT) {
+            if (kundliCount >= maxFreeKundlis) {
               return null;
             }
           }
@@ -196,7 +200,7 @@ export async function POST(request: NextRequest) {
 
   if (kundli === null) {
     return NextResponse.json(
-      { error: "kundli_limit_reached", limit: FREE_TIER_KUNDLI_LIMIT },
+      { error: "kundli_limit_reached", limit: maxFreeKundlis },
       { status: 403 },
     );
   }

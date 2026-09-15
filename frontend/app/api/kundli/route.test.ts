@@ -31,6 +31,9 @@ jest.mock("@/lib/prisma", () => ({
     subscription: {
       findUnique: jest.fn(),
     },
+    appSettings: {
+      upsert: jest.fn(),
+    },
     $transaction: jest.fn(),
   },
 }));
@@ -55,6 +58,7 @@ const mockedFindMany = prisma.kundli.findMany as jest.Mock;
 const mockedCreate = prisma.kundli.create as jest.Mock;
 const mockedCount = prisma.kundli.count as jest.Mock;
 const mockedSubscriptionFindUnique = prisma.subscription.findUnique as jest.Mock;
+const mockedAppSettingsUpsert = prisma.appSettings.upsert as jest.Mock;
 const mockedTransaction = prisma.$transaction as jest.Mock;
 const mockedGeocode = geocodePlace as jest.Mock;
 
@@ -214,6 +218,9 @@ describe("POST /api/kundli", () => {
     // limit-enforcement branch.
     mockedSubscriptionFindUnique.mockResolvedValue(null);
     mockedCount.mockResolvedValue(0);
+    // Task E: the limit is now read from AppSettings (defaulting to 5 via
+    // the seeded singleton row) instead of the old hardcoded constant.
+    mockedAppSettingsUpsert.mockResolvedValue({ maxFreeKundlis: 5 });
     // Default `$transaction` just runs the callback against the same mocked
     // `prisma` object, so `tx.kundli.count`/`tx.kundli.create` inside the
     // route resolve to `mockedCount`/`mockedCreate` — existing tests below
@@ -562,6 +569,70 @@ describe("POST /api/kundli", () => {
       isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
     });
   });
+
+  // -- Admin-configurable limit (Task E: AppSettings.maxFreeKundlis) ------
+
+  it("reads the free-tier limit from AppSettings and rejects at that number", async () => {
+    mockedAuth.mockResolvedValue(fakeSession("user-1"));
+    mockedSubscriptionFindUnique.mockResolvedValue({ tier: "FREE" });
+    // An admin lowered the limit from 5 to 2 via /admin/settings.
+    mockedAppSettingsUpsert.mockResolvedValue({ maxFreeKundlis: 2 });
+    mockedCount.mockResolvedValue(2);
+
+    const response = await POST(
+      buildPostRequest({
+        name: "Third Kundli",
+        dateOfBirth: "1990-01-01",
+        timeOfBirth: "10:30",
+        placeOfBirth: "Bengaluru",
+      }),
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(403);
+    expect(body).toEqual({ error: "kundli_limit_reached", limit: 2 });
+    expect(mockedCreate).not.toHaveBeenCalled();
+  });
+
+  it("allows a free user under the admin-configured limit to create another", async () => {
+    mockedAuth.mockResolvedValue(fakeSession("user-1"));
+    mockedSubscriptionFindUnique.mockResolvedValue({ tier: "FREE" });
+    mockedAppSettingsUpsert.mockResolvedValue({ maxFreeKundlis: 10 });
+    mockedCount.mockResolvedValue(9);
+    mockedGeocode.mockResolvedValue(null);
+    mockedCreate.mockResolvedValue({ id: "k10", userId: "user-1" });
+
+    const response = await POST(
+      buildPostRequest({
+        name: "Tenth Kundli",
+        dateOfBirth: "1990-01-01",
+        timeOfBirth: "10:30",
+        placeOfBirth: "Bengaluru",
+      }),
+    );
+
+    expect(response.status).toBe(201);
+    expect(mockedAppSettingsUpsert).toHaveBeenCalledTimes(1);
+    expect(mockedCreate).toHaveBeenCalled();
+  });
+
+  it("never reads AppSettings for premium users (no limit applies)", async () => {
+    mockedAuth.mockResolvedValue(fakeSession("user-1"));
+    mockedSubscriptionFindUnique.mockResolvedValue({ tier: "PREMIUM" });
+    mockedGeocode.mockResolvedValue(null);
+    mockedCreate.mockResolvedValue({ id: "k9", userId: "user-1" });
+
+    await POST(
+      buildPostRequest({
+        name: "Ninth Kundli",
+        dateOfBirth: "1990-01-01",
+        timeOfBirth: "10:30",
+        placeOfBirth: "Bengaluru",
+      }),
+    );
+
+    expect(mockedAppSettingsUpsert).not.toHaveBeenCalled();
+  });
 });
 
 // -- Bearer token auth (mobile, `resolveSession` fallback) -----------------
@@ -582,6 +653,7 @@ describe("bearer token auth (mobile)", () => {
     mockedAuth.mockResolvedValue(null);
     mockedSubscriptionFindUnique.mockResolvedValue(null);
     mockedCount.mockResolvedValue(0);
+    mockedAppSettingsUpsert.mockResolvedValue({ maxFreeKundlis: 5 });
     mockedTransaction.mockImplementation(
       async (fn: (tx: typeof prisma) => Promise<unknown>) => fn(prisma),
     );

@@ -27,6 +27,14 @@ export default async function DashboardPage() {
     });
   }
 
+  // Real total of the user's saved charts. The old label said "1 Active"/
+  // "0 Active" purely from whether a currently-selected chart existed —
+  // "active" is a cookie-tracked selection, not a per-chart property, so
+  // that ternary could never show anything but 0 or 1.
+  const savedKundliCount = await prisma.kundli.count({
+    where: { userId: session.user.id },
+  });
+
   const userName = session.user.name ?? session.user.email?.split("@")[0] ?? "Cosmic Seeker";
   const currentDate = new Date().toLocaleDateString("en-US", {
     weekday: "long",
@@ -64,7 +72,7 @@ export default async function DashboardPage() {
             href="/dashboard/kundlis"
             className="rounded-xl border border-border bg-surface px-4 py-2 text-xs font-semibold text-foreground/80 shadow-sm transition-all hover:border-primary/50 hover:bg-surface-muted hover:text-foreground"
           >
-            Manage Charts ({kundli ? "1 Active" : "0 Active"})
+            Manage Charts ({savedKundliCount} saved)
           </Link>
         </div>
       </div>

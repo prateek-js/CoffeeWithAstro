@@ -46,6 +46,7 @@ describe("admin route-group structure (login outside the guarded layout)", () =>
       "users/page.tsx",
       "subscription-plans/page.tsx",
       "discount-codes/page.tsx",
+      "settings/page.tsx",
       "verify/page.tsx",
     ];
     for (const page of guardedPages) {

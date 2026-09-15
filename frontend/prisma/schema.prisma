@@ -360,3 +360,20 @@ model DiscountCode {
 
   @@map("discount_codes")
 }
+
+// ---------------------------------------------------------------------------
+// App Settings (Task E)
+// Singleton row of app-wide, admin-configurable settings. Never listed —
+// always read/written by the fixed id "singleton" (see `lib/app-settings.ts`
+// and `/api/admin/settings`). Seeded by migration 0007 with the same values
+// the code hardcoded before this table existed, so behavior is unchanged
+// until an admin edits it.
+// ---------------------------------------------------------------------------
+
+model AppSettings {
+  id              String   @id @default("singleton")
+  maxFreeKundlis  Int      @default(5)
+  updatedAt       DateTime @updatedAt
+
+  @@map("app_settings")
+}

@@ -22,6 +22,9 @@ export default function AdminHomePage() {
         <Link href="/admin/users" className="underline underline-offset-4">
           Users
         </Link>
+        <Link href="/admin/settings" className="underline underline-offset-4">
+          Settings
+        </Link>
         <Link href="/admin/verify" className="underline underline-offset-4">
           Rule Verification
         </Link>
