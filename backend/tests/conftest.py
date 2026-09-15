@@ -81,8 +81,10 @@ class FakeDB:
     def __init__(self, returns):
         self._returns = list(returns)
         self._calls = 0
+        self.statements: list = []
 
     async def execute(self, stmt, *args, **kwargs):
+        self.statements.append(stmt)
         idx = min(self._calls, len(self._returns) - 1)
         self._calls += 1
         return FakeResult(self._returns[idx])
@@ -96,11 +98,39 @@ class FakeDB:
     def add(self, obj):
         return None
 
+    async def refresh(self, obj):
+        return None
+
 
 def make_fake_db(*returns):
     """FakeDB over a return script: ``make_fake_db(kundli)`` or
     ``make_fake_db(kundli, None)`` for lookup-then-cache."""
     return FakeDB(list(returns))
+
+
+class CapturingFakeDB(FakeDB):
+    """FakeDB that records ``add``ed objects so a test can assert on
+    freshly-created rows (e.g. payment_service's new-Subscription path).
+
+    ``refresh`` emulates the DB round-trip for created rows: created_at/
+    updated_at carry ``server_default=func.now()``, so a real flush+refresh
+    hands back current timestamps (without this, response serialization of
+    newly-created rows sees None and 500s)."""
+
+    def __init__(self, returns):
+        super().__init__(returns)
+        self.added: list = []
+
+    def add(self, obj):
+        self.added.append(obj)
+
+    async def refresh(self, obj):
+        from datetime import datetime, timezone
+
+        now = datetime.now(timezone.utc)
+        for field in ("created_at", "updated_at"):
+            if getattr(obj, field, None) is None:
+                setattr(obj, field, now)
 
 
 def override_app_dependencies(

@@ -27,9 +27,16 @@ from datetime import datetime
 from typing import Optional
 
 from sqlalchemy import Boolean, DateTime, Integer, String, func
+from sqlalchemy.dialects.postgresql import ENUM
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+
+# Prisma created `discountType` as the Postgres enum "DiscountType"
+# (migration 0006); declare it so INSERTs send the enum type, not VARCHAR.
+discount_type_enum = ENUM(
+    "PERCENT", "FIXED_AMOUNT", name="DiscountType", create_type=False
+)
 
 
 class DiscountCode(Base):
@@ -38,7 +45,7 @@ class DiscountCode(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True)
     code: Mapped[str] = mapped_column(String, nullable=False, unique=True)
     discount_type: Mapped[str] = mapped_column(
-        "discountType", String, nullable=False
+        "discountType", discount_type_enum, nullable=False
     )
     discount_value: Mapped[int] = mapped_column(
         "discountValue", Integer, nullable=False
@@ -62,6 +69,10 @@ class DiscountCode(Base):
     updated_at: Mapped[datetime] = mapped_column(
         "updatedAt",
         DateTime(timezone=True),
-        server_default=func.now(),
         nullable=False,
+        # Prisma's @updatedAt is application-side — the column has no DB
+        # default (migration 0006), so the ORM must supply it on INSERT
+        # and bump it on every UPDATE.
+        default=func.now(),
+        onupdate=func.now(),
     )

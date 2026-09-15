@@ -29,10 +29,14 @@ from datetime import datetime
 from typing import Optional
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, func
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ENUM, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+
+# Prisma created `tier` as the Postgres enum "RuleTier" (migration 0002);
+# declare it so INSERT sends the enum type, not VARCHAR.
+rule_tier_enum = ENUM("FREE", "PREMIUM", name="RuleTier", create_type=False)
 
 
 class Rule(Base):
@@ -55,7 +59,7 @@ class Rule(Base):
     is_admin_rule: Mapped[bool] = mapped_column(
         "isAdminRule", Boolean, nullable=False, default=False
     )
-    tier: Mapped[str] = mapped_column(String, nullable=False, default="FREE")
+    tier: Mapped[str] = mapped_column(rule_tier_enum, nullable=False, default="FREE")
     description: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         "createdAt",

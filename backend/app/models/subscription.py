@@ -18,25 +18,35 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, func
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import DateTime, Integer, String, func
+from sqlalchemy.dialects.postgresql import ENUM
+from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+
+# Prisma created `tier` as the Postgres enum "SubscriptionTier"
+# (migration 0002); declare it so INSERT/UPDATE send the enum type, not
+# VARCHAR.
+subscription_tier_enum = ENUM(
+    "FREE", "PREMIUM", name="SubscriptionTier", create_type=False
+)
 
 
 class Subscription(Base):
     __tablename__ = "subscriptions"
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
+    # Plain String, no ORM-level ForeignKey: `users` has no SQLAlchemy
+    # model (Prisma-owned), and a declared FK must resolve its target at
+    # flush time to sort inserts — which raised NoReferencedTableError on
+    # insert paths. The real FK constraint lives in the database (created
+    # by the Prisma migrations).
     user_id: Mapped[str] = mapped_column(
-        "userId",
-        String,
-        ForeignKey("users.id", ondelete="CASCADE"),
-        nullable=False,
-        unique=True,
-        index=True,
+        "userId", String, nullable=False, unique=True, index=True
     )
-    tier: Mapped[str] = mapped_column(String, nullable=False, default="FREE")
+    tier: Mapped[str] = mapped_column(
+        subscription_tier_enum, nullable=False, default="FREE"
+    )
     token_balance: Mapped[int] = mapped_column(
         "tokenBalance", Integer, nullable=False, default=0
     )
