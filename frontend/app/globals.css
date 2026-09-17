@@ -25,13 +25,13 @@
  * `data-theme` attribute at all.
  */
 :root {
-  --background: #150d09;
-  --foreground: #f8f2ec;
-  --surface: #231710;
-  --surface-muted: #2f1f16;
-  --border: #422b1f;
-  --primary: #e58e26;
-  --primary-foreground: #100905;
+  --background: #2a1c13;
+  --foreground: #f5e9dc;
+  --surface: #35251a;
+  --surface-muted: #402c1f;
+  --border: #4a3323;
+  --primary: #d97706;
+  --primary-foreground: #ffffff;
   --accent: #f59e0b;
   --success: #84cc16;
   --warning: #facc15;
@@ -44,13 +44,13 @@
 
 [data-theme="cosmic-dark"] {
   color-scheme: dark;
-  --background: #150d09;
-  --foreground: #f8f2ec;
-  --surface: #231710;
-  --surface-muted: #2f1f16;
-  --border: #422b1f;
-  --primary: #e58e26;
-  --primary-foreground: #100905;
+  --background: #2a1c13;
+  --foreground: #f5e9dc;
+  --surface: #35251a;
+  --surface-muted: #402c1f;
+  --border: #4a3323;
+  --primary: #d97706;
+  --primary-foreground: #ffffff;
   --accent: #f59e0b;
   --success: #84cc16;
   --warning: #facc15;
@@ -59,17 +59,17 @@
 
 [data-theme="latte-light"] {
   color-scheme: light;
-  --background: #faf6f0;
-  --foreground: #2b1b12;
+  --background: #fbfaf8;
+  --foreground: #4a3626;
   --surface: #ffffff;
-  --surface-muted: #f3ebe1;
-  --border: #dfd2c4;
-  --primary: #b85d19;
+  --surface-muted: #f2e9e2;
+  --border: #e6d9ce;
+  --primary: #c08497;
   --primary-foreground: #ffffff;
-  --accent: #d97706;
-  --success: #2e8b57;
-  --warning: #b45309;
-  --danger: #c0392b;
+  --accent: #f6ad55;
+  --success: #5fb3a5;
+  --warning: #d5bba1;
+  --danger: #f7a399;
 }
 
 @theme inline {

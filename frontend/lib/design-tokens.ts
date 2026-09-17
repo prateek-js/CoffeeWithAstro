@@ -2,15 +2,16 @@
  * Design system token config (plan.md Task 25, Chunk G).
  *
  * This file is the SINGLE SOURCE OF TRUTH for every color/typography/radii/
- * elevation value used by the 4-theme switcher ("cosmic-dark",
- * "roasted-mocha", "paper-blueprint", "starlight-light"). Per the task's
- * product context, the actual palette has NOT been finalized yet — the
- * values below are intentionally plain, sane placeholders (a genuinely dark
- * theme, a genuinely light theme, etc.) chosen only to prove the plumbing
- * works end-to-end. Swapping in the final "cosmic coffee-shop" palette later
- * is meant to be a pure edit of the `THEMES` object below — no other file
- * in this task (`theme-provider.tsx`, `ThemeSwitcher.tsx`, the API route)
- * should ever need to change to accommodate new color values.
+ * elevation value used by the theme switcher. Two themes are registered
+ * under stable internal keys — `cosmic-dark` (labeled "Midnight Roast") and
+ * `latte-light` (labeled "Stardust Latte"), per `frontend/Design_proposal.md`
+ * — with the internal `ThemeName` keys kept unchanged from their original
+ * names so stored `user.themePreference` values, the mobile app's mirrored
+ * theme keys, and `CosmicCanvasBackground.tsx`'s light/dark branching all
+ * keep working unmodified. Swapping the palette is meant to be a pure edit
+ * of the `THEMES` object below — no other file in this task
+ * (`theme-provider.tsx`, `ThemeSwitcher.tsx`, the API route) should ever
+ * need to change to accommodate new color values.
  *
  * `app/globals.css` mirrors each theme's `colors` values as CSS custom
  * properties inside `[data-theme="..."]` selector blocks — see that file's
@@ -99,16 +100,16 @@ const SHARED_ELEVATION: ThemeElevation = {
 export const THEMES: Record<ThemeName, Theme> = {
   "cosmic-dark": {
     name: "cosmic-dark",
-    label: "Cosmic Dark",
+    label: "Midnight Roast",
     colorScheme: "dark",
     colors: {
-      background: "#150d09",
-      foreground: "#f8f2ec",
-      surface: "#231710",
-      surfaceMuted: "#2f1f16",
-      border: "#422b1f",
-      primary: "#e58e26",
-      primaryForeground: "#100905",
+      background: "#2a1c13",
+      foreground: "#f5e9dc",
+      surface: "#35251a",
+      surfaceMuted: "#402c1f",
+      border: "#4a3323",
+      primary: "#d97706",
+      primaryForeground: "#ffffff",
       accent: "#f59e0b",
       success: "#84cc16",
       warning: "#facc15",
@@ -120,20 +121,20 @@ export const THEMES: Record<ThemeName, Theme> = {
   },
   "latte-light": {
     name: "latte-light",
-    label: "Latte Light",
+    label: "Stardust Latte",
     colorScheme: "light",
     colors: {
-      background: "#faf6f0",
-      foreground: "#2b1b12",
+      background: "#fbfaf8",
+      foreground: "#4a3626",
       surface: "#ffffff",
-      surfaceMuted: "#f3ebe1",
-      border: "#dfd2c4",
-      primary: "#b85d19",
+      surfaceMuted: "#f2e9e2",
+      border: "#e6d9ce",
+      primary: "#c08497",
       primaryForeground: "#ffffff",
-      accent: "#d97706",
-      success: "#2e8b57",
-      warning: "#b45309",
-      danger: "#c0392b",
+      accent: "#f6ad55",
+      success: "#5fb3a5",
+      warning: "#d5bba1",
+      danger: "#f7a399",
     },
     typography: SHARED_TYPOGRAPHY,
     radii: SHARED_RADII,

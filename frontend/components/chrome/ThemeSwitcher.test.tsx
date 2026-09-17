@@ -38,15 +38,15 @@ describe("ThemeSwitcher", () => {
     useSessionMock.mockReturnValue({ status: "unauthenticated" });
     renderSwitcher();
 
-    expect(screen.getByRole("button", { name: "Cosmic Dark" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Latte Light" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Midnight Roast" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stardust Latte" })).toBeInTheDocument();
   });
 
   it("for an authenticated caller: selecting a theme applies it immediately and calls the preference API with the correct payload", async () => {
     useSessionMock.mockReturnValue({ status: "authenticated" });
     renderSwitcher();
 
-    const button = screen.getByRole("button", { name: "Latte Light" });
+    const button = screen.getByRole("button", { name: "Stardust Latte" });
     await act(async () => {
       button.click();
     });
@@ -71,7 +71,7 @@ describe("ThemeSwitcher", () => {
     useSessionMock.mockReturnValue({ status: "unauthenticated" });
     renderSwitcher();
 
-    const button = screen.getByRole("button", { name: "Latte Light" });
+    const button = screen.getByRole("button", { name: "Stardust Latte" });
     await act(async () => {
       button.click();
     });
@@ -97,8 +97,8 @@ describe("ThemeSwitcher", () => {
 
     renderSwitcher();
 
-    const defaultButton = screen.getByRole("button", { name: "Cosmic Dark" });
-    const nextButton = screen.getByRole("button", { name: "Latte Light" });
+    const defaultButton = screen.getByRole("button", { name: "Midnight Roast" });
+    const nextButton = screen.getByRole("button", { name: "Stardust Latte" });
     expect(defaultButton).toHaveAttribute("aria-pressed", "true");
 
     act(() => {
@@ -127,7 +127,7 @@ describe("ThemeSwitcher", () => {
     renderSwitcher();
 
     await act(async () => {
-      screen.getByRole("button", { name: "Latte Light" }).click();
+      screen.getByRole("button", { name: "Stardust Latte" }).click();
     });
 
     await waitFor(() => {

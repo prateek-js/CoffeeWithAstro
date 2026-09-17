@@ -15,10 +15,10 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
       type="button"
       role="switch"
       aria-checked={isDark}
-      aria-label={`Switch to ${isDark ? "Latte Light" : "Cosmic Dark"} theme`}
+      aria-label={`Switch to ${isDark ? "Stardust Latte" : "Midnight Roast"} theme`}
       onClick={toggleTheme}
       className={`group relative inline-flex h-9 w-16 items-center rounded-full border border-border bg-surface/80 p-1 shadow-inner backdrop-blur-md transition-all duration-300 hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${className}`}
-      title={isDark ? "Switch to Latte Light" : "Switch to Cosmic Dark"}
+      title={isDark ? "Switch to Stardust Latte" : "Switch to Midnight Roast"}
     >
       {/* Background Icons */}
       <span className="absolute left-1.5 flex items-center justify-center text-xs text-accent opacity-90 transition-opacity">
