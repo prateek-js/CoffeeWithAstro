@@ -18,6 +18,7 @@ first, mirroring `SubscriptionBadge.tsx`'s tier-check pattern.
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -61,6 +62,40 @@ async def _get_access_row(
         stmt = stmt.with_for_update()
     result = await db.execute(stmt)
     return result.scalar_one_or_none()
+
+
+@dataclass(frozen=True)
+class AccessStatus:
+    """Everything TASK-014's access-check endpoint needs in one query pair —
+    `has_access` alone conflates "Premium" and "active grant", but the
+    endpoint's response shape needs them as separate fields."""
+
+    has_access: bool
+    is_premium: bool
+    expires_at: Optional[datetime]
+
+
+async def get_access_status(db: AsyncSession, user_id: str, kundli_id: str) -> AccessStatus:
+    """Like `has_access`, but also reports whether access came from a
+    Premium subscription and the underlying grant's `expires_at` (None for
+    a Premium user with no purchased grant of their own)."""
+    tier = await subscription_service.get_subscription_tier(db, user_id)
+    is_premium = tier == subscription_service.PREMIUM_TIER
+
+    access = await _get_access_row(db, user_id, kundli_id)
+    grant_active = False
+    expires_at: Optional[datetime] = None
+    if access is not None and access.active:
+        expires_at = access.expires_at
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        grant_active = expires_at > datetime.now(timezone.utc)
+
+    return AccessStatus(
+        has_access=is_premium or grant_active,
+        is_premium=is_premium,
+        expires_at=expires_at if grant_active else None,
+    )
 
 
 async def has_access(db: AsyncSession, user_id: str, kundli_id: str) -> bool:

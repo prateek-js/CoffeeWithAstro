@@ -1,0 +1,60 @@
+"""
+FastAPI route handlers for the 3D Celestial Birth Chart Reader (TASK-014).
+
+Routes:
+  GET /three-d-chart/access/{kundli_id} — access-check for a kundli's 3D
+  chart: whether the caller can view it (Premium tier or an active
+  purchased grant), plus the singleton pricing config so the frontend can
+  render an upsell without a second round-trip.
+"""
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth import UserContext, get_current_user
+from app.database import get_db
+from app.models.kundli import Kundli
+from app.schemas.three_d_chart import ThreeDChartAccessResponse
+from app.services import three_d_chart_service
+
+router = APIRouter(tags=["three_d_chart"])
+
+
+@router.get(
+    "/three-d-chart/access/{kundli_id}",
+    response_model=ThreeDChartAccessResponse,
+)
+async def get_three_d_chart_access(
+    kundli_id: str,
+    user: UserContext = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Return the caller's access status for a kundli's 3D chart.
+
+    Returns 404 if the kundli does not exist.
+    Returns 403 if the kundli belongs to another user.
+    """
+    # Ownership check (same 404-before-403 convention as GET /chart/{id}).
+    result = await db.execute(select(Kundli).where(Kundli.id == kundli_id))
+    kundli = result.scalar_one_or_none()
+    if kundli is None:
+        raise HTTPException(status_code=404, detail=f"Kundli not found: {kundli_id}")
+    if kundli.user_id != user.user_id:
+        raise HTTPException(
+            status_code=403,
+            detail=f"Kundli {kundli_id} does not belong to the requesting user",
+        )
+
+    status = await three_d_chart_service.get_access_status(db, user.user_id, kundli_id)
+    config = await three_d_chart_service.get_config(db)
+
+    return ThreeDChartAccessResponse(
+        has_access=status.has_access,
+        expires_at=status.expires_at,
+        price_in_rupees=config.price_in_rupees,
+        duration_days=config.duration_days,
+        is_premium=status.is_premium,
+    )
