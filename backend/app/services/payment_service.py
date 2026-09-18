@@ -55,6 +55,17 @@ model, the router's request/response contract, and every caller of
     `redeemed_count`) exactly once, at the same PENDING -> SUCCEEDED
     transition `apply_effect` fires at — inheriting that transition's
     existing exactly-once guarantee rather than needing a separate one.
+
+  - "three_d_chart" (TASK-013) is the third registered kind, for the 3D
+    Celestial Birth Chart Reader. `reference_id` is a user-owned
+    `kundliId` (unlike the catalog ids `credit_pack`/`subscription_plan`
+    use) — ownership enforcement is deliberately NOT done here; it's the
+    frontend proxy route's job (TASK-014), so `validate_and_price` only
+    checks that a `Kundli` row exists. Pricing/duration come from the
+    admin-configurable `ThreeDChartConfig` singleton
+    (`app.services.three_d_chart_service`), and `apply_effect` grants/
+    extends a `ThreeDChartAccess` row using the same extend-if-future/
+    reset-if-lapsed rule as `_subscription_plan_apply_effect`.
 """
 from __future__ import annotations
 
@@ -66,6 +77,7 @@ from typing import Awaitable, Callable, Dict, Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.kundli import Kundli
 from app.models.payment import Payment
 from app.models.subscription import Subscription
 from app.payment_config import get_provider, get_simulation_delay_seconds
@@ -74,6 +86,7 @@ from app.services import (
     discount_service,
     subscription_plan_service,
     subscription_service,
+    three_d_chart_service,
 )
 
 STATUS_PENDING = "PENDING"
@@ -181,6 +194,24 @@ async def _subscription_plan_apply_effect(db: AsyncSession, payment: Payment) ->
     subscription.expires_at = base + timedelta(days=plan.duration_days)
 
 
+async def _three_d_chart_validate_and_price(db: AsyncSession, reference_id: str) -> int:
+    # No ownership check here by design — reference_id is a kundliId, and
+    # ownership enforcement is the frontend proxy route's job (TASK-014).
+    result = await db.execute(select(Kundli).where(Kundli.id == reference_id))
+    kundli = result.scalar_one_or_none()
+    if kundli is None:
+        raise UnknownReferenceError(reference_id)
+    config = await three_d_chart_service.get_config(db)
+    return config.price_in_rupees
+
+
+async def _three_d_chart_apply_effect(db: AsyncSession, payment: Payment) -> None:
+    config = await three_d_chart_service.get_config(db)
+    await three_d_chart_service.grant_access(
+        db, payment.user_id, payment.reference_id, config.duration_days
+    )
+
+
 KIND_HANDLERS: Dict[str, PaymentKindHandler] = {
     "credit_pack": PaymentKindHandler(
         validate_and_price=_credit_pack_validate_and_price,
@@ -189,6 +220,10 @@ KIND_HANDLERS: Dict[str, PaymentKindHandler] = {
     "subscription_plan": PaymentKindHandler(
         validate_and_price=_subscription_plan_validate_and_price,
         apply_effect=_subscription_plan_apply_effect,
+    ),
+    "three_d_chart": PaymentKindHandler(
+        validate_and_price=_three_d_chart_validate_and_price,
+        apply_effect=_three_d_chart_apply_effect,
     ),
 }
 
