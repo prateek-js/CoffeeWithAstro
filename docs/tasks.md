@@ -554,6 +554,138 @@ During the Web UI overhaul (Phase 1-5 of the glassmorphism redesign), the layout
 
 ---
 
+### TASK-012 — 3D chart pricing config + access-grant schema
+
+**Added:** 2026-09-18 · **Priority:** medium · **Scope:** web (DB only) + backend.
+
+**What to build:**
+Foundational schema for the 3D Celestial Birth Chart Reader (`docs/3D_CHART_PLAN.md`), superseding that doc's generic `PlatformConfig`/`Transaction` models with a typed, dual-mirrored pricing table plus a dedicated access-grant table, following the existing `SubscriptionPlan`/`CreditPack` conventions.
+1. Add to `frontend/prisma/schema.prisma`:
+   - `ThreeDChartConfig` singleton — `id @default("singleton")`, `priceInRupees Int @default(499)`, `durationDays Int @default(180)`, `updatedAt`, `@@map("three_d_chart_config")`.
+   - `ThreeDChartAccess` — `id`, `userId`, `kundliId`, `purchasedAt`, `expiresAt`, `active Boolean @default(true)`, relations to `User`/`Kundli` with `onDelete: Cascade`, `@@unique([userId, kundliId])`, `@@index([expiresAt])`, `@@map("three_d_chart_access")`.
+2. Create migration `frontend/prisma/migrations/0009_three_d_chart_access/` and apply it.
+3. Seed one default `ThreeDChartConfig` row (499 / 180) in `frontend/prisma/seed.ts`.
+4. Add mirror SQLAlchemy models `backend/app/models/three_d_chart_config.py` and `backend/app/models/three_d_chart_access.py`, following `backend/app/models/credit_pack.py`'s `mapped_column("camelCaseName", ...)` convention.
+
+**Acceptance Criteria:**
+- [ ] `npx prisma migrate deploy` (or dev) applies cleanly against local DB.
+- [ ] Seed creates exactly one `ThreeDChartConfig` row with defaults 499/180.
+- [ ] Backend can `select()` both new tables without error.
+
+**Done when:** Migration applied + seeded, both ORMs importable, commit+push.
+
+---
+
+### TASK-013 — Backend service + `three_d_chart` payment kind
+
+**Added:** 2026-09-18 · **Priority:** medium · **Scope:** backend.
+
+**What to build:**
+1. New `backend/app/services/three_d_chart_service.py`:
+   - `get_config(db) -> ThreeDChartConfig`
+   - `has_access(db, user_id, kundli_id) -> bool` — Premium subscriber → `True`; else active unexpired `ThreeDChartAccess` row → `True`; else `False`.
+   - `grant_access(db, user_id, kundli_id, duration_days) -> None` — row-locked upsert on the `(userId, kundliId)` unique constraint: extend from `max(now, current expiresAt)` if a row exists, else create. Mirrors `_subscription_plan_apply_effect` in `backend/app/services/payment_service.py:150-181`.
+2. Register `"three_d_chart"` in `KIND_HANDLERS` (`backend/app/services/payment_service.py:184`):
+   - `validate_and_price`: load `Kundli` by `reference_id`; raise `UnknownReferenceError` if missing; return `get_config(db).price_in_rupees`.
+   - `apply_effect`: call `grant_access(db, payment.user_id, payment.reference_id, config.duration_days)`.
+
+**Acceptance Criteria:**
+- [ ] Unit tests for `has_access` (premium, active grant, expired grant, no grant).
+- [ ] Unit tests for `grant_access` (create + extend + reset-if-lapsed).
+- [ ] Unit tests for `KIND_HANDLERS["three_d_chart"]` pricing/effect (including deactivated/missing-kundli edge cases).
+- [ ] `cd backend && .venv/bin/pytest` passes.
+
+**Done when:** Service + kind registered, tests green, commit+push.
+
+---
+
+### TASK-014 — Access-check endpoint + frontend proxy routes
+
+**Added:** 2026-09-18 · **Priority:** medium · **Scope:** web + backend.
+
+**What to build:**
+1. New backend router `backend/app/routers/three_d_chart.py`: `GET /three-d-chart/access/{kundli_id}` — ownership-checked exactly like `backend/app/routers/chart.py` (404 if kundli missing, 403 if not owner), returns `{ hasAccess, expiresAt, priceInRupees, durationDays, isPremium }`. Register in `backend/app/main.py`.
+2. New frontend proxy `frontend/app/api/three-d-chart/access/[id]/route.ts` (`GET`) — mirrors `frontend/app/api/chart/[id]/route.ts`'s auth + Prisma ownership check, then proxies to the backend endpoint above.
+3. New frontend proxy `frontend/app/api/three-d-chart/purchase/[id]/route.ts` (`POST`) — same Prisma ownership check first (404-before-403), then forwards to backend `POST /payments/initiate` with `kind="three_d_chart"`, `reference_id=<id>`, and `simulate_outcome` passed through from the body (default `"succeed"`). Returns the created `Payment` id so the caller can redirect to `/checkout/[id]`.
+
+**Acceptance Criteria:**
+- [ ] Backend router tests: 404 for missing kundli, 403 for non-owner, 200 with correct shape for owner (with/without existing access).
+- [ ] Frontend route tests (Jest) for both new proxies: 404/403/200 paths, and that purchase forwards the fixed kind + correct reference_id.
+- [ ] `cd frontend && npx jest && npx tsc --noEmit` and `cd backend && .venv/bin/pytest` pass.
+
+**Done when:** Endpoints + proxies implemented and tested, commit+push.
+
+---
+
+### TASK-015 — Admin pricing config UI
+
+**Added:** 2026-09-18 · **Priority:** low · **Scope:** web + backend.
+
+**What to build:**
+1. New admin page `frontend/app/admin/(panel)/three-d-chart/page.tsx` (follow the existing `subscription-plans`/`credit-packs` admin CRUD page pattern, simplified for a singleton: one form with `priceInRupees` + `durationDays`).
+2. New frontend admin API route `frontend/app/api/admin/three-d-chart-config/route.ts` (`GET`/`PATCH`) — admin-guarded, proxies to a new backend admin endpoint `GET/PATCH /admin/three-d-chart/config`. (Do not write directly via Prisma the way `AppSettings` does — this config must stay dual-mirrored.)
+
+**Acceptance Criteria:**
+- [ ] Non-admin gets 403 on both the page and the API route.
+- [ ] Admin can view and update price/duration; change reflected in TASK-014's access-check response for new purchases.
+- [ ] Tests for the new backend admin endpoint and frontend proxy.
+
+**Done when:** Admin can edit pricing end-to-end, tests green, commit+push.
+
+---
+
+### TASK-016 — R3F 3D viewer component + ChartTabs integration + upsell gate
+
+**Added:** 2026-09-18 · **Priority:** high · **Scope:** web.
+
+**What to build:**
+1. Add `three`, `@react-three/fiber`, `@react-three/drei` to `frontend/package.json`.
+2. New component `frontend/components/chart/ThreeDChartViewer.tsx`:
+   - Consumes `ChartData` already fetched by `useChart` (no new fetch) — `planets[].longitude` mapped to spherical `(x, y, z)` per `docs/3D_CHART_PLAN.md`'s projection formula, `house_cusps.cusps` rendered as 12 house-cusp rays, orbit controls via `@react-three/drei`, hover/click cards.
+   - When `hasAccess === false` (from TASK-014's access-check route): render a locked preview + upsell UI offering "Upgrade to Premium" (link to existing subscription purchase flow) or "Unlock for ₹{price} / {duration} days" (calls TASK-014's purchase proxy, then redirects to `/checkout/[id]`), following `SubscriptionBadge.tsx`'s tier-check pattern for the Premium branch.
+3. Wire into `frontend/components/chart/ChartTabs.tsx`: add `"threeD"` to the `ChartView` union and `CHART_VIEWS` array, new render branch.
+
+**Acceptance Criteria:**
+- [ ] Jest tests for `ThreeDChartViewer`'s access-gate branches (locked/premium/purchased) and the longitude→xyz projection math.
+- [ ] Manual check: `npm run dev`, open a kundli's chart, confirm the new tab renders, orbits/zooms, and the locked/unlocked states both render correctly for a free vs. premium test user.
+- [ ] `cd frontend && npx jest && npx tsc --noEmit` passes.
+
+**Done when:** Tab is live, gated correctly, verified in the browser, commit+push.
+
+---
+
+### TASK-017 — 3D astrolabe PDF/print export
+
+**Added:** 2026-09-18 · **Priority:** low · **Scope:** web.
+
+**What to build:**
+1. New helper `frontend/lib/three-d-exporter.ts`: pure-math 2D SVG projection of the same planet/house-cusp coordinates used by `ThreeDChartViewer.tsx` (overhead ecliptic view), no 3D library at export time, no new PDF dependency (consistent with `ExportDossierModal.tsx`'s existing NFR constraint).
+2. Extend `frontend/components/chrome/ExportDossierModal.tsx` to embed the generated SVG (black & white, print-safe) in the printable dossier when the user has 3D chart access.
+
+**Acceptance Criteria:**
+- [ ] Unit tests for the SVG projection helper (correct path coordinates for known longitude inputs).
+- [ ] Manual check: "Print / Save as PDF" from the dossier modal includes the astrolabe graphic and prints cleanly.
+
+**Done when:** Export includes the astrolabe, tests green, commit+push.
+
+---
+
+### TASK-018 — Expiry warning banner
+
+**Added:** 2026-09-18 · **Priority:** low · **Scope:** web + backend.
+
+**What to build:**
+1. Backend: extend `three_d_chart_service.py` with a helper to find grants expiring within 7 days for a user; exposed via TASK-014's access-check response (`expiresAt` is already returned — "expiring soon" is computed in the frontend from that field, no new cron needed).
+2. Frontend: small banner component shown on the 3D chart tab (and optionally the dashboard) when `expiresAt` is within 7 days, prompting renewal or Premium upgrade.
+
+**Acceptance Criteria:**
+- [ ] Banner renders only when `expiresAt` is within 7 days and access is not Premium-derived.
+- [ ] Jest test for the "within 7 days" boundary condition.
+
+**Done when:** Banner verified in-browser for a soon-to-expire test grant, commit+push.
+
+---
+
 ## Completed
 
 ### TASK-008 — Vedic drishti (aspect rays) on the Bhava inspector
