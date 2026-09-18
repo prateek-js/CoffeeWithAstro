@@ -47,6 +47,7 @@ model User {
   subscription Subscription?
   refreshTokens RefreshToken[]
   payments     Payment[]
+  threeDChartAccesses ThreeDChartAccess[]
 
   @@map("users")
 }
@@ -109,6 +110,7 @@ model Kundli {
 
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   chartCaches ChartCache[]
+  threeDChartAccesses ThreeDChartAccess[]
 
   @@map("kundlis")
 }
@@ -399,4 +401,40 @@ model CreditPack {
   updatedAt     DateTime @updatedAt
 
   @@map("credit_packs")
+}
+
+// ---------------------------------------------------------------------------
+// 3D Celestial Birth Chart Reader (TASK-012)
+// Dual-mirrored (Prisma + SQLAlchemy) singleton pricing config, read by the
+// FastAPI "three_d_chart" payment kind (TASK-013) and the access-check
+// endpoint (TASK-014) — unlike AppSettings, which is Prisma-only. Purchases
+// flow through the existing generic Payment engine rather than a bespoke
+// Transaction model; ThreeDChartAccess is the resulting per-(user, kundli)
+// access grant, extended on repurchase (mirrors SubscriptionPlan's
+// extend-if-future/reset-if-lapsed rule).
+// ---------------------------------------------------------------------------
+
+model ThreeDChartConfig {
+  id            String   @id @default("singleton")
+  priceInRupees Int      @default(499)
+  durationDays  Int      @default(180)
+  updatedAt     DateTime @updatedAt
+
+  @@map("three_d_chart_config")
+}
+
+model ThreeDChartAccess {
+  id          String   @id @default(cuid())
+  userId      String
+  kundliId    String
+  purchasedAt DateTime @default(now())
+  expiresAt   DateTime
+  active      Boolean  @default(true)
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kundli Kundli @relation(fields: [kundliId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kundliId])
+  @@index([expiresAt])
+  @@map("three_d_chart_access")
 }

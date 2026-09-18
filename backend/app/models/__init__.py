@@ -15,6 +15,8 @@ from app.models.payment import Payment  # noqa: F401
 from app.models.rule import Rule  # noqa: F401
 from app.models.subscription import Subscription  # noqa: F401
 from app.models.subscription_plan import SubscriptionPlan  # noqa: F401
+from app.models.three_d_chart_access import ThreeDChartAccess  # noqa: F401
+from app.models.three_d_chart_config import ThreeDChartConfig  # noqa: F401
 
 __all__ = [
     "Category",
@@ -27,4 +29,6 @@ __all__ = [
     "Rule",
     "Subscription",
     "SubscriptionPlan",
+    "ThreeDChartAccess",
+    "ThreeDChartConfig",
 ]
