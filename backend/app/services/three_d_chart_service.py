@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.three_d_chart_access import ThreeDChartAccess
 from app.models.three_d_chart_config import ThreeDChartConfig
+from app.schemas.three_d_chart import ThreeDChartConfigUpdate
 from app.services import subscription_service
 
 CONFIG_ID = "singleton"
@@ -49,6 +50,25 @@ async def get_config(db: AsyncSession) -> ThreeDChartConfig:
         price_in_rupees=DEFAULT_PRICE_IN_RUPEES,
         duration_days=DEFAULT_DURATION_DAYS,
     )
+
+
+async def update_config(
+    db: AsyncSession, config: ThreeDChartConfig, data: ThreeDChartConfigUpdate
+) -> ThreeDChartConfig:
+    """Apply a partial update to the singleton config (TASK-015, ADMIN only).
+
+    `config` may be the in-memory default `get_config` returns when the
+    seed row is missing (never added to the session) — `db.add` it here so
+    this call is always the one that actually persists the first row.
+    """
+    updates = data.model_dump(exclude_unset=True)
+    for field, value in updates.items():
+        setattr(config, field, value)
+
+    db.add(config)
+    await db.commit()
+    await db.refresh(config)
+    return config
 
 
 async def _get_access_row(

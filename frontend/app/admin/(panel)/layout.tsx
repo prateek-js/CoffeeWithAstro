@@ -33,6 +33,7 @@ const NAV_LINKS = [
   { href: "/admin/credit-packs", label: "Credit Packs" },
   { href: "/admin/discount-codes", label: "Discount Codes" },
   { href: "/admin/settings", label: "Settings" },
+  { href: "/admin/three-d-chart", label: "3D Chart Pricing" },
   { href: "/admin/verify", label: "Rule Verification" },
   { href: "/admin/deployment", label: "Deployment Hub" },
 ];

@@ -1,11 +1,17 @@
 """
-FastAPI route handlers for the 3D Celestial Birth Chart Reader (TASK-014).
+FastAPI route handlers for the 3D Celestial Birth Chart Reader
+(TASK-014 + TASK-015).
 
 Routes:
   GET /three-d-chart/access/{kundli_id} — access-check for a kundli's 3D
   chart: whether the caller can view it (Premium tier or an active
   purchased grant), plus the singleton pricing config so the frontend can
   render an upsell without a second round-trip.
+
+  GET/PATCH /admin/three-d-chart-config — ADMIN only, view/edit the
+  singleton pricing config. `require_admin` is a local copy of the pattern
+  in app/routers/credit_packs.py — there is no shared dependency module in
+  this codebase.
 """
 from __future__ import annotations
 
@@ -16,10 +22,25 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import UserContext, get_current_user
 from app.database import get_db
 from app.models.kundli import Kundli
-from app.schemas.three_d_chart import ThreeDChartAccessResponse
+from app.schemas.three_d_chart import (
+    ThreeDChartAccessResponse,
+    ThreeDChartConfigResponse,
+    ThreeDChartConfigUpdate,
+)
 from app.services import three_d_chart_service
 
 router = APIRouter(tags=["three_d_chart"])
+
+ADMIN_ROLE = "ADMIN"
+
+
+async def require_admin(
+    user: UserContext = Depends(get_current_user),
+) -> UserContext:
+    """Dependency that rejects non-ADMIN callers with 403."""
+    if user.role != ADMIN_ROLE:
+        raise HTTPException(status_code=403, detail="Admin role required")
+    return user
 
 
 @router.get(
@@ -58,3 +79,29 @@ async def get_three_d_chart_access(
         duration_days=config.duration_days,
         is_premium=status.is_premium,
     )
+
+
+@router.get(
+    "/admin/three-d-chart-config",
+    response_model=ThreeDChartConfigResponse,
+)
+async def get_admin_three_d_chart_config(
+    admin: UserContext = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Return the singleton pricing config. ADMIN only."""
+    return await three_d_chart_service.get_config(db)
+
+
+@router.patch(
+    "/admin/three-d-chart-config",
+    response_model=ThreeDChartConfigResponse,
+)
+async def update_admin_three_d_chart_config(
+    data: ThreeDChartConfigUpdate,
+    admin: UserContext = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Partially update the singleton pricing config. ADMIN only."""
+    config = await three_d_chart_service.get_config(db)
+    return await three_d_chart_service.update_config(db, config, data)

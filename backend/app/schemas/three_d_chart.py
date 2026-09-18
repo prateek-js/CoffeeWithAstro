@@ -23,3 +23,26 @@ class ThreeDChartAccessResponse(BaseModel):
     price_in_rupees: int = Field(alias="priceInRupees")
     duration_days: int = Field(alias="durationDays")
     is_premium: bool = Field(alias="isPremium")
+
+
+class ThreeDChartConfigResponse(BaseModel):
+    """Response body for the /admin/three-d-chart-config endpoints (TASK-015).
+
+    Plain snake_case, no aliasing — same convention as `credit_pack.py`'s
+    admin CRUD schemas, not the camelCase-aliased convention above (that one
+    is specific to the frontend-passthrough access-check response).
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    price_in_rupees: int
+    duration_days: int
+    updated_at: datetime
+
+
+class ThreeDChartConfigUpdate(BaseModel):
+    """Request body for PATCH /admin/three-d-chart-config (ADMIN only)."""
+
+    price_in_rupees: Optional[int] = Field(default=None, ge=0)
+    duration_days: Optional[int] = Field(default=None, ge=1)
