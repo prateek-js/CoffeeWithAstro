@@ -688,6 +688,38 @@ Foundational schema for the 3D Celestial Birth Chart Reader (`docs/3D_CHART_PLAN
 
 ## Completed
 
+### TASK-015 — Admin pricing config UI
+
+**Added:** 2026-09-18 · **Priority:** low · **Completed:** 2026-09-18 (commit `7b07ed1`).
+
+**Resolution:** backend `GET/PATCH /admin/three-d-chart-config` with a local `require_admin` dependency (mirrors `credit_packs.py` — no shared admin dependency module in this codebase); frontend proxy `app/api/admin/three-d-chart-config/route.ts` via `requireAdminBackendToken`; admin page `app/admin/(panel)/three-d-chart/page.tsx`, a two-field singleton editor modeled on `settings/page.tsx`. Fields are snake_case `price_in_rupees`/`duration_days` (matches the backend's un-aliased admin-CRUD schema convention, unlike the camelCase `ThreeDChartAccessResponse` used for frontend passthrough). Used the flat route `/admin/three-d-chart-config` (matching `/admin/credit-packs`, `/admin/settings`) instead of the plan's literal nested `/admin/three-d-chart/config`. Nav link + `layout-structure.test.ts` guarded-pages list updated. Suites at close: 781 backend pytest / 529 frontend jest, tsc clean.
+
+---
+
+### TASK-014 — Access-check endpoint + frontend proxy routes
+
+**Added:** 2026-09-18 · **Priority:** medium · **Completed:** 2026-09-18 (commit `5a1f7b6`).
+
+**Resolution:** `GET /three-d-chart/access/{kundli_id}` (404-before-403 ownership check, mirrors `routers/chart.py`); frontend proxies `app/api/three-d-chart/access/[id]` (GET) and `app/api/three-d-chart/purchase/[id]` (POST, forwards to `POST /payments/initiate` with fixed `kind=three_d_chart`) as planned.
+
+---
+
+### TASK-013 — Backend service + `three_d_chart` payment kind
+
+**Added:** 2026-09-18 · **Priority:** medium · **Completed:** 2026-09-18 (commit `3a6764e`).
+
+**Resolution:** `three_d_chart_service.py` (`get_config`/`has_access`/`grant_access`) plus `"three_d_chart"` registered in `KIND_HANDLERS` as planned.
+
+---
+
+### TASK-012 — 3D chart pricing config + access-grant schema
+
+**Added:** 2026-09-18 · **Priority:** medium · **Completed:** 2026-09-18 (commit `1da1016`).
+
+**Resolution:** `ThreeDChartConfig` + `ThreeDChartAccess` Prisma models/migration + seed, SQLAlchemy mirrors, as planned. Superseded the plan doc's generic `PlatformConfig`/`Transaction` models — see the architecture-decision note carried into TASK-013's `KIND_HANDLERS` reuse.
+
+---
+
 ### TASK-008 — Vedic drishti (aspect rays) on the Bhava inspector
 
 **Added:** 2026-09-09 · **Priority:** low · **Completed:** 2026-09-09.
