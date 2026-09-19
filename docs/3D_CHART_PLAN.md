@@ -91,91 +91,73 @@ model Transaction {
 
 ## 3. End-to-End Task Breakdown
 
-### Phase 1: Database Setup & Configuration API (Backend & DB)
+### Phase 1: Database Setup & Configuration API (Backend & DB) — [COMPLETED]
 
-#### Task 1.1: Database Schema Expansion
-*   **Action**: Append `PlatformConfig`, `SingleChartPurchase`, and `Transaction` models to `/frontend/prisma/schema.prisma`. Generate the migration files and run migrations. Add matching SQLAlchemy models to the FastAPI backend.
+#### Task 1.1: Database Schema Expansion — [COMPLETED: TASK-012]
+*   **Action**: Added `ThreeDChartConfig` and `ThreeDChartAccess` to Prisma schema and mirror SQLAlchemy models. Migrated and applied.
 *   **Dependency**: None
 
-#### Task 1.2: Seed Config & Purchase Check Helper
-*   **Action**: Update the seed file `/frontend/prisma/seed.ts` to add default platform configurations:
-    *   `"THREE_D_CHART_PRICE_INR"` = `"499"`
-    *   `"THREE_D_CHART_DURATION_DAYS"` = `"180"` (6 Months)
-*   Create a backend helper `backend/app/services/access_control.py` defining:
-    ```python
-    async def has_3d_chart_access(user_id: str, kundli_id: str, db: AsyncSession) -> bool:
-        # 1. Check if user is Premium Subscriber -> return True
-        # 2. Check if user has an active, unexpired SingleChartPurchase for this kundli_id -> return True
-        # 3. Else -> return False
-    ```
+#### Task 1.2: Seed Config & Purchase Check Helper — [COMPLETED: TASK-012 & TASK-013]
+*   **Action**: Seeded default platform configuration (`price_in_rupees = 499`, `duration_days = 180`). Implemented `three_d_chart_service.py` with `get_config`, `has_access`, `grant_access`, and registered `three_d_chart` in `KIND_HANDLERS`.
 *   **Dependency**: Task 1.1
 
-#### Task 1.3: Access Verification API Endpoint
-*   **Action**: Create FastAPI endpoint `GET /api/3d-chart/access/{kundli_id}` and Next.js proxy route `/api/3d-chart/access/[id]`. Returns `{ hasAccess: boolean, expiresAt: string | null, price: number, durationDays: number }`.
+#### Task 1.3: Access Verification API Endpoint — [COMPLETED: TASK-014 & TASK-015]
+*   **Action**: Created FastAPI endpoints `GET /three-d-chart/access/{kundli_id}` and `GET/PATCH /admin/three-d-chart-config`, plus Next.js proxies `GET /api/three-d-chart/access/[id]` and `GET/PATCH /api/admin/three-d-chart-config`.
 *   **Dependency**: Task 1.2
 
 ---
 
 ### Phase 2: High-Fidelity 3D Graphics Engine (Web & Mobile WebView)
 
-#### Task 2.1: Implement Web 3D Astrolabe Component (Three.js / React Three Fiber)
-*   **Action**: Install `@react-three/fiber` and `@react-three/drei` in `frontend/package.json`. Create the component `/frontend/components/chart/ThreeDChartViewer.tsx`.
+#### Task 2.1: Implement Web 3D Astrolabe Component (Three.js / React Three Fiber) — [COMPLETED: TASK-016]
+*   **Action**: Installed `three`, `@react-three/fiber`, and `@react-three/drei`. Built `frontend/components/chart/ThreeDChartViewer.tsx` and `CelestialAstrolabeScene.tsx`.
 *   **Details**:
-    *   Map incoming 13 planetary longitude degrees onto a 3D spherical space $(x, y, z)$.
-    *   Render the 12 constellation shells as circular wireframes with glowing text nodes.
-    *   Project 12 glowing lines (custom shaders) representing house cusp coordinates from the center.
-    *   Support smooth zooming, dragging, and hover cards for planets.
+    *   Trigonometric coordinate transformation in `frontend/lib/celestial-coordinates.ts` mapping planetary longitudes to 3D Cartesian coordinates.
+    *   12 Zodiac constellation outer sphere ring with sign glyphs.
+    *   Planetary orbit lines and glowing celestial bodies with billboard labels.
+    *   12 Vedic house rays (Bhava cusps) projecting from the birth observer point outward.
+    *   Smooth OrbitControls (drag, zoom, rotate) and interactive Graha inspector drawer on click.
+    *   Integrated as `"threeD"` ("3D Celestial") tab in `frontend/components/chart/ChartTabs.tsx`.
 *   **Dependency**: Task 1.3
 
-#### Task 2.2: Mobile 3D WebView Bridge Setup
-*   **Action**: Create a optimized offline-capable Web Build of the Three.js Engine inside `/mobile/assets/3d-viewer/index.html` (raw JavaScript utilizing a lightweight Three.js bundle and orbit controls).
-*   **Details**:
-    *   Create a React Native component `/mobile/components/chart/ThreeDChartWebView.tsx` loaded via `react-native-webview`.
-    *   Inject the active Kundli's coordinate/planetary coordinates into the WebView via a post-message injection layer.
-    *   Synchronize mobile touch events and dimensions properly.
+#### Task 2.2: Mobile 3D WebView Bridge Setup — [NEXT: MOBILE FOLLOW-UP]
+*   **Action**: Scoped for mobile app follow-up via an offline HTML/JS Three.js bundle inside `mobile/assets/3d-viewer/index.html` communicating via React Native WebView bridge.
 *   **Dependency**: Task 2.1
 
 ---
 
 ### Phase 3: Simulated Checkout & Purchase Flows (Web & Mobile)
 
-#### Task 3.1: Purchase Gateway API (Simulated Razorpay/Stripe)
-*   **Action**: Create Next.js API route `POST /api/3d-chart/purchase` accepting `{ kundliId }`.
-*   **Details**:
-    *   Lookup pricing variables from `PlatformConfig`.
-    *   Create a transaction record in status `SUCCESS` (simulated payment loop for testing) or integrate test gateway elements.
-    *   Create a `SingleChartPurchase` entry with `expiresAt` calculated as `now +PlatformConfig(THREE_D_CHART_DURATION_DAYS)`.
+#### Task 3.1: Purchase Gateway API (Simulated Razorpay/Stripe) — [COMPLETED: TASK-013 & TASK-014]
+*   **Action**: Implemented Next.js proxy route `POST /api/three-d-chart/purchase/[id]`, which verifies kundli ownership, delegates to `POST /payments/initiate` with `kind: "three_d_chart"`, and redirects to `/checkout/{id}`.
 *   **Dependency**: Task 1.2
 
-#### Task 3.2: 3D Upsell & Checkout Screens
-*   **Action**: Build upscale purchase/upsell gateways in `/frontend/app/dashboard/kundlis/[id]/3d-chart/page.tsx` and mobile screen `/mobile/app/(tabs)/kundlis/[id]/three-d.tsx`.
+#### Task 3.2: 3D Upsell & Checkout Screens — [COMPLETED: TASK-016]
+*   **Action**: Built locked preview gate and upsell modal directly inside `ThreeDChartViewer.tsx`.
 *   **Details**:
-    *   If `hasAccess === false`, display a locked, premium celestial animation preview showing spinning rings.
-    *   Present two clear options: "Upgrade to Premium (Unlimited Access)" or "Unlock 3D Report for this Chart (₹499 for 6 months)".
-    *   Show transactional payment loops on successful completion.
+    *   When `hasAccess === false`, displays spinning cosmic rings and locked astrolabe preview.
+    *   Offers two distinct options: "Upgrade to Premium (Unlimited Access)" linking to `/pricing`, or "Unlock (₹499 / 180 days)" calling `POST /api/three-d-chart/purchase/[id]` and navigating to `/checkout/{id}`.
 *   **Dependency**: Task 2.1, Task 3.1
 
 ---
 
 ### Phase 4: High-Fidelity PDF Export Dossier
 
-#### Task 4.1: High-Res SVG Static Capture
-*   **Action**: Build a helper `/frontend/lib/three-d-exporter.ts` that captures the precise mathematical projection of the 3D celestial coordinates as an elegant 2D high-fidelity vector path SVG (representing the astrolabe from an overhead ecliptic perspective).
+#### Task 4.1: High-Res SVG Static Capture — [COMPLETED: TASK-017]
+*   **Action**: Built pure-math 2D vector exporter `frontend/lib/three-d-exporter.ts` (`generateAstrolabeSvg`) generating an overhead ecliptic projection SVG without 3D runtime or PDF library dependencies.
 *   **Dependency**: Task 2.1
 
-#### Task 4.2: Web and Mobile PDF Dossier Builder
+#### Task 4.2: Web and Mobile PDF Dossier Builder — [COMPLETED FOR WEB: TASK-017]
 *   **Action**:
-    *   On Web: Extend `/frontend/components/chrome/ExportDossierModal.tsx` (Task 36) to embed the high-res celestial astrolabe vector graphic, styled cleanly in black & white print colors.
-    *   On Mobile: Hook a shareable export script utilizing `expo-print` + `expo-sharing` to generate a beautiful, clean PDF representation of the celestial chart and stream it directly into the OS's native share/download drawer.
+    *   On Web: Extended `frontend/components/chrome/ExportDossierModal.tsx` to query 3D chart access and embed the high-res celestial astrolabe vector graphic into the `.print-dossier` layout for clean `window.print()` / PDF export.
 *   **Dependency**: Task 4.1
 
 ---
 
 ### Phase 5: Notification & Expiry Warnings
 
-#### Task 5.1: Expiry Checking Daemon & Dashboard Banner
-*   **Action**: Create a daily-run lightweight cron/endpoint in the FastAPI backend (`POST /api/admin/check-3d-expiries`) to flag records nearing their 6-month cutoff date.
-*   Display a warning banner on both Web and Mobile dashboard pages if their paid 3D access is expiring within 7 days.
+#### Task 5.1: Expiry Checking Daemon & Dashboard Banner — [COMPLETED: TASK-018]
+*   **Action**: Implemented `frontend/components/chart/ThreeDExpiryBanner.tsx`. When a user's Pay-Per-Chart access has 7 days or fewer remaining, an amber alert banner displays with a countdown, expiration date, one-click renewal button, and link to Premium.
 *   **Dependency**: Task 3.2
 
 ---

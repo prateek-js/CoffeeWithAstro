@@ -107,4 +107,80 @@ describe("ExportDossierModal print layout", () => {
     const dossier = screen.getByText(/Test Kundli/);
     expect(overlay.contains(dossier)).toBe(true);
   });
+
+  it("embeds the celestial astrolabe SVG when user has 3D chart access (TASK-017)", async () => {
+    global.fetch = jest.fn().mockImplementation((url: string) => {
+      if (url === "/api/kundli/k1") {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            name: "Test Kundli",
+            dateOfBirth: "1990-01-01",
+            timeOfBirth: "12:00",
+            placeOfBirth: "Bengaluru",
+          }),
+        });
+      }
+      if (url === "/api/three-d-chart/access/k1") {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ hasAccess: true }),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        arrayBuffer: async () => new ArrayBuffer(0),
+      });
+    });
+
+    render(<ExportDossierModal kundliId="k1" isOpen onClose={jest.fn()} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("dossier-astrolabe-section")).toBeInTheDocument();
+    });
+
+    const astrolabeSection = screen.getByTestId("dossier-astrolabe-section");
+    expect(astrolabeSection).toHaveClass("print-dossier");
+    expect(astrolabeSection).toHaveTextContent(/Celestial Astrolabe/i);
+  });
+
+  it("does not embed the astrolabe SVG when user has no 3D chart access", async () => {
+    global.fetch = jest.fn().mockImplementation((url: string) => {
+      if (url === "/api/kundli/k1") {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            name: "Test Kundli",
+            dateOfBirth: "1990-01-01",
+            timeOfBirth: "12:00",
+            placeOfBirth: "Bengaluru",
+          }),
+        });
+      }
+      if (url === "/api/three-d-chart/access/k1") {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ hasAccess: false }),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        arrayBuffer: async () => new ArrayBuffer(0),
+      });
+    });
+
+    render(<ExportDossierModal kundliId="k1" isOpen onClose={jest.fn()} />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Test Kundli/)).toBeInTheDocument();
+    });
+
+    expect(screen.queryByTestId("dossier-astrolabe-section")).not.toBeInTheDocument();
+  });
 });

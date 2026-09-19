@@ -5,21 +5,20 @@ import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { decryptChartPayload } from "@/lib/chart-crypto";
 import { buildDossierMarkdown } from "@/lib/dossier";
+import { generateAstrolabeSvg } from "@/lib/three-d-exporter";
 import type { RawChartData } from "@/types/chart";
 import { evaluateResultStorageKey, type StoredEvaluateResult } from "@/types/evaluate";
 
 /**
- * Export Dossier modal (plan.md Task 36).
+ * Export Dossier modal (plan.md Task 36 & TASK-017).
  *
  * A real, permanent, always-available feature — NOT admin-gated, unlike
  * Task 37's Fidelity Mode/Spec Inspector. On open, it fetches the kundli
- * record (`GET /api/kundli/[id]`) and chart data (`GET /api/chart/[id]`),
- * reads the most recent `POST /evaluate` result stashed in
- * `sessionStorage` by `RunRulesForm` (Task 16 — see `types/evaluate.ts`),
- * and hands all three to `lib/dossier.ts`'s pure `buildDossierMarkdown` to
- * assemble the document. No new backend endpoint is introduced: both
- * fetches reuse existing Next.js API routes that already enforce
- * ownership (403/404).
+ * record (`GET /api/kundli/[id]`), chart data (`GET /api/chart/[id]`),
+ * and checks 3D chart access (`GET /api/three-d-chart/access/[id]`).
+ * If the user has 3D chart access, it embeds a pure-math 2D vector
+ * projection of the Celestial Astrolabe (TASK-017) directly into the
+ * print-ready dossier layout.
  *
  * Offers two export paths, both intentionally dependency-free per the
  * task's NFR #7 amendment: "Copy to clipboard" (`navigator.clipboard`) and
@@ -44,7 +43,7 @@ interface KundliRecord {
 type LoadState =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ready"; markdown: string };
+  | { status: "ready"; markdown: string; astrolabeSvg?: string | null };
 
 export function ExportDossierModal({
   kundliId,
@@ -57,9 +56,10 @@ export function ExportDossierModal({
   const load = useCallback(async () => {
     setState({ status: "loading" });
     try {
-      const [kundliResponse, chartResponse] = await Promise.all([
+      const [kundliResponse, chartResponse, accessResponse] = await Promise.all([
         fetch(`/api/kundli/${kundliId}`),
         fetch(`/api/chart/${kundliId}`),
+        fetch(`/api/three-d-chart/access/${kundliId}`).catch(() => null),
       ]);
 
       if (!kundliResponse.ok || !chartResponse.ok) {
@@ -95,6 +95,19 @@ export function ExportDossierModal({
         evaluateResult = null;
       }
 
+      // Check if user has 3D chart access for embedding the astrolabe graphic (TASK-017)
+      let astrolabeSvg: string | null = null;
+      try {
+        if (accessResponse && accessResponse.ok) {
+          const accessData = (await accessResponse.json()) as { hasAccess?: boolean };
+          if (accessData?.hasAccess) {
+            astrolabeSvg = generateAstrolabeSvg(chart, { size: 520 });
+          }
+        }
+      } catch {
+        // Soft-fail: if 3D access check fails, dossier still renders markdown cleanly
+      }
+
       const markdown = buildDossierMarkdown({
         kundli: {
           name: kundli.name,
@@ -106,7 +119,7 @@ export function ExportDossierModal({
         evaluateResult,
       });
 
-      setState({ status: "ready", markdown });
+      setState({ status: "ready", markdown, astrolabeSvg });
     } catch {
       setState({
         status: "error",
@@ -188,6 +201,20 @@ export function ExportDossierModal({
         {state.status === "ready" && (
           <>
             <div className="flex-1 overflow-y-auto rounded-md border border-border bg-surface-muted p-4 print:overflow-visible print:rounded-none print:border-0 print:bg-transparent print:p-0">
+              {state.astrolabeSvg && (
+                <div
+                  className="print-dossier mb-6 flex flex-col items-center justify-center rounded-lg border border-border bg-white p-4 text-slate-900 shadow-sm print:mb-6 print:border-0 print:bg-transparent print:p-0"
+                  data-testid="dossier-astrolabe-section"
+                >
+                  <div
+                    className="w-full max-w-[420px] aspect-square flex items-center justify-center"
+                    dangerouslySetInnerHTML={{ __html: state.astrolabeSvg }}
+                  />
+                  <p className="mt-2 text-center text-xs font-medium text-slate-600 print:text-black">
+                    Celestial Astrolabe (3D Ecliptic Projection)
+                  </p>
+                </div>
+              )}
               <pre className="print-dossier whitespace-pre-wrap text-sm">
                 {state.markdown}
               </pre>

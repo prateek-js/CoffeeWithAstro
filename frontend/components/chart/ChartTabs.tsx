@@ -7,6 +7,7 @@ import { KPTable } from "@/components/chart/KPTable";
 import { NorthIndianChart } from "@/components/chart/NorthIndianChart";
 import { PlanetTable } from "@/components/chart/PlanetTable";
 import { SouthIndianChart } from "@/components/chart/SouthIndianChart";
+import { ThreeDChartViewer } from "@/components/chart/ThreeDChartViewer";
 import { buttonVariants } from "@/components/ui/Button";
 import { CosmicBrewLoader } from "@/components/ui/CosmicBrewLoader";
 import { GlassCard } from "@/components/ui/GlassCard";
@@ -18,7 +19,7 @@ import {
   type HouseSystem,
 } from "@/types/chart";
 
-type ChartView = "north" | "south" | "dasha" | "divisional" | "kp";
+type ChartView = "north" | "south" | "divisional" | "dasha" | "kp" | "threeD";
 
 const CHART_VIEWS: { id: ChartView; label: string }[] = [
   { id: "north", label: "North Indian" },
@@ -26,6 +27,7 @@ const CHART_VIEWS: { id: ChartView; label: string }[] = [
   { id: "divisional", label: "Divisional" },
   { id: "dasha", label: "Dasha" },
   { id: "kp", label: "KP" },
+  { id: "threeD", label: "3D Celestial" },
 ];
 
 const HOUSE_KARAKAS: Record<number, { title: string; karaka: string; significations: string }> = {
@@ -314,6 +316,10 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
             <GlassCard className="p-6">
               <KPTable cusps={chart.kp_cusps} />
             </GlassCard>
+          )}
+
+          {activeView === "threeD" && (
+            <ThreeDChartViewer chart={chart} kundliId={kundliId} />
           )}
 
           <PlanetTable planets={chart.planets} />

@@ -634,59 +634,31 @@ Foundational schema for the 3D Celestial Birth Chart Reader (`docs/3D_CHART_PLAN
 
 ---
 
-### TASK-016 — R3F 3D viewer component + ChartTabs integration + upsell gate
+## Completed
 
-**Added:** 2026-09-18 · **Priority:** high · **Scope:** web.
+### TASK-018 — Expiry warning banner
 
-**What to build:**
-1. Add `three`, `@react-three/fiber`, `@react-three/drei` to `frontend/package.json`.
-2. New component `frontend/components/chart/ThreeDChartViewer.tsx`:
-   - Consumes `ChartData` already fetched by `useChart` (no new fetch) — `planets[].longitude` mapped to spherical `(x, y, z)` per `docs/3D_CHART_PLAN.md`'s projection formula, `house_cusps.cusps` rendered as 12 house-cusp rays, orbit controls via `@react-three/drei`, hover/click cards.
-   - When `hasAccess === false` (from TASK-014's access-check route): render a locked preview + upsell UI offering "Upgrade to Premium" (link to existing subscription purchase flow) or "Unlock for ₹{price} / {duration} days" (calls TASK-014's purchase proxy, then redirects to `/checkout/[id]`), following `SubscriptionBadge.tsx`'s tier-check pattern for the Premium branch.
-3. Wire into `frontend/components/chart/ChartTabs.tsx`: add `"threeD"` to the `ChartView` union and `CHART_VIEWS` array, new render branch.
+**Added:** 2026-09-18 · **Priority:** low · **Completed:** 2026-09-19.
 
-**Acceptance Criteria:**
-- [ ] Jest tests for `ThreeDChartViewer`'s access-gate branches (locked/premium/purchased) and the longitude→xyz projection math.
-- [ ] Manual check: `npm run dev`, open a kundli's chart, confirm the new tab renders, orbits/zooms, and the locked/unlocked states both render correctly for a free vs. premium test user.
-- [ ] `cd frontend && npx jest && npx tsc --noEmit` passes.
-
-**Done when:** Tab is live, gated correctly, verified in the browser, commit+push.
+**Resolution:** `frontend/components/chart/ThreeDExpiryBanner.tsx` renders an alert when a Pay-Per-Chart grant is expiring within 7 days (`daysRemaining <= 7 && daysRemaining >= 0`) for non-Premium users (`!isPremium`). Includes a countdown, formatted expiration date, one-click renewal button forwarding to `handlePurchase`, and a link to `/pricing`. Unit tests in `ThreeDExpiryBanner.test.tsx` verify boundary conditions (<= 7 days, > 7 days, expired, Premium exemption, and renewal click).
 
 ---
 
 ### TASK-017 — 3D astrolabe PDF/print export
 
-**Added:** 2026-09-18 · **Priority:** low · **Scope:** web.
+**Added:** 2026-09-18 · **Priority:** low · **Completed:** 2026-09-19.
 
-**What to build:**
-1. New helper `frontend/lib/three-d-exporter.ts`: pure-math 2D SVG projection of the same planet/house-cusp coordinates used by `ThreeDChartViewer.tsx` (overhead ecliptic view), no 3D library at export time, no new PDF dependency (consistent with `ExportDossierModal.tsx`'s existing NFR constraint).
-2. Extend `frontend/components/chrome/ExportDossierModal.tsx` to embed the generated SVG (black & white, print-safe) in the printable dossier when the user has 3D chart access.
-
-**Acceptance Criteria:**
-- [ ] Unit tests for the SVG projection helper (correct path coordinates for known longitude inputs).
-- [ ] Manual check: "Print / Save as PDF" from the dossier modal includes the astrolabe graphic and prints cleanly.
-
-**Done when:** Export includes the astrolabe, tests green, commit+push.
+**Resolution:** `frontend/lib/three-d-exporter.ts` generates a pure-math 2D vector SVG projection (`generateAstrolabeSvg`) of the 3D celestial sphere (overhead ecliptic plane view) without any runtime 3D library or external PDF dependencies. Renders 12 zodiac sign segments, 12 house cusp rays, planetary markers/glyphs, and central birth observer. Integrated into `ExportDossierModal.tsx`: checks `GET /api/three-d-chart/access/${kundliId}` and embeds the astrolabe SVG into the `.print-dossier` layout for high-resolution vector printing via `window.print()` / "Print / Save as PDF". Unit tests in `three-d-exporter.test.ts` and `ExportDossierModal.test.tsx`.
 
 ---
 
-### TASK-018 — Expiry warning banner
+### TASK-016 — R3F 3D viewer component + ChartTabs integration + upsell gate
 
-**Added:** 2026-09-18 · **Priority:** low · **Scope:** web + backend.
+**Added:** 2026-09-18 · **Priority:** high · **Completed:** 2026-09-19.
 
-**What to build:**
-1. Backend: extend `three_d_chart_service.py` with a helper to find grants expiring within 7 days for a user; exposed via TASK-014's access-check response (`expiresAt` is already returned — "expiring soon" is computed in the frontend from that field, no new cron needed).
-2. Frontend: small banner component shown on the 3D chart tab (and optionally the dashboard) when `expiresAt` is within 7 days, prompting renewal or Premium upgrade.
-
-**Acceptance Criteria:**
-- [ ] Banner renders only when `expiresAt` is within 7 days and access is not Premium-derived.
-- [ ] Jest test for the "within 7 days" boundary condition.
-
-**Done when:** Banner verified in-browser for a soon-to-expire test grant, commit+push.
+**Resolution:** installed `three`, `@types/three`, `@react-three/fiber`, and `@react-three/drei`. Created `frontend/lib/celestial-coordinates.ts` for spherical coordinate math ($\theta = \text{longitude} \times \pi / 180$, $x = R \cos\theta, z = R \sin\theta, y = y_{\text{offset}}$), custom planet styling, and house cusp ray projection. Created `CelestialAstrolabeScene.tsx` (R3F WebGL scene with orbit controls, stars background, zodiac ring, planetary orbit lines, glowing planet spheres with billboard labels, and house cusp laser rays). Created `ThreeDChartViewer.tsx` with dynamic SSR-safe canvas loading, access checking via `/api/three-d-chart/access/[id]`, locked preview gate with animated rings and two-tier upsell buttons (Unlock via `/api/three-d-chart/purchase/[id]` -> `/checkout/[id]`, or Upgrade to Premium -> `/pricing`), and unlocked viewer with an interactive Graha inspector drawer. Added `"threeD"` ("3D Celestial") to `ChartView` and `CHART_VIEWS` in `ChartTabs.tsx`. Unit tests in `ThreeDChartViewer.test.tsx`, `celestial-coordinates.test.ts`, and `ChartTabs.test.tsx`.
 
 ---
-
-## Completed
 
 ### TASK-015 — Admin pricing config UI
 
