@@ -4,6 +4,7 @@ export interface GlassCardProps extends HTMLAttributes<HTMLDivElement> {
   children: ReactNode;
   glow?: boolean;
   interactive?: boolean;
+  contentClassName?: string;
 }
 
 export function GlassCard({
@@ -11,6 +12,7 @@ export function GlassCard({
   className = "",
   glow = false,
   interactive = false,
+  contentClassName = "",
   ...props
 }: GlassCardProps) {
   return (
@@ -28,7 +30,7 @@ export function GlassCard({
       <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/30 to-transparent" />
       {/* Faint corner warmth */}
       <div className="pointer-events-none absolute -right-12 -top-12 h-32 w-32 rounded-full bg-primary/5 blur-2xl" />
-      <div className="relative z-10">{children}</div>
+      <div className={`relative z-10 ${contentClassName}`}>{children}</div>
     </div>
   );
 }

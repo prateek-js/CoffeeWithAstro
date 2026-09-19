@@ -24,10 +24,10 @@ interface CelestialSceneProps {
 // ---------------------------------------------------------------------------
 // 1. Concentric Planetary Orbit Line
 // ---------------------------------------------------------------------------
-function OrbitRing({ radius, color = "#475569" }: { radius: number; color?: string }) {
+function OrbitRing({ radius, color = "#64748b" }: { radius: number; color?: string }) {
   const points = useMemo(() => {
     const pts: THREE.Vector3[] = [];
-    const segments = 96;
+    const segments = 120;
     for (let i = 0; i <= segments; i++) {
       const theta = (i / segments) * Math.PI * 2;
       pts.push(new THREE.Vector3(radius * Math.cos(theta), 0, radius * Math.sin(theta)));
@@ -36,14 +36,13 @@ function OrbitRing({ radius, color = "#475569" }: { radius: number; color?: stri
   }, [radius]);
 
   const lineGeometry = useMemo(() => {
-    const geom = new THREE.BufferGeometry().setFromPoints(points);
-    return geom;
+    return new THREE.BufferGeometry().setFromPoints(points);
   }, [points]);
 
   return (
     <primitive object={new THREE.Line(
       lineGeometry,
-      new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.28 })
+      new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.38 })
     )} />
   );
 }
@@ -67,7 +66,7 @@ function ZodiacOuterSphere({ radius = 32 }: { radius?: number }) {
   // Outer circle border
   const circlePoints = useMemo(() => {
     const pts: THREE.Vector3[] = [];
-    const segments = 120;
+    const segments = 144;
     for (let i = 0; i <= segments; i++) {
       const theta = (i / segments) * Math.PI * 2;
       pts.push(new THREE.Vector3(radius * Math.cos(theta), 0, radius * Math.sin(theta)));
@@ -82,17 +81,19 @@ function ZodiacOuterSphere({ radius = 32 }: { radius?: number }) {
       {/* Outer Ecliptic Boundary */}
       <primitive object={new THREE.Line(
         circleGeom,
-        new THREE.LineBasicMaterial({ color: "#e2e8f0", transparent: true, opacity: 0.5 })
+        new THREE.LineBasicMaterial({ color: "#e2e8f0", transparent: true, opacity: 0.55 })
       )} />
 
       {/* 12 Zodiac Text / Glyph Labels */}
       {signMarkers.map((s) => (
         <Billboard key={s.name} position={s.position}>
           <Text
-            fontSize={1.2}
+            fontSize={1.35}
             color={s.color}
             anchorX="center"
             anchorY="middle"
+            outlineWidth={0.06}
+            outlineColor="#0b0f19"
           >
             {`${s.symbol} ${s.sanskrit}`}
           </Text>
@@ -123,14 +124,16 @@ function HouseRays({ cusps, radius = 32 }: { cusps: number[]; radius?: number })
         <group key={house}>
           <primitive object={new THREE.Line(
             geom,
-            new THREE.LineBasicMaterial({ color: "#f59e0b", transparent: true, opacity: 0.35 })
+            new THREE.LineBasicMaterial({ color: "#f59e0b", transparent: true, opacity: 0.38 })
           )} />
-          <Billboard position={[endPoint[0] * 1.06, 0.2, endPoint[2] * 1.06]}>
+          <Billboard position={[endPoint[0] * 1.07, 0.2, endPoint[2] * 1.07]}>
             <Text
-              fontSize={0.8}
+              fontSize={0.95}
               color="#fbbf24"
               anchorX="center"
               anchorY="middle"
+              outlineWidth={0.05}
+              outlineColor="#0b0f19"
             >
               {`H${house}`}
             </Text>
@@ -164,7 +167,7 @@ function PlanetMesh({
   });
 
   const { planet, styling, position } = data;
-  const scale = isSelected ? 1.4 : hovered ? 1.25 : 1.0;
+  const scale = isSelected ? 1.35 : hovered ? 1.2 : 1.0;
 
   return (
     <group position={position}>
@@ -186,36 +189,76 @@ function PlanetMesh({
         <meshStandardMaterial
           color={styling.color}
           emissive={styling.emissive}
-          emissiveIntensity={isSelected ? 1.2 : hovered ? 0.9 : 0.6}
+          emissiveIntensity={isSelected ? 1.4 : hovered ? 1.1 : 0.75}
           roughness={0.2}
-          metalness={0.7}
+          metalness={0.6}
         />
       </mesh>
 
-      {/* Orbit Selection Halo */}
-      {isSelected && (
-        <mesh scale={scale * 1.35}>
-          <ringGeometry args={[styling.size * 1.2, styling.size * 1.35, 32]} />
-          <meshBasicMaterial color="#ffffff" side={THREE.DoubleSide} transparent opacity={0.7} />
+      {/* Saturn's Planetary Ring */}
+      {planet.name === "Saturn" && (
+        <mesh rotation={[Math.PI / 3, 0.2, 0]}>
+          <ringGeometry args={[styling.size * 1.35, styling.size * 2.1, 48]} />
+          <meshStandardMaterial
+            color="#c7d2fe"
+            emissive="#4338ca"
+            emissiveIntensity={0.5}
+            side={THREE.DoubleSide}
+            transparent
+            opacity={0.8}
+          />
         </mesh>
       )}
 
-      {/* Floating Name & Degree Label */}
-      <Billboard position={[0, styling.size + 1.4, 0]}>
+      {/* Sun's Luminous Corona Aura */}
+      {planet.name === "Sun" && (
+        <mesh scale={1.25}>
+          <sphereGeometry args={[styling.size, 24, 24]} />
+          <meshBasicMaterial
+            color="#fbbf24"
+            transparent
+            opacity={0.22}
+            side={THREE.BackSide}
+          />
+        </mesh>
+      )}
+
+      {/* Orbit Selection Halo */}
+      {isSelected && (
+        <mesh scale={scale * 1.35} rotation={[Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[styling.size * 1.15, styling.size * 1.32, 36]} />
+          <meshBasicMaterial color="#ffffff" side={THREE.DoubleSide} transparent opacity={0.85} />
+        </mesh>
+      )}
+
+      {/* Hover Pulse Ring */}
+      {hovered && !isSelected && (
+        <mesh scale={1.22} rotation={[Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[styling.size * 1.1, styling.size * 1.22, 32]} />
+          <meshBasicMaterial color={styling.color} side={THREE.DoubleSide} transparent opacity={0.6} />
+        </mesh>
+      )}
+
+      {/* Floating Name & Degree Label with dark outline for crisp contrast */}
+      <Billboard position={[0, styling.size + 1.6, 0]}>
         <Text
-          fontSize={0.85}
+          fontSize={1.05}
           color={isSelected ? "#ffffff" : hovered ? "#fde047" : styling.color}
           anchorX="center"
           anchorY="middle"
+          outlineWidth={0.06}
+          outlineColor="#090d16"
         >
           {`${styling.symbol} ${planet.name}`}
         </Text>
         <Text
-          position={[0, -0.75, 0]}
-          fontSize={0.55}
-          color="#94a3b8"
+          position={[0, -0.85, 0]}
+          fontSize={0.7}
+          color="#cbd5e1"
           anchorX="center"
           anchorY="middle"
+          outlineWidth={0.04}
+          outlineColor="#090d16"
         >
           {`${planet.sign_name.slice(0, 3)} ${planet.degree_in_sign.toFixed(1)}°`}
         </Text>
@@ -231,16 +274,27 @@ function CenterObserver() {
   return (
     <group position={[0, 0, 0]}>
       <mesh>
-        <sphereGeometry args={[1.1, 24, 24]} />
+        <sphereGeometry args={[1.5, 28, 28]} />
         <meshStandardMaterial
           color="#38bdf8"
           emissive="#0284c7"
-          emissiveIntensity={0.8}
-          roughness={0.3}
+          emissiveIntensity={0.85}
+          roughness={0.25}
         />
       </mesh>
-      <Billboard position={[0, 2.0, 0]}>
-        <Text fontSize={0.65} color="#7dd3fc" anchorX="center" anchorY="middle">
+      <mesh rotation={[Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[1.8, 2.1, 32]} />
+        <meshBasicMaterial color="#38bdf8" transparent opacity={0.35} side={THREE.DoubleSide} />
+      </mesh>
+      <Billboard position={[0, 2.4, 0]}>
+        <Text
+          fontSize={0.75}
+          color="#7dd3fc"
+          anchorX="center"
+          anchorY="middle"
+          outlineWidth={0.05}
+          outlineColor="#090d16"
+        >
           Observer (Birth Point)
         </Text>
       </Billboard>
@@ -268,16 +322,20 @@ export default function CelestialAstrolabeScene({
   }, [planetPositions]);
 
   return (
-    <div className="w-full h-full relative cursor-grab active:cursor-grabbing select-none" data-testid="celestial-astrolabe-canvas">
+    <div
+      className="w-full h-full min-h-full relative cursor-grab active:cursor-grabbing select-none"
+      data-testid="celestial-astrolabe-canvas"
+    >
       <Canvas
-        camera={{ position: [0, 36, 46], fov: 45 }}
+        camera={{ position: [0, 26, 36], fov: 46 }}
         gl={{ antialias: true, alpha: true }}
+        style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%" }}
       >
         {/* Ambient & Directed Celestial Lighting */}
-        <ambientLight intensity={0.6} />
-        <pointLight position={[0, 0, 0]} intensity={1.8} color="#fef08a" distance={80} />
-        <directionalLight position={[15, 30, 20]} intensity={0.9} />
-        <directionalLight position={[-15, -20, -20]} intensity={0.4} color="#818cf8" />
+        <ambientLight intensity={0.7} />
+        <pointLight position={[0, 0, 0]} intensity={2.2} color="#fef08a" distance={100} />
+        <directionalLight position={[15, 30, 20]} intensity={1.0} />
+        <directionalLight position={[-15, -20, -20]} intensity={0.5} color="#818cf8" />
 
         {/* Ambient Starfield */}
         <Stars radius={120} depth={60} count={3500} factor={4} saturation={0.5} fade speed={0.8} />
@@ -312,8 +370,8 @@ export default function CelestialAstrolabeScene({
         <OrbitControls
           enableDamping
           dampingFactor={0.06}
-          maxDistance={90}
-          minDistance={14}
+          maxDistance={75}
+          minDistance={8}
           maxPolarAngle={Math.PI / 2 + 0.3}
           minPolarAngle={0.1}
         />

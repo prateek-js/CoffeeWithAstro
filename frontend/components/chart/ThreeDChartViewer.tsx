@@ -296,7 +296,12 @@ export function ThreeDChartViewer({ chart, kundliId }: ThreeDChartViewerProps) {
       {/* Main 3D Canvas + Controls Container */}
       <div className="grid gap-6 lg:grid-cols-[1fr_340px] items-start">
         {/* 3D Viewport Card */}
-        <GlassCard className="relative p-0 overflow-hidden bg-background/80 h-[580px] max-h-[580px] border-primary/20 shadow-2xl flex flex-col">
+        <div className="relative overflow-hidden rounded-2xl border border-primary/20 bg-background/80 h-[640px] max-h-[640px] shadow-2xl flex flex-col">
+          {/* Subtle top glare/highlight inside the card */}
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/30 to-transparent z-20" />
+          {/* Faint corner warmth */}
+          <div className="pointer-events-none absolute -right-12 -top-12 h-32 w-32 rounded-full bg-primary/5 blur-2xl z-10" />
+
           {/* Floating Canvas Action Controls */}
           <div className="absolute top-4 left-4 z-20 flex flex-wrap items-center gap-2">
             <button
@@ -325,12 +330,12 @@ export function ThreeDChartViewer({ chart, kundliId }: ThreeDChartViewerProps) {
             </button>
           </div>
 
-          <div className="absolute bottom-4 left-4 z-20 pointer-events-none text-[11px] text-foreground/50 backdrop-blur-sm px-2.5 py-1 rounded bg-black/30">
+          <div className="absolute bottom-4 left-4 z-20 pointer-events-none text-[11px] text-foreground/50 backdrop-blur-sm px-2.5 py-1 rounded bg-black/40 border border-white/5">
             Drag to rotate · Scroll to zoom · Click planet to inspect
           </div>
 
           {/* WebGL Canvas */}
-          <div className="flex-1 w-full h-full">
+          <div className="relative w-full h-full flex-1 min-h-0">
             <CelestialAstrolabeScene
               chart={chart}
               selectedPlanet={selectedPlanet}
@@ -339,10 +344,10 @@ export function ThreeDChartViewer({ chart, kundliId }: ThreeDChartViewerProps) {
               showOrbits={showOrbits}
             />
           </div>
-        </GlassCard>
+        </div>
 
         {/* Planet Inspector Panel */}
-        <GlassCard className="flex flex-col gap-5 bg-surface/40 backdrop-blur-xl border-accent/20 h-[580px] max-h-[580px] overflow-y-auto p-6">
+        <GlassCard className="flex flex-col gap-5 bg-surface/40 backdrop-blur-xl border-accent/20 h-[640px] max-h-[640px] overflow-y-auto p-6">
           <div className="flex justify-between items-start border-b border-border/50 pb-3">
             <div>
               <span className="text-[10px] uppercase tracking-widest text-primary font-bold">

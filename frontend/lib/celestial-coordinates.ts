@@ -42,16 +42,16 @@ export interface PlanetStyling {
 }
 
 export const PLANET_STYLING: Record<string, PlanetStyling> = {
-  Sun: { name: "Sun", sanskrit: "Surya", symbol: "☉", color: "#F59E0B", emissive: "#D97706", orbitRadius: 14, size: 1.1, inclinationDeg: 0 },
-  Moon: { name: "Moon", sanskrit: "Chandra", symbol: "☽", color: "#E0E7FF", emissive: "#A5B4FC", orbitRadius: 10, size: 0.95, inclinationDeg: 5.1 },
-  Mars: { name: "Mars", sanskrit: "Mangala", symbol: "♂", color: "#EF4444", emissive: "#B91C1C", orbitRadius: 18, size: 0.85, inclinationDeg: 1.85 },
-  Mercury: { name: "Mercury", sanskrit: "Budha", symbol: "☿", color: "#10B981", emissive: "#047857", orbitRadius: 12, size: 0.8, inclinationDeg: 7.0 },
-  Jupiter: { name: "Jupiter", sanskrit: "Guru", symbol: "♃", color: "#FBBF24", emissive: "#B45309", orbitRadius: 22, size: 1.35, inclinationDeg: 1.3 },
-  Venus: { name: "Venus", sanskrit: "Shukra", symbol: "♀", color: "#F472B6", emissive: "#BE185D", orbitRadius: 16, size: 1.0, inclinationDeg: 3.39 },
-  Saturn: { name: "Saturn", sanskrit: "Shani", symbol: "♄", color: "#818CF8", emissive: "#4338CA", orbitRadius: 26, size: 1.25, inclinationDeg: 2.48 },
-  Rahu: { name: "Rahu", sanskrit: "Rahu", symbol: "☊", color: "#A78BFA", emissive: "#6D28D9", orbitRadius: 20, size: 0.9, inclinationDeg: -3.5 },
-  Ketu: { name: "Ketu", sanskrit: "Ketu", symbol: "☋", color: "#9CA3AF", emissive: "#4B5563", orbitRadius: 20, size: 0.9, inclinationDeg: 3.5 },
-  Ascendant: { name: "Ascendant", sanskrit: "Lagna", symbol: "Asc", color: "#06B6D4", emissive: "#0891B2", orbitRadius: 28, size: 0.9, inclinationDeg: 0 },
+  Sun: { name: "Sun", sanskrit: "Surya", symbol: "☉", color: "#F59E0B", emissive: "#D97706", orbitRadius: 14, size: 2.2, inclinationDeg: 0 },
+  Moon: { name: "Moon", sanskrit: "Chandra", symbol: "☽", color: "#E0E7FF", emissive: "#A5B4FC", orbitRadius: 10, size: 1.6, inclinationDeg: 5.1 },
+  Mars: { name: "Mars", sanskrit: "Mangala", symbol: "♂", color: "#EF4444", emissive: "#B91C1C", orbitRadius: 18, size: 1.45, inclinationDeg: 1.85 },
+  Mercury: { name: "Mercury", sanskrit: "Budha", symbol: "☿", color: "#10B981", emissive: "#047857", orbitRadius: 12, size: 1.35, inclinationDeg: 7.0 },
+  Jupiter: { name: "Jupiter", sanskrit: "Guru", symbol: "♃", color: "#FBBF24", emissive: "#B45309", orbitRadius: 22, size: 2.1, inclinationDeg: 1.3 },
+  Venus: { name: "Venus", sanskrit: "Shukra", symbol: "♀", color: "#F472B6", emissive: "#BE185D", orbitRadius: 16, size: 1.55, inclinationDeg: 3.39 },
+  Saturn: { name: "Saturn", sanskrit: "Shani", symbol: "♄", color: "#818CF8", emissive: "#4338CA", orbitRadius: 26, size: 1.85, inclinationDeg: 2.48 },
+  Rahu: { name: "Rahu", sanskrit: "Rahu", symbol: "☊", color: "#A78BFA", emissive: "#6D28D9", orbitRadius: 20, size: 1.4, inclinationDeg: -3.5 },
+  Ketu: { name: "Ketu", sanskrit: "Ketu", symbol: "☋", color: "#9CA3AF", emissive: "#4B5563", orbitRadius: 20, size: 1.4, inclinationDeg: 3.5 },
+  Ascendant: { name: "Ascendant", sanskrit: "Lagna", symbol: "Asc", color: "#06B6D4", emissive: "#0891B2", orbitRadius: 28, size: 1.45, inclinationDeg: 0 },
 };
 
 export const DEFAULT_PLANET_STYLING: PlanetStyling = {
@@ -61,7 +61,7 @@ export const DEFAULT_PLANET_STYLING: PlanetStyling = {
   color: "#E2E8F0",
   emissive: "#64748B",
   orbitRadius: 24,
-  size: 0.8,
+  size: 1.35,
   inclinationDeg: 0,
 };
 
