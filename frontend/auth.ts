@@ -70,10 +70,17 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
     async signIn({ user }) {
       if (!user.id) return;
+      const isAdmin = Boolean(isAdminEmail(user.email));
+      const dbUser = await prisma.user.findUnique({ where: { id: user.id } });
+      const isEffectiveAdmin = isAdmin || dbUser?.role === "ADMIN";
+
       await prisma.subscription.upsert({
         where: { userId: user.id },
-        create: { userId: user.id, tier: "FREE" },
-        update: {},
+        create: {
+          userId: user.id,
+          tier: isEffectiveAdmin ? "PREMIUM" : "FREE",
+        },
+        update: isEffectiveAdmin ? { tier: "PREMIUM" } : {},
       });
     },
   },

@@ -15,13 +15,24 @@ from __future__ import annotations
 
 from typing import Optional
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.subscription import Subscription
 
 FREE_TIER = "FREE"
 PREMIUM_TIER = "PREMIUM"
+
+
+async def get_user_role(db: AsyncSession, user_id: str) -> Optional[str]:
+    """Look up user role from Postgres users table if it exists."""
+    try:
+        stmt = text("SELECT role FROM users WHERE id = :user_id")
+        res = await db.execute(stmt, {"user_id": user_id})
+        row = res.fetchone()
+        return str(row[0]) if row and row[0] is not None else None
+    except Exception:
+        return None
 
 
 async def get_subscription(
@@ -45,8 +56,12 @@ async def get_subscription_tier(db: AsyncSession, user_id: str) -> str:
     """
     Return the caller's subscription tier.
 
-    Defaults to FREE_TIER when no Subscription row exists yet — see the
-    module docstring.
+    Admin users automatically receive PREMIUM_TIER without requiring a
+    purchased license. Defaults to FREE_TIER when no Subscription row exists yet.
     """
+    role = await get_user_role(db, user_id)
+    if role == "ADMIN":
+        return PREMIUM_TIER
+
     subscription = await get_subscription(db, user_id)
     return subscription.tier if subscription is not None else FREE_TIER

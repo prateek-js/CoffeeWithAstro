@@ -410,6 +410,29 @@ describe("POST /api/kundli", () => {
     expect(mockedCreate).toHaveBeenCalled();
   });
 
+  it("admin users have no kundli limit even when subscription row is FREE or null", async () => {
+    mockedAuth.mockResolvedValue({
+      user: { id: "admin-1", role: "ADMIN" },
+      expires: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+    });
+    mockedSubscriptionFindUnique.mockResolvedValue({ tier: "FREE" });
+    mockedGeocode.mockResolvedValue(null);
+    mockedCreate.mockResolvedValue({ id: "k-admin", userId: "admin-1" });
+
+    const response = await POST(
+      buildPostRequest({
+        name: "Admin Kundli",
+        dateOfBirth: "1990-01-01",
+        timeOfBirth: "10:30",
+        placeOfBirth: "Bengaluru",
+      }),
+    );
+
+    expect(response.status).toBe(201);
+    expect(mockedCount).not.toHaveBeenCalled();
+    expect(mockedCreate).toHaveBeenCalled();
+  });
+
   // -- Concurrency regression (Task 20 review fix: TOCTOU race) ----------
 
   it("enforces the free-tier limit when two requests race at 4 existing kundlis", async () => {

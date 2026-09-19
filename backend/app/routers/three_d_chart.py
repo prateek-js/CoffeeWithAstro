@@ -63,10 +63,20 @@ async def get_three_d_chart_access(
     kundli = result.scalar_one_or_none()
     if kundli is None:
         raise HTTPException(status_code=404, detail=f"Kundli not found: {kundli_id}")
-    if kundli.user_id != user.user_id:
+    if kundli.user_id != user.user_id and not user.is_admin:
         raise HTTPException(
             status_code=403,
             detail=f"Kundli {kundli_id} does not belong to the requesting user",
+        )
+
+    if user.is_admin:
+        config = await three_d_chart_service.get_config(db)
+        return ThreeDChartAccessResponse(
+            has_access=True,
+            expires_at=None,
+            price_in_rupees=config.price_in_rupees,
+            duration_days=config.duration_days,
+            is_premium=True,
         )
 
     status = await three_d_chart_service.get_access_status(db, user.user_id, kundli_id)

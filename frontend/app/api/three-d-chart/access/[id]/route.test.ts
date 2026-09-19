@@ -120,11 +120,26 @@ describe("GET /api/three-d-chart/access/[id]", () => {
     expect(body).toEqual(ACCESS_RESPONSE_BODY);
   });
 
-  it("returns 502 when FastAPI is unreachable", async () => {
+  it("returns 502 when FastAPI is unreachable for non-admin", async () => {
     mockedFetch.mockRejectedValue(new Error("network error"));
 
     const response = await GET(getRequest("k-1"), routeParams("k-1"));
     expect(response.status).toBe(502);
+  });
+
+  it("allows an ADMIN user to access any kundli with default premium access", async () => {
+    mockedAuth.mockResolvedValue({
+      user: { id: "admin-1", role: "ADMIN" },
+      expires: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+    });
+    mockedFindUnique.mockResolvedValue({ id: "k-1", userId: "other-user" });
+
+    const response = await GET(getRequest("k-1"), routeParams("k-1"));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.hasAccess).toBe(true);
+    expect(body.isPremium).toBe(true);
   });
 });
 

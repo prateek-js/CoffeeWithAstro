@@ -181,7 +181,7 @@ async def post_coffee_reading(
     kundli = result.scalar_one_or_none()
     if kundli is None:
         raise HTTPException(status_code=404, detail=f"Kundli not found: {kundli_id}")
-    if kundli.user_id != user.user_id:
+    if kundli.user_id != user.user_id and not user.is_admin:
         raise HTTPException(
             status_code=403,
             detail=f"Kundli {kundli_id} does not belong to the requesting user",
@@ -189,7 +189,7 @@ async def post_coffee_reading(
 
     # Quota first — fail closed before chart resolution or the AI call.
     quota = await check_and_consume_quota(
-        user.user_id, db, feature=FEATURE_COFFEE_READING
+        user.user_id, db, feature=FEATURE_COFFEE_READING, is_admin=user.is_admin
     )
 
     chart = await generate_chart(
@@ -227,7 +227,9 @@ async def post_coffee_reading(
     if is_ai_failure(raw_text):
         # Provider degraded (canned fallback / empty) — the charge must
         # not stand; refund what the quota step consumed.
-        await refund_quota(user.user_id, db, feature=FEATURE_COFFEE_READING)
+        await refund_quota(
+            user.user_id, db, feature=FEATURE_COFFEE_READING, is_admin=user.is_admin
+        )
 
     parsed = _parse_reading(raw_text)
     symbols: List[SymbolReading] = [

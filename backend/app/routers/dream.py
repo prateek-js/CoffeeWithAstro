@@ -201,7 +201,9 @@ async def post_dream_interpret(
     call (Task 46 pattern: premium → thinking model).
     """
     # Quota first — fail closed before geocoding, Yama resolution, or AI.
-    quota = await check_and_consume_quota(user.user_id, db, feature=FEATURE_DREAM)
+    quota = await check_and_consume_quota(
+        user.user_id, db, feature=FEATURE_DREAM, is_admin=user.is_admin
+    )
 
     # Geocode the dream location. A place we cannot resolve is a client
     # error (the Yama is location-dependent) — 422, not a silent fallback.
@@ -232,7 +234,7 @@ async def post_dream_interpret(
             raise HTTPException(
                 status_code=404, detail=f"Kundli not found: {request.kundli_id}"
             )
-        if kundli.user_id != user.user_id:
+        if kundli.user_id != user.user_id and not user.is_admin:
             raise HTTPException(
                 status_code=403,
                 detail=(
@@ -275,7 +277,11 @@ async def post_dream_interpret(
         }
     )
 
-    tier = await subscription_service.get_subscription_tier(db, user.user_id)
+    tier = (
+        "PREMIUM"
+        if user.is_admin
+        else await subscription_service.get_subscription_tier(db, user.user_id)
+    )
     is_premium = tier == "PREMIUM"
     model = settings.GEMINI_PREMIUM_MODEL if is_premium else settings.GEMINI_MODEL
 
@@ -283,7 +289,9 @@ async def post_dream_interpret(
     if is_ai_failure(raw_text):
         # Provider degraded (canned fallback / empty) — the charge must
         # not stand; refund what the quota step consumed.
-        await refund_quota(user.user_id, db, feature=FEATURE_DREAM)
+        await refund_quota(
+            user.user_id, db, feature=FEATURE_DREAM, is_admin=user.is_admin
+        )
     parsed = _parse_interpretation(raw_text)
 
     return DreamInterpretResponse(

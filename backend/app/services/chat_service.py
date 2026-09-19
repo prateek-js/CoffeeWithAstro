@@ -259,6 +259,7 @@ async def get_barista_reply(
     mode: str = "instant",
     tier: str = "FREE",
     persona: str = "holistic",
+    is_admin: bool = False,
 ) -> Dict[str, Any]:
     """
     Serve one Barista Astro AI turn for ``kundli_id`` owned by ``user_id``.
@@ -288,6 +289,9 @@ async def get_barista_reply(
     (defaults to the current UTC time), mirroring generate_chart's
     ``transit_date`` pattern.
     """
+    if is_admin:
+        tier = "PREMIUM"
+
     # Step 0: Thinking is premium-only regardless of token balance
     # (Amendment 7 requirement 2). Checked before quota so a free user is
     # never charged a token for a mode they cannot use.
@@ -295,7 +299,7 @@ async def get_barista_reply(
         raise ThinkingUpgradeRequiredError()
 
     # Step 1: quota first — fail closed before doing any work.
-    quota = await check_and_consume_quota(user_id, db)
+    quota = await check_and_consume_quota(user_id, db, is_admin=is_admin)
 
     # Step 2: resolve the real chart (Task 8 orchestration; cached or computed).
     chart = await generate_chart(
@@ -305,23 +309,24 @@ async def get_barista_reply(
         db=db,
     )
 
-    # Step 3: build prompts from real chart data and call the AI provider.
+    # Step 3: chart summary for the prompt.
     if now is None:
         now = datetime.now(timezone.utc)
     chart_summary = _summarize_chart(chart, now)
 
+    # Step 4: Thinking mode prompt augmentation (rules context).
     rules_context: Optional[str] = None
     if mode == "thinking":
-        # Thinking mode (premium-only): augment the prompt with the user's
-        # stored rule-evaluation context — rules matching their chart from
-        # the rules engine — in addition to the chart summary.
         try:
-            rules = await rule_service.list_rules(db, _rule_eval_user_context(user_id))
-            matched_rules = evaluate_rules(rules, chart)
-            rules_context = _build_rules_context(matched_rules) or None
+            eval_user = UserContext(
+                user_id=user_id, role="ADMIN" if is_admin else "USER"
+            )
+            rules = await rule_service.list_rules(db, eval_user)
+            matched = evaluate_rules(rules, chart)
+            rules_context = _build_rules_context(matched) or None
         except Exception:
-            logger.exception(
-                "chat_service: rules-context augmentation failed — "
+            logger.warning(
+                "Failed to evaluate rules for thinking mode; "
                 "serving Thinking reply without rules context"
             )
             rules_context = None
@@ -333,7 +338,7 @@ async def get_barista_reply(
     if is_ai_failure(raw_reply):
         # Provider degraded (canned fallback / empty) — the charge must
         # not stand; refund what Step 1 consumed.
-        await refund_quota(user_id, db)
+        await refund_quota(user_id, db, is_admin=is_admin)
     reply = _parse_reply(raw_reply)
 
     return {

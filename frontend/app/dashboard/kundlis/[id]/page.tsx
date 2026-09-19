@@ -19,7 +19,7 @@ export default async function KundliDetailPage({
   const { id } = await params;
   const kundli = await prisma.kundli.findUnique({ where: { id } });
 
-  if (!kundli || kundli.userId !== session.user.id) {
+  if (!kundli || (kundli.userId !== session.user.id && session.user.role !== "ADMIN")) {
     notFound();
   }
 

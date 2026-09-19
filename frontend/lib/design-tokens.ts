@@ -80,8 +80,8 @@ export interface Theme {
 
 const SHARED_TYPOGRAPHY: ThemeTypography = {
   fontSans: "var(--font-geist-sans), system-ui, sans-serif",
-  fontSerif: "var(--font-lora), Georgia, 'Times New Roman', serif",
-  fontMono: "var(--font-geist-mono), 'Courier New', monospace",
+  fontSerif: "var(--font-geist-sans), system-ui, sans-serif",
+  fontMono: "var(--font-geist-sans), system-ui, sans-serif",
 };
 
 const SHARED_RADII: ThemeRadii = {

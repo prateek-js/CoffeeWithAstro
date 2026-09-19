@@ -61,6 +61,14 @@ async def get_my_subscription(
     db: AsyncSession = Depends(get_db),
 ):
     """Return the authenticated caller's subscription tier and usage."""
+    if user.is_admin:
+        return SubscriptionResponse(
+            tier=subscription_service.PREMIUM_TIER,
+            token_balance=999999,
+            free_questions_used=0,
+            free_questions_limit=get_free_questions_limit(),
+        )
+
     subscription = await subscription_service.get_subscription(db, user.user_id)
     if subscription is None:
         return SubscriptionResponse(

@@ -131,7 +131,7 @@ async def post_evaluate(
         raise HTTPException(
             status_code=404, detail=f"Kundli not found: {request.kundli_id}"
         )
-    if kundli.user_id != user.user_id:
+    if kundli.user_id != user.user_id and not user.is_admin:
         raise HTTPException(
             status_code=403,
             detail=(

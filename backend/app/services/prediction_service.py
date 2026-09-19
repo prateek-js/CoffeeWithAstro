@@ -244,37 +244,22 @@ async def get_prediction(
     user_id: str,
     db: AsyncSession,
     now: Optional[datetime] = None,
+    is_admin: bool = False,
 ) -> Dict[str, Any]:
     """
-    Serve one Prediction Engine call for ``kundli_id`` owned by ``user_id``.
-
-    Order of operations (mirroring Task 31's enforcement point):
-      1. Quota checked and consumed FIRST — 402 short-circuits before any
-         chart resolution or AI call (Task 42's per-feature prediction
-         rate governs consumption; Task 46 does not change it).
-      2. Real chart resolved via chart_service.generate_chart.
-      3. Deterministic ingress scan (quota-free) over the next 12 months.
-      4. Tier branch (Task 46): the caller's subscription tier selects the
-         Gemini model and the rules visibility for the prompt context —
-           - PREMIUM → settings.GEMINI_PREMIUM_MODEL (thinking model) and
-             only rules marked for premium users in the rules context.
-           - FREE → settings.GEMINI_MODEL (instant/lite model) and only
-             rules marked for free users (plus unmarked/legacy rows —
-             see _filter_rules_for_tier).
-         The tier changes model choice and rule visibility only; the
-         underlying astro math (chart + transit scan) is identical.
-
-    Returns {narrative, highlights, ingresses, engine,
-    free_questions_remaining, token_balance}. Raises ValueError for a
-    missing kundli and propagates HTTPException(402) from quota
-    enforcement.
+    Serve one Prediction Engine reading for ``kundli_id`` in ``category``.
     """
     # Step 1: quota first — fail closed before doing any work. The narrative
     # is the quota-consuming portion; the transit scan itself is deterministic.
-    quota = await check_and_consume_quota(user_id, db, feature=FEATURE_PREDICTION)
+    quota = await check_and_consume_quota(
+        user_id, db, feature=FEATURE_PREDICTION, is_admin=is_admin
+    )
 
-    # Resolve the caller's tier (Task 46) — no Subscription row is FREE.
-    tier = await subscription_service.get_subscription_tier(db, user_id)
+    # Resolve the caller's tier (Task 46) — admin users are always PREMIUM.
+    if is_admin:
+        tier = PREMIUM_TIER
+    else:
+        tier = await subscription_service.get_subscription_tier(db, user_id)
     is_premium = tier == PREMIUM_TIER
 
     # Step 2: resolve the real chart.
@@ -297,11 +282,15 @@ async def get_prediction(
     # context-less narrative (mirroring chat_service Thinking mode).
     rules_context: Optional[str] = None
     try:
-        rules = await rule_service.list_rules(db, _rules_eval_user_context(user_id))
+        eval_role = "ADMIN" if is_admin else "USER"
+        rules = await rule_service.list_rules(
+            db, _rules_eval_user_context(user_id, role=eval_role)
+        )
         matched_rules = evaluate_rules(rules, chart)
-        rules_context = _build_rules_context(
-            _filter_rules_for_tier(matched_rules, tier)
-        ) or None
+        rules_context = (
+            _build_rules_context(_filter_rules_for_tier(matched_rules, tier))
+            or None
+        )
     except Exception:
         logger.exception(
             "prediction_service: rules-context augmentation failed — "
@@ -323,7 +312,9 @@ async def get_prediction(
     if is_ai_failure(raw_reply):
         # Provider degraded (canned fallback / empty) — the charge must
         # not stand; refund what Step 1 consumed.
-        await refund_quota(user_id, db, feature=FEATURE_PREDICTION)
+        await refund_quota(
+            user_id, db, feature=FEATURE_PREDICTION, is_admin=is_admin
+        )
     parsed = _parse_narrative(raw_reply)
 
     sade_sati_analysis = compute_sade_sati_analysis(chart, now)
@@ -337,4 +328,3 @@ async def get_prediction(
         "token_balance": quota.token_balance,
         "sade_sati": sade_sati_analysis,
     }
-

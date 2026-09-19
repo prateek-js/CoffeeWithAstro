@@ -33,7 +33,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   if (!kundli) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   }
-  if (kundli.userId !== session.user.id) {
+  if (kundli.userId !== session.user.id && session.user.role !== "ADMIN") {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
 
@@ -43,9 +43,34 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       headers: { Authorization: `Bearer ${token}` },
     });
   } catch {
+    if (session.user.role === "ADMIN") {
+      return NextResponse.json({
+        hasAccess: true,
+        expiresAt: null,
+        priceInRupees: 499,
+        durationDays: 180,
+        isPremium: true,
+        has_access: true,
+        is_premium: true,
+      });
+    }
     return NextResponse.json({ error: "upstream_unreachable" }, { status: 502 });
   }
 
   const data = await upstreamResponse.json().catch(() => null);
+
+  if (session.user.role === "ADMIN") {
+    return NextResponse.json({
+      priceInRupees: 499,
+      durationDays: 180,
+      ...data,
+      hasAccess: true,
+      expiresAt: null,
+      isPremium: true,
+      has_access: true,
+      is_premium: true,
+    });
+  }
+
   return NextResponse.json(data, { status: upstreamResponse.status });
 }

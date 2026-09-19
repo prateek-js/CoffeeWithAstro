@@ -55,13 +55,17 @@ async def post_ai_chat(
         raise HTTPException(
             status_code=404, detail=f"Kundli not found: {request.kundli_id}"
         )
-    if kundli.user_id != user.user_id:
+    if kundli.user_id != user.user_id and not user.is_admin:
         raise HTTPException(
             status_code=403,
             detail=f"Kundli {request.kundli_id} does not belong to the requesting user",
         )
 
-    tier = await subscription_service.get_subscription_tier(db, user.user_id)
+    tier = (
+        subscription_service.PREMIUM_TIER
+        if user.is_admin
+        else await subscription_service.get_subscription_tier(db, user.user_id)
+    )
 
     try:
         result = await get_barista_reply(
@@ -77,6 +81,7 @@ async def post_ai_chat(
             mode=request.mode,
             tier=tier,
             persona=request.persona,
+            is_admin=user.is_admin,
         )
     except ThinkingUpgradeRequiredError:
         raise HTTPException(

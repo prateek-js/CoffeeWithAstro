@@ -46,7 +46,7 @@ from app.ai_quota_config import (
     get_credit_rate,
     get_free_questions_limit,
 )
-from app.services.subscription_service import get_subscription
+from app.services.subscription_service import get_subscription, get_user_role
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +71,7 @@ async def check_and_consume_quota(
     db: AsyncSession,
     *,
     feature: str = FEATURE_CHAT,
+    is_admin: bool = False,
 ) -> QuotaResult:
     """
     Consume one AI use for `user_id` for the named `feature`, enforcing the
@@ -81,11 +82,14 @@ async def check_and_consume_quota(
     user has no Subscription row at all (fail closed; see module
     docstring).
 
-    Free-allowance tracking is shared across features (the single
-    `freeQuestionsUsed` counter covers chat, prediction, and coffee
-    readings alike — the historical behavior), while the token deduction
-    uses the feature's own rate (default 1).
+    Admin users have default unlimited quota and do not consume tokens.
     """
+    if is_admin or (await get_user_role(db, user_id)) == "ADMIN":
+        return QuotaResult(
+            free_questions_remaining=999999,
+            token_balance=999999,
+        )
+
     subscription = await get_subscription(db, user_id, for_update=True)
 
     # Fail closed: signIn (Task 20) should have created the row; a missing
@@ -120,6 +124,7 @@ async def refund_quota(
     db: AsyncSession,
     *,
     feature: str = FEATURE_CHAT,
+    is_admin: bool = False,
 ) -> None:
     """
     Reverse one consumption made by check_and_consume_quota for `user_id`
@@ -136,6 +141,9 @@ async def refund_quota(
     row or a raise inside the refund is logged and swallowed — the refund
     must never mask the response the caller is already serving.
     """
+    if is_admin or (await get_user_role(db, user_id)) == "ADMIN":
+        return
+
     try:
         subscription = await get_subscription(db, user_id, for_update=True)
         if subscription is None:

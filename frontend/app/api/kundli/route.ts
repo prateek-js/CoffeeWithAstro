@@ -109,7 +109,8 @@ export async function POST(request: NextRequest) {
   const subscription = await prisma.subscription.findUnique({
     where: { userId: session.user.id },
   });
-  const tier = subscription?.tier ?? "FREE";
+  const isAdmin = session.user.role === "ADMIN";
+  const tier = isAdmin ? "PREMIUM" : (subscription?.tier ?? "FREE");
 
   // Read once per request and share between the pre-check and the
   // transaction re-check below — both must see the same number.

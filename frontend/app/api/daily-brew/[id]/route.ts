@@ -39,7 +39,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
   if (!kundli) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   }
-  if (kundli.userId !== session?.user?.id) {
+  if (kundli.userId !== session?.user?.id && session?.user?.role !== "ADMIN") {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
 

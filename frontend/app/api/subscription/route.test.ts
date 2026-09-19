@@ -75,12 +75,26 @@ describe("GET /api/subscription", () => {
     expect(body).toEqual({ tier: "FREE", tokenBalance: 0, freeQuestionsUsed: 0 });
   });
 
-  it("returns 502 when FastAPI is unreachable", async () => {
+  it("returns 502 when FastAPI is unreachable for non-admin", async () => {
     mockedFetch.mockRejectedValue(new Error("network error"));
 
     const response = await GET(new NextRequest("http://localhost/api/subscription"));
 
     expect(response.status).toBe(502);
+  });
+
+  it("returns default PREMIUM tier and unlimited tokens for an ADMIN user", async () => {
+    mockedAuth.mockResolvedValue({
+      user: { id: "admin-1", role: "ADMIN" },
+      expires: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+    });
+
+    const response = await GET(new NextRequest("http://localhost/api/subscription"));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.tier).toBe("PREMIUM");
+    expect(body.tokenBalance).toBeGreaterThanOrEqual(999999);
   });
 });
 

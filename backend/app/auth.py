@@ -37,11 +37,18 @@ _bearer_scheme = HTTPBearer(auto_error=False)
 JWT_ALGORITHM = "HS256"
 
 
+ADMIN_ROLE = "ADMIN"
+
+
 class UserContext(BaseModel):
     """Authenticated user identity extracted from a verified JWT."""
 
     user_id: str
     role: str
+
+    @property
+    def is_admin(self) -> bool:
+        return self.role == ADMIN_ROLE
 
 
 def _unauthorized(detail: str) -> HTTPException:

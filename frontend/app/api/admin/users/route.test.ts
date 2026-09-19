@@ -87,6 +87,20 @@ describe("GET /api/admin/users", () => {
     ]);
   });
 
+  it("defaults ADMIN users to PREMIUM tier even without a subscription row", async () => {
+    mockedFindMany.mockResolvedValue([
+      { id: "admin-user", email: "admin@example.com", role: "ADMIN", subscription: null },
+    ]);
+
+    const response = await GET();
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body).toEqual([
+      { id: "admin-user", email: "admin@example.com", role: "ADMIN", tier: "PREMIUM" },
+    ]);
+  });
+
   it("queries Prisma with the subscription tier included", async () => {
     await GET();
 

@@ -50,7 +50,7 @@ export async function GET() {
     id: user.id,
     email: user.email,
     role: user.role,
-    tier: user.subscription?.tier ?? "FREE",
+    tier: user.role === "ADMIN" ? "PREMIUM" : (user.subscription?.tier ?? "FREE"),
   }));
 
   return NextResponse.json(summaries, { status: 200 });

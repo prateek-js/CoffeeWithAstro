@@ -41,5 +41,22 @@ export async function GET(request: NextRequest) {
   }
 
   const data = await upstreamResponse.json().catch(() => null);
+
+  if (session?.user?.role === "ADMIN") {
+    if (!upstreamResponse.ok || !data) {
+      return NextResponse.json({
+        tier: "PREMIUM",
+        tokenBalance: 999999,
+        freeQuestionsUsed: 0,
+        freeQuestionsLimit: 10,
+      });
+    }
+    return NextResponse.json({
+      ...data,
+      tier: "PREMIUM",
+      tokenBalance: Math.max(data.tokenBalance ?? 0, 999999),
+    });
+  }
+
   return NextResponse.json(data, { status: upstreamResponse.status });
 }

@@ -34,7 +34,7 @@ export default async function FlatChartPage() {
 
   const kundli = await prisma.kundli.findUnique({ where: { id: activeId } });
 
-  if (!kundli || kundli.userId !== session.user.id) {
+  if (!kundli || (kundli.userId !== session.user.id && session.user.role !== "ADMIN")) {
     return (
       <div className="flex flex-col gap-6">
         <SectionHeading title="Chart Error" />

@@ -106,7 +106,11 @@ async def list_rules(db: AsyncSession, user: UserContext) -> List[Rule]:
     result = await db.execute(stmt.order_by(Rule.created_at.desc()))
     rules = list(result.scalars().all())
 
-    tier = await subscription_service.get_subscription_tier(db, user.user_id)
+    tier = (
+        subscription_service.PREMIUM_TIER
+        if user.role == ADMIN_ROLE
+        else await subscription_service.get_subscription_tier(db, user.user_id)
+    )
     if tier != subscription_service.PREMIUM_TIER:
         rules = [
             rule
