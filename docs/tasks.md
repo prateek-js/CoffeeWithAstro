@@ -13,7 +13,7 @@
 > - When done, move the item to [Completed](#completed) with the date, commit/suite results, and a resolution note. Never delete entries.
 > - When adding an item, assign the next sequential ID (`TASK-###`). Never reuse an ID. Fill every field — Scope, Acceptance Criteria, and Done-when are mandatory.
 >
-> Last updated: 2026-09-21 (Consolidated all repository task files into `docs/tasks.md`; completed TASK-020 Pricing & Credits Overhaul, added TASK-019 Mobile 3D Astrolabe Bridge, and consolidated root `plan.md` into TASK-RESKIN).
+> Last updated: 2026-09-21 (Consolidated all repository task files into `docs/tasks.md`; completed TASK-020 Pricing & Credits Overhaul, added TASK-019 Mobile 3D Astrolabe Bridge, and added TASK-021 Moon Cycle Tracker).
 
 ---
 
@@ -99,6 +99,42 @@ Bring the interactive 3D Celestial Birth Chart Reader (shipped on web in TASK-01
 - [ ] `cd mobile && npx tsc --noEmit` passes with zero type errors.
 
 **Done when:** Opening a Kundli on mobile allows viewing the full 3D interactive celestial sphere with smooth touch rotation, zoom, planet tapping, and payment/upsell gating matching the web experience.
+
+---
+
+### TASK-021 — Moon Cycle Tracker & Upcoming Lunar Phases in Dashboard
+
+**Added:** 2026-09-21 · **Priority:** medium · **Scope:** frontend (`frontend/`) + backend (`backend/app/`)
+
+**What to build:**
+Surface an artisanal, high-fidelity **Moon Cycle Tracker** on the main dashboard (`/dashboard`) showcasing the current lunar phase, dynamic lunar artwork/imagery, and an upcoming moon cycles timeline (Amavasya, Purnima, Quarter phases).
+
+1. **Backend Lunar Calculation & Upcoming Phases Endpoint**:
+   - Create `backend/app/astro/moon_phase.py` (leveraging Swiss Ephemeris / `swe.pheno_ut` or solar-lunar elongation from `panchang.py`):
+     - Current phase calculation: phase name (New Moon, Waxing Crescent, First Quarter, Waxing Gibbous, Full Moon, Waning Gibbous, Last Quarter, Waning Crescent), illumination percentage (0–100%), lunar age (~0–29.53 days), current Vedic Paksha (Shukla vs. Krishna), current sign & Nakshatra.
+     - Upcoming phases timeline: search the next 30–45 days for upcoming exact primary phases (New Moon / Amavasya, First Quarter, Full Moon / Purnima, Last Quarter), returning exact ISO UTC timestamps, astrological signs, and paired coffee ritual notes (e.g. Full Moon Bold Espresso Ritual, New Moon Gentle Reflection Brew).
+   - Endpoint: `GET /daily-brew/moon-cycle` in `backend/app/routers/daily_brew.py` with schema `MoonCycleResponse` in `backend/app/schemas/moon_cycle.py`.
+2. **Frontend API Proxy & Hook**:
+   - `frontend/app/api/moon-cycle/route.ts` proxy forwarding to backend with caching headers.
+   - `frontend/hooks/useMoonCycle.ts` hook for client-side fetching with loading and error states.
+3. **Moon Phase Visual Graphics & Image System**:
+   - Provide high-resolution visual imagery or procedural SVG renderings for all 8 distinct lunar phases with celestial glow, craters, and illumination masks.
+   - Fully integrated with the 4 design themes ("Midnight Roast", "Stardust Latte", "Cosmic Dark", "Paper Blueprint").
+4. **Dashboard Moon Cycle UI Component**:
+   - `frontend/components/dashboard/MoonCycleCard.tsx`:
+     - **Current Phase Hero**: Displays the illuminated moon graphic, phase name, illumination badge (`● 84% Illuminated`), Moon age, and current zodiac sign & Nakshatra.
+     - **Upcoming Moon Cycles Timeline**: Horizontal scroll / responsive grid showing upcoming key phases (New Moon, First Quarter, Full Moon, Last Quarter) with formatted local dates, countdown badge ("In 4 days"), and paired coffee brewing suggestion.
+   - Integrated into the main dashboard view in `frontend/app/dashboard/page.tsx` or `frontend/components/daily-brew/DailyBrewView.tsx`.
+
+**Acceptance Criteria:**
+- [ ] Backend endpoint `GET /daily-brew/moon-cycle` returns current phase (name, illumination %, age, Paksha, sign) and upcoming 4+ primary phases with exact timestamps.
+- [ ] Frontend renders `MoonCycleCard` on the dashboard with themed lunar imagery/SVGs representing the exact current phase.
+- [ ] Upcoming phases section displays upcoming New Moon, Full Moon, and Quarters with local date formatting and countdown pills.
+- [ ] Responsive design across desktop, tablet, and mobile browsers with theme-token compliance.
+- [ ] Backend tests in `backend/tests/test_moon_phase.py` and frontend tests in `frontend/components/dashboard/MoonCycleCard.test.tsx`.
+- [ ] `cd frontend && npm test` and `cd backend && .venv/bin/pytest` pass cleanly; `npx tsc --noEmit` passes.
+
+**Done when:** Navigating to `/dashboard` renders the Moon Cycle widget with live lunar phase imagery, accurate illumination percentage, and an interactive timeline of upcoming moon cycles with dates and ritual pairings.
 
 ---
 
