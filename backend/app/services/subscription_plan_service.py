@@ -25,6 +25,20 @@ CADENCE_DURATION_DAYS = {
     "YEARLY": 365,
 }
 
+DEFAULT_PLAN_CREDITS = {
+    "MONTHLY": 100,
+    "QUARTERLY": 350,
+    "YEARLY": 1500,
+}
+
+
+def get_plan_credits(plan: SubscriptionPlan) -> int:
+    """Return the number of Astro Credits granted with this plan upon purchase/renewal."""
+    if hasattr(plan, "credits") and getattr(plan, "credits", None) is not None:
+        return int(getattr(plan, "credits"))
+    cadence = str(plan.cadence).upper()
+    return DEFAULT_PLAN_CREDITS.get(cadence, max(100, plan.duration_days * 3))
+
 
 async def list_active_plans(db: AsyncSession) -> List[SubscriptionPlan]:
     """Plans visible on the public pricing page — active only."""

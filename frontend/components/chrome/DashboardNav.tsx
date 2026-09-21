@@ -6,7 +6,9 @@ import { usePathname } from "next/navigation";
 const TABS = [
   { name: "Daily Brew", href: "/dashboard" },
   { name: "Birth Chart", href: "/dashboard/chart" },
+  { name: "Saved Charts", href: "/dashboard/kundlis" },
   { name: "Dream Oracle", href: "/dashboard/dream" },
+  { name: "Upgrade & Credits", href: "/dashboard/upgrade" },
 ];
 
 export function DashboardNav() {

@@ -6,6 +6,7 @@ import { auth } from "@/auth";
 import { CosmicAlertsBell } from "@/hooks/useTransitAlerts";
 import { ThemeSwitcher } from "@/components/chrome/ThemeSwitcher";
 import { DashboardNav } from "@/components/chrome/DashboardNav";
+import { UserSubscriptionStatus } from "@/components/subscription/UserSubscriptionStatus";
 
 export default async function DashboardLayout({
   children,
@@ -34,7 +35,8 @@ export default async function DashboardLayout({
             </span>
           </div>
         </Link>
-        <div className="flex items-center gap-6">
+        <div className="flex items-center gap-4 sm:gap-6">
+          <UserSubscriptionStatus />
           <ThemeSwitcher />
           <CosmicAlertsBell />
           

@@ -31,6 +31,9 @@ export default function Home() {
             <a href="#philosophy" className="transition-colors hover:text-primary">
               The Philosophy
             </a>
+            <Link href="/pricing" className="transition-colors hover:text-primary">
+              Pricing
+            </Link>
           </nav>
 
           {/* Controls: Theme Switcher & Auth */}

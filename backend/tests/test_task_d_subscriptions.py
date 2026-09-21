@@ -482,6 +482,7 @@ class TestSubscriptionPlanRenewal:
         assert new_sub.tier == "PREMIUM"
         expected_end = datetime.now(timezone.utc) + timedelta(days=30)
         assert abs((new_sub.expires_at - expected_end).total_seconds()) < 5
+        assert new_sub.token_balance == 100
 
     @pytest.mark.asyncio
     async def test_lapsed_subscription_resets_from_now(self):
@@ -497,6 +498,7 @@ class TestSubscriptionPlanRenewal:
         expected_end = datetime.now(timezone.utc) + timedelta(days=30)
         assert abs((lapsed.expires_at - expected_end).total_seconds()) < 5
         assert lapsed.tier == "PREMIUM"
+        assert lapsed.token_balance == 100
 
     @pytest.mark.asyncio
     async def test_active_subscription_extends_from_current_expiry(self):
@@ -511,6 +513,7 @@ class TestSubscriptionPlanRenewal:
         expected_end = future_end + timedelta(days=30)
         assert abs((subscription.expires_at - expected_end).total_seconds()) < 5
         assert subscription.tier == "PREMIUM"
+        assert subscription.token_balance == 100
 
     @pytest.mark.asyncio
     async def test_expired_plan_still_honoured_at_resolution(self):

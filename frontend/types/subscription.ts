@@ -14,6 +14,7 @@ export interface SubscriptionPlan {
   cadence: PlanCadence;
   duration_days: number;
   price_in_rupees: number;
+  credits?: number;
   active: boolean;
   created_at: string;
   updated_at: string;

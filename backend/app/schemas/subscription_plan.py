@@ -14,7 +14,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 PlanCadence = Literal["MONTHLY", "QUARTERLY", "YEARLY"]
 
@@ -52,3 +52,10 @@ class SubscriptionPlanResponse(BaseModel):
     active: bool
     created_at: datetime
     updated_at: datetime
+
+    @computed_field
+    @property
+    def credits(self) -> int:
+        from app.services.subscription_plan_service import DEFAULT_PLAN_CREDITS
+        cadence_str = str(self.cadence).upper()
+        return DEFAULT_PLAN_CREDITS.get(cadence_str, max(100, self.duration_days * 3))

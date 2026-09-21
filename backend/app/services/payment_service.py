@@ -173,12 +173,13 @@ async def _subscription_plan_apply_effect(db: AsyncSession, payment: Payment) ->
         db, payment.user_id, for_update=True
     )
     now = datetime.now(timezone.utc)
+    credits_to_add = subscription_plan_service.get_plan_credits(plan)
     if subscription is None:
         subscription = Subscription(
             id=str(uuid.uuid4()),
             user_id=payment.user_id,
             tier="PREMIUM",
-            token_balance=0,
+            token_balance=credits_to_add,
             free_questions_used=0,
             expires_at=now + timedelta(days=plan.duration_days),
         )
@@ -192,6 +193,7 @@ async def _subscription_plan_apply_effect(db: AsyncSession, payment: Payment) ->
         base = now
     subscription.tier = "PREMIUM"
     subscription.expires_at = base + timedelta(days=plan.duration_days)
+    subscription.token_balance += credits_to_add
 
 
 async def _three_d_chart_validate_and_price(db: AsyncSession, reference_id: str) -> int:

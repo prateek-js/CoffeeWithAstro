@@ -170,19 +170,33 @@ export function KundliForm({ mode, kundliId, initialValues }: KundliFormProps) {
       {limitReached !== null && (
         <div
           data-testid="kundli-limit-message"
-          className="rounded-lg border border-accent/40 bg-accent/10 p-3 text-sm text-foreground"
+          className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-foreground flex flex-col gap-3"
         >
-          <p>
-            You&apos;ve reached your free plan&apos;s chart limit
-            {limitReached.limit !== null ? ` of ${limitReached.limit} saved charts` : ""}.
-            Remove an existing chart to make room for this one.
-          </p>
-          <Link
-            href="/dashboard/kundlis"
-            className="mt-1 inline-block text-sm font-semibold text-accent underline underline-offset-4"
-          >
-            Manage saved charts →
-          </Link>
+          <div>
+            <p className="font-semibold text-foreground">
+              Free-Tier Chart Limit Reached
+            </p>
+            <p className="mt-0.5 text-foreground/80">
+              You&apos;ve reached your free plan&apos;s chart limit
+              {limitReached.limit !== null ? ` of ${limitReached.limit} saved charts` : ""}.
+              Upgrade to Premium for unlimited charts, or remove an existing chart to make room for this one.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <Link
+              href="/dashboard/upgrade?reason=kundli_limit"
+              className="rounded-lg bg-gradient-to-r from-primary to-accent px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-all hover:brightness-110"
+            >
+              ⭐ Upgrade to Premium
+            </Link>
+            <Link
+              href="/dashboard/kundlis"
+              className="text-xs font-semibold text-accent underline underline-offset-4 hover:text-primary transition-colors"
+            >
+              Manage saved charts →
+            </Link>
+          </div>
         </div>
       )}
 

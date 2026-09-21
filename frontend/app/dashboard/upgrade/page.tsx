@@ -1,52 +1,124 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { PricingCards } from "@/components/subscription/PricingCards";
 import { SectionHeading } from "@/components/ui/SectionHeading";
-
-/**
- * Upgrade prompt page (plan.md Task 21) — shown to a signed-in free user
- * who hit the 5-kundli limit (`app/api/kundli/route.ts`'s
- * `kundli_limit_reached` response, Task 20) or attempted to reach
- * premium-only content. `?reason=` selects the explanation copy;
- * unrecognized/missing reasons fall back to a generic upgrade message so
- * this page still works as a direct link (e.g. from `/pricing`'s nav).
- */
+import { prisma } from "@/lib/prisma";
 
 const REASON_EXPLANATIONS: Record<string, string> = {
   kundli_limit:
-    "You've reached the free-tier limit of 5 kundlis. Upgrade to Premium for unlimited kundlis.",
+    "You've reached the free-tier limit of 5 birth charts. Upgrade to Premium for unlimited charts, or delete older charts to free up slots.",
   premium_content:
-    "This feature is only available on the Premium plan. Upgrade to unlock it.",
+    "This feature is exclusively available on the Premium plan. Upgrade to unlock the full cosmic experience.",
+  thinking_upgrade:
+    "Thinking mode requires a Premium subscription. Upgrade below to unlock deep planetary reasoning.",
 };
 
 interface UpgradePageProps {
-  searchParams: Promise<{ reason?: string }>;
+  searchParams: Promise<{ reason?: string; tab?: "plans" | "credits" }>;
 }
 
-export default async function UpgradePage({
-  searchParams,
-}: UpgradePageProps) {
+export default async function UpgradePage({ searchParams }: UpgradePageProps) {
   const session = await auth();
   if (!session?.user?.id) {
     redirect("/signin");
   }
 
-  const { reason } = await searchParams;
+  const { reason, tab } = await searchParams;
   const explanation =
     (reason && REASON_EXPLANATIONS[reason]) ??
-    "Upgrade to Premium to unlock more of CoffeeWithAstro.";
+    "Choose a plan to elevate your astrological journey or top up your Astro Credits.";
+
+  const subscription = await prisma.subscription.findUnique({
+    where: { userId: session.user.id },
+  });
+
+  const isPremium =
+    session.user.role === "ADMIN" || subscription?.tier === "PREMIUM";
+  const tokenBalance = subscription?.tokenBalance ?? 0;
+  const expiresAt = subscription?.expiresAt;
 
   return (
-    <div className="flex flex-col gap-8 p-8">
-      <div className="flex flex-col gap-3">
-        <SectionHeading title="Upgrade to Premium" />
-        <p className="rounded border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-200">
-          {explanation}
-        </p>
+    <div className="flex flex-col gap-8">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <SectionHeading
+            title="Subscription & Astro Credits"
+            subtitle="Manage your celestial membership and credit balance."
+          />
+        </div>
+
+        {/* Current Account Status Pill */}
+        <div className="flex items-center gap-3 rounded-2xl border border-border bg-surface/70 px-4 py-2.5 backdrop-blur-md">
+          <div className="flex flex-col">
+            <span className="text-[10px] uppercase tracking-wider text-foreground/60">
+              Current Plan
+            </span>
+            <span
+              className={`text-sm font-bold ${
+                isPremium ? "text-amber-500 dark:text-amber-400" : "text-foreground"
+              }`}
+            >
+              {isPremium ? "⭐ Premium All-Access" : "Free Seeker Plan"}
+            </span>
+            {isPremium && expiresAt && (
+              <span className="text-[11px] text-foreground/60">
+                Renews/Expires: {new Date(expiresAt).toLocaleDateString()}
+              </span>
+            )}
+          </div>
+
+          <div className="h-8 w-px bg-border/80" />
+
+          <div className="flex flex-col">
+            <span className="text-[10px] uppercase tracking-wider text-foreground/60">
+              Wallet Balance
+            </span>
+            <span className="flex items-center gap-1 text-sm font-bold text-foreground">
+              <span>🪙</span>
+              <span>{tokenBalance.toLocaleString("en-IN")}</span>
+              <span className="text-xs font-normal text-foreground/60">
+                Credits
+              </span>
+            </span>
+          </div>
+        </div>
       </div>
 
-      <PricingCards />
+      {/* Contextual Warning / Upsell Banner */}
+      {reason && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-amber-400/50 bg-amber-50/70 p-4 text-amber-950 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-200 backdrop-blur-md">
+          <div className="flex items-start gap-3">
+            <span className="text-xl">⚠️</span>
+            <div>
+              <p className="text-sm font-medium">{explanation}</p>
+              {reason === "kundli_limit" && (
+                <p className="mt-1 text-xs opacity-80">
+                  Prefer not to upgrade? You can manage and delete older charts
+                  to stay within the free limit.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {reason === "kundli_limit" && (
+            <Link
+              href="/dashboard/kundlis"
+              className="inline-flex shrink-0 items-center justify-center rounded-xl border border-amber-800/30 bg-amber-100 px-3.5 py-1.5 text-xs font-semibold text-amber-900 transition-all hover:bg-amber-200 dark:border-amber-600/40 dark:bg-amber-900/40 dark:text-amber-100"
+            >
+              Manage Charts →
+            </Link>
+          )}
+        </div>
+      )}
+
+      {/* Pricing and Credit Packs */}
+      <PricingCards
+        showFreeTier={!isPremium}
+        showCreditPacks={true}
+        defaultTab={tab === "credits" ? "credits" : "plans"}
+      />
     </div>
   );
 }
