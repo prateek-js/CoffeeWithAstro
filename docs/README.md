@@ -10,10 +10,11 @@
 | Document | Purpose | When to read |
 |---|---|---|
 | [`docs/bugs.md`](bugs.md) | **Bug & issue ledger** — portable, self-contained; Open → Resolved workflow, never delete entries | **Read FIRST before any code work.** Record new bugs here, not in tasks.md |
-| [`docs/tasks.md`](tasks.md) | **Feature-task ledger** (TASK-001..010, all completed) | Before feature work; update in the SAME commit as the work it closes |
+| [`docs/tasks.md`](tasks.md) | **Canonical Feature & Task Ledger** (TASK-001..020+) — Single source of truth for all tasks, roadmaps, and feature planning across the repo | **Mandatory for all agents.** Update before and in the SAME commit as the work it closes |
 | [`docs/ui-features-web.md`](ui-features-web.md) | Brief inventory of every Next.js web surface | When designing/building web UI |
 | [`docs/ui-features-mobile.md`](ui-features-mobile.md) | Brief inventory of every Expo mobile surface | When designing/building mobile UI |
 | [`docs/admin-runbook.md`](admin-runbook.md) | Admin panel: auth layers + network-exposure patterns (Vercel Firewall / Cloudflare / nginx) | Ops changes to `/admin` |
+| [`docs/3D_CHART_PLAN.md`](3D_CHART_PLAN.md) | 3D Celestial Chart Viewer spec & math reference | Reference only; tasks consolidated into `docs/tasks.md` (TASK-012..019) |
 | [`docs/history/`](history/) | Archived `.polaris/` build record + admin-scaffold prototype | Only when auditing the original build or mining admin-UX design ideas |
 | [`docs/gcp-migration.md`](gcp-migration.md) | Contingency plan for moving off Vercel/Railway | Only if migration is on the table |
 | [`docs/n8n-workflows.json`](n8n-workflows.json) | n8n automation workflow export | Reference only |
@@ -23,7 +24,7 @@
 | File | Purpose | Status |
 |---|---|---|
 | [`ui-design.md`](../ui-design.md) | **Original product & engineering spec** — the 7 functional modules (Daily Brew, Kundli chart, Tasseography, Transits, Synastry, Barista Chat, Dossier) + screen hierarchy. Aspirational; features marked in the ledgers as shipped/deferred | Source of truth for the *vision*; several items since amended (see below) |
-| [`plan.md`](../plan.md) | Implementation plan for the 2026-09-07 **visual reskin** — themes (Midnight Roast / Stardust Latte), Lora serif, animated solar-system backgrounds, UI primitives | Executed; historical record of the design decisions |
+| [`plan.md`](../plan.md) | Visual reskin implementation plan (2026-09-07) | Archived; consolidated into `docs/tasks.md` (TASK-RESKIN) |
 | [`README.md`](../README.md) | Repo overview + setup | Start here for a code-level tour |
 
 ## Amendments that override ui-design.md
@@ -48,10 +49,11 @@
 
 ## Conventions
 
-- Ledger discipline: code + ledger entry land in the same commit; memory
+- **Single task ledger:** all task planning, status changes, and feature definitions live ONLY in [`docs/tasks.md`](tasks.md). Never create fragmented task files or separate plan files across the directory when multi-agent working.
+- **Ledger discipline:** code + ledger entry land in the same commit; memory
   updated after push.
-- Theme tokens only in all web/mobile UI.
-- Tests are the gates: `backend/.venv/bin/pytest`,
+- **Theme tokens only** in all web/mobile UI.
+- **Tests are the gates:** `backend/.venv/bin/pytest`,
   `cd frontend && npx jest && npx tsc --noEmit`,
   `cd mobile && npx tsc --noEmit` (mobile has no jest).
-- Push to `main` → Vercel + Railway auto-deploy.
+- **Deploy:** push to `main` → Vercel + Railway auto-deploy.
