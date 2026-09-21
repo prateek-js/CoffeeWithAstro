@@ -102,43 +102,22 @@ Bring the interactive 3D Celestial Birth Chart Reader (shipped on web in TASK-01
 
 ---
 
+## Completed
+
 ### TASK-021 — Moon Cycle Tracker & Upcoming Lunar Phases in Dashboard
 
-**Added:** 2026-09-21 · **Priority:** medium · **Scope:** frontend (`frontend/`) + backend (`backend/app/`)
+**Added:** 2026-09-21 · **Priority:** medium · **Scope:** frontend (`frontend/`) + backend (`backend/app/`) · **Completed:** 2026-09-21.
 
-**What to build:**
-Surface an artisanal, high-fidelity **Moon Cycle Tracker** on the main dashboard (`/dashboard`) showcasing the current lunar phase, dynamic lunar artwork/imagery, and an upcoming moon cycles timeline (Amavasya, Purnima, Quarter phases).
+**Resolution:** Shipped a global, kundli-independent Moon Cycle Tracker on `/dashboard`, free for all signed-in users (no premium/credit gating).
+1. **Backend** — `backend/app/astro/moon_phase.py`: sidereal Sun/Moon longitudes via `ephemeris.py` (Lahiri ayanamsa), 8-phase bucketing, `swe.pheno_ut` illumination, Paksha, and a bisection-based phase-crossing search (`_find_phase_crossing`) used both to compute lunar age (backward search to last New Moon) and to find the next 4 primary phases forward (New/First Quarter/Full/Last Quarter) with static ritual-note pairings. `MoonCycleResponse` schema in `backend/app/schemas/moon_cycle.py`. `GET /daily-brew/moon-cycle` added to `backend/app/routers/daily_brew.py` — no `kundli_id`/ownership check, unlike every other daily-brew endpoint.
+2. **Frontend** — `frontend/app/api/moon-cycle/route.ts` proxy (30-min cache header), `frontend/hooks/useMoonCycle.ts` hook (status-coded errors, mirrors `usePanchang.ts` minus the kundli param).
+3. **Visuals** — `frontend/components/dashboard/MoonGraphic.tsx`: single continuous SVG two-circle terminator formula (`offset = 2R * illuminationFraction`, direction flips for waxing/waning) renders correct crescent/gibbous shapes at any illumination percentage — no hardcoded per-phase assets needed. Deterministic (non-random) craters, `useId()`-namespaced `<defs>` per instance, fully theme-token compliant (`var(--accent)`/`var(--primary)`/`var(--surface-muted)`/`var(--border)`).
+4. **UI** — `frontend/components/dashboard/MoonCycleCard.tsx` (hero + 4-tile upcoming-phase timeline with countdown pills via extracted pure helper `daysUntil`), mounted in `frontend/app/dashboard/page.tsx` between the hero spotlight and the Cosmic Café Launchpad tiles.
+5. **Tests** — `backend/tests/test_moon_phase.py` (12 tests: real-`swe` reference values cross-checked against known New/Full Moon dates, phase-bucket boundaries, Paksha boundary, forward/backward phase-crossing search, upcoming-phase ordering) and `frontend/components/dashboard/MoonCycleCard.test.tsx` (8 tests: `daysUntil` boundary cases + loading/error/success rendering).
 
-1. **Backend Lunar Calculation & Upcoming Phases Endpoint**:
-   - Create `backend/app/astro/moon_phase.py` (leveraging Swiss Ephemeris / `swe.pheno_ut` or solar-lunar elongation from `panchang.py`):
-     - Current phase calculation: phase name (New Moon, Waxing Crescent, First Quarter, Waxing Gibbous, Full Moon, Waning Gibbous, Last Quarter, Waning Crescent), illumination percentage (0–100%), lunar age (~0–29.53 days), current Vedic Paksha (Shukla vs. Krishna), current sign & Nakshatra.
-     - Upcoming phases timeline: search the next 30–45 days for upcoming exact primary phases (New Moon / Amavasya, First Quarter, Full Moon / Purnima, Last Quarter), returning exact ISO UTC timestamps, astrological signs, and paired coffee ritual notes (e.g. Full Moon Bold Espresso Ritual, New Moon Gentle Reflection Brew).
-   - Endpoint: `GET /daily-brew/moon-cycle` in `backend/app/routers/daily_brew.py` with schema `MoonCycleResponse` in `backend/app/schemas/moon_cycle.py`.
-2. **Frontend API Proxy & Hook**:
-   - `frontend/app/api/moon-cycle/route.ts` proxy forwarding to backend with caching headers.
-   - `frontend/hooks/useMoonCycle.ts` hook for client-side fetching with loading and error states.
-3. **Moon Phase Visual Graphics & Image System**:
-   - Provide high-resolution visual imagery or procedural SVG renderings for all 8 distinct lunar phases with celestial glow, craters, and illumination masks.
-   - Fully integrated with the 4 design themes ("Midnight Roast", "Stardust Latte", "Cosmic Dark", "Paper Blueprint").
-4. **Dashboard Moon Cycle UI Component**:
-   - `frontend/components/dashboard/MoonCycleCard.tsx`:
-     - **Current Phase Hero**: Displays the illuminated moon graphic, phase name, illumination badge (`● 84% Illuminated`), Moon age, and current zodiac sign & Nakshatra.
-     - **Upcoming Moon Cycles Timeline**: Horizontal scroll / responsive grid showing upcoming key phases (New Moon, First Quarter, Full Moon, Last Quarter) with formatted local dates, countdown badge ("In 4 days"), and paired coffee brewing suggestion.
-   - Integrated into the main dashboard view in `frontend/app/dashboard/page.tsx` or `frontend/components/daily-brew/DailyBrewView.tsx`.
-
-**Acceptance Criteria:**
-- [ ] Backend endpoint `GET /daily-brew/moon-cycle` returns current phase (name, illumination %, age, Paksha, sign) and upcoming 4+ primary phases with exact timestamps.
-- [ ] Frontend renders `MoonCycleCard` on the dashboard with themed lunar imagery/SVGs representing the exact current phase.
-- [ ] Upcoming phases section displays upcoming New Moon, Full Moon, and Quarters with local date formatting and countdown pills.
-- [ ] Responsive design across desktop, tablet, and mobile browsers with theme-token compliance.
-- [ ] Backend tests in `backend/tests/test_moon_phase.py` and frontend tests in `frontend/components/dashboard/MoonCycleCard.test.tsx`.
-- [ ] `cd frontend && npm test` and `cd backend && .venv/bin/pytest` pass cleanly; `npx tsc --noEmit` passes.
-
-**Done when:** Navigating to `/dashboard` renders the Moon Cycle widget with live lunar phase imagery, accurate illumination percentage, and an interactive timeline of upcoming moon cycles with dates and ritual pairings.
+**Verification:** `backend/tests/test_moon_phase.py` 12/12 passed; full backend suite 776 passed / 17 failed (pre-existing, unrelated to this change — 3D chart access/ownership tests, confirmed failing before this work started); full frontend `npx jest` 574/574 passed across 82 suites; `npx tsc --noEmit` clean.
 
 ---
-
-## Completed
 
 ### TASK-020 — Subscription Pricing Redesign, Astro Credit Allotment & 5-Chart Limit Enforcement
 

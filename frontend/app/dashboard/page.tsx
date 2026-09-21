@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { CoffeeCupArt } from "@/components/ui/CoffeeCupArt";
+import { MoonCycleCard } from "@/components/dashboard/MoonCycleCard";
 import { prisma } from "@/lib/prisma";
 import { getActiveKundliId } from "@/lib/active-kundli";
 
@@ -153,6 +154,9 @@ export default async function DashboardPage() {
           </div>
         </GlassCard>
       )}
+
+      {/* Moon Cycle Tracker */}
+      <MoonCycleCard />
 
       {/* 4 Cosmic Launchpad Tiles */}
       <div>

@@ -15,9 +15,12 @@ from app.auth import UserContext, get_current_user
 from app.database import get_db
 from app.models.kundli import Kundli
 from app.schemas.daily_brew import DailyBrewResponse, PanchangResponse, EnergyBarometers
+from app.schemas.moon_cycle import MoonCycleResponse, CurrentMoonPhase, UpcomingMoonPhase
 from app.services.daily_brew_service import get_daily_brew_profile
 from app.services.chart_service import generate_chart
+from app.astro.ephemeris import get_julian_day
 from app.astro.panchang import calculate_panchang, calculate_energy_barometers
+from app.astro.moon_phase import get_current_moon_phase, get_upcoming_moon_phases
 from app.astro import hora
 
 logger = logging.getLogger(__name__)
@@ -123,6 +126,42 @@ async def get_daily_brew_panchang(
             serenity=barometers["serenity"],
             vitality=barometers["vitality"]
         )
+    )
+
+
+@router.get("/daily-brew/moon-cycle", response_model=MoonCycleResponse)
+async def get_moon_cycle(
+    date: Optional[str] = None,
+    user: UserContext = Depends(get_current_user),
+):
+    """
+    Compute the current Moon phase and the next occurrence of each of the
+    four primary phases (New Moon, First Quarter, Full Moon, Last Quarter).
+
+    Global and kundli-independent: geocentric Sun/Moon sidereal longitudes
+    only, so no kundli lookup or ownership check is needed here.
+    """
+    if date:
+        try:
+            target_dt = datetime.fromisoformat(date)
+            if target_dt.tzinfo is None:
+                target_dt = target_dt.replace(tzinfo=timezone.utc)
+        except ValueError:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Invalid date format: {date}. Must be ISO 8601 (YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ)"
+            )
+    else:
+        target_dt = datetime.now(timezone.utc)
+
+    jd = get_julian_day(target_dt, 0.0, 0.0)
+    current_phase = get_current_moon_phase(jd)
+    upcoming_phases = get_upcoming_moon_phases(jd)
+
+    return MoonCycleResponse(
+        date=target_dt,
+        current_phase=CurrentMoonPhase(**current_phase),
+        upcoming_phases=[UpcomingMoonPhase(**phase) for phase in upcoming_phases],
     )
 
 
