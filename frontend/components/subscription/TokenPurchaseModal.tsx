@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 
 import type { CreditPack } from "@/types/subscription";
@@ -121,7 +122,7 @@ export function TokenPurchaseModal({
     onClose();
   }
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={handleClose}
@@ -216,6 +217,7 @@ export function TokenPurchaseModal({
             })}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

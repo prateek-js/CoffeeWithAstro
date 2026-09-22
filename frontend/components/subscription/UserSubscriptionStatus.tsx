@@ -55,26 +55,40 @@ export function UserSubscriptionStatus() {
         <span>{isPremium ? "⭐ PREMIUM" : "FREE"}</span>
       </Link>
 
-      {/* Credit Balance Pill (Clickable -> Opens Buy Tokens Modal) */}
-      <button
-        type="button"
-        onClick={() => setIsModalOpen(true)}
-        className="group inline-flex items-center gap-1.5 rounded-full border border-border bg-surface/80 px-2.5 py-0.5 text-xs font-medium text-foreground transition-all hover:border-accent hover:bg-surface-muted backdrop-blur-md"
-        title="Your Astro Credit Balance — click to recharge"
-      >
-        <span className="text-accent group-hover:scale-110 transition-transform">
-          🪙
-        </span>
-        <span className="font-semibold text-foreground">
-          {subscription.tokenBalance.toLocaleString("en-IN")}
-        </span>
-        <span className="hidden sm:inline text-foreground/60 text-[11px]">
-          Credits
-        </span>
-      </button>
+      {/* Single Credits trigger -> Opens Buy Tokens Modal. Shows the
+          balance when the user has credits, or a "Buy Credits" prompt
+          when depleted — either way there is only one place to click. */}
+      {subscription.tokenBalance > 0 ? (
+        <button
+          type="button"
+          onClick={() => setIsModalOpen(true)}
+          className="group inline-flex items-center gap-1.5 rounded-full border border-border bg-surface/80 px-2.5 py-0.5 text-xs font-medium text-foreground transition-all hover:border-accent hover:bg-surface-muted"
+          title="Your Astro Credit Balance — click to recharge"
+        >
+          <span className="text-accent group-hover:scale-110 transition-transform">
+            🪙
+          </span>
+          <span className="font-semibold text-foreground">
+            {subscription.tokenBalance.toLocaleString("en-IN")}
+          </span>
+          <span className="hidden sm:inline text-foreground/60 text-[11px]">
+            Credits
+          </span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setIsModalOpen(true)}
+          className="inline-flex items-center gap-1 rounded-xl border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary transition-all hover:bg-primary/20"
+          title="You're out of credits — click to buy more"
+        >
+          <span>🪙</span>
+          <span>Buy Credits</span>
+        </button>
+      )}
 
-      {/* Action Button: Upgrade (if free) or Top Up (if premium) */}
-      {!isPremium ? (
+      {/* Upgrade CTA for free tier — separate destination, not the credits modal */}
+      {!isPremium && (
         <Link
           href="/dashboard/upgrade"
           className="hidden sm:inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-primary to-accent px-3 py-1.5 text-xs font-semibold text-white shadow-sm shadow-primary/20 transition-all hover:brightness-110 hover:-translate-y-0.5"
@@ -82,14 +96,6 @@ export function UserSubscriptionStatus() {
           <span>✨</span>
           <span>Upgrade</span>
         </Link>
-      ) : (
-        <button
-          type="button"
-          onClick={() => setIsModalOpen(true)}
-          className="hidden sm:inline-flex items-center gap-1 rounded-xl border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary transition-all hover:bg-primary/20"
-        >
-          <span>+ Credits</span>
-        </button>
       )}
 
       {/* Credit Top-up Modal */}
