@@ -357,7 +357,7 @@ class TestGenerateChart:
     @pytest.mark.asyncio
     async def test_generate_chart_recomputes_stale_cache(self):
         """generate_chart must recompute when cached calc_version is outdated."""
-        from app.services.chart_service import generate_chart
+        from app.services.chart_service import generate_chart, CALC_VERSION
 
         kundli = _make_mock_kundli()
 
@@ -383,7 +383,7 @@ class TestGenerateChart:
         # Stale entry must not be served verbatim — a fresh computation
         # produces the full key set and the current calc_version.
         assert chart_data.get("cached") is None
-        assert chart_data.get("calc_version") == 3
+        assert chart_data.get("calc_version") == CALC_VERSION
         assert "divisional_charts" in chart_data
 
 

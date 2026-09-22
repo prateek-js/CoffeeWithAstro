@@ -444,6 +444,23 @@ export function ThreeDChartViewer({ chart, kundliId }: ThreeDChartViewerProps) {
                   </span>
                 </div>
               )}
+
+              {selectedPlanet.chara_karaka && (
+                <div className="bg-surface/30 p-3 rounded-lg border border-border/30">
+                  <span className="text-[10px] text-foreground/60 uppercase tracking-wider block mb-1">
+                    Chara Karaka
+                  </span>
+                  <span
+                    className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider ${
+                      selectedPlanet.chara_karaka === "Atmakaraka"
+                        ? "bg-warning/20 text-warning border-warning/30"
+                        : "bg-accent/20 text-accent border-accent/30"
+                    }`}
+                  >
+                    {selectedPlanet.chara_karaka}
+                  </span>
+                </div>
+              )}
             </div>
           ) : (
             <div className="flex flex-col items-center justify-center text-center p-8 h-[360px] text-foreground/60">

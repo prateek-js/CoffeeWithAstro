@@ -34,6 +34,22 @@ export function PlanetTable({ planets }: PlanetTableProps) {
     );
   };
 
+  const getKarakaBadge = (charaKaraka?: string | null) => {
+    if (!charaKaraka) return null;
+
+    const colorClasses =
+      charaKaraka === "Atmakaraka"
+        ? "bg-warning/20 text-warning border-warning/30"
+        : "bg-accent/20 text-accent border-accent/30";
+    const label = charaKaraka === "Atmakaraka" ? "AK" : "AmK";
+
+    return (
+      <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${colorClasses}`}>
+        {label}
+      </span>
+    );
+  };
+
   return (
     <div className="flex flex-col gap-4">
       <h2 className="font-serif text-xl font-medium tracking-tight">Planetary Positions</h2>
@@ -50,6 +66,7 @@ export function PlanetTable({ planets }: PlanetTableProps) {
                     Retrograde
                   </span>
                 )}
+                {getKarakaBadge(planet.chara_karaka)}
                 {getDignityBadge(planet.dignity)}
               </div>
             </div>

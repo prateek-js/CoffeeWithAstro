@@ -181,16 +181,27 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
                                   {p.sign_name} ({p.degree_in_sign.toFixed(2)}°)
                                 </span>
                               </div>
-                              {p.dignity && p.dignity !== "neutral" && (
-                                <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                                  p.dignity === 'exalted' ? 'bg-success/20 text-success border-success/30' :
-                                  p.dignity === 'debilitated' ? 'bg-danger/20 text-danger border-danger/30' :
-                                  p.dignity === 'own' ? 'bg-accent/20 text-accent border-accent/30' :
-                                  'bg-primary/20 text-primary border-primary/30'
-                                }`}>
-                                  {p.dignity}
-                                </span>
-                              )}
+                              <div className="flex items-center gap-1.5">
+                                {p.chara_karaka && (
+                                  <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                                    p.chara_karaka === 'Atmakaraka'
+                                      ? 'bg-warning/20 text-warning border-warning/30'
+                                      : 'bg-accent/20 text-accent border-accent/30'
+                                  }`}>
+                                    {p.chara_karaka === 'Atmakaraka' ? 'AK' : 'AmK'}
+                                  </span>
+                                )}
+                                {p.dignity && p.dignity !== "neutral" && (
+                                  <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                                    p.dignity === 'exalted' ? 'bg-success/20 text-success border-success/30' :
+                                    p.dignity === 'debilitated' ? 'bg-danger/20 text-danger border-danger/30' :
+                                    p.dignity === 'own' ? 'bg-accent/20 text-accent border-accent/30' :
+                                    'bg-primary/20 text-primary border-primary/30'
+                                  }`}>
+                                    {p.dignity}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           ))}
                         </div>

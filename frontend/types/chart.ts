@@ -26,6 +26,7 @@ export interface RawChartPlanet {
   retrograde: boolean;
   speed: number;
   dignity?: string;
+  chara_karaka?: "Atmakaraka" | "Amatyakaraka" | null;
 }
 
 /**

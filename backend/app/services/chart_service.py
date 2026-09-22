@@ -37,6 +37,7 @@ from app.astro.kp import (
 )
 from app.services.geocoding import geocode_place
 from app.astro.dignity import compute_dignity
+from app.astro.karakas import compute_chara_karakas
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +45,8 @@ logger = logging.getLogger(__name__)
 # handling, …).  Cached rows stored with an older version are recomputed
 # instead of served.  v2: classical varga rules.  v3: civil-time (IST-style)
 # interpretation of birth time via IANA timezone lookup — replaces v2's LMT.
-CALC_VERSION = 3
+# v4: adds chara_karaka (Atmakaraka/Amatyakaraka) to the D-1 planets list.
+CALC_VERSION = 4
 
 # ---------------------------------------------------------------------------
 # Chart cache lookup: (kundli_id, house_system, cache_date, calc_version)
@@ -55,7 +57,9 @@ CALC_VERSION = 3
 # column, so the unique key stays untouched).
 
 
-def _planet_data_to_dict(planet) -> Dict[str, Any]:
+def _planet_data_to_dict(
+    planet, chara_karakas: Optional[Dict[str, str]] = None
+) -> Dict[str, Any]:
     """Convert a PlanetData dataclass instance to a plain dict."""
     dignity = compute_dignity(planet.name, planet.sign_index, planet.degree_in_sign)
     return {
@@ -71,6 +75,7 @@ def _planet_data_to_dict(planet) -> Dict[str, Any]:
         "retrograde": planet.retrograde,
         "speed": planet.speed,
         "dignity": dignity,
+        "chara_karaka": chara_karakas.get(planet.name) if chara_karakas else None,
     }
 
 
@@ -366,12 +371,17 @@ async def generate_chart(
     # Convert kp_significators int keys to strings for JSON serialisation
     kp_sig_serialised = {str(k): v for k, v in kp_significators.items()}
 
+    # Atmakaraka/Amatyakaraka are a D-1 (Rashi) concept only — computed from
+    # the real degree_in_sign values in planets_lahiri, not the synthetic
+    # (zeroed) degrees used in divisional_charts["D1"].
+    chara_karakas = compute_chara_karakas(planets_lahiri)
+
     chart_data: Dict[str, Any] = {
         "kundli_id": kundli_id,
         "house_system": house_cusp_data.house_system,
         "calc_version": CALC_VERSION,
         "birth_timezone": birth_tz,
-        "planets": [_planet_data_to_dict(p) for p in planets_lahiri],
+        "planets": [_planet_data_to_dict(p, chara_karakas) for p in planets_lahiri],
         "house_cusps": _house_cusp_data_to_dict(house_cusp_data),
         "divisional_charts": _divisional_charts_to_dict(divisional),
         "dashas": dashas,

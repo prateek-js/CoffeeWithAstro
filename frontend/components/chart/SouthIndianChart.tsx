@@ -160,6 +160,17 @@ export function SouthIndianChart({ planets, onSelectHouse, selectedHouse }: Sout
               >
                 {planetAbbreviation(planet.name)}
                 {planet.retrograde ? "(R)" : ""}
+                {planet.chara_karaka && (
+                  <tspan
+                    className={
+                      planet.chara_karaka === "Atmakaraka"
+                        ? "fill-warning font-bold"
+                        : "fill-accent font-bold"
+                    }
+                  >
+                    {planet.chara_karaka === "Atmakaraka" ? " AK" : " AmK"}
+                  </tspan>
+                )}
               </text>
             ))}
           </g>
