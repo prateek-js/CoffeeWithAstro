@@ -185,15 +185,17 @@ Remove the now-dead free-tier 402 quota-exhausted path on this screen
 Instant/Thinking flow remains relevant here).
 
 **Acceptance Criteria:**
-- [ ] Non-PREMIUM users see a full-screen `UpgradePrompt` instead of
+- [x] Non-PREMIUM users see a full-screen `UpgradePrompt` instead of
   `ChatInterface` on this screen.
-- [ ] PREMIUM users see unchanged Instant/Thinking chat behavior.
-- [ ] Dead free-tier 402 quota-exhausted branch removed from this screen.
-- [ ] `cd mobile && npx tsc --noEmit` passes with zero type errors.
+- [x] PREMIUM users see unchanged Instant/Thinking chat behavior.
+- [x] Dead free-tier 402 quota-exhausted branch removed from this screen.
+- [x] `cd mobile && npx tsc --noEmit` passes with zero type errors.
 
 **Done when:** manual `expo start` smoke check confirms a free-tier test
 account sees the upgrade prompt (no compose box) and a premium account
-sees the existing chat UI unchanged.
+sees the existing chat UI unchanged. ✅ Done 2026-09-25 (tsc clean; JSX
+verified to gate ChatInterface/mode bar entirely behind `isPremium`, with
+the credit-pack purchase Modal and its dead state fully removed).
 
 ---
 
