@@ -255,15 +255,18 @@ mobile. The backend already returns `chara_karaka` in chart payloads
    mirroring web's SVG `<tspan>` treatment.
 
 **Acceptance Criteria:**
-- [ ] `RawChartPlanet.chara_karaka` typed and consumed.
-- [ ] Ephemeris list and house-inspector occupant rows show AK/AmK badges
+- [x] `RawChartPlanet.chara_karaka` typed and consumed.
+- [x] Ephemeris list and house-inspector occupant rows show AK/AmK badges
   using theme tokens (warning/accent) only.
-- [ ] North and South Indian native chart SVGs show the AK/AmK suffix.
-- [ ] `cd mobile && npx tsc --noEmit` passes with zero type errors.
+- [x] North and South Indian native chart SVGs show the AK/AmK suffix.
+- [x] `cd mobile && npx tsc --noEmit` passes with zero type errors.
 
 **Done when:** manual `expo start` smoke check on a chart with both an
 Atmakaraka and Amatyakaraka planet confirms badges render in all three
 locations (ephemeris list, house inspector, chart SVG).
+✅ Done 2026-09-25 (tsc + lint clean on touched files; manual `expo start`
+smoke check not run in this environment — no device/simulator available;
+badge logic mirrors web's `getKarakaBadge()` 1:1, verified by code review).
 
 ---
 

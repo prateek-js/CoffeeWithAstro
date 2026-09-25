@@ -60,6 +60,18 @@ const DIGNITY_LABELS: Record<string, string> = {
   moolatrikona: "Moolatrikona",
 };
 
+// Atmakaraka/Amatyakaraka chara karaka badge — mirrors web's
+// `PlanetTable.tsx` `getKarakaBadge()` (AK = warning color, AmK = accent).
+function karakaBadgeProps(
+  charaKaraka: "Atmakaraka" | "Amatyakaraka" | null | undefined,
+  c: ReturnType<typeof useTheme>["theme"]["colors"],
+): { label: string; color: string } | null {
+  if (!charaKaraka) return null;
+  return charaKaraka === "Atmakaraka"
+    ? { label: "AK", color: c.warning }
+    : { label: "AmK", color: c.accent };
+}
+
 /**
  * Birth chart viewer (Task 22; reskinned in Task 39 — the view tabs and
  * house-system selector now use the theme's `primary`/`surface`/`border`
@@ -228,34 +240,49 @@ export default function ChartScreen() {
                           </Text>
                         );
                       }
-                      return occupants.map((p) => (
-                        <View
-                          key={p.name}
-                          style={[
-                            styles.occupantRow,
-                            { backgroundColor: c.surfaceMuted, borderColor: c.border },
-                          ]}
-                        >
-                          <View style={{ flex: 1 }}>
-                            <Text style={[styles.occupantName, { color: c.foreground }]}>
-                              {p.name}
-                              <Text style={{ opacity: 0.6, fontWeight: "400" }}>
-                                {"  "}in {p.sign_name} ({p.degree_in_sign.toFixed(2)}°)
-                              </Text>
-                            </Text>
-                          </View>
-                          {p.dignity && DIGNITY_LABELS[p.dignity] && (
-                            <View
-                              style={[styles.dignityBadge, { borderColor: c.accent }]}
-                              testID={`dignity-${p.name}`}
-                            >
-                              <Text style={[styles.dignityText, { color: c.accent }]}>
-                                {DIGNITY_LABELS[p.dignity]}
+                      return occupants.map((p) => {
+                        const karaka = karakaBadgeProps(p.chara_karaka, c);
+                        return (
+                          <View
+                            key={p.name}
+                            style={[
+                              styles.occupantRow,
+                              { backgroundColor: c.surfaceMuted, borderColor: c.border },
+                            ]}
+                          >
+                            <View style={{ flex: 1 }}>
+                              <Text style={[styles.occupantName, { color: c.foreground }]}>
+                                {p.name}
+                                <Text style={{ opacity: 0.6, fontWeight: "400" }}>
+                                  {"  "}in {p.sign_name} ({p.degree_in_sign.toFixed(2)}°)
+                                </Text>
                               </Text>
                             </View>
-                          )}
-                        </View>
-                      ));
+                            <View style={styles.badgeRow}>
+                              {karaka && (
+                                <View
+                                  style={[styles.dignityBadge, { borderColor: karaka.color }]}
+                                  testID={`karaka-${p.name}`}
+                                >
+                                  <Text style={[styles.dignityText, { color: karaka.color }]}>
+                                    {karaka.label}
+                                  </Text>
+                                </View>
+                              )}
+                              {p.dignity && DIGNITY_LABELS[p.dignity] && (
+                                <View
+                                  style={[styles.dignityBadge, { borderColor: c.accent }]}
+                                  testID={`dignity-${p.name}`}
+                                >
+                                  <Text style={[styles.dignityText, { color: c.accent }]}>
+                                    {DIGNITY_LABELS[p.dignity]}
+                                  </Text>
+                                </View>
+                              )}
+                            </View>
+                          </View>
+                        );
+                      });
                     })()}
                   </View>
 
@@ -358,30 +385,47 @@ export default function ChartScreen() {
             testID="planet-list"
           >
             <Text style={[styles.cardTitle, { color: c.foreground }]}>Planets</Text>
-            {chart.planets.map((planet) => (
-              <View
-                key={planet.name}
-                style={[styles.planetRow, { borderBottomColor: c.border }]}
-                testID={`planet-row-${planet.name}`}
-              >
-                <Text style={[styles.planetName, { color: c.foreground }]}>{planet.name}</Text>
-                <Text style={[styles.planetMeta, { color: c.foreground }]}>
-                  {planet.sign_name} {planet.degree_in_sign.toFixed(2)}°
-                </Text>
-                <Text style={[styles.planetMeta, { color: c.foreground, opacity: 0.6 }]}>
-                  {planet.retrograde ? "(R)" : ""}
-                </Text>
-                {planet.dignity && DIGNITY_LABELS[planet.dignity] ? (
-                  <View style={[styles.dignityBadge, { borderColor: c.accent }]}>
-                    <Text style={[styles.dignityText, { color: c.accent }]}>
-                      {DIGNITY_LABELS[planet.dignity]}
-                    </Text>
+            {chart.planets.map((planet) => {
+              const karaka = karakaBadgeProps(planet.chara_karaka, c);
+              return (
+                <View
+                  key={planet.name}
+                  style={[styles.planetRow, { borderBottomColor: c.border }]}
+                  testID={`planet-row-${planet.name}`}
+                >
+                  <Text style={[styles.planetName, { color: c.foreground }]}>{planet.name}</Text>
+                  <Text style={[styles.planetMeta, { color: c.foreground }]}>
+                    {planet.sign_name} {planet.degree_in_sign.toFixed(2)}°
+                  </Text>
+                  <Text style={[styles.planetMeta, { color: c.foreground, opacity: 0.6 }]}>
+                    {planet.retrograde ? "(R)" : ""}
+                  </Text>
+                  <View style={styles.badgeRow}>
+                    {karaka && (
+                      <View
+                        style={[styles.dignityBadge, { borderColor: karaka.color }]}
+                        testID={`karaka-${planet.name}`}
+                      >
+                        <Text style={[styles.dignityText, { color: karaka.color }]}>
+                          {karaka.label}
+                        </Text>
+                      </View>
+                    )}
+                    {planet.dignity && DIGNITY_LABELS[planet.dignity] ? (
+                      <View style={[styles.dignityBadge, { borderColor: c.accent }]}>
+                        <Text style={[styles.dignityText, { color: c.accent }]}>
+                          {DIGNITY_LABELS[planet.dignity]}
+                        </Text>
+                      </View>
+                    ) : (
+                      !karaka && (
+                        <Text style={[styles.planetMeta, { color: c.foreground, opacity: 0.3 }]}>—</Text>
+                      )
+                    )}
                   </View>
-                ) : (
-                  <Text style={[styles.planetMeta, { color: c.foreground, opacity: 0.3 }]}>—</Text>
-                )}
-              </View>
-            ))}
+                </View>
+              );
+            })}
           </View>
         </View>
       )}
@@ -454,6 +498,7 @@ const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
       padding: 8,
     },
     occupantName: { fontSize: 13, fontWeight: "600" },
+    badgeRow: { flexDirection: "row", gap: 6 },
     dignityBadge: {
       borderRadius: 4,
       borderWidth: 1,

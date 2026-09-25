@@ -1,7 +1,8 @@
 import { Fragment } from "react";
-import Svg, { Line, Rect, Text as SvgText } from "react-native-svg";
+import Svg, { Line, Rect, Text as SvgText, TSpan } from "react-native-svg";
 
 import { planetAbbreviation, SIGN_NAMES, type ChartPlanet } from "@/types/chart";
+import { useTheme } from "@/lib/theme";
 
 /**
  * South Indian style birth chart, ported from
@@ -63,6 +64,8 @@ export function SouthIndianChartNative({
   onSelectHouse,
   selectedHouse,
 }: SouthIndianChartNativeProps) {
+  const { theme } = useTheme();
+  const c = theme.colors;
   const planetsBySign = groupPlanetsBySign(planets);
 
   // Find the Ascendant's sign index to map signs to houses — same mapping as
@@ -134,6 +137,14 @@ export function SouthIndianChartNative({
               >
                 {planetAbbreviation(planet.name)}
                 {planet.retrograde ? "(R)" : ""}
+                {planet.chara_karaka && (
+                  <TSpan
+                    fontWeight="bold"
+                    fill={planet.chara_karaka === "Atmakaraka" ? c.warning : c.accent}
+                  >
+                    {planet.chara_karaka === "Atmakaraka" ? " AK" : " AmK"}
+                  </TSpan>
+                )}
               </SvgText>
             ))}
           </Fragment>

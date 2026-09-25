@@ -1,7 +1,8 @@
 import { Fragment } from "react";
-import Svg, { Line, Polygon, Rect, Text as SvgText } from "react-native-svg";
+import Svg, { Line, Polygon, Rect, Text as SvgText, TSpan } from "react-native-svg";
 
 import { planetAbbreviation, type ChartPlanet } from "@/types/chart";
+import { useTheme } from "@/lib/theme";
 
 /**
  * North Indian style birth chart, ported from
@@ -95,6 +96,8 @@ export function NorthIndianChartNative({
   onSelectHouse,
   selectedHouse,
 }: NorthIndianChartNativeProps) {
+  const { theme } = useTheme();
+  const c = theme.colors;
   const planetsByHouse = groupPlanetsByHouse(planets);
 
   return (
@@ -148,6 +151,14 @@ export function NorthIndianChartNative({
               >
                 {planetAbbreviation(planet.name)}
                 {planet.retrograde ? "(R)" : ""}
+                {planet.chara_karaka && (
+                  <TSpan
+                    fontWeight="bold"
+                    fill={planet.chara_karaka === "Atmakaraka" ? c.warning : c.accent}
+                  >
+                    {planet.chara_karaka === "Atmakaraka" ? " AK" : " AmK"}
+                  </TSpan>
+                )}
               </SvgText>
             ))}
           </Fragment>
