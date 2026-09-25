@@ -15,6 +15,7 @@ import { useAuth } from "@/lib/auth";
 import { BiometricSettingsToggle } from "@/components/auth/BiometricSettingsToggle";
 import { ThemeSwitcherNative } from "@/components/chrome/ThemeSwitcherNative";
 import { MoonCycleCardNative } from "@/components/dashboard/MoonCycleCardNative";
+import { UserSubscriptionStatusNative } from "@/components/subscription/UserSubscriptionStatusNative";
 import { useTheme } from "@/lib/theme";
 
 /**
@@ -74,7 +75,11 @@ export default function KundliListScreen() {
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
       <View style={styles.header}>
-        <Text style={styles.headerText}>{user?.email}</Text>
+        <View style={styles.headerLeft}>
+          <Text style={styles.headerText}>{user?.email}</Text>
+          {/* TASK-028: persistent tier + credit badge, refetched on focus. */}
+          <UserSubscriptionStatusNative />
+        </View>
         <TouchableOpacity onPress={signOut} testID="signout-button">
           <Text style={styles.signOut}>Sign out</Text>
         </TouchableOpacity>
@@ -159,6 +164,7 @@ const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
     container: { flex: 1, padding: 16, gap: 12 },
     center: { flex: 1, alignItems: "center", justifyContent: "center" },
     header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+    headerLeft: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
     headerText: { fontSize: 13, color: c.foreground, opacity: 0.7 },
     signOut: { color: c.danger, fontSize: 13, fontWeight: "600" },
     chromeRow: { flexDirection: "row", gap: 8 },

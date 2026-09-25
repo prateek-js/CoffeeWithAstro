@@ -320,13 +320,18 @@ badge (`FREE` / `⭐ PREMIUM`) + `🪙` credit pill, mounted in the Kundlis
 tab header row next to the existing email/sign-out chrome.
 
 **Acceptance Criteria:**
-- [ ] Badge shows current tier and token balance, refetched on screen
+- [x] Badge shows current tier and token balance, refetched on screen
   focus (mirrors existing `getSubscription` usage elsewhere).
-- [ ] Mounted in the Kundlis tab header row, theme-token compliant.
-- [ ] `cd mobile && npx tsc --noEmit` passes with zero type errors.
+- [x] Mounted in the Kundlis tab header row, theme-token compliant.
+- [x] `cd mobile && npx tsc --noEmit` passes with zero type errors.
 
 **Done when:** manual `expo start` smoke check confirms the badge shows
 correct tier/credits and updates after a purchase.
+✅ Done 2026-09-25 (tsc + lint clean; refetch wired via expo-router's
+`useFocusEffect`; manual `expo start` smoke check and live purchase-update
+verification not run in this environment — no device/simulator available;
+no purchase modal/upgrade CTA yet — those land with TASK-029's `/upgrade`
+screen, per this task's own narrowed scope).
 
 ---
 
