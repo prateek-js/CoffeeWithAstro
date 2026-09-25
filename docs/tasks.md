@@ -290,17 +290,21 @@ backend changes needed).
    existing `chromeRow` (Design System / Dream links).
 
 **Acceptance Criteria:**
-- [ ] `getMoonCycle` fetches and types the endpoint response.
-- [ ] `MoonGraphicNative` renders correct crescent/gibbous shapes at any
+- [x] `getMoonCycle` fetches and types the endpoint response.
+- [x] `MoonGraphicNative` renders correct crescent/gibbous shapes at any
   illumination percentage (same formula as web, no per-phase image assets).
-- [ ] `MoonCycleCardNative` shows hero + 4-tile upcoming-phase strip with
+- [x] `MoonCycleCardNative` shows hero + 4-tile upcoming-phase strip with
   countdown text.
-- [ ] Mounted above `chromeRow` on the Kundlis tab, theme-token compliant.
-- [ ] `cd mobile && npx tsc --noEmit` passes with zero type errors.
+- [x] Mounted above `chromeRow` on the Kundlis tab, theme-token compliant.
+- [x] `cd mobile && npx tsc --noEmit` passes with zero type errors.
 
 **Done when:** manual `expo start` smoke check confirms the tracker
 renders at the top of the Kundlis tab with correct current-phase graphic
 and 4 upcoming phases.
+✅ Done 2026-09-25 (tsc + lint clean on all touched/new files; manual
+`expo start` smoke check not run in this environment — no device/simulator
+available; hero + terminator math + countdown/ritual-note logic mirror
+web's `MoonCycleCard.tsx`/`MoonGraphic.tsx` 1:1, verified by code review).
 
 ---
 

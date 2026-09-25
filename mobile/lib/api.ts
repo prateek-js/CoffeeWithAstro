@@ -302,6 +302,34 @@ export function getPanchang(token: string, kundliId: string, date?: string): Pro
   return requestJson<PanchangData>(url, token);
 }
 
+export interface CurrentMoonPhase {
+  phase_name: string;
+  illumination_percent: number;
+  age_days: number;
+  paksha: string;
+  sign: string;
+  nakshatra: string;
+  nakshatra_pada: number;
+}
+
+export interface UpcomingMoonPhase {
+  phase_name: string;
+  exact_timestamp: string;
+  sign: string;
+  ritual_note: string;
+}
+
+export interface MoonCycleData {
+  date: string;
+  current_phase: CurrentMoonPhase;
+  upcoming_phases: UpcomingMoonPhase[];
+}
+
+/** Global, kundli-independent — mirrors `frontend/hooks/useMoonCycle.ts`'s `MoonCycleData` shape. */
+export function getMoonCycle(token: string): Promise<MoonCycleData> {
+  return requestJson<MoonCycleData>(`${FASTAPI_URL}/daily-brew/moon-cycle`, token);
+}
+
 /**
  * POST /synastry — Task 27's Ashta Koota (Guna Milan) computation between
  * two of the caller's own kundlis (`{kundli_id_a, kundli_id_b}`), matching

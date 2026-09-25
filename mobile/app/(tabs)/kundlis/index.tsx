@@ -14,6 +14,7 @@ import { listKundlis, type Kundli } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { BiometricSettingsToggle } from "@/components/auth/BiometricSettingsToggle";
 import { ThemeSwitcherNative } from "@/components/chrome/ThemeSwitcherNative";
+import { MoonCycleCardNative } from "@/components/dashboard/MoonCycleCardNative";
 import { useTheme } from "@/lib/theme";
 
 /**
@@ -84,6 +85,11 @@ export default function KundliListScreen() {
       {/* Task 45: biometric unlock enable/disable — hidden entirely on
           devices without biometric hardware/enrollment. */}
       <BiometricSettingsToggle />
+
+      {/* TASK-027: Moon Cycle Tracker widget, ported from web's
+          `MoonCycleCard.tsx` — global/kundli-independent, so it sits above
+          the per-kundli chrome and list below. */}
+      <MoonCycleCardNative />
 
       {/* Task 40: native chrome-parity entry points, matching web's
           dashboard-nav placement of the Design System modal. */}
