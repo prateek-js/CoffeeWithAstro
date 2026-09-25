@@ -442,6 +442,9 @@ class TestThinkingPremiumGate:
         assert mock_quota.await_count == 0
 
     async def test_free_instant_still_works_with_tokens(self):
+        """TASK-023: kundli-scoped chat is now hard premium-only, so the
+        FREE-tier "Instant still works with tokens" path lives on the
+        generic (kundli-less) Assistant chat instead."""
         from app.services import chat_service
         from app.services.ai_quota import QuotaResult
 
@@ -463,7 +466,7 @@ class TestThinkingPremiumGate:
             ) as mock_list_rules,
         ):
             result = await chat_service.get_barista_reply(
-                kundli_id="k-1", message="hi", conversation_history=None,
+                kundli_id=None, message="hi", conversation_history=None,
                 user_id="u", db=MagicMock(), mode="instant", tier="FREE",
             )
         assert result["mode"] == "instant"

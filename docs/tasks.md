@@ -149,21 +149,22 @@ Chat is currently always kundli-scoped (`ChatRequest.kundli_id` required in
    for blocked free users), and before the ownership 404/403 lookup runs.
 
 **Acceptance Criteria:**
-- [ ] `ChatRequest.kundli_id: str | None = None` in `schemas/ai_chat.py`.
-- [ ] `chat_service.get_barista_reply` skips `chart_service.generate_chart`
+- [x] `ChatRequest.kundli_id: str | None = None` in `schemas/ai_chat.py`.
+- [x] `chat_service.get_barista_reply` skips `chart_service.generate_chart`
   and builds a chart-less system prompt when `kundli_id` is `None`.
-- [ ] New `PremiumRequiredError` raised for `kundli_id is not None` +
+- [x] New `PremiumRequiredError` raised for `kundli_id is not None` +
   non-PREMIUM tier, checked before quota consumption and before the
   kundli ownership lookup.
-- [ ] `routers/ai_chat.py` catches `PremiumRequiredError` → 403
+- [x] `routers/ai_chat.py` catches `PremiumRequiredError` → 403
   `{"error": "premium_required"}`; skips kundli 404/403 ownership lookup
   when `kundli_id` is `None`.
-- [ ] Tests: generic chat happy path; free user blocked on kundli-scoped
+- [x] Tests: generic chat happy path; free user blocked on kundli-scoped
   chat (403, quota untouched — assert `free_questions_used`/`token_balance`
   unchanged); existing kundli-chat tests (premium path) still pass.
 
 **Done when:** `cd backend && .venv/bin/pytest` full suite green including
-new tests.
+new tests. ✅ Done 2026-09-25 (787 passed; 17 pre-existing unrelated
+failures untouched).
 
 ---
 

@@ -23,6 +23,7 @@ from app.astro.vedic import compute_vimshottari_dasha
 from app.services.ai_quota import QuotaResult
 from tests.conftest import (
     clear_app_overrides,
+    make_authenticated_user,
     make_kundli,
     override_app_dependencies,
 )
@@ -106,6 +107,7 @@ class TestGetBaristaReply:
                 user_id="test-user-id",
                 db=self._make_db(),
                 now=datetime(2026, 1, 1, 6, 0, 0),
+                tier="PREMIUM",
             )
 
         assert result["reply"] == "Here is your reading, friend."
@@ -155,6 +157,7 @@ class TestGetBaristaReply:
                     conversation_history=None,
                     user_id="test-user-id",
                     db=self._make_db(),
+                    tier="PREMIUM",
                 )
 
         assert exc_info.value.status_code == 402
@@ -195,6 +198,7 @@ class TestGetBaristaReply:
                 conversation_history=None,
                 user_id="test-user-id",
                 db=self._make_db(),
+                tier="PREMIUM",
             )
 
         assert result["reply"] == "plain text, not JSON"
@@ -229,6 +233,7 @@ class TestGetBaristaReply:
                 conversation_history=None,
                 user_id="test-user-id",
                 db=self._make_db(),
+                tier="PREMIUM",
             )
 
         # The degraded response is still served (shape holds)…
@@ -270,6 +275,7 @@ class TestGetBaristaReply:
                 conversation_history=None,
                 user_id="test-user-id",
                 db=self._make_db(),
+                tier="PREMIUM",
             )
 
         mock_refund.assert_awaited_once()
@@ -302,6 +308,7 @@ class TestGetBaristaReply:
                 conversation_history=None,
                 user_id="test-user-id",
                 db=self._make_db(),
+                tier="PREMIUM",
             )
 
         mock_refund.assert_not_awaited()
@@ -335,6 +342,7 @@ class TestGetBaristaReply:
                 conversation_history=history,
                 user_id="test-user-id",
                 db=self._make_db(),
+                tier="PREMIUM",
             )
 
         import json
@@ -381,12 +389,76 @@ class TestGetBaristaReply:
                 )
             return mock_generate.await_args.kwargs["model"]
 
-        instant_model = await _call("instant", "FREE")
+        instant_model = await _call("instant", "PREMIUM")
         thinking_model = await _call("thinking", "PREMIUM")
 
         assert instant_model == settings.GEMINI_MODEL
         assert thinking_model == settings.GEMINI_PREMIUM_MODEL
         assert instant_model != thinking_model
+
+    @pytest.mark.asyncio
+    async def test_generic_chat_without_kundli_id_skips_chart_and_forces_holistic(self):
+        """TASK-023: omitting kundli_id runs the generic Assistant chat — no
+        chart resolution, persona forced to holistic, FREE tier allowed."""
+        from app.services import chat_service
+
+        quota = QuotaResult(free_questions_remaining=9, token_balance=0)
+        with (
+            patch.object(
+                chat_service, "check_and_consume_quota", new_callable=AsyncMock,
+                return_value=quota,
+            ) as mock_quota,
+            patch.object(
+                chat_service, "generate_chart", new_callable=AsyncMock,
+            ) as mock_chart,
+            patch.object(
+                chat_service, "generate_text", new_callable=AsyncMock,
+                return_value='{"reply": "Let\'s talk generally."}',
+            ) as mock_generate,
+        ):
+            result = await chat_service.get_barista_reply(
+                kundli_id=None,
+                message="What's a good general reading approach?",
+                conversation_history=None,
+                user_id="test-user-id",
+                db=self._make_db(),
+                tier="FREE",
+                persona="vedic_kundli",
+            )
+
+        assert result["reply"] == "Let's talk generally."
+        assert result["persona"] == "holistic"
+        assert result["free_questions_remaining"] == 9
+
+        # No chart resolution for the generic chat, but quota is still
+        # consumed from the shared free-question counter.
+        assert mock_chart.await_count == 0
+        assert mock_quota.await_count == 1
+
+        system_prompt = mock_generate.await_args.args[0]
+        assert "not tied to any specific birth chart" in system_prompt
+
+    @pytest.mark.asyncio
+    async def test_free_user_blocked_on_kundli_scoped_chat_quota_untouched(self):
+        """TASK-023: a non-PREMIUM caller passing kundli_id is rejected
+        before quota is touched — they are never charged for a chat they
+        cannot use."""
+        from app.services import chat_service
+
+        with patch.object(
+            chat_service, "check_and_consume_quota", new_callable=AsyncMock,
+        ) as mock_quota:
+            with pytest.raises(chat_service.PremiumRequiredError):
+                await chat_service.get_barista_reply(
+                    kundli_id="k-1",
+                    message="hi",
+                    conversation_history=None,
+                    user_id="test-user-id",
+                    db=self._make_db(),
+                    tier="FREE",
+                )
+
+        assert mock_quota.await_count == 0
 
 
 # ---------------------------------------------------------------------------
@@ -480,7 +552,7 @@ class TestPersonaFraming:
     selected per persona and must be independent of the mode axis."""
 
     @pytest.mark.asyncio
-    async def _chat_async(self, persona, mode="instant", tier="FREE"):
+    async def _chat_async(self, persona, mode="instant", tier="PREMIUM"):
         from app.services import chat_service
 
         with (
@@ -601,7 +673,9 @@ class TestAiChatEndpoint:
         from app.main import app
 
         kundli = self._make_kundli("k-a")
-        self._setup_overrides(app, kundli=kundli)
+        self._setup_overrides(
+            app, kundli=kundli, user=make_authenticated_user(role="ADMIN")
+        )
 
         with (
             patch(
@@ -739,6 +813,65 @@ class TestAiChatEndpoint:
             self._clear_overrides(app)
 
         assert response.status_code == 422
+
+    def test_generic_chat_without_kundli_id_skips_ownership_check(self):
+        """TASK-023: kundli_id omitted → no ownership/404/403 lookup, and a
+        FREE-tier user can still reach the generic chat."""
+        from app.main import app
+
+        self._setup_overrides(app, kundli=None)
+
+        with patch(
+            "app.routers.ai_chat.get_barista_reply",
+            new_callable=AsyncMock,
+            return_value={
+                "reply": "Sure, generally speaking...",
+                "free_questions_remaining": 4,
+                "token_balance": 0,
+                "mode": "instant",
+                "persona": "holistic",
+            },
+        ) as mock_reply:
+            try:
+                client = TestClient(app, raise_server_exceptions=False)
+                response = client.post(
+                    "/ai/chat",
+                    json={"message": "What's a good general reading approach?"},
+                )
+            finally:
+                self._clear_overrides(app)
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["reply"] == "Sure, generally speaking..."
+        assert mock_reply.await_args.kwargs["kundli_id"] is None
+
+    def test_free_user_kundli_chat_returns_403_premium_required(self):
+        """TASK-023: a FREE-tier user requesting the per-kundli chat gets a
+        403 premium_required up-sell, distinct from thinking_upgrade_required."""
+        from app.main import app
+
+        kundli = self._make_kundli("k-a")
+        self._setup_overrides(app, kundli=kundli)
+
+        from app.services.chat_service import PremiumRequiredError
+
+        with patch(
+            "app.routers.ai_chat.get_barista_reply",
+            new_callable=AsyncMock,
+            side_effect=PremiumRequiredError(),
+        ):
+            try:
+                client = TestClient(app, raise_server_exceptions=False)
+                response = client.post(
+                    "/ai/chat",
+                    json={"kundli_id": "k-a", "message": "hello"},
+                )
+            finally:
+                self._clear_overrides(app)
+
+        assert response.status_code == 403
+        assert response.json()["detail"]["error"] == "premium_required"
 
     def test_service_not_found_error_is_mapped_to_404(self):
         from app.main import app

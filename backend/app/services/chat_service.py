@@ -16,6 +16,13 @@ ai_provider's JSON-mode configuration). The model's JSON is parsed leniently
 GEMINI_API_KEY is unset, ai_provider returns its clearly-labeled canned
 fallback, which the endpoint serves verbatim so callers can detect
 degradation via ai_provider.FALLBACK_MARKER.
+
+TASK-023: the chat comes in two shapes sharing this same service function.
+A ``kundli_id`` request is the birth-chart-scoped Barista chat — now hard
+premium-only (PremiumRequiredError for non-PREMIUM callers, regardless of
+mode or token balance). Omitting ``kundli_id`` runs the generic Assistant
+chat instead: no chart is resolved, ``persona`` is forced to "holistic",
+and it stays available to FREE users under the shared free-question quota.
 """
 from __future__ import annotations
 
@@ -43,6 +50,18 @@ class ThinkingUpgradeRequiredError(Exception):
     Raised when a FREE-tier user requests Thinking mode (Task 42 /
     Amendment 7 requirement 2). The router maps this to a 403 with a clear
     up-sell payload. Thinking is premium-only regardless of token balance.
+    """
+
+
+class PremiumRequiredError(Exception):
+    """
+    Raised when a non-PREMIUM user requests the per-kundli (birth-chart-
+    scoped) Barista chat (TASK-023). That chat is hard premium-only —
+    regardless of mode or token balance — because it is the flagship
+    paid feature; the generic (kundli-less) Assistant chat remains
+    available to FREE users under the shared free-question quota. Checked
+    before quota consumption so a FREE user is never charged for a chat
+    they cannot use.
     """
 
 
@@ -159,38 +178,55 @@ def _summarize_chart(chart: Dict[str, Any], now: datetime) -> str:
 
 
 def build_system_prompt(
-    chart_summary: str,
+    chart_summary: Optional[str],
     rules_context: Optional[str] = None,
     persona: str = "holistic",
 ) -> str:
     """Combine the barista persona with the real chart summary.
 
+    ``chart_summary`` is ``None`` for the generic (kundli-less) Assistant
+    chat (TASK-023) — the prompt then instructs the model to answer without
+    inventing chart specifics, instead of describing a chart that doesn't
+    exist.
+
     ``rules_context`` (Task 42, Thinking mode): plain-text rendering of the
     rule-evaluation results matched against this user's chart — appended so
     the Thinking model can personalize its analysis with the rules engine's
-    findings.
+    findings. Only ever set when a chart is present.
 
     ``persona`` (TASK-007): selects the framing fragment from
     PERSONA_FRAMINGS; unknown values fall back to "holistic" so a bad
     client value can never blank the prompt.
     """
     framing = PERSONA_FRAMINGS.get(persona, PERSONA_FRAMINGS["holistic"])
-    prompt = (
-        f"{BARISTA_SYSTEM_PERSONA}\n\n"
-        f"{framing}\n\n"
-        "Here is the customer's birth chart (computed, real data):\n"
-        f"{chart_summary}\n\n"
-    )
+    prompt = f"{BARISTA_SYSTEM_PERSONA}\n\n{framing}\n\n"
+    if chart_summary is not None:
+        prompt += (
+            "Here is the customer's birth chart (computed, real data):\n"
+            f"{chart_summary}\n\n"
+        )
+    else:
+        prompt += (
+            "This conversation is not tied to any specific birth chart — "
+            "the customer is chatting generally. Answer from general Vedic "
+            "astrology knowledge, never invent specific chart positions or "
+            "dates, and if they want a reading tied to their exact birth "
+            "data, invite them to open one of their saved charts' chat "
+            "instead.\n\n"
+        )
     if rules_context:
         prompt += (
             "Rules-engine analysis for this customer's chart (from our "
             "rules engine — treat as verified findings to lean on):\n"
             f"{rules_context}\n\n"
         )
-    prompt += (
-        "Ground every reading in these facts. If asked something the chart "
-        "data cannot answer, say so honestly."
-    )
+    if chart_summary is not None:
+        prompt += (
+            "Ground every reading in these facts. If asked something the "
+            "chart data cannot answer, say so honestly."
+        )
+    else:
+        prompt += "Answer helpfully and honestly; never fabricate chart specifics."
     return prompt
 
 
@@ -251,7 +287,7 @@ def _parse_reply(raw_text: str) -> str:
 
 
 async def get_barista_reply(
-    kundli_id: str,
+    kundli_id: Optional[str],
     message: str,
     conversation_history: Optional[List[Dict[str, str]]],
     user_id: str,
@@ -263,28 +299,37 @@ async def get_barista_reply(
     is_admin: bool = False,
 ) -> Dict[str, Any]:
     """
-    Serve one Barista Astro AI turn for ``kundli_id`` owned by ``user_id``.
+    Serve one Barista Astro AI turn — either scoped to ``kundli_id``
+    (owned by ``user_id``) or, when ``kundli_id`` is ``None`` (TASK-023),
+    the generic Assistant chat with no chart attached.
 
     Order of operations (per Task 31 acceptance criteria, extended by
-    Task 42):
+    Task 42 and TASK-023):
       1. Thinking premium gate FIRST — a FREE-tier user requesting
          "thinking" is rejected with a 403 up-sell error even when they
          hold a positive token balance (Amendment 7 requirement 2).
-      2. Quota is checked and consumed BEFORE any chart resolution or AI
+      2. Per-kundli chat premium gate (TASK-023) — a non-PREMIUM user
+         passing a ``kundli_id`` is rejected with PremiumRequiredError.
+         The generic chat (``kundli_id=None``) has no such gate.
+      3. Quota is checked and consumed BEFORE any chart resolution or AI
          call — a 402 quota_exhausted short-circuits without calling the
          provider.
-      3. The real chart is resolved via chart_service.generate_chart.
-      4. Instant mode: system prompt = persona + chart summary (unchanged
-         Task 31 behavior). Thinking mode (premium-only): the prompt is
-         augmented with the user's stored rule-evaluation context (rules
-         matching their chart from the rules engine) in addition to the
-         chart summary.
-      5. The reply, mode marker, and updated quota state are returned.
+      4. If ``kundli_id`` is set, the real chart is resolved via
+         chart_service.generate_chart; otherwise no chart is resolved and
+         ``persona`` is forced to "holistic" (the other personas assume
+         chart data that doesn't exist here).
+      5. Instant mode: system prompt = persona + chart summary (unchanged
+         Task 31 behavior) or the chart-less framing. Thinking mode
+         (premium-only, chart-scoped only): the prompt is augmented with
+         the user's stored rule-evaluation context (rules matching their
+         chart from the rules engine) in addition to the chart summary.
+      6. The reply, mode marker, and updated quota state are returned.
 
     Returns a dict: {reply, mode, free_questions_remaining, token_balance}.
-    Raises PermissionError for the Thinking up-sell rejection (the router
-    maps it to 403), ValueError("Kundli not found: ...") for a missing
-    kundli, and propagates HTTPException(402) from quota enforcement.
+    Raises ThinkingUpgradeRequiredError / PremiumRequiredError for the two
+    up-sell rejections (the router maps both to 403), ValueError("Kundli
+    not found: ...") for a missing kundli, and propagates
+    HTTPException(402) from quota enforcement.
 
     ``now`` is injectable for deterministic dasha selection in tests
     (defaults to the current UTC time), mirroring generate_chart's
@@ -299,25 +344,37 @@ async def get_barista_reply(
     if mode == "thinking" and tier != "PREMIUM":
         raise ThinkingUpgradeRequiredError()
 
+    # Step 0b (TASK-023): the per-kundli chat is hard premium-only. Checked
+    # before quota so a FREE user is never charged for a chat they cannot
+    # use; the generic (kundli_id=None) chat has no such gate.
+    if kundli_id is not None and tier != "PREMIUM":
+        raise PremiumRequiredError()
+
     # Step 1: quota first — fail closed before doing any work.
     quota = await check_and_consume_quota(user_id, db, is_admin=is_admin)
 
-    # Step 2: resolve the real chart (Task 8 orchestration; cached or computed).
-    chart = await generate_chart(
-        kundli_id=kundli_id,
-        house_system="P",
-        transit_date=None,
-        db=db,
-    )
+    # Step 2: resolve the real chart (Task 8 orchestration; cached or
+    # computed) — skipped entirely for the generic chat.
+    chart: Optional[Dict[str, Any]] = None
+    if kundli_id is not None:
+        chart = await generate_chart(
+            kundli_id=kundli_id,
+            house_system="P",
+            transit_date=None,
+            db=db,
+        )
+    else:
+        persona = "holistic"
 
-    # Step 3: chart summary for the prompt.
+    # Step 3: chart summary for the prompt (None when there's no chart).
     if now is None:
         now = datetime.now(timezone.utc)
-    chart_summary = _summarize_chart(chart, now)
+    chart_summary = _summarize_chart(chart, now) if chart is not None else None
 
-    # Step 4: Thinking mode prompt augmentation (rules context).
+    # Step 4: Thinking mode prompt augmentation (rules context) — only
+    # meaningful when a chart is present to evaluate rules against.
     rules_context: Optional[str] = None
-    if mode == "thinking":
+    if mode == "thinking" and chart is not None:
         try:
             eval_user = UserContext(
                 user_id=user_id, role="ADMIN" if is_admin else "USER"

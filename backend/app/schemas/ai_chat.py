@@ -10,6 +10,11 @@ TASK-007: adds the independent `persona` axis — "holistic" (default),
 "vedic_kundli", or "coffee_alchemy". Persona changes the system-prompt
 framing (tone/focus); mode changes reasoning depth. Both apply
 simultaneously and are echoed back.
+
+TASK-023: `kundli_id` is now optional. Set it for the birth-chart-scoped
+Barista chat (hard premium-only). Omit it for the generic Assistant chat,
+which has no chart and stays available to FREE users under the shared
+free-question quota.
 """
 from __future__ import annotations
 
@@ -30,7 +35,7 @@ class ChatHistoryMessage(BaseModel):
 class ChatRequest(BaseModel):
     """Request for POST /ai/chat."""
 
-    kundli_id: str
+    kundli_id: Optional[str] = None
     message: str = Field(..., min_length=1)
     conversation_history: Optional[List[ChatHistoryMessage]] = None
     mode: Literal["instant", "thinking"] = "instant"
