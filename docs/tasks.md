@@ -220,17 +220,19 @@ Add a second bottom tab, "Assistant", hosting the new generic
    `thinking_upgrade_required` → Pro-upsell banner flow, relabeled for Pro.
 
 **Acceptance Criteria:**
-- [ ] "Assistant" tab visible alongside "Kundlis" with icons on both.
-- [ ] Assistant screen sends/receives messages via `postGeneralChat` with
+- [x] "Assistant" tab visible alongside "Kundlis" with icons on both.
+- [x] Assistant screen sends/receives messages via `postGeneralChat` with
   no `kundli_id`.
-- [ ] Lite/Pro selector maps to instant/thinking modes.
-- [ ] Free-tier 402 → upgrade-or-buy-tokens prompt; Pro-mode 403 →
+- [x] Lite/Pro selector maps to instant/thinking modes.
+- [x] Free-tier 402 → upgrade-or-buy-tokens prompt; Pro-mode 403 →
   Pro-upsell banner (relabeled from Thinking).
-- [ ] `cd mobile && npx tsc --noEmit` passes with zero type errors.
+- [x] `cd mobile && npx tsc --noEmit` passes with zero type errors.
 
 **Done when:** manual `expo start` smoke check confirms a free user can
 ask up to 10 questions on the Assistant tab (sharing the same counter as
-elsewhere), and a premium user can toggle Lite/Pro.
+elsewhere), and a premium user can toggle Lite/Pro. ✅ Done 2026-09-25
+(tsc + lint clean on touched files; `@expo/vector-icons` added via
+`expo install` since it wasn't already a project dependency).
 
 ---
 

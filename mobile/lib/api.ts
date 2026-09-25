@@ -478,6 +478,32 @@ export function postAiChat(
 }
 
 /**
+ * POST /ai/chat — TASK-023/025's generic (kundli-less) Assistant chat:
+ * same endpoint as `postAiChat`, but `kundli_id` is omitted so the backend
+ * skips chart generation and the hard premium gate, forcing `persona` to
+ * "holistic" server-side. Available to FREE users under the shared
+ * free-question quota; "thinking" mode is still premium-only regardless of
+ * token balance (403 `thinking_upgrade_required`).
+ */
+export function postGeneralChat(
+  token: string,
+  message: string,
+  conversationHistory?: ChatHistoryMessage[],
+  mode: ChatMode = "instant",
+  persona: ChatPersona = "holistic",
+): Promise<ChatResponseData> {
+  return requestJson<ChatResponseData>(`${FASTAPI_URL}/ai/chat`, token, {
+    method: "POST",
+    body: JSON.stringify({
+      message,
+      mode,
+      persona,
+      ...(conversationHistory?.length ? { conversation_history: conversationHistory } : {}),
+    }),
+  });
+}
+
+/**
  * POST /subscription/purchase-pack — Task 42's SIMULATED credit-pack
  * purchase, via the web app's proxy (`frontend/app/api/subscription/
  * purchase-pack/route.ts`, which accepts the mobile bearer token through
