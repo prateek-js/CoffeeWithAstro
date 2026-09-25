@@ -33,6 +33,7 @@ from app.services.chart_service import generate_chart
 from app.services.daily_brew_service import _current_dasha_lords
 from app.services.evaluator import evaluate_rules
 from app.services import rule_service
+from app.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -334,7 +335,8 @@ async def get_barista_reply(
     system_prompt = build_system_prompt(chart_summary, rules_context, persona)
     user_prompt = _build_user_prompt(message, conversation_history)
 
-    raw_reply = await generate_text(system_prompt, user_prompt)
+    model = settings.GEMINI_PREMIUM_MODEL if mode == "thinking" else settings.GEMINI_MODEL
+    raw_reply = await generate_text(system_prompt, user_prompt, model=model)
     if is_ai_failure(raw_reply):
         # Provider degraded (canned fallback / empty) — the charge must
         # not stand; refund what Step 1 consumed.

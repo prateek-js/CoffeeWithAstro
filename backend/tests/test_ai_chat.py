@@ -345,6 +345,49 @@ class TestGetBaristaReply:
         assert payload["conversation_history"][0]["content"] == "first question"
         assert payload["conversation_history"][1]["role"] == "assistant"
 
+    @pytest.mark.asyncio
+    async def test_thinking_mode_uses_premium_model_instant_uses_default(self):
+        """TASK-022: the model actually sent to the provider must differ by
+        mode — mode="thinking" (premium-only) selects GEMINI_PREMIUM_MODEL,
+        mode="instant" selects the default GEMINI_MODEL."""
+        from app.config import settings
+        from app.services import chat_service
+
+        fake_chart = {"planets": [], "dashas": {"dashas": []}, "kp_significators": {}}
+
+        async def _call(mode: str, tier: str) -> str:
+            with (
+                patch.object(
+                    chat_service, "check_and_consume_quota", new_callable=AsyncMock,
+                    return_value=QuotaResult(free_questions_remaining=0, token_balance=5),
+                ),
+                patch.object(
+                    chat_service, "generate_chart", new_callable=AsyncMock,
+                    return_value=fake_chart,
+                ),
+                patch.object(
+                    chat_service, "generate_text", new_callable=AsyncMock,
+                    return_value='{"reply": "ok"}',
+                ) as mock_generate,
+            ):
+                await chat_service.get_barista_reply(
+                    kundli_id="k-1",
+                    message="hi",
+                    conversation_history=None,
+                    user_id="test-user-id",
+                    db=self._make_db(),
+                    mode=mode,
+                    tier=tier,
+                )
+            return mock_generate.await_args.kwargs["model"]
+
+        instant_model = await _call("instant", "FREE")
+        thinking_model = await _call("thinking", "PREMIUM")
+
+        assert instant_model == settings.GEMINI_MODEL
+        assert thinking_model == settings.GEMINI_PREMIUM_MODEL
+        assert instant_model != thinking_model
+
 
 # ---------------------------------------------------------------------------
 # Prompt-construction unit tests

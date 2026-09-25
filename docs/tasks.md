@@ -102,6 +102,359 @@ Bring the interactive 3D Celestial Birth Chart Reader (shipped on web in TASK-01
 
 ---
 
+### TASK-022 — Fix Thinking mode to actually use `GEMINI_PREMIUM_MODEL`
+
+**Added:** 2026-09-25 · **Priority:** high · **Scope:** backend (`backend/app/`).
+
+**What to build:**
+`chat_service.get_barista_reply` (`backend/app/services/chat_service.py`)
+checks tier for `mode="thinking"` (raising `ThinkingUpgradeRequiredError` if
+not PREMIUM) but never actually swaps the Gemini model — `generate_text()`
+is called with no `model=` override, so "Thinking" mode is currently a
+no-op rebrand of "Instant". `prediction_service.py` already has the correct
+pattern: `model = settings.GEMINI_PREMIUM_MODEL if is_premium else settings.GEMINI_MODEL`.
+Mirror that pattern in `chat_service.py`, keyed off `mode == "thinking"`
+rather than tier (tier is already gated separately via the existing
+upgrade-required check).
+
+**Acceptance Criteria:**
+- [ ] `chat_service.get_barista_reply` passes `model=settings.GEMINI_PREMIUM_MODEL`
+  when `mode == "thinking"`, else `settings.GEMINI_MODEL`.
+- [ ] Existing Instant-mode behavior unchanged (still `GEMINI_MODEL`).
+- [ ] Unit test asserts the model arg passed to the mocked provider differs
+  between `mode="instant"` and `mode="thinking"`.
+- [ ] Full backend suite green.
+
+**Done when:** `cd backend && .venv/bin/pytest` passes with the new test
+green, and Thinking mode requests hit `GEMINI_PREMIUM_MODEL`.
+
+---
+
+### TASK-023 — Generic (kundli-less) chat + hard premium gate for kundli-scoped chat
+
+**Added:** 2026-09-25 · **Priority:** high · **Scope:** backend (`backend/app/`).
+
+**What to build:**
+Chat is currently always kundli-scoped (`ChatRequest.kundli_id` required in
+`backend/app/schemas/ai_chat.py`; `chat_service` always calls
+`chart_service.generate_chart(kundli_id=...)`). Split into two modes:
+1. **Generic chat** (`kundli_id` omitted) — no chart lookup, persona forced
+   to `"holistic"` (the other two personas assume chart data), quota
+   consumed under the existing shared free-question/token bucket (reuse
+   `FEATURE_CHAT` — quota is global, not per-feature, per
+   `ai_quota.check_and_consume_quota`).
+2. **Kundli-scoped chat** (`kundli_id` present) — now **hard premium-gated**:
+   a new `PremiumRequiredError` (distinct from `ThinkingUpgradeRequiredError`)
+   raised for non-PREMIUM tier *before* quota is touched (zero consumption
+   for blocked free users), and before the ownership 404/403 lookup runs.
+
+**Acceptance Criteria:**
+- [ ] `ChatRequest.kundli_id: str | None = None` in `schemas/ai_chat.py`.
+- [ ] `chat_service.get_barista_reply` skips `chart_service.generate_chart`
+  and builds a chart-less system prompt when `kundli_id` is `None`.
+- [ ] New `PremiumRequiredError` raised for `kundli_id is not None` +
+  non-PREMIUM tier, checked before quota consumption and before the
+  kundli ownership lookup.
+- [ ] `routers/ai_chat.py` catches `PremiumRequiredError` → 403
+  `{"error": "premium_required"}`; skips kundli 404/403 ownership lookup
+  when `kundli_id` is `None`.
+- [ ] Tests: generic chat happy path; free user blocked on kundli-scoped
+  chat (403, quota untouched — assert `free_questions_used`/`token_balance`
+  unchanged); existing kundli-chat tests (premium path) still pass.
+
+**Done when:** `cd backend && .venv/bin/pytest` full suite green including
+new tests.
+
+---
+
+### TASK-024 — Mobile: hard premium gate on the per-kundli chat screen
+
+**Added:** 2026-09-25 · **Priority:** medium · **Scope:** mobile (`mobile/`) · **Depends on:** TASK-023.
+
+**What to build:**
+`mobile/app/(tabs)/kundlis/[id]/ai-chat.tsx` currently allows free users to
+spend their free-question allowance / purchased tokens on kundli-scoped
+chat. Per TASK-023's backend gate, replace that: on mount (subscription
+already fetched via `getSubscription`), if `tier !== "PREMIUM"` render a
+full-screen `UpgradePrompt` in place of `ChatInterface` — no compose box,
+no message send. Entry point stays reachable from the kundli detail screen
+(so free users discover the premium feature) but is fully blocked inside.
+Remove the now-dead free-tier 402 quota-exhausted path on this screen
+(only premium reaches the compose UI now, so only the premium
+Instant/Thinking flow remains relevant here).
+
+**Acceptance Criteria:**
+- [ ] Non-PREMIUM users see a full-screen `UpgradePrompt` instead of
+  `ChatInterface` on this screen.
+- [ ] PREMIUM users see unchanged Instant/Thinking chat behavior.
+- [ ] Dead free-tier 402 quota-exhausted branch removed from this screen.
+- [ ] `cd mobile && npx tsc --noEmit` passes with zero type errors.
+
+**Done when:** manual `expo start` smoke check confirms a free-tier test
+account sees the upgrade prompt (no compose box) and a premium account
+sees the existing chat UI unchanged.
+
+---
+
+### TASK-025 — Mobile: new "Assistant" tab (generic chat screen)
+
+**Added:** 2026-09-25 · **Priority:** medium · **Scope:** mobile (`mobile/`) · **Depends on:** TASK-023.
+
+**What to build:**
+Add a second bottom tab, "Assistant", hosting the new generic
+(kundli-less) chat from TASK-023.
+1. `mobile/app/(tabs)/_layout.tsx` — add `tabBarIcon` (via
+   `@expo/vector-icons`, bundled with Expo) for both tabs, theme-tinted via
+   `useTheme()` (first theme-aware use of this file).
+2. `mobile/lib/api.ts` — `postGeneralChat(token, message, history?, mode?, persona="holistic")`,
+   same `/ai/chat` POST as `postAiChat` but with `kundli_id` omitted.
+3. `mobile/app/(tabs)/assistant/index.tsx` — new screen reusing
+   `ChatInterface` (purely presentational, no kundli-specific props). Mode
+   buttons labeled **Lite** (instant) / **Pro** (thinking) instead of
+   Instant/Thinking. No persona picker (generic chat is holistic-only per
+   backend). Reuses the existing `isQuotaExhausted`/402 → `UpgradePrompt`
+   flow (10 free questions, shared global counter) and the existing 403
+   `thinking_upgrade_required` → Pro-upsell banner flow, relabeled for Pro.
+
+**Acceptance Criteria:**
+- [ ] "Assistant" tab visible alongside "Kundlis" with icons on both.
+- [ ] Assistant screen sends/receives messages via `postGeneralChat` with
+  no `kundli_id`.
+- [ ] Lite/Pro selector maps to instant/thinking modes.
+- [ ] Free-tier 402 → upgrade-or-buy-tokens prompt; Pro-mode 403 →
+  Pro-upsell banner (relabeled from Thinking).
+- [ ] `cd mobile && npx tsc --noEmit` passes with zero type errors.
+
+**Done when:** manual `expo start` smoke check confirms a free user can
+ask up to 10 questions on the Assistant tab (sharing the same counter as
+elsewhere), and a premium user can toggle Lite/Pro.
+
+---
+
+### TASK-026 — Mobile: chara karaka badges on the birth chart
+
+**Added:** 2026-09-25 · **Priority:** low · **Scope:** mobile (`mobile/`).
+
+**What to build:**
+Port web's Atmakaraka/Amatyakaraka chara karaka highlighting
+(`frontend/components/chart/PlanetTable.tsx`'s `getKarakaBadge()`) to
+mobile. The backend already returns `chara_karaka` in chart payloads
+(mobile hits FastAPI directly) — this is a pure rendering gap.
+1. `mobile/types/chart.ts` — add `chara_karaka?: "Atmakaraka" | "Amatyakaraka" | null`
+   to `RawChartPlanet`.
+2. `mobile/app/(tabs)/kundlis/[id]/chart.tsx` — badge in the ephemeris list
+   and house-inspector occupant rows, mirroring web's AK
+   (warning-color pill) / AmK (accent-color pill) treatment.
+3. `NorthIndianChartNative.tsx` / `SouthIndianChartNative.tsx` — append an
+   " AK"/" AmK" `<Text>` (SVG `<TSpan>`) next to the planet abbreviation,
+   mirroring web's SVG `<tspan>` treatment.
+
+**Acceptance Criteria:**
+- [ ] `RawChartPlanet.chara_karaka` typed and consumed.
+- [ ] Ephemeris list and house-inspector occupant rows show AK/AmK badges
+  using theme tokens (warning/accent) only.
+- [ ] North and South Indian native chart SVGs show the AK/AmK suffix.
+- [ ] `cd mobile && npx tsc --noEmit` passes with zero type errors.
+
+**Done when:** manual `expo start` smoke check on a chart with both an
+Atmakaraka and Amatyakaraka planet confirms badges render in all three
+locations (ephemeris list, house inspector, chart SVG).
+
+---
+
+### TASK-027 — Mobile: Moon Cycle Tracker widget on the Kundlis tab
+
+**Added:** 2026-09-25 · **Priority:** low · **Scope:** mobile (`mobile/`).
+
+**What to build:**
+Port web's `MoonCycleCard.tsx`/`MoonGraphic.tsx` (TASK-021) to mobile,
+using the already-existing `GET /daily-brew/moon-cycle` endpoint (no
+backend changes needed).
+1. `mobile/lib/api.ts` — `getMoonCycle(token)`, typed to mirror
+   `MoonCycleResponse` (current_phase + upcoming_phases[4]).
+2. `mobile/components/dashboard/MoonGraphicNative.tsx` — `react-native-svg`
+   port of the two-circle terminator math (no image assets).
+3. `mobile/components/dashboard/MoonCycleCardNative.tsx` — hero (phase
+   name + graphic + illumination/age/paksha/sign/nakshatra) + horizontal-
+   scroll 4-tile upcoming-phase strip (countdown text, ritual note), theme
+   tokens only.
+4. Mount at the top of `mobile/app/(tabs)/kundlis/index.tsx`, above the
+   existing `chromeRow` (Design System / Dream links).
+
+**Acceptance Criteria:**
+- [ ] `getMoonCycle` fetches and types the endpoint response.
+- [ ] `MoonGraphicNative` renders correct crescent/gibbous shapes at any
+  illumination percentage (same formula as web, no per-phase image assets).
+- [ ] `MoonCycleCardNative` shows hero + 4-tile upcoming-phase strip with
+  countdown text.
+- [ ] Mounted above `chromeRow` on the Kundlis tab, theme-token compliant.
+- [ ] `cd mobile && npx tsc --noEmit` passes with zero type errors.
+
+**Done when:** manual `expo start` smoke check confirms the tracker
+renders at the top of the Kundlis tab with correct current-phase graphic
+and 4 upcoming phases.
+
+---
+
+### TASK-028 — Mobile: persistent subscription-status badge
+
+**Added:** 2026-09-25 · **Priority:** low · **Scope:** mobile (`mobile/`).
+
+**What to build:**
+Port web's `UserSubscriptionStatus.tsx` to mobile as a compact header
+badge, using the already-existing `getSubscription` call.
+`mobile/components/subscription/UserSubscriptionStatusNative.tsx` — tier
+badge (`FREE` / `⭐ PREMIUM`) + `🪙` credit pill, mounted in the Kundlis
+tab header row next to the existing email/sign-out chrome.
+
+**Acceptance Criteria:**
+- [ ] Badge shows current tier and token balance, refetched on screen
+  focus (mirrors existing `getSubscription` usage elsewhere).
+- [ ] Mounted in the Kundlis tab header row, theme-token compliant.
+- [ ] `cd mobile && npx tsc --noEmit` passes with zero type errors.
+
+**Done when:** manual `expo start` smoke check confirms the badge shows
+correct tier/credits and updates after a purchase.
+
+---
+
+### TASK-029 — Mobile: Upgrade & Credits screen
+
+**Added:** 2026-09-25 · **Priority:** low · **Scope:** mobile (`mobile/`) · **Depends on:** TASK-028.
+
+**What to build:**
+New top-level route `mobile/app/upgrade.tsx` (registered in `_layout.tsx`
+like `dream.tsx`), linked from the TASK-028 status badge. Mirrors
+`PricingCards.tsx`: plan tab vs credit-pack tab, billing cadence toggle,
+discount-code input. New `mobile/lib/api.ts` functions:
+`getSubscriptionPlans()` (`GET /subscription/plans`) and a subscription
+purchase function mirroring `purchaseCreditPack`'s existing instant-purchase
+pattern (mobile has no checkout-polling screen like web's `/checkout/[id]`
+— keep mobile's existing simulated-instant-purchase convention).
+
+**Acceptance Criteria:**
+- [ ] `getSubscriptionPlans` fetches and types plan data.
+- [ ] `/upgrade` screen shows plan tab (cadence toggle, discount code input)
+  and credit-pack tab (reusing existing pack-purchase plumbing).
+- [ ] Purchase flow uses the existing instant-purchase pattern, updating
+  the TASK-028 badge on success.
+- [ ] `cd mobile && npx tsc --noEmit` passes with zero type errors.
+
+**Done when:** manual `expo start` smoke check confirms a plan purchase
+and a credit-pack purchase both update the subscription-status badge.
+
+---
+
+### TASK-030 — Mobile: proactive free-tier chart-limit counter
+
+**Added:** 2026-09-25 · **Priority:** low · **Scope:** mobile (`mobile/`).
+
+**What to build:**
+Mobile only reacts to the 403 chart-limit error today; add web's proactive
+treatment. `mobile/lib/api.ts` — `getAppSettings()` →
+`GET {WEB_API_URL}/api/settings` (`maxFreeKundlis`). Add a live
+"`{count} / {max}` Free Charts Used" counter + warning pill to
+`mobile/app/(tabs)/kundlis/index.tsx` and `new.tsx`.
+
+**Acceptance Criteria:**
+- [ ] `getAppSettings` fetches `maxFreeKundlis` from the Next.js proxy.
+- [ ] Counter renders on both the Kundlis list and the new-Kundli form,
+  with a warning pill when at/near the limit.
+- [ ] `cd mobile && npx tsc --noEmit` passes with zero type errors.
+
+**Done when:** manual `expo start` smoke check confirms the counter
+matches the admin-configured `maxFreeKundlis` value and updates after
+creating/deleting a chart.
+
+---
+
+### TASK-031a — Mobile 3D chart: offline WebView HTML asset
+
+**Added:** 2026-09-25 · **Priority:** medium · **Scope:** mobile (`mobile/`) · **Sub-item of:** TASK-019.
+
+**What to build:**
+`mobile/assets/3d-viewer/index.html` — bundled Three.js + OrbitControls +
+celestial coordinate math, a vanilla JS/HTML port of
+`frontend/lib/celestial-coordinates.ts` + `CelestialAstrolabeScene.tsx`
+logic, for use inside a WebView (no network dependency at runtime).
+
+**Acceptance Criteria:**
+- [ ] Renders the celestial sphere, orbits, and house cusp rays offline
+  (bundled assets, no CDN fetch).
+- [ ] Coordinate math matches `celestial-coordinates.ts` output for shared
+  test fixtures.
+- [ ] Accepts postMessage-shaped input matching the schema TASK-031b will use.
+
+**Done when:** opening the HTML file directly in a browser (with mock
+chart data injected) renders the correct 3D scene.
+
+---
+
+### TASK-031b — Mobile 3D chart: `ThreeDChartWebView.tsx` bridge component
+
+**Added:** 2026-09-25 · **Priority:** medium · **Scope:** mobile (`mobile/`) · **Sub-item of:** TASK-019 · **Depends on:** TASK-031a.
+
+**What to build:**
+`mobile/components/chart/ThreeDChartWebView.tsx` — `react-native-webview`
+wrapper around the TASK-031a asset. `postMessage`/`onMessage` bidirectional
+bridge passing chart data, theme colors, and house cusps in; tap-to-inspect
+events out, opening the mobile Graha inspector bottom-sheet.
+
+**Acceptance Criteria:**
+- [ ] Chart data + theme colors propagate into the WebView on mount and on
+  theme change.
+- [ ] Tapping a planet in the 3D canvas emits a postMessage that opens the
+  Graha inspector sheet with the correct planet.
+- [ ] `cd mobile && npx tsc --noEmit` passes with zero type errors.
+
+**Done when:** manual `expo start` smoke check confirms smooth touch
+rotation/zoom and correct inspector sheet opening on tap.
+
+---
+
+### TASK-031c — Mobile 3D chart: upsell/license gate wiring in `chart.tsx`
+
+**Added:** 2026-09-25 · **Priority:** medium · **Scope:** mobile (`mobile/`) · **Sub-item of:** TASK-019 · **Depends on:** TASK-031b.
+
+**What to build:**
+Wire `GET /three-d-chart/access/{kundli_id}` into
+`mobile/app/(tabs)/kundlis/[id]/chart.tsx`, mirroring web's
+`ThreeDChartViewer.tsx` gate: premium subscribers get the instant unlocked
+viewer; free users see a locked-preview gate with Pay-Per-Chart /
+Upgrade-to-Premium CTAs.
+
+**Acceptance Criteria:**
+- [ ] Access check runs on mount; unlocked users see `ThreeDChartWebView`.
+- [ ] Locked users see a preview gate with both CTAs, wired to the existing
+  purchase/upgrade flows.
+- [ ] `cd mobile && npx tsc --noEmit` passes with zero type errors.
+
+**Done when:** manual `expo start` smoke check confirms both licensed and
+unlicensed states render correctly for two test accounts.
+
+---
+
+### TASK-031d — Mobile 3D chart: expiry banner + reminders
+
+**Added:** 2026-09-25 · **Priority:** low · **Scope:** mobile (`mobile/`) · **Sub-item of:** TASK-019 · **Depends on:** TASK-031c.
+
+**What to build:**
+Port `frontend/components/chart/ThreeDExpiryBanner.tsx` to
+`ThreeDExpiryBannerNative.tsx` (≤7-day countdown, renewal CTA). Mobile
+push/in-app reminder is a stretch goal — confirm scope before building
+push infra; ship the banner regardless of that decision.
+
+**Acceptance Criteria:**
+- [ ] Banner shows when `daysRemaining <= 7 && daysRemaining >= 0` for
+  non-Premium users, matching web's boundary conditions.
+- [ ] Renewal CTA forwards to the existing purchase flow.
+- [ ] `cd mobile && npx tsc --noEmit` passes with zero type errors.
+
+**Done when:** manual `expo start` smoke check confirms the banner appears
+for an expiring-soon grant and not otherwise.
+
+---
+
 ## Completed
 
 ### TASK-021 — Moon Cycle Tracker & Upcoming Lunar Phases in Dashboard
