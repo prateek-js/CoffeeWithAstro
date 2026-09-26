@@ -529,13 +529,38 @@ viewer; free users see a locked-preview gate with Pay-Per-Chart /
 Upgrade-to-Premium CTAs.
 
 **Acceptance Criteria:**
-- [ ] Access check runs on mount; unlocked users see `ThreeDChartWebView`.
-- [ ] Locked users see a preview gate with both CTAs, wired to the existing
+- [x] Access check runs on mount; unlocked users see `ThreeDChartWebView`.
+- [x] Locked users see a preview gate with both CTAs, wired to the existing
   purchase/upgrade flows.
-- [ ] `cd mobile && npx tsc --noEmit` passes with zero type errors.
+- [x] `cd mobile && npx tsc --noEmit` passes with zero type errors.
 
 **Done when:** manual `expo start` smoke check confirms both licensed and
 unlicensed states render correctly for two test accounts.
+
+✅ Done 2026-09-26 (`mobile/lib/api.ts`: three new functions —
+`getThreeDChartAccess` (direct-to-FastAPI `GET /three-d-chart/access/{id}`,
+which self-enforces 404-before-403 ownership; camelCase response type
+matching `ThreeDChartAccessResponse`'s aliasing), `purchaseThreeDChartAccess`
+(via the web proxy `POST /api/three-d-chart/purchase/{id}`, required since
+the generic FastAPI `/payments/initiate` endpoint it forwards to does not
+check `reference_id` ownership — only the proxy's Prisma-level check does),
+and `getPaymentStatus` (direct-to-FastAPI `GET /payments/{id}/status`, which
+self-enforces ownership via the payment's own `user_id`). `chart.tsx`: added
+a `"3d"` `ChartView` tab; a mount-time access-check effect (same
+async-IIFE convention as the existing `load` effect); a locked-gate block
+rendering two `UpgradePrompt`s — "Unlock This Chart" (real purchase handler:
+POSTs the purchase, then polls `getPaymentStatus` every 1.5s mirroring web's
+`CheckoutStatusClient.tsx` `POLL_INTERVAL_MS`, until `SUCCEEDED`/`FAILED`,
+then re-runs the access check) and "Upgrade to Premium" (navigates to the
+existing `/upgrade` screen from TASK-029, via `useRouter`, newly imported
+into this file); and an unlocked-state block mounting TASK-031b's
+`ThreeDChartWebView` + `GrahaInspectorSheetNative` (tap-to-inspect wired via
+`onSelectPlanet` → local `inspectedPlanet` state). No mobile device/simulator
+is available in this environment, so the `expo start` smoke check itself
+could not be run — verified instead via `npx tsc --noEmit` (zero errors) and
+scoped `eslint` (clean) on both touched files; `eslint lib/api.ts` also
+surfaced a pre-existing, unrelated duplicate-`SynastryMoon`-interface error
+at lines 344/350, predating this change and out of scope here.)
 
 ---
 

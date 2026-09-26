@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -9,16 +9,27 @@ import {
   View,
 } from "react-native";
 
-import { fetchChart } from "@/lib/api";
+import {
+  ApiError,
+  fetchChart,
+  getPaymentStatus,
+  getThreeDChartAccess,
+  purchaseThreeDChartAccess,
+  type ThreeDChartAccessData,
+} from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { planetsAspectingHouse } from "@/lib/drishti";
 import { useTheme } from "@/lib/theme";
 import { DashaListNative } from "@/components/chart/DashaListNative";
+import { GrahaInspectorSheetNative } from "@/components/chart/GrahaInspectorSheetNative";
 import { KPTableNative } from "@/components/chart/KPTableNative";
 import { NorthIndianChartNative } from "@/components/chart/NorthIndianChartNative";
 import { SouthIndianChartNative } from "@/components/chart/SouthIndianChartNative";
+import { ThreeDChartWebView } from "@/components/chart/ThreeDChartWebView";
+import { UpgradePrompt } from "@/components/subscription/UpgradePrompt";
 import type {
   ChartData,
+  ChartPlanet,
   HouseSystem,
 } from "@/types/chart";
 import {
@@ -26,7 +37,7 @@ import {
   divisionalChartPlanets,
 } from "@/types/chart";
 
-type ChartView = "north" | "south" | "divisional" | "dasha" | "kp";
+type ChartView = "north" | "south" | "divisional" | "dasha" | "kp" | "3d";
 
 const CHART_VIEWS: { id: ChartView; label: string }[] = [
   { id: "north", label: "North" },
@@ -34,7 +45,10 @@ const CHART_VIEWS: { id: ChartView; label: string }[] = [
   { id: "divisional", label: "Var" },
   { id: "dasha", label: "Dasha" },
   { id: "kp", label: "KP" },
+  { id: "3d", label: "3D" },
 ];
+
+const PAYMENT_POLL_INTERVAL_MS = 1500;
 
 // Classical house significations (bhava karakas) — mirrors the web
 // ChartTabs.tsx HOUSE_KARAKAS table; keep both in sync.
@@ -91,6 +105,7 @@ export default function ChartScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { token } = useAuth();
   const { theme } = useTheme();
+  const router = useRouter();
 
   const c = theme.colors;
 
@@ -101,6 +116,13 @@ export default function ChartScreen() {
   const [activeView, setActiveView] = useState<ChartView>("north");
   const [divisionalChart, setDivisionalChart] = useState("D9");
   const [selectedHouse, setSelectedHouse] = useState<number | null>(null);
+  const [inspectedPlanet, setInspectedPlanet] = useState<ChartPlanet | null>(null);
+
+  const [access, setAccess] = useState<ThreeDChartAccessData | null>(null);
+  const [accessLoading, setAccessLoading] = useState(true);
+  const [accessError, setAccessError] = useState<string | null>(null);
+  const [purchasing, setPurchasing] = useState(false);
+  const [purchaseError, setPurchaseError] = useState<string | null>(null);
 
   const styles = getStyles(c);
 
@@ -125,6 +147,55 @@ export default function ChartScreen() {
       setLoading(false);
     })();
   }, [load]);
+
+  const loadAccess = useCallback(async () => {
+    if (!token || !id) return;
+    setAccessError(null);
+    try {
+      setAccess(await getThreeDChartAccess(token, id));
+    } catch {
+      setAccessError("Failed to check 3D chart access. Please try again.");
+    }
+  }, [token, id]);
+
+  useEffect(() => {
+    // Same async-IIFE convention as `load` above — checks access once on
+    // mount, independent of which tab is active, so switching to the 3D
+    // tab never shows an avoidable loading flash.
+    (async () => {
+      setAccessLoading(true);
+      await loadAccess();
+      setAccessLoading(false);
+    })();
+  }, [loadAccess]);
+
+  const handleUnlockPurchase = useCallback(async () => {
+    if (!token || !id) return;
+    setPurchaseError(null);
+    setPurchasing(true);
+    try {
+      const initiated = await purchaseThreeDChartAccess(token, id);
+      let status = initiated.status;
+      while (status === "PENDING") {
+        await new Promise((resolve) => setTimeout(resolve, PAYMENT_POLL_INTERVAL_MS));
+        const polled = await getPaymentStatus(token, initiated.payment_id);
+        status = polled.status;
+      }
+      if (status === "FAILED") {
+        setPurchaseError("Payment failed. Please try again.");
+        return;
+      }
+      await loadAccess();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        setPurchaseError("Couldn't find that payment — please try again.");
+      } else {
+        setPurchaseError("Purchase failed. Please try again.");
+      }
+    } finally {
+      setPurchasing(false);
+    }
+  }, [token, id, loadAccess]);
 
   return (
     <ScrollView
@@ -378,6 +449,49 @@ export default function ChartScreen() {
           {activeView === "dasha" && <DashaListNative dashas={chart.dashas} />}
           {activeView === "kp" && <KPTableNative cusps={chart.kp_cusps} />}
 
+          {activeView === "3d" && (
+            <View style={styles.threeDBox}>
+              {accessLoading && <ActivityIndicator style={styles.spinner} color={c.primary} />}
+              {accessError && <Text style={styles.error}>{accessError}</Text>}
+              {!accessLoading && !accessError && access && !access.hasAccess && (
+                <View style={styles.threeDGate} testID="three-d-locked-gate">
+                  <UpgradePrompt
+                    title="Unlock This Chart"
+                    message={`Explore the 3D celestial chart for ${access.priceInRupees}₹ / ${access.durationDays} days.`}
+                    ctaLabel={purchasing ? "Processing…" : `Unlock (₹${access.priceInRupees})`}
+                    onCtaPress={handleUnlockPurchase}
+                    testID="three-d-unlock-cta"
+                  />
+                  <UpgradePrompt
+                    title="Upgrade to Premium"
+                    message="Get unlimited 3D chart access plus every other premium feature."
+                    ctaLabel="View Premium Plans"
+                    onCtaPress={() => router.push("/upgrade")}
+                    testID="three-d-premium-cta"
+                  />
+                  {purchaseError && <Text style={styles.error}>{purchaseError}</Text>}
+                </View>
+              )}
+              {!accessLoading && !accessError && access?.hasAccess && (
+                <>
+                  <View style={styles.threeDViewer}>
+                    <ThreeDChartWebView
+                      planets={chart.planets}
+                      houseCusps={chart.house_cusps}
+                      onSelectPlanet={setInspectedPlanet}
+                    />
+                  </View>
+                  {inspectedPlanet && (
+                    <GrahaInspectorSheetNative
+                      planet={inspectedPlanet}
+                      onClose={() => setInspectedPlanet(null)}
+                    />
+                  )}
+                </>
+              )}
+            </View>
+          )}
+
           {/* Ephemeris list with dignity — native equivalent of the web
               PlanetTable's dignity column. */}
           <View
@@ -524,6 +638,9 @@ const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
     varButtonText: { fontSize: 11, fontWeight: "600", color: c.foreground },
     varButtonTextActive: { color: c.primaryForeground },
     varEmpty: { textAlign: "center", color: c.foreground, opacity: 0.7 },
+    threeDBox: { gap: 12 },
+    threeDGate: { gap: 4 },
+    threeDViewer: { width: "100%", height: 360, borderRadius: 12, overflow: "hidden" },
     card: {
       borderRadius: 12,
       borderWidth: StyleSheet.hairlineWidth,

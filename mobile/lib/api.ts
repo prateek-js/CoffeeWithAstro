@@ -673,6 +673,86 @@ export function getAppSettings(): Promise<AppSettingsData> {
   });
 }
 
+// ---------------------------------------------------------------------------
+// 3D Celestial Chart Viewer access + purchase (TASK-031c)
+// ---------------------------------------------------------------------------
+
+/**
+ * GET /three-d-chart/access/{kundli_id} — called directly against FastAPI
+ * (not the web proxy): the endpoint self-enforces 404-before-403 kundli
+ * ownership server-side (`backend/app/routers/three_d_chart.py`), so no
+ * additional proxy-level check is needed. Response is camelCase —
+ * `ThreeDChartAccessResponse` aliases every field (`Field(alias="hasAccess")`
+ * etc.) and FastAPI serializes by alias.
+ */
+export interface ThreeDChartAccessData {
+  hasAccess: boolean;
+  expiresAt: string | null;
+  priceInRupees: number;
+  durationDays: number;
+  isPremium: boolean;
+}
+
+export function getThreeDChartAccess(
+  token: string,
+  kundliId: string,
+): Promise<ThreeDChartAccessData> {
+  return requestJson<ThreeDChartAccessData>(
+    `${FASTAPI_URL}/three-d-chart/access/${kundliId}`,
+    token,
+  );
+}
+
+/**
+ * POST /api/three-d-chart/purchase/{kundli_id} — routed through the web
+ * proxy (`frontend/app/api/three-d-chart/purchase/[id]/route.ts`), NOT
+ * FastAPI directly: the generic `/payments/initiate` endpoint it forwards to
+ * does not verify caller ownership of `reference_id`, so the proxy's own
+ * Prisma-level ownership check on `kundli_id` is what makes this call safe.
+ * Response is plain snake_case (`InitiatePaymentResponse`, no aliasing).
+ */
+export interface InitiatePaymentResponseData {
+  payment_id: string;
+  status: "PENDING" | "SUCCEEDED" | "FAILED";
+  kind: string;
+  reference_id: string;
+  amount_in_rupees: number;
+  redirect_url: string;
+  discount_code: string | null;
+}
+
+export function purchaseThreeDChartAccess(
+  token: string,
+  kundliId: string,
+): Promise<InitiatePaymentResponseData> {
+  return requestJson<InitiatePaymentResponseData>(
+    `${WEB_API_URL}/api/three-d-chart/purchase/${kundliId}`,
+    token,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+}
+
+/**
+ * GET /payments/{payment_id}/status — called directly against FastAPI: this
+ * endpoint self-enforces ownership via the payment's own `user_id`
+ * (`payment_service.get_payment_for_user`), 404ing identically for a missing
+ * or not-owned payment id, so no proxy-level check is needed.
+ */
+export interface PaymentStatusData {
+  payment_id: string;
+  status: "PENDING" | "SUCCEEDED" | "FAILED";
+  kind: string;
+  reference_id: string;
+  amount_in_rupees: number;
+}
+
+export function getPaymentStatus(
+  token: string,
+  paymentId: string,
+): Promise<PaymentStatusData> {
+  return requestJson<PaymentStatusData>(`${FASTAPI_URL}/payments/${paymentId}/status`, token);
+}
+
 /**
  * POST /coffee-reading — Task 34's Coffee Cup Reader: multipart upload of
  * `kundli_id` (form field) + an image file (JPEG/PNG, ≤5MB — 422 on
