@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ScrollView,
   StyleSheet,
@@ -9,10 +9,11 @@ import {
   View,
 } from "react-native";
 
-import { createKundli, isKundliLimitReached } from "@/lib/api";
+import { createKundli, getAppSettings, isKundliLimitReached } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { FREE_TIER_KUNDLI_LIMIT } from "@/lib/config";
 import { validateKundliInput, type KundliValidationErrors } from "@/lib/kundli-validation";
+import { ChartLimitCounterNative } from "@/components/subscription/ChartLimitCounterNative";
 
 /**
  * New-kundli form (Task 22 acceptance criteria: "Adding a new kundli
@@ -36,6 +37,22 @@ export default function NewKundliScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [limitReached, setLimitReached] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [maxFreeKundlis, setMaxFreeKundlis] = useState(FREE_TIER_KUNDLI_LIMIT);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const settings = await getAppSettings();
+        if (!cancelled) setMaxFreeKundlis(settings.maxFreeKundlis);
+      } catch {
+        // Keep the FREE_TIER_KUNDLI_LIMIT fallback already in state.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const onSubmit = async () => {
     if (!token) return;
@@ -64,11 +81,15 @@ export default function NewKundliScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
+      {/* TASK-030: proactive free-tier chart-limit counter — sits alongside
+          (not instead of) the reactive 403 banner below. */}
+      <ChartLimitCounterNative />
+
       {limitReached && (
         <View style={styles.upgradeBanner} testID="kundli-limit-banner">
           <Text style={styles.upgradeTitle}>Free-tier limit reached</Text>
           <Text style={styles.upgradeText}>
-            Free accounts can save up to {FREE_TIER_KUNDLI_LIMIT} kundlis. Upgrade to Premium from
+            Free accounts can save up to {maxFreeKundlis} kundlis. Upgrade to Premium from
             the CoffeeWithAstro web app for unlimited kundlis.
           </Text>
         </View>

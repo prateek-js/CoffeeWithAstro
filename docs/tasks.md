@@ -377,7 +377,12 @@ run in this environment — no device/simulator available).
 
 ### TASK-030 — Mobile: proactive free-tier chart-limit counter
 
-**Added:** 2026-09-25 · **Priority:** low · **Scope:** mobile (`mobile/`).
+**Added:** 2026-09-25 · **Priority:** low · **Scope:** mobile (`mobile/`),
+expanded to frontend (`frontend/`) — web had no non-admin API surface
+exposing `maxFreeKundlis` at all (only the admin-guarded
+`/api/admin/settings` and the after-the-fact `kundli_limit_reached` 403's
+`limit` field), so a new public `GET /api/settings` proxy was added first,
+mirroring `/api/subscription/plans`'s unauthenticated-passthrough pattern.
 
 **What to build:**
 Mobile only reacts to the 403 chart-limit error today; add web's proactive
@@ -387,14 +392,26 @@ treatment. `mobile/lib/api.ts` — `getAppSettings()` →
 `mobile/app/(tabs)/kundlis/index.tsx` and `new.tsx`.
 
 **Acceptance Criteria:**
-- [ ] `getAppSettings` fetches `maxFreeKundlis` from the Next.js proxy.
-- [ ] Counter renders on both the Kundlis list and the new-Kundli form,
+- [x] `getAppSettings` fetches `maxFreeKundlis` from the Next.js proxy.
+- [x] Counter renders on both the Kundlis list and the new-Kundli form,
   with a warning pill when at/near the limit.
-- [ ] `cd mobile && npx tsc --noEmit` passes with zero type errors.
+- [x] `cd mobile && npx tsc --noEmit` passes with zero type errors.
 
 **Done when:** manual `expo start` smoke check confirms the counter
 matches the admin-configured `maxFreeKundlis` value and updates after
 creating/deleting a chart.
+✅ Done 2026-09-26 (new `GET /api/settings` frontend proxy added + tested,
+2/2 pass; new shared `ChartLimitCounterNative` component self-fetches
+tier + `maxFreeKundlis` + live kundli count and refetches on screen focus
+via `useFocusEffect`, mounted on both the Kundlis list and new-Kundli
+form — a single reusable component rather than web's copy-pasted
+per-page logic, same binary at-limit condition and copy, no invented
+"near limit" state since web has none; also fixed `new.tsx`'s existing
+reactive 403 banner, which was quoting the stale hardcoded
+`FREE_TIER_KUNDLI_LIMIT = 5` constant, to use the live fetched value with
+that constant only as a loading-state fallback; tsc + lint clean on all
+touched/new files; manual `expo start` smoke check not run in this
+environment — no device/simulator available).
 
 ---
 

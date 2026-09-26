@@ -651,6 +651,29 @@ export function purchaseSubscriptionPlan(
 }
 
 /**
+ * TASK-030: admin-configurable free-tier kundli cap, mirroring
+ * `frontend/lib/app-settings.ts::getMaxFreeKundlis`'s return shape.
+ */
+export interface AppSettingsData {
+  maxFreeKundlis: number;
+}
+
+/**
+ * GET /api/settings — TASK-030: fetches the live `maxFreeKundlis` value from
+ * the web app's unauthenticated proxy (`frontend/app/api/settings/route.ts`),
+ * so mobile can show a proactive "X / Y Free Charts Used" counter instead of
+ * only reacting to the `kundli_limit_reached` 403.
+ */
+export function getAppSettings(): Promise<AppSettingsData> {
+  return fetch(`${WEB_API_URL}/api/settings`).then((response) => {
+    if (!response.ok) {
+      throw new ApiError(response.status, null);
+    }
+    return response.json() as Promise<AppSettingsData>;
+  });
+}
+
+/**
  * POST /coffee-reading — Task 34's Coffee Cup Reader: multipart upload of
  * `kundli_id` (form field) + an image file (JPEG/PNG, ≤5MB — 422 on
  * violation), answered with the vision model's tasseography reading plus

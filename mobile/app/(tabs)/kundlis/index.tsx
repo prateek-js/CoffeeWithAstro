@@ -15,6 +15,7 @@ import { useAuth } from "@/lib/auth";
 import { BiometricSettingsToggle } from "@/components/auth/BiometricSettingsToggle";
 import { ThemeSwitcherNative } from "@/components/chrome/ThemeSwitcherNative";
 import { MoonCycleCardNative } from "@/components/dashboard/MoonCycleCardNative";
+import { ChartLimitCounterNative } from "@/components/subscription/ChartLimitCounterNative";
 import { UserSubscriptionStatusNative } from "@/components/subscription/UserSubscriptionStatusNative";
 import { useTheme } from "@/lib/theme";
 
@@ -121,6 +122,10 @@ export default function KundliListScreen() {
           <Text style={styles.chromeLinkText}>Dream Interpreter</Text>
         </TouchableOpacity>
       </View>
+
+      {/* TASK-030: proactive free-tier chart-limit counter, refetches on
+          focus so it reflects a chart just created/deleted elsewhere. */}
+      <ChartLimitCounterNative />
 
       {error && <Text style={styles.error}>{error}</Text>}
 
