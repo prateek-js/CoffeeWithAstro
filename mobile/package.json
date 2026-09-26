@@ -25,7 +25,8 @@
     "react-native-gesture-handler": "~2.32.0",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
-    "react-native-svg": "15.15.5"
+    "react-native-svg": "15.15.5",
+    "react-native-webview": "13.16.1"
   },
   "devDependencies": {
     "@types/react": "~19.2.2",
@@ -42,7 +43,7 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
-    "build:3d-viewer": "esbuild assets/3d-viewer/src/main.js --bundle --format=iife --outfile=assets/3d-viewer/bundle.js"
+    "build:3d-viewer": "esbuild assets/3d-viewer/src/main.js --bundle --format=iife --outfile=assets/3d-viewer/bundle.js && node scripts/build-3d-viewer-webview-html.js"
   },
   "private": true
 }

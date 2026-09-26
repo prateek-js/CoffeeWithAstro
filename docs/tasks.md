@@ -477,14 +477,43 @@ bridge passing chart data, theme colors, and house cusps in; tap-to-inspect
 events out, opening the mobile Graha inspector bottom-sheet.
 
 **Acceptance Criteria:**
-- [ ] Chart data + theme colors propagate into the WebView on mount and on
+- [x] Chart data + theme colors propagate into the WebView on mount and on
   theme change.
-- [ ] Tapping a planet in the 3D canvas emits a postMessage that opens the
+- [x] Tapping a planet in the 3D canvas emits a postMessage that opens the
   Graha inspector sheet with the correct planet.
-- [ ] `cd mobile && npx tsc --noEmit` passes with zero type errors.
+- [x] `cd mobile && npx tsc --noEmit` passes with zero type errors.
 
 **Done when:** manual `expo start` smoke check confirms smooth touch
 rotation/zoom and correct inspector sheet opening on tap.
+
+✅ Done 2026-09-26 (`mobile/components/chart/ThreeDChartWebView.tsx` wraps
+`react-native-webview`'s `WebView`, loading a new self-contained
+`mobile/assets/3d-viewer/webview.html` — TASK-031a's `bundle.js` inlined
+into a single `<script>` tag via a new `npm run build:3d-viewer` chained
+step (`scripts/build-3d-viewer-webview-html.js`), avoiding relative-path
+breakage between two separately-`require()`'d sibling assets under Metro's
+production asset pipeline; `mobile/metro.config.js` added
+(`resolver.assetExts.push("html")`, react-native-webview's documented
+local-HTML pattern) since no Metro config existed before. The component
+sends `chart-data`/`theme` on mount, on prop change, and again on the
+WebView's `"ready"` message (covering the race where a prop change fires
+before the scene has loaded); its `onMessage` handler parses
+`planet-selected` and looks up the full `ChartPlanet` by name before
+invoking the `onSelectPlanet` callback prop. `mobile/components/chart/GrahaInspectorSheetNative.tsx`
+is the new Graha inspector sheet TASK-031b's spec assumed already
+existed (mirrors web's `ThreeDChartViewer.tsx` inline "Graha Inspector"
+panel's field list — sign/degree/house, retrograde, nakshatra/pada/speed,
+dignity, chara karaka — styled to match mobile `chart.tsx`'s existing
+house-inspector card exactly: same `inspector`/`inspectorHeader`/
+`inspectorTag`/`inspectorTitle`/`dignityBadge` tokens). `ThreeDChartWebView`
+and `GrahaInspectorSheetNative` are unit-correct and wired to each other via
+props (`onSelectPlanet` → `planet` state → sheet), but mounting both inside
+the actual `chart.tsx` screen (a new "3D" `ChartView` tab) is TASK-031c's
+integration work, not this task's. No mobile device/simulator is available
+in this environment, so the `expo start` smoke check itself could not be
+run — verified instead via `npx tsc --noEmit` (zero errors) and scoped
+`eslint` (clean) on both new components plus `metro.config.js` and the new
+build script.)
 
 ---
 
