@@ -575,13 +575,60 @@ push/in-app reminder is a stretch goal — confirm scope before building
 push infra; ship the banner regardless of that decision.
 
 **Acceptance Criteria:**
-- [ ] Banner shows when `daysRemaining <= 7 && daysRemaining >= 0` for
+- [x] Banner shows when `daysRemaining <= 7 && daysRemaining >= 0` for
   non-Premium users, matching web's boundary conditions.
-- [ ] Renewal CTA forwards to the existing purchase flow.
-- [ ] `cd mobile && npx tsc --noEmit` passes with zero type errors.
+- [x] Renewal CTA forwards to the existing purchase flow.
+- [x] `cd mobile && npx tsc --noEmit` passes with zero type errors.
 
 **Done when:** manual `expo start` smoke check confirms the banner appears
 for an expiring-soon grant and not otherwise.
+
+**✅ Done 2026-09-26:** `mobile/components/chart/ThreeDExpiryBannerNative.tsx`
+(new file) is a direct port of web's `ThreeDExpiryBanner.tsx` — same
+`calculateDaysRemaining` boundary math (`daysRemaining >= 0 && <= 7`), same
+countdown text ("today"/"in 1 day"/"in N days"), same "Go Premium →" link;
+theme-token styled instead of Tailwind. Mounted in
+`mobile/app/(tabs)/kundlis/[id]/chart.tsx`'s unlocked-3D-state block, above
+`ThreeDChartWebView`; `onRenew` reuses TASK-031c's existing
+`handleUnlockPurchase` (confirmed via `ThreeDChartViewer.tsx` grep that web's
+own renewal CTA reuses the same purchase handler as its initial unlock
+gate — no new purchase logic needed), `renewing={purchasing}`. No mobile
+device/simulator available in this environment, so the `expo start` smoke
+check itself could not be run — verified instead via `npx tsc --noEmit`
+(zero errors) and scoped `eslint` (clean) on both touched files. **Push/
+in-app reminder scope deliberately deferred** per explicit user instruction
+("push notification lets put a placeholder task so that once infra is done
+we can do it later") — see new placeholder task TASK-032.
+
+---
+
+### TASK-032 — Mobile push/in-app reminder for 3D chart expiry (placeholder, blocked on push infra)
+
+**Added:** 2026-09-26 · **Priority:** low · **Scope:** mobile (`mobile/`) + backend (`backend/app/`) · **Sub-item of:** TASK-019 · **Depends on:** push notification infrastructure not yet built in this codebase.
+
+**What to build:**
+This is a deliberate placeholder, not a scoped task — deferred out of
+TASK-031d per explicit user instruction. There is currently no push
+notification infrastructure anywhere in this repo (no `expo-notifications`
+dependency, no device-token storage table, no notification-scheduling job).
+Before this task can be scoped with real acceptance criteria, a separate
+decision/task is needed to stand up that infra end-to-end (Expo push token
+registration + storage, a backend table for device tokens, and a scheduling
+mechanism — e.g. a daily job — to fire reminders at the right countdown
+points). Once that infra exists, this task should be re-scoped to: notify
+users (in-app banner and/or push) when their `ThreeDChartAccess.expiresAt`
+enters the ≤7-day window, reusing the same boundary math as
+`ThreeDExpiryBannerNative.tsx`'s `calculateDaysRemaining`.
+
+**Decisions needed:** (1) push infra approach (Expo push notifications vs.
+in-app-only reminders vs. both); (2) reminder cadence (once at 7 days? daily
+countdown? day-of only?); (3) whether this is worth building at all given
+3D chart access is a low-traffic paid add-on, or whether the in-app banner
+already shipped in TASK-031d is sufficient signal on its own.
+
+**Acceptance Criteria:** none yet — blocked on the infra decision above.
+
+**Done when:** not applicable until re-scoped.
 
 ---
 

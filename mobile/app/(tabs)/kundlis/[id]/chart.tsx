@@ -26,6 +26,7 @@ import { KPTableNative } from "@/components/chart/KPTableNative";
 import { NorthIndianChartNative } from "@/components/chart/NorthIndianChartNative";
 import { SouthIndianChartNative } from "@/components/chart/SouthIndianChartNative";
 import { ThreeDChartWebView } from "@/components/chart/ThreeDChartWebView";
+import { ThreeDExpiryBannerNative } from "@/components/chart/ThreeDExpiryBannerNative";
 import { UpgradePrompt } from "@/components/subscription/UpgradePrompt";
 import type {
   ChartData,
@@ -474,6 +475,15 @@ export default function ChartScreen() {
               )}
               {!accessLoading && !accessError && access?.hasAccess && (
                 <>
+                  <ThreeDExpiryBannerNative
+                    expiresAt={access.expiresAt}
+                    isPremium={access.isPremium}
+                    priceInRupees={access.priceInRupees}
+                    durationDays={access.durationDays}
+                    onRenew={handleUnlockPurchase}
+                    renewing={purchasing}
+                  />
+                  {purchaseError && <Text style={styles.error}>{purchaseError}</Text>}
                   <View style={styles.threeDViewer}>
                     <ThreeDChartWebView
                       planets={chart.planets}
