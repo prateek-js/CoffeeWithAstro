@@ -588,6 +588,69 @@ export function purchaseCreditPack(
 }
 
 /**
+ * A purchasable subscription plan (TASK-029), mirroring
+ * `frontend/types/subscription.ts::SubscriptionPlan` field-for-field
+ * (plain snake_case, no aliasing).
+ */
+export interface SubscriptionPlanData {
+  id: string;
+  slug: string;
+  name: string;
+  cadence: "MONTHLY" | "QUARTERLY" | "YEARLY";
+  duration_days: number;
+  price_in_rupees: number;
+  credits?: number;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * GET /api/subscription/plans — TASK-029: fetches the live,
+ * admin-configurable plan catalog from the web app's unauthenticated proxy
+ * (`frontend/app/api/subscription/plans/route.ts`). Active plans only.
+ */
+export function getSubscriptionPlans(): Promise<SubscriptionPlanData[]> {
+  return fetch(`${WEB_API_URL}/api/subscription/plans`).then((response) => {
+    if (!response.ok) {
+      throw new ApiError(response.status, null);
+    }
+    return response.json() as Promise<SubscriptionPlanData[]>;
+  });
+}
+
+/**
+ * POST /subscription/purchase-plan — TASK-029's SIMULATED subscription-plan
+ * purchase, via the web app's proxy (`frontend/app/api/subscription/
+ * purchase-plan/route.ts`, which accepts the mobile bearer token through
+ * `resolveSession`). Promotes the caller to PREMIUM, credits the plan's
+ * included Astro Credits, and extends `expires_at`; no payment provider is
+ * contacted. An unknown slug is rejected 422 `unknown_plan`.
+ */
+export interface PurchasePlanResponseData {
+  slug: string;
+  tier: "FREE" | "PREMIUM";
+  credits_added: number;
+  new_token_balance: number;
+  expires_at: string | null;
+  simulated: boolean;
+}
+
+export function purchaseSubscriptionPlan(
+  token: string,
+  slug: string,
+): Promise<PurchasePlanResponseData> {
+  return requestJson<PurchasePlanResponseData>(
+    `${WEB_API_URL}/api/subscription/purchase-plan`,
+    token,
+    {
+      method: "POST",
+      body: JSON.stringify({ slug }),
+    },
+  );
+}
+
+/**
  * POST /coffee-reading — Task 34's Coffee Cup Reader: multipart upload of
  * `kundli_id` (form field) + an image file (JPEG/PNG, ≤5MB — 422 on
  * violation), answered with the vision model's tasseography reading plus

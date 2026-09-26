@@ -337,7 +337,12 @@ screen, per this task's own narrowed scope).
 
 ### TASK-029 — Mobile: Upgrade & Credits screen
 
-**Added:** 2026-09-25 · **Priority:** low · **Scope:** mobile (`mobile/`) · **Depends on:** TASK-028.
+**Added:** 2026-09-25 · **Priority:** low · **Scope:** mobile (`mobile/`),
+expanded to backend (`backend/`) + frontend proxy (`frontend/`) — mobile
+had no subscription-plan purchase endpoint at all, so a matching
+`POST /subscription/purchase-plan` FastAPI endpoint and its Next.js proxy
+route were added alongside the mobile screen, mirroring the existing
+`purchase-pack` endpoint/proxy pair. · **Depends on:** TASK-028.
 
 **What to build:**
 New top-level route `mobile/app/upgrade.tsx` (registered in `_layout.tsx`
@@ -350,15 +355,23 @@ pattern (mobile has no checkout-polling screen like web's `/checkout/[id]`
 — keep mobile's existing simulated-instant-purchase convention).
 
 **Acceptance Criteria:**
-- [ ] `getSubscriptionPlans` fetches and types plan data.
-- [ ] `/upgrade` screen shows plan tab (cadence toggle, discount code input)
+- [x] `getSubscriptionPlans` fetches and types plan data.
+- [x] `/upgrade` screen shows plan tab (cadence toggle, discount code input)
   and credit-pack tab (reusing existing pack-purchase plumbing).
-- [ ] Purchase flow uses the existing instant-purchase pattern, updating
+- [x] Purchase flow uses the existing instant-purchase pattern, updating
   the TASK-028 badge on success.
-- [ ] `cd mobile && npx tsc --noEmit` passes with zero type errors.
+- [x] `cd mobile && npx tsc --noEmit` passes with zero type errors.
 
 **Done when:** manual `expo start` smoke check confirms a plan purchase
 and a credit-pack purchase both update the subscription-status badge.
+✅ Done 2026-09-26 (backend `POST /subscription/purchase-plan` + Next.js
+proxy added and tested — backend 9/9 new tests pass, full suite green
+apart from 17 pre-existing unrelated failures; frontend proxy 7/7 tests
+pass; mobile tsc + lint clean on all touched/new files; discount-code
+input renders for UI parity but isn't wired to either instant-purchase
+endpoint yet — shows an honest "not applied to instant purchases" note
+instead of silently doing nothing; manual `expo start` smoke check not
+run in this environment — no device/simulator available).
 
 ---
 

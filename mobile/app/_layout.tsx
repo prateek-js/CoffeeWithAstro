@@ -61,6 +61,12 @@ function RootNavigator() {
       <Stack.Protected guard={!!token}>
         <Stack.Screen name="dream" />
       </Stack.Protected>
+      {/* TASK-029: Upgrade & Credits — reached from the TASK-028 status
+          badge, top-level like dream/design-system since it isn't scoped
+          to any kundli. */}
+      <Stack.Protected guard={!!token}>
+        <Stack.Screen name="upgrade" />
+      </Stack.Protected>
     </Stack>
   );
 }

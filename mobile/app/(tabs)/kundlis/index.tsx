@@ -77,8 +77,14 @@ export default function KundliListScreen() {
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <Text style={styles.headerText}>{user?.email}</Text>
-          {/* TASK-028: persistent tier + credit badge, refetched on focus. */}
-          <UserSubscriptionStatusNative />
+          {/* TASK-028: persistent tier + credit badge, refetched on focus.
+              TASK-029: tapping it opens the Upgrade & Credits screen. */}
+          <TouchableOpacity
+            onPress={() => router.push("/upgrade")}
+            testID="subscription-status-link"
+          >
+            <UserSubscriptionStatusNative />
+          </TouchableOpacity>
         </View>
         <TouchableOpacity onPress={signOut} testID="signout-button">
           <Text style={styles.signOut}>Sign out</Text>

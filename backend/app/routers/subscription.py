@@ -13,6 +13,17 @@ Routes:
                           simulated-buy path; the web app uses the
                           checkout flow (`POST /payments/initiate` +
                           `/checkout/{id}` polling) instead.
+  POST /subscription/purchase-plan — simulated subscription-plan
+                          purchase (TASK-029): the same instant-buy
+                          convention as purchase-pack, but for the
+                          admin-configurable `subscription_plans` table
+                          (Task D) instead of credit packs. Validates the
+                          plan `slug`, sets `tier = PREMIUM`, credits the
+                          plan's included Astro Credits, and extends
+                          `expires_at` by `plan.duration_days` (stacking
+                          on top of any existing future expiry, so a
+                          renewal purchased before the current term ends
+                          doesn't lose the remaining days).
 
 Auth dependency (`get_current_user`) is declared before the DB dependency
 in the endpoint signature, per the ordering established in Task 11.
@@ -27,6 +38,9 @@ buy (402), mirroring the quota helper's posture.
 """
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,7 +49,7 @@ from app.auth import UserContext, get_current_user
 from app.ai_quota_config import get_free_questions_limit
 from app.database import get_db
 from app.schemas.subscription import SubscriptionResponse
-from app.services import credit_pack_service, subscription_service
+from app.services import credit_pack_service, subscription_plan_service, subscription_service
 
 router = APIRouter(tags=["subscription"])
 
@@ -52,6 +66,23 @@ class PurchasePackResponse(BaseModel):
     pack_id: str
     credits_added: int  # pack base + bonus
     new_token_balance: int
+    simulated: bool = True
+
+
+class PurchasePlanRequest(BaseModel):
+    """Request body for POST /subscription/purchase-plan."""
+
+    slug: str = Field(..., min_length=1)
+
+
+class PurchasePlanResponse(BaseModel):
+    """Response body for POST /subscription/purchase-plan."""
+
+    slug: str
+    tier: str
+    credits_added: int
+    new_token_balance: int
+    expires_at: Optional[datetime]
     simulated: bool = True
 
 
@@ -138,4 +169,68 @@ async def purchase_pack(
         pack_id=pack.id,
         credits_added=total,
         new_token_balance=subscription.token_balance,
+    )
+
+
+@router.post("/subscription/purchase-plan", response_model=PurchasePlanResponse)
+async def purchase_plan(
+    request: PurchasePlanRequest,
+    user: UserContext = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Simulated subscription-plan purchase (TASK-029) — mobile's instant-buy
+    counterpart to `purchase_pack`, for plans instead of credit packs.
+
+    Validates `slug` against the admin-configurable `subscription_plans`
+    table (422 for unknown or deactivated plans), then, on the same
+    row-locked Subscription read as `purchase_pack`: promotes the caller
+    to PREMIUM, credits the plan's included Astro Credits
+    (`subscription_plan_service.get_plan_credits`), and extends
+    `expires_at` by `plan.duration_days` — stacked on top of any existing
+    future expiry (rather than reset to `now + duration_days`) so a
+    renewal bought before the current term lapses doesn't discard the
+    remaining days.
+
+    Clearly-labeled SIMULATED — no payment provider is contacted. The web
+    app buys plans through the real checkout flow instead; this endpoint
+    is mobile-only, mirroring `purchase_pack`'s existing convention.
+    """
+    plan = await subscription_plan_service.get_plan_by_slug(db, request.slug)
+    if plan is None:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "unknown_plan",
+                "message": f"Unknown subscription plan: {request.slug!r}.",
+            },
+        )
+
+    subscription = await subscription_service.get_subscription(
+        db, user.user_id, for_update=True
+    )
+    if subscription is None:
+        # Fail closed — same posture as purchase_pack: a row-less user
+        # cannot buy into a non-existent row.
+        raise HTTPException(
+            status_code=402,
+            detail={"error": "subscription_missing"},
+        )
+
+    credits_added = subscription_plan_service.get_plan_credits(plan)
+    subscription.tier = subscription_service.PREMIUM_TIER
+    subscription.token_balance += credits_added
+
+    now = datetime.now(timezone.utc)
+    base = subscription.expires_at if subscription.expires_at and subscription.expires_at > now else now
+    subscription.expires_at = base + timedelta(days=plan.duration_days)
+
+    await db.commit()
+
+    return PurchasePlanResponse(
+        slug=plan.slug,
+        tier=subscription.tier,
+        credits_added=credits_added,
+        new_token_balance=subscription.token_balance,
+        expires_at=subscription.expires_at,
     )
