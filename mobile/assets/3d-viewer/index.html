@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>Celestial Astrolabe</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        background: #0b0f19;
+        overflow: hidden;
+      }
+      #scene-canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="scene-canvas"></canvas>
+    <!--
+      TASK-031a: bundle.js is a self-contained esbuild IIFE (three.js +
+      OrbitControls + the ported celestial-coordinates math + scene code) —
+      no CDN fetch, no external <script src> at runtime. Regenerate via
+      `npm run build:3d-viewer` after editing anything under `src/`.
+    -->
+    <script src="bundle.js"></script>
+  </body>
+</html>

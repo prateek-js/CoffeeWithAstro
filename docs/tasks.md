@@ -426,14 +426,43 @@ celestial coordinate math, a vanilla JS/HTML port of
 logic, for use inside a WebView (no network dependency at runtime).
 
 **Acceptance Criteria:**
-- [ ] Renders the celestial sphere, orbits, and house cusp rays offline
+- [x] Renders the celestial sphere, orbits, and house cusp rays offline
   (bundled assets, no CDN fetch).
-- [ ] Coordinate math matches `celestial-coordinates.ts` output for shared
+- [x] Coordinate math matches `celestial-coordinates.ts` output for shared
   test fixtures.
-- [ ] Accepts postMessage-shaped input matching the schema TASK-031b will use.
+- [x] Accepts postMessage-shaped input matching the schema TASK-031b will use.
 
 **Done when:** opening the HTML file directly in a browser (with mock
 chart data injected) renders the correct 3D scene.
+
+✅ Done 2026-09-26 (`mobile/assets/3d-viewer/src/celestial-coordinates.js` is
+a line-for-line vanilla-JS port of `frontend/lib/celestial-coordinates.ts`
+— manually verified against every fixture from
+`celestial-coordinates.test.ts` via a Node script, all passing exactly;
+`scene.js` rebuilds `CelestialAstrolabeScene.tsx`'s React-Three-Fiber scene
+graph imperatively (orbit rings, zodiac outer sphere + 12 sign labels,
+house-cusp rays + `H{n}` labels, planet meshes with Saturn's ring/Sun's
+corona/hover-selected halos/self-rotation, center-observer node, matching
+camera/lighting/`OrbitControls` config) using `THREE.Sprite` +
+canvas-texture labels in place of drei's `Billboard`/`Text`, a hand-rolled
+`THREE.Points` starfield in place of drei's `Stars`, and a manual
+`THREE.Raycaster` in place of fiber's built-in pointer events (also the
+direct precedent for TASK-031b's tap-to-inspect); `main.js` defines and
+implements the inbound (`chart-data`/`set-options`/`theme`/`select-planet`)
+and outbound (`ready`/`planet-selected`/`planet-hovered`) postMessage
+schema that TASK-031b's bridge component will use, listening on both
+`window` and `document` for iOS/Android `react-native-webview` parity;
+bundled via a new `esbuild`+`three` devDependency pair and a
+`npm run build:3d-viewer` script into a single offline
+`mobile/assets/3d-viewer/bundle.js` IIFE (no CDN, no external `<script>`),
+referenced by `index.html`; manually verified end-to-end in a real browser
+(served over local HTTP, since `file://` is blocked by the browser
+automation tool) — injected mock multi-planet chart data via
+`window.postMessage`, confirmed correct rendering via screenshot, and
+confirmed the outbound bridge by dispatching a synthetic click on the Sun
+sphere and observing the exact `{"type":"planet-selected","name":"Sun"}`
+message plus the selection-halo visual updating; `tsc --noEmit` and scoped
+`eslint` both clean).
 
 ---
 
