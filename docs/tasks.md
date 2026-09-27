@@ -102,34 +102,6 @@ Bring the interactive 3D Celestial Birth Chart Reader (shipped on web in TASK-01
 
 ---
 
-### TASK-022 — Fix Thinking mode to actually use `GEMINI_PREMIUM_MODEL`
-
-**Added:** 2026-09-25 · **Priority:** high · **Scope:** backend (`backend/app/`).
-
-**What to build:**
-`chat_service.get_barista_reply` (`backend/app/services/chat_service.py`)
-checks tier for `mode="thinking"` (raising `ThinkingUpgradeRequiredError` if
-not PREMIUM) but never actually swaps the Gemini model — `generate_text()`
-is called with no `model=` override, so "Thinking" mode is currently a
-no-op rebrand of "Instant". `prediction_service.py` already has the correct
-pattern: `model = settings.GEMINI_PREMIUM_MODEL if is_premium else settings.GEMINI_MODEL`.
-Mirror that pattern in `chat_service.py`, keyed off `mode == "thinking"`
-rather than tier (tier is already gated separately via the existing
-upgrade-required check).
-
-**Acceptance Criteria:**
-- [ ] `chat_service.get_barista_reply` passes `model=settings.GEMINI_PREMIUM_MODEL`
-  when `mode == "thinking"`, else `settings.GEMINI_MODEL`.
-- [ ] Existing Instant-mode behavior unchanged (still `GEMINI_MODEL`).
-- [ ] Unit test asserts the model arg passed to the mocked provider differs
-  between `mode="instant"` and `mode="thinking"`.
-- [ ] Full backend suite green.
-
-**Done when:** `cd backend && .venv/bin/pytest` passes with the new test
-green, and Thinking mode requests hit `GEMINI_PREMIUM_MODEL`.
-
----
-
 ### TASK-023 — Generic (kundli-less) chat + hard premium gate for kundli-scoped chat
 
 **Added:** 2026-09-25 · **Priority:** high · **Scope:** backend (`backend/app/`).
@@ -633,6 +605,16 @@ already shipped in TASK-031d is sufficient signal on its own.
 ---
 
 ## Completed
+
+### TASK-022 — Fix Thinking mode to actually use `GEMINI_PREMIUM_MODEL`
+
+**Added:** 2026-09-25 · **Priority:** high · **Scope:** backend (`backend/app/`) · **Completed:** 2026-09-25.
+
+**Resolution:** `chat_service.get_barista_reply` (`backend/app/services/chat_service.py`) now selects `model = settings.GEMINI_PREMIUM_MODEL if mode == "thinking" else settings.GEMINI_MODEL` and passes it to `generate_text(..., model=model)`, mirroring `prediction_service.py`'s existing tier→model pattern. Previously Thinking mode called `generate_text()` with no `model=` override, making it a no-op rebrand of Instant. Shipped in commit `01c90a0` alongside the TASK-022..031d ledger entries; the ledger row itself was left unmarked until this pass caught it.
+
+**Verification:** New test `test_thinking_mode_uses_premium_model_instant_uses_default` in `backend/tests/test_ai_chat.py` asserts the `model` kwarg passed to the mocked provider differs between `mode="instant"` (→ `GEMINI_MODEL`) and `mode="thinking"` (→ `GEMINI_PREMIUM_MODEL`) — passed on re-run. Full backend suite: 796 passed / 17 failed (same pre-existing, unrelated failures as TASK-023/TASK-021 — 3D chart access/ownership tests — confirmed untouched by this change).
+
+---
 
 ### TASK-021 — Moon Cycle Tracker & Upcoming Lunar Phases in Dashboard
 
