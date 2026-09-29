@@ -1,3 +1,4 @@
+import { computeAspectArrow } from "@/lib/chart-arrows";
 import {
   planetAbbreviation,
   SIGN_NAMES,
@@ -46,15 +47,84 @@ function groupPlanetsBySign(
   return grouped;
 }
 
+function centerForHouse(houseNumber: number, ascSignIndex: number): { x: number; y: number } {
+  const signIndex = ((houseNumber - 1 + ascSignIndex) % 12 + 12) % 12;
+  const cell = SIGN_CELL_POSITIONS.find((c) => c.signIndex === signIndex);
+  if (!cell) return { x: 200, y: 200 };
+  return { x: cell.col * CELL_SIZE + CELL_SIZE / 2, y: cell.row * CELL_SIZE + CELL_SIZE / 2 };
+}
+
+/** Arrow from an aspecting house's center to the selected house's center, with an "×N" badge when several planets cast from the same source house. */
+function renderAspectArrow(
+  fromHouse: number,
+  selectedHouse: number,
+  nature: AspectNature,
+  count: number,
+  ascSignIndex: number,
+) {
+  const source = centerForHouse(fromHouse, ascSignIndex);
+  const target = centerForHouse(selectedHouse, ascSignIndex);
+  const arrow = computeAspectArrow(source.x, source.y, target.x, target.y);
+  const colorClass = nature === "positive" ? "text-success" : "text-danger";
+
+  return (
+    <g
+      key={fromHouse}
+      data-testid={`south-aspect-arrow-${fromHouse}-${selectedHouse}`}
+      className={colorClass}
+    >
+      <line
+        x1={arrow.x1}
+        y1={arrow.y1}
+        x2={arrow.x2}
+        y2={arrow.y2}
+        stroke="currentColor"
+        strokeWidth={1.5}
+        strokeOpacity={0.85}
+      />
+      <polygon points={arrow.arrowheadPoints} fill="currentColor" fillOpacity={0.85} />
+      {count > 1 && (
+        <>
+          <circle
+            cx={arrow.badgeX}
+            cy={arrow.badgeY}
+            r={7}
+            className="fill-surface"
+            stroke="currentColor"
+            strokeWidth={0.75}
+          />
+          <text
+            x={arrow.badgeX}
+            y={arrow.badgeY + 2.5}
+            textAnchor="middle"
+            fill="currentColor"
+            className="text-[7px] font-bold"
+          >
+            ×{count}
+          </text>
+        </>
+      )}
+    </g>
+  );
+}
+
 export interface SouthIndianChartProps {
   planets: ChartPlanet[];
   onSelectHouse?: (houseNumber: number) => void;
   selectedHouse?: number | null;
   /** Houses that cast a drishti aspect onto `selectedHouse`, keyed by house number, with the aspect's benefic/malefic nature. */
   aspectedHouses?: Map<number, AspectNature>;
+  /** Number of distinct planets casting from each source house in `aspectedHouses`, for the arrow's "×N" badge. */
+  aspectCounts?: Map<number, number>;
 }
 
-export function SouthIndianChart({ planets, onSelectHouse, selectedHouse, aspectedHouses }: SouthIndianChartProps) {
+export function SouthIndianChart({
+  planets,
+  onSelectHouse,
+  selectedHouse,
+  aspectedHouses,
+  aspectCounts,
+}: SouthIndianChartProps) {
   const planetsBySign = groupPlanetsBySign(planets);
 
   // Find the Ascendant's sign index to map signs to houses
@@ -191,6 +261,14 @@ export function SouthIndianChart({ planets, onSelectHouse, selectedHouse, aspect
           </g>
         );
       })}
+
+      {selectedHouse !== null && selectedHouse !== undefined && aspectedHouses && aspectedHouses.size > 0 && (
+        <g pointerEvents="none">
+          {Array.from(aspectedHouses.entries()).map(([fromHouse, nature]) =>
+            renderAspectArrow(fromHouse, selectedHouse, nature, aspectCounts?.get(fromHouse) ?? 1, ascSignIndex),
+          )}
+        </g>
+      )}
     </svg>
   );
 }

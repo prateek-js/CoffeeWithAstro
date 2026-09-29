@@ -1,5 +1,6 @@
 import {
   aspectNature,
+  aspectSourceHouseCounts,
   aspectSourceHouseNatures,
   DRISHTI_ASPECT_OFFSETS,
   drishtiHousesFrom,
@@ -181,5 +182,26 @@ describe("aspectSourceHouseNatures", () => {
       { name: "Mars", aspect: "4th aspect", fromHouse: 3, nature: "negative" },
     ];
     expect(aspectSourceHouseNatures(aspects).get(3)).toBe("negative");
+  });
+});
+
+describe("aspectSourceHouseCounts", () => {
+  test("counts one distinct planet per source house", () => {
+    const aspects: DrishtiAspect[] = [
+      { name: "Sun", aspect: "7th aspect", fromHouse: 1, nature: "negative" },
+    ];
+    expect(aspectSourceHouseCounts(aspects).get(1)).toBe(1);
+  });
+
+  test("counts multiple planets aspecting from the same house", () => {
+    const aspects: DrishtiAspect[] = [
+      { name: "Mars", aspect: "4th aspect", fromHouse: 3, nature: "negative" },
+      { name: "Jupiter", aspect: "5th aspect", fromHouse: 3, nature: "positive" },
+    ];
+    expect(aspectSourceHouseCounts(aspects).get(3)).toBe(2);
+  });
+
+  test("houses with no aspects are absent from the map", () => {
+    expect(aspectSourceHouseCounts([]).size).toBe(0);
   });
 });

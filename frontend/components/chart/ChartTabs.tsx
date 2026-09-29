@@ -8,11 +8,11 @@ import { NorthIndianChart } from "@/components/chart/NorthIndianChart";
 import { PlanetTable } from "@/components/chart/PlanetTable";
 import { SouthIndianChart } from "@/components/chart/SouthIndianChart";
 import { ThreeDChartViewer } from "@/components/chart/ThreeDChartViewer";
-import { buttonVariants } from "@/components/ui/Button";
 import { CosmicBrewLoader } from "@/components/ui/CosmicBrewLoader";
 import { GlassCard } from "@/components/ui/GlassCard";
+import { Tabs } from "@/components/ui/Tabs";
 import { useChart } from "@/hooks/useChart";
-import { aspectSourceHouseNatures, planetsAspectingHouse } from "@/lib/drishti";
+import { aspectSourceHouseCounts, aspectSourceHouseNatures, planetsAspectingHouse } from "@/lib/drishti";
 import {
   DIVISIONAL_CHART_NAMES,
   divisionalChartPlanets,
@@ -64,28 +64,22 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
         )
       : [];
   const aspectedHouses = aspectSourceHouseNatures(houseAspects);
+  const aspectCounts = aspectSourceHouseCounts(houseAspects);
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between gap-4 border-b border-border pb-4">
-        <div className="flex gap-2 overflow-x-auto pb-1" role="tablist">
-          {CHART_VIEWS.map((view) => (
-            <button
-              key={view.id}
-              type="button"
-              role="tab"
-              aria-selected={activeView === view.id}
-              onClick={() => setActiveView(view.id)}
-              className={buttonVariants({
-                variant: activeView === view.id ? "primary" : "outline",
-                size: "sm",
-              })}
-              data-testid={`chart-tab-${view.id}`}
-            >
-              {view.label}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          items={CHART_VIEWS.map((view) => ({
+            id: view.id,
+            label: view.label,
+            testId: `chart-tab-${view.id}`,
+          }))}
+          active={activeView}
+          onChange={setActiveView}
+          size="sm"
+          className="overflow-x-auto"
+        />
 
         <label className="flex items-center gap-2 text-sm text-foreground/70">
           House system
@@ -130,6 +124,7 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
                       onSelectHouse={setSelectedHouse}
                       selectedHouse={selectedHouse}
                       aspectedHouses={aspectedHouses}
+                      aspectCounts={aspectCounts}
                     />
                   )}
                   {activeView === "south" && (
@@ -138,6 +133,7 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
                       onSelectHouse={setSelectedHouse}
                       selectedHouse={selectedHouse}
                       aspectedHouses={aspectedHouses}
+                      aspectCounts={aspectCounts}
                     />
                   )}
                 </div>
@@ -271,24 +267,18 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
           
           {activeView === "divisional" && (
             <div className="flex flex-col gap-6">
-              <div className="flex flex-wrap gap-2" role="tablist" aria-label="Divisional chart">
-                {DIVISIONAL_CHART_NAMES.map(({ id, label }) => (
-                  <button
-                    key={id}
-                    type="button"
-                    role="tab"
-                    aria-selected={divisionalChart === id}
-                    onClick={() => setDivisionalChart(id)}
-                    className={buttonVariants({
-                      variant: divisionalChart === id ? "primary" : "outline",
-                      size: "sm",
-                    })}
-                    data-testid={`divisional-tab-${id}`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <Tabs
+                items={DIVISIONAL_CHART_NAMES.map(({ id, label }) => ({
+                  id,
+                  label,
+                  testId: `divisional-tab-${id}`,
+                }))}
+                active={divisionalChart}
+                onChange={setDivisionalChart}
+                ariaLabel="Divisional chart"
+                size="sm"
+                className="flex-wrap"
+              />
 
               <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr] items-start">
                 <GlassCard className="flex items-center justify-center p-8 bg-background/40 h-[520px] max-h-[520px]">

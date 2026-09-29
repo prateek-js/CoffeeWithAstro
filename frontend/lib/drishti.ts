@@ -153,3 +153,19 @@ export function aspectSourceHouseNatures(
   }
   return natures;
 }
+
+/**
+ * Number of distinct planets casting a drishti aspect from each source
+ * house — used to badge a single aspect arrow/glow with "×N" when several
+ * occupants of the same house all aspect the target, instead of drawing one
+ * arrow per planet.
+ */
+export function aspectSourceHouseCounts(
+  aspects: readonly DrishtiAspect[],
+): Map<number, number> {
+  const counts = new Map<number, number>();
+  for (const aspect of aspects) {
+    counts.set(aspect.fromHouse, (counts.get(aspect.fromHouse) ?? 0) + 1);
+  }
+  return counts;
+}

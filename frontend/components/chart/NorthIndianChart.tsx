@@ -1,3 +1,4 @@
+import { computeAspectArrow } from "@/lib/chart-arrows";
 import { planetAbbreviation, type ChartPlanet } from "@/types/chart";
 import type { AspectNature } from "@/lib/drishti";
 
@@ -81,15 +82,76 @@ function renderAspectGlow(houseNumber: number, nature: AspectNature) {
   );
 }
 
+function houseCenter(houseNumber: number): { x: number; y: number } {
+  const position = HOUSE_POSITIONS.find((house) => house.number === houseNumber);
+  return position ? { x: position.labelX, y: position.labelY } : { x: 150, y: 150 };
+}
+
+/** Arrow from an aspecting house's center to the selected house's center, with an "×N" badge when several planets cast from the same source house. */
+function renderAspectArrow(fromHouse: number, selectedHouse: number, nature: AspectNature, count: number) {
+  const source = houseCenter(fromHouse);
+  const target = houseCenter(selectedHouse);
+  const arrow = computeAspectArrow(source.x, source.y, target.x, target.y);
+  const colorClass = nature === "positive" ? "text-success" : "text-danger";
+
+  return (
+    <g
+      key={fromHouse}
+      data-testid={`north-aspect-arrow-${fromHouse}-${selectedHouse}`}
+      className={colorClass}
+    >
+      <line
+        x1={arrow.x1}
+        y1={arrow.y1}
+        x2={arrow.x2}
+        y2={arrow.y2}
+        stroke="currentColor"
+        strokeWidth={1.5}
+        strokeOpacity={0.85}
+      />
+      <polygon points={arrow.arrowheadPoints} fill="currentColor" fillOpacity={0.85} />
+      {count > 1 && (
+        <>
+          <circle
+            cx={arrow.badgeX}
+            cy={arrow.badgeY}
+            r={7}
+            className="fill-surface"
+            stroke="currentColor"
+            strokeWidth={0.75}
+          />
+          <text
+            x={arrow.badgeX}
+            y={arrow.badgeY + 2.5}
+            textAnchor="middle"
+            fill="currentColor"
+            className="text-[7px] font-bold"
+          >
+            ×{count}
+          </text>
+        </>
+      )}
+    </g>
+  );
+}
+
 export interface NorthIndianChartProps {
   planets: ChartPlanet[];
   onSelectHouse?: (houseNumber: number) => void;
   selectedHouse?: number | null;
   /** Houses that cast a drishti aspect onto `selectedHouse`, keyed by house number, with the aspect's benefic/malefic nature. */
   aspectedHouses?: Map<number, AspectNature>;
+  /** Number of distinct planets casting from each source house in `aspectedHouses`, for the arrow's "×N" badge. */
+  aspectCounts?: Map<number, number>;
 }
 
-export function NorthIndianChart({ planets, onSelectHouse, selectedHouse, aspectedHouses }: NorthIndianChartProps) {
+export function NorthIndianChart({
+  planets,
+  onSelectHouse,
+  selectedHouse,
+  aspectedHouses,
+  aspectCounts,
+}: NorthIndianChartProps) {
   const planetsByHouse = groupPlanetsByHouse(planets);
   
   // Vedic charts label the cells with the Zodiac Sign number (1=Aries, 12=Pisces).
@@ -185,6 +247,14 @@ export function NorthIndianChart({ planets, onSelectHouse, selectedHouse, aspect
           </g>
         );
       })}
+
+      {selectedHouse !== null && selectedHouse !== undefined && aspectedHouses && aspectedHouses.size > 0 && (
+        <g pointerEvents="none">
+          {Array.from(aspectedHouses.entries()).map(([fromHouse, nature]) =>
+            renderAspectArrow(fromHouse, selectedHouse, nature, aspectCounts?.get(fromHouse) ?? 1),
+          )}
+        </g>
+      )}
     </svg>
   );
 }

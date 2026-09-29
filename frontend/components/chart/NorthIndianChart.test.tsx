@@ -79,4 +79,51 @@ describe("NorthIndianChart", () => {
     expect(screen.getByTestId("north-house-9-aspect-negative")).toBeInTheDocument();
     expect(screen.queryByTestId(/north-house-5-aspect/)).not.toBeInTheDocument();
   });
+
+  it("draws an arrow from each aspecting house to the selected house", () => {
+    const aspectedHouses = new Map<number, "positive" | "negative">([
+      [3, "positive"],
+      [9, "negative"],
+    ]);
+
+    render(
+      <NorthIndianChart
+        planets={[]}
+        selectedHouse={7}
+        aspectedHouses={aspectedHouses}
+      />,
+    );
+
+    expect(screen.getByTestId("north-aspect-arrow-3-7")).toBeInTheDocument();
+    expect(screen.getByTestId("north-aspect-arrow-9-7")).toBeInTheDocument();
+    expect(screen.queryByTestId("north-aspect-arrow-5-7")).not.toBeInTheDocument();
+  });
+
+  it("does not draw arrows when no house is selected", () => {
+    const aspectedHouses = new Map<number, "positive" | "negative">([[3, "positive"]]);
+
+    render(<NorthIndianChart planets={[]} aspectedHouses={aspectedHouses} />);
+
+    expect(screen.queryByTestId(/north-aspect-arrow-/)).not.toBeInTheDocument();
+  });
+
+  it("shows a ×N count badge only when more than one planet casts from the source house", () => {
+    const aspectedHouses = new Map<number, "positive" | "negative">([
+      [3, "negative"],
+      [9, "positive"],
+    ]);
+    const aspectCounts = new Map<number, number>([[3, 2], [9, 1]]);
+
+    render(
+      <NorthIndianChart
+        planets={[]}
+        selectedHouse={7}
+        aspectedHouses={aspectedHouses}
+        aspectCounts={aspectCounts}
+      />,
+    );
+
+    expect(screen.getByTestId("north-aspect-arrow-3-7")).toHaveTextContent("×2");
+    expect(screen.getByTestId("north-aspect-arrow-9-7")).not.toHaveTextContent("×");
+  });
 });
