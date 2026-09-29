@@ -1,10 +1,15 @@
 import { Fragment } from "react";
-import Svg, { Circle, G, Line, Polygon, Rect, Text as SvgText, TSpan } from "react-native-svg";
+import Svg, { Circle, G, Line, Polygon, Rect, Text as SvgText } from "react-native-svg";
 
 import { computeAspectArrow } from "@/lib/chart-arrows";
-import { planetAbbreviation, type ChartPlanet } from "@/types/chart";
+import type { ChartPlanet } from "@/types/chart";
 import { useTheme } from "@/lib/theme";
 import type { AspectNature } from "@/lib/drishti";
+
+import { PlanetGlyphNative } from "./PlanetGlyphNative";
+
+const PLANET_ICON_SIZE = 12;
+const PLANET_ROW_PITCH = 13;
 
 /**
  * North Indian style birth chart, ported from
@@ -212,27 +217,14 @@ export function NorthIndianChartNative({
               {house.number}
             </SvgText>
             {housePlanets.map((planet, index) => (
-              <SvgText
+              <PlanetGlyphNative
                 key={planet.name}
+                planet={planet}
                 x={house.labelX}
-                y={house.labelY + index * 9}
-                textAnchor="middle"
-                fontSize={9}
-                fontWeight="600"
-                fill="currentColor"
-                testID={`planet-${planet.name}`}
-              >
-                {planetAbbreviation(planet.name)}
-                {planet.retrograde ? "(R)" : ""}
-                {planet.chara_karaka && (
-                  <TSpan
-                    fontWeight="bold"
-                    fill={planet.chara_karaka === "Atmakaraka" ? c.warning : c.accent}
-                  >
-                    {planet.chara_karaka === "Atmakaraka" ? " AK" : " AmK"}
-                  </TSpan>
-                )}
-              </SvgText>
+                y={house.labelY + index * PLANET_ROW_PITCH}
+                size={PLANET_ICON_SIZE}
+                colors={c}
+              />
             ))}
           </Fragment>
         );

@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import "@testing-library/jest-dom";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 
 import type { ChartPlanet } from "@/types/chart";
 
@@ -36,13 +36,33 @@ describe("NorthIndianChart", () => {
     }
   });
 
-  it("renders a planet in house 1 inside the Lagna cell", () => {
+  it("renders a planet in house 1 inside the Lagna cell, as a real planet icon", () => {
     const planets = [fakePlanet({ name: "Sun", house_number: 1 })];
 
     render(<NorthIndianChart planets={planets} />);
 
     const lagnaCell = screen.getByTestId("north-house-1");
     expect(lagnaCell).toContainElement(screen.getByTestId("planet-Sun"));
+    const icon = screen.getByRole("img", { name: "Sun icon" });
+    expect(icon).toHaveAttribute("href", "/planets/sun.png");
+  });
+
+  it("falls back to the text abbreviation when a planet has no icon (e.g. the Ascendant)", () => {
+    const planets = [fakePlanet({ name: "Ascendant", house_number: 1 })];
+
+    render(<NorthIndianChart planets={planets} />);
+
+    expect(screen.getByTestId("planet-Ascendant")).toHaveTextContent("As");
+  });
+
+  it("falls back to the text abbreviation when the icon fails to load", () => {
+    const planets = [fakePlanet({ name: "Sun", house_number: 1 })];
+
+    render(<NorthIndianChart planets={planets} />);
+
+    const icon = screen.getByRole("img", { name: "Sun icon" });
+    fireEvent.error(icon);
+
     expect(screen.getByTestId("planet-Sun")).toHaveTextContent("Su");
   });
 
@@ -57,14 +77,14 @@ describe("NorthIndianChart", () => {
     expect(seventhCell).toContainElement(screen.getByTestId("planet-Moon"));
   });
 
-  it("marks retrograde planets with (R)", () => {
+  it("marks retrograde planets with a (R) badge next to the icon", () => {
     const planets = [
       fakePlanet({ name: "Saturn", house_number: 5, retrograde: true }),
     ];
 
     render(<NorthIndianChart planets={planets} />);
 
-    expect(screen.getByTestId("planet-Saturn")).toHaveTextContent("Sa(R)");
+    expect(screen.getByTestId("planet-Saturn")).toHaveTextContent("(R)");
   });
 
   it("renders a colored glow on aspected houses, keyed by nature", () => {

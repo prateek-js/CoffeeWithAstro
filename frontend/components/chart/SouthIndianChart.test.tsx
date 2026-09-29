@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import "@testing-library/jest-dom";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 
 import type { ChartPlanet } from "@/types/chart";
 
@@ -39,7 +39,7 @@ describe("SouthIndianChart", () => {
     expect(screen.getByTestId("south-sign-0")).toHaveTextContent("Aries");
   });
 
-  it("renders a planet in Aries inside the Aries cell", () => {
+  it("renders a planet in Aries inside the Aries cell, as a real planet icon", () => {
     const planets = [
       fakePlanet({ name: "Mars", sign_index: 0, sign_name: "Aries" }),
     ];
@@ -48,6 +48,30 @@ describe("SouthIndianChart", () => {
 
     const ariesCell = screen.getByTestId("south-sign-0");
     expect(ariesCell).toContainElement(screen.getByTestId("planet-Mars"));
+    const icon = screen.getByRole("img", { name: "Mars icon" });
+    expect(icon).toHaveAttribute("href", "/planets/mars.png");
+  });
+
+  it("falls back to the text abbreviation when a planet has no icon (e.g. the Ascendant)", () => {
+    const planets = [
+      fakePlanet({ name: "Ascendant", sign_index: 0, sign_name: "Aries" }),
+    ];
+
+    render(<SouthIndianChart planets={planets} />);
+
+    expect(screen.getByTestId("planet-Ascendant")).toHaveTextContent("As");
+  });
+
+  it("falls back to the text abbreviation when the icon fails to load", () => {
+    const planets = [
+      fakePlanet({ name: "Mars", sign_index: 0, sign_name: "Aries" }),
+    ];
+
+    render(<SouthIndianChart planets={planets} />);
+
+    const icon = screen.getByRole("img", { name: "Mars icon" });
+    fireEvent.error(icon);
+
     expect(screen.getByTestId("planet-Mars")).toHaveTextContent("Ma");
   });
 

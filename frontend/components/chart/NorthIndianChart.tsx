@@ -1,6 +1,11 @@
 import { computeAspectArrow } from "@/lib/chart-arrows";
-import { planetAbbreviation, type ChartPlanet } from "@/types/chart";
+import type { ChartPlanet } from "@/types/chart";
 import type { AspectNature } from "@/lib/drishti";
+
+import { PlanetGlyph } from "./PlanetGlyph";
+
+const PLANET_ICON_SIZE = 12;
+const PLANET_ROW_PITCH = 13;
 
 /**
  * North Indian style birth chart: a fixed 12-house diamond layout where
@@ -221,28 +226,13 @@ export function NorthIndianChart({
               {zodiacSignNumber}
             </text>
             {housePlanets.map((planet, index) => (
-              <text
+              <PlanetGlyph
                 key={planet.name}
+                planet={planet}
                 x={house.labelX}
-                y={house.labelY + index * 9}
-                textAnchor="middle"
-                className="fill-current text-[9px] font-medium pointer-events-none"
-                data-testid={`planet-${planet.name}`}
-              >
-                {planetAbbreviation(planet.name)}
-                {planet.retrograde ? "(R)" : ""}
-                {planet.chara_karaka && (
-                  <tspan
-                    className={
-                      planet.chara_karaka === "Atmakaraka"
-                        ? "fill-warning font-bold"
-                        : "fill-accent font-bold"
-                    }
-                  >
-                    {planet.chara_karaka === "Atmakaraka" ? " AK" : " AmK"}
-                  </tspan>
-                )}
-              </text>
+                y={house.labelY + index * PLANET_ROW_PITCH}
+                size={PLANET_ICON_SIZE}
+              />
             ))}
           </g>
         );

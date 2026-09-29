@@ -1,10 +1,11 @@
 import { computeAspectArrow } from "@/lib/chart-arrows";
-import {
-  planetAbbreviation,
-  SIGN_NAMES,
-  type ChartPlanet,
-} from "@/types/chart";
+import { SIGN_NAMES, type ChartPlanet } from "@/types/chart";
 import type { AspectNature } from "@/lib/drishti";
+
+import { PlanetGlyph } from "./PlanetGlyph";
+
+const PLANET_ICON_SIZE = 14;
+const PLANET_ROW_PITCH = 15;
 
 /**
  * South Indian style birth chart: a fixed 4x4 grid where each cell is
@@ -235,28 +236,13 @@ export function SouthIndianChart({
               {SIGN_NAMES[cell.signIndex]}
             </text>
             {signPlanets.map((planet, index) => (
-              <text
+              <PlanetGlyph
                 key={planet.name}
+                planet={planet}
                 x={centerX}
-                y={centerY - 10 + index * 9}
-                textAnchor="middle"
-                className="fill-current text-[9px] font-medium pointer-events-none"
-                data-testid={`planet-${planet.name}`}
-              >
-                {planetAbbreviation(planet.name)}
-                {planet.retrograde ? "(R)" : ""}
-                {planet.chara_karaka && (
-                  <tspan
-                    className={
-                      planet.chara_karaka === "Atmakaraka"
-                        ? "fill-warning font-bold"
-                        : "fill-accent font-bold"
-                    }
-                  >
-                    {planet.chara_karaka === "Atmakaraka" ? " AK" : " AmK"}
-                  </tspan>
-                )}
-              </text>
+                y={centerY - 10 + index * PLANET_ROW_PITCH}
+                size={PLANET_ICON_SIZE}
+              />
             ))}
           </g>
         );

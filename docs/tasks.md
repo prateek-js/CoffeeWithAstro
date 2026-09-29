@@ -13,7 +13,7 @@
 > - When done, move the item to [Completed](#completed) with the date, commit/suite results, and a resolution note. Never delete entries.
 > - When adding an item, assign the next sequential ID (`TASK-###`). Never reuse an ID. Fill every field — Scope, Acceptance Criteria, and Done-when are mandatory.
 >
-> Last updated: 2026-09-29 (Added TASK-033/034/035 — birth chart real-planet-image redesign, static current-date transit chart, and premium timeline transit chart — scoped from feature research on the open-source `MoonDasha/vedic-planetary-transits` repo; finalized TASK-035's gating as a dual-gate clone of the `three_d_chart` access model (Premium tier OR one-time purchase); planning only, no implementation yet).
+> Last updated: 2026-09-29 (Completed TASK-033 — birth chart real-planet-image redesign, web + mobile. Added TASK-034/035 — static current-date transit chart and premium timeline transit chart — scoped from feature research on the open-source `MoonDasha/vedic-planetary-transits` repo; finalized TASK-035's gating as a dual-gate clone of the `three_d_chart` access model (Premium tier OR one-time purchase); those two remain planning only, no implementation yet).
 
 ---
 
@@ -604,57 +604,6 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 ---
 
-### TASK-033 — Birth chart visual redesign: real planet images
-
-**Added:** 2026-09-29 · **Priority:** medium · **Scope:** frontend (`frontend/components/chart/`) + mobile (`mobile/components/chart/`) · **Source:** feature research on [`MoonDasha/vedic-planetary-transits`](https://github.com/MoonDasha/vedic-planetary-transits) (open-source, MIT-licensed sidereal transit calculator/animator).
-
-**What to build:**
-Replace the current text-abbreviation planet rendering (`Su`, `Ma`, `Ju`, ...
-via `planetAbbreviation()`) in `NorthIndianChart.tsx` / `SouthIndianChart.tsx`
-(web) and their `*Native.tsx` counterparts (mobile) with real planet
-icon/image assets, styled after the referenced repo's approach:
-1. Source or commission a set of transparent PNG/SVG icons for the 9
-   traditional grahas (Sun, Moon, Mars, Mercury, Jupiter, Venus, Saturn,
-   Rahu, Ketu) — confirm licensing is compatible with this project before
-   reusing anything from the reference repo's `icons/` directory directly.
-2. Web: render icons in `<image>` elements inside the existing chart SVGs
-   (`frontend/components/chart/NorthIndianChart.tsx`,
-   `SouthIndianChart.tsx`), sized/positioned per house cell alongside the
-   existing retrograde `(R)` marker and `chara_karaka` (AK/AmK) badge —
-   those must remain, layered on/near the icon rather than removed.
-3. Mobile: same treatment in `NorthIndianChartNative.tsx` /
-   `SouthIndianChartNative.tsx` using `react-native-svg`'s `Image` element
-   (verbatim-port pattern already established for this component pair —
-   keep both platforms visually consistent).
-4. Graceful fallback: if an icon asset fails to load (or for any
-   not-yet-covered body, e.g. Uranus/Neptune/Pluto if ever added), fall back
-   to the current text abbreviation rather than rendering a broken image —
-   mirrors the reference repo's own fallback behavior.
-5. Icons must render correctly across all four theme tokens (`cosmic-dark`,
-   `roasted-mocha`, `paper-blueprint`, `starlight-light`) — decide whether a
-   single icon set works on all backgrounds or a per-theme/tinted variant is
-   needed; do not hardcode colors per the design-system rule in this file's
-   project facts.
-
-**Acceptance Criteria:**
-- [ ] All 9 traditional graha icons render in both North and South Indian
-      chart styles on web.
-- [ ] Same icons render in both chart styles on mobile via
-      `react-native-svg`.
-- [ ] Retrograde marker and Atmakaraka/Amatyakaraka badges still render
-      correctly alongside the new icons.
-- [ ] Broken/missing icon asset falls back to the existing text abbreviation
-      instead of a broken-image glyph.
-- [ ] Icons are legible against all four theme backgrounds.
-- [ ] `cd frontend && npx jest && npx tsc --noEmit` passes; mobile
-      `npx tsc --noEmit` passes (no jest infra on mobile).
-
-**Done when:** A user viewing either chart style, on web or mobile, in any
-theme, sees real planet icons instead of two-letter abbreviations, with all
-existing badges/markers still visible.
-
----
-
 ### TASK-034 — Static current-date transit chart
 
 **Added:** 2026-09-29 · **Priority:** medium · **Scope:** frontend
@@ -802,6 +751,19 @@ across the chart; a non-premium user sees an upsell gate instead.
 ---
 
 ## Completed
+
+### TASK-033 — Birth chart visual redesign: real planet images
+
+**Added:** 2026-09-29 · **Priority:** medium · **Scope:** frontend (`frontend/components/chart/`) + mobile (`mobile/components/chart/`) · **Completed:** 2026-09-29 · **Source:** feature research on [`MoonDasha/vedic-planetary-transits`](https://github.com/MoonDasha/vedic-planetary-transits) (open-source, MIT-licensed sidereal transit calculator/animator).
+
+**Resolution:** Replaced the text-abbreviation planet rendering with real icons for the 9 traditional grahas on both platforms.
+1. **Assets** — Downscaled (96×96, alpha preserved) copies of the reference repo's `icons/` PNGs for Sun/Moon/Mars/Mercury/Jupiter/Venus/Saturn/Rahu/Ketu, reused under that repo's root MIT license (no separate image license found); attribution captured in `frontend/public/planets/ATTRIBUTION.md`. Web assets live in `frontend/public/planets/`, mobile assets in `mobile/assets/images/planets/`.
+2. **Web** — New shared `frontend/components/chart/PlanetGlyph.tsx` (used by both `NorthIndianChart.tsx` and `SouthIndianChart.tsx`) renders an SVG `<image>` sourced from `frontend/lib/planet-icons.ts`'s `PLANET_ICON_SRC` map, with retrograde `(R)`/chara-karaka (`AK`/`AmK`) badges as a corner label. Falls back to the original text abbreviation both when a planet has no map entry (e.g. Ascendant) and via an `onError` handler if the icon fails to load at runtime.
+3. **Mobile** — New `mobile/components/chart/PlanetGlyphNative.tsx` mirrors the web component using `react-native-svg`'s `Image` element, sourced from `mobile/lib/planet-icons.ts`'s `PLANET_ICON_SOURCE` map (static `require()`s, relative paths — Metro doesn't support the `@/` alias or dynamic paths inside `require()`, unlike TypeScript's own path mapping). No `onError` prop exists on this `react-native-svg` version's `Image` element, so the mobile fallback is scoped to missing map entries only (no true broken-image runtime case). Wired into `NorthIndianChartNative.tsx` / `SouthIndianChartNative.tsx`, replacing their inline `<SvgText>` planet rendering.
+
+**Verification:** `cd frontend && npx jest` 620/620 passed (including new fallback tests for missing-icon and `fireEvent.error`-simulated load failure in `NorthIndianChart.test.tsx`/`SouthIndianChart.test.tsx`) and `npx tsc --noEmit` clean; visually confirmed via a throwaway Playwright-driven preview route (all 9 icons + Ascendant text fallback + retrograde/karaka badges rendered correctly, then removed). Mobile: `npx tsc --noEmit` and `npx eslint` clean on all new/changed files (no jest infra on mobile).
+
+---
 
 ### TASK-022 — Fix Thinking mode to actually use `GEMINI_PREMIUM_MODEL`
 
