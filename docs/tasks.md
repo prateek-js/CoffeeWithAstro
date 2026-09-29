@@ -13,7 +13,7 @@
 > - When done, move the item to [Completed](#completed) with the date, commit/suite results, and a resolution note. Never delete entries.
 > - When adding an item, assign the next sequential ID (`TASK-###`). Never reuse an ID. Fill every field — Scope, Acceptance Criteria, and Done-when are mandatory.
 >
-> Last updated: 2026-09-29 (Added TASK-033/034/035 — birth chart real-planet-image redesign, static current-date transit chart, and premium timeline transit chart — scoped from feature research on the open-source `MoonDasha/vedic-planetary-transits` repo; planning only, no implementation yet).
+> Last updated: 2026-09-29 (Added TASK-033/034/035 — birth chart real-planet-image redesign, static current-date transit chart, and premium timeline transit chart — scoped from feature research on the open-source `MoonDasha/vedic-planetary-transits` repo; finalized TASK-035's gating as a dual-gate clone of the `three_d_chart` access model (Premium tier OR one-time purchase); planning only, no implementation yet).
 
 ---
 
@@ -718,44 +718,79 @@ on:** TASK-034 (builds on the static transit chart's data path) ·
 [`MoonDasha/vedic-planetary-transits`](https://github.com/MoonDasha/vedic-planetary-transits)
 (its playback/scrubbing timeline is the direct inspiration).
 
+**Gating decision (finalized 2026-09-29):** Dual-gate exactly like the 3D
+chart — Premium tier grants free access; free-tier users can also buy a
+standalone time-boxed grant. This is a deliberate clone of the
+`three_d_chart` access model, not a tier-only check, so free-tier users keep
+a purchase path instead of a hard upsell wall.
+
 **What to build:**
-Gate a richer, scrubbable timeline view of transits over time behind the
-Premium tier, reusing this repo's existing premium-gating pattern rather
-than inventing a new one — see the `three_d_chart` access-check precedent
-(`backend/app/routers/three_d_chart.py`,
-`frontend/app/api/three-d-chart/access/[id]/route.ts`: 404-before-403
-ownership check, then a proxied access decision based on Premium tier OR an
-active purchase grant).
-1. **Backend** — decide whether this reuses the exact
-   `three_d_chart_access`-style grant table (a new payment "kind") or is
-   gated purely by subscription tier with no separate purchase path (the
-   user's request only mentions "premium member," not a standalone
-   purchase) — needs a decision before implementation, default to
-   tier-only gating unless told otherwise.
-2. **Timeline UI** — date range picker or scrubber (inspired by the
+1. **Backend — data model:** new `transit_timeline_access` table, mirroring
+   `backend/app/models/three_d_chart_access.py` exactly (per-user-per-kundli
+   grant with `expires_at`/`active`, unique on `(userId, kundliId)`), and a
+   new `transit_timeline_config` singleton mirroring
+   `three_d_chart_config.py` (admin-editable `price_in_rupees`/
+   `duration_days`).
+2. **Backend — payment kind:** register a new `transit_timeline` kind in
+   `backend/app/services/payment_service.py`'s `KIND_HANDLERS`
+   (`_transit_timeline_validate_and_price` reading from
+   `TransitTimelineConfig`, `_transit_timeline_apply_effect` calling a new
+   `transit_timeline_service.grant_access()` — port the extend-if-future /
+   reset-if-lapsed clock logic from `three_d_chart_service.grant_access()`
+   verbatim).
+3. **Backend — access check:** new
+   `transit_timeline_service.has_access()`/`get_access_status()`, same "OR"
+   order as `three_d_chart_service`: `subscription_service.get_subscription_tier()
+   == PREMIUM_TIER` first, else fall back to an active
+   `TransitTimelineAccess` row. New router
+   `GET /transit-timeline/access/{kundli_id}` cloned from
+   `backend/app/routers/three_d_chart.py` (404-before-403 ownership check,
+   then proxied `has_access`/`is_premium`/pricing).
+4. **Backend — admin pricing page:** clone
+   `GET/PATCH /admin/three-d-chart-config` +
+   `frontend/app/admin/(panel)/three-d-chart/page.tsx` into an equivalent
+   `transit-timeline-config` admin editor (this pattern is a hardcoded
+   singleton per feature, not a generic abstraction — confirmed no shared
+   pricing-config framework exists yet, so this is new code, not reuse).
+5. **Frontend proxy route:** `frontend/app/api/transit-timeline/access/[id]/route.ts`
+   cloned from `frontend/app/api/three-d-chart/access/[id]/route.ts`.
+6. **Timeline UI** — date range picker or scrubber (inspired by the
    reference repo's play/pause/prev/next/speed controls and calendar
    picker) that recomputes transit positions for the selected date and
-   animates/steps planet movement across the chart. Reuse
-   TASK-034's transit-position data path per date, called repeatedly across
-   the scrubbed range (or fetched as a batch range) rather than building a
+   animates/steps planet movement across the chart. Reuse TASK-034's
+   transit-position data path per date, called repeatedly across the
+   scrubbed range (or fetched as a batch range) rather than building a
    second computation path.
-3. **Gate UI** — non-premium users see an upsell prompt in place of the
-   timeline (reuse the two-tier upsell pattern already shipped for the 3D
-   chart, TASK-031c/TASK-031d, rather than a new bespoke gate component).
-4. **Mobile** — same timeline experience on
+7. **Gate UI** — non-premium, non-purchased users see an upsell prompt
+   with a "buy access" CTA in place of the timeline, reusing the two-tier
+   upsell pattern already shipped for the 3D chart (TASK-031c/TASK-031d)
+   rather than a new bespoke gate component.
+8. **Mobile** — same timeline experience on
    `mobile/app/(tabs)/kundlis/[id]/chart.tsx`; confirm whether
-   `react-native-svg` animation performance is acceptable for
-   day-by-day scrubbing before committing to a specific interaction model
-   (continuous drag vs. discrete step buttons).
+   `react-native-svg` animation performance is acceptable for day-by-day
+   scrubbing before committing to a specific interaction model (continuous
+   drag vs. discrete step buttons); reuse the mobile 3D-chart
+   upsell/license-gate wiring pattern from TASK-031c as the mobile
+   equivalent of item 7.
+
+Astro Credits are explicitly **not** used to fund this purchase — credits
+today only pay for metered AI-question usage (`ai_quota.py`), never a
+feature grant, and inventing that mechanism was ruled out during scoping in
+favor of the existing real-money `payment_service.py` flow.
 
 **Acceptance Criteria:**
-- [ ] Non-premium users see an upsell gate instead of the timeline
-      transit view, consistent with the existing 3D-chart upsell UX.
-- [ ] Premium users can scrub/step through dates and see transit positions
-      update accordingly, on both web and mobile.
-- [ ] Decision recorded (in this entry or a follow-up note) on whether a
-      separate one-time purchase grant is offered alongside subscription
-      access, mirroring or explicitly diverging from the 3D-chart model.
+- [ ] Premium-tier users get free timeline access with no purchase prompt.
+- [ ] Free-tier users see an upsell gate with a purchase CTA; completing a
+      real-money purchase (via the new `transit_timeline` payment kind)
+      grants time-boxed access matching `transit_timeline_config`'s
+      configured duration.
+- [ ] A lapsed purchase grant correctly re-shows the upsell gate; a renewed
+      purchase before expiry extends the existing grant rather than
+      resetting it (same behavior as `three_d_chart_service.grant_access()`).
+- [ ] Admin can configure price/duration via a new admin page, mirroring
+      the existing 3D-chart config editor.
+- [ ] Premium users (or purchasers) can scrub/step through dates and see
+      transit positions update accordingly, on both web and mobile.
 - [ ] `cd frontend && npx jest && npx tsc --noEmit` passes; backend
       `cd backend && .venv/bin/pytest` passes; mobile `npx tsc --noEmit`
       passes.
