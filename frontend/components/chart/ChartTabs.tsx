@@ -233,9 +233,12 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
                               <span className="text-xs text-foreground/60">
                                 {a.aspect} from house {a.fromHouse}
                               </span>
+                              <span className="text-[11px] italic text-foreground/40 mt-0.5">
+                                {a.natureReason}
+                              </span>
                             </div>
                             <span
-                              className={`text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                              className={`shrink-0 text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full border ${
                                 a.nature === "positive"
                                   ? "bg-success/10 text-success border-success/20"
                                   : "bg-danger/10 text-danger border-danger/20"

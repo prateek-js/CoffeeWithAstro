@@ -77,4 +77,15 @@ describe("ChartTabs", () => {
     expect(threeDTab).toHaveAttribute("aria-selected", "true");
     expect(screen.getByTestId("mock-three-d-viewer")).toBeInTheDocument();
   });
+
+  it("shows a human-readable reason for each aspect's benefic/malefic nature in the Bhava Inspector", () => {
+    render(<ChartTabs kundliId="k-1" />);
+
+    // Sun occupies house 1 and casts its 7th aspect onto house 7.
+    fireEvent.click(screen.getByTestId("north-house-7"));
+
+    const aspectRow = screen.getByTestId("drishti-7-Sun-7th");
+    expect(aspectRow).toHaveTextContent("Sun");
+    expect(aspectRow).toHaveTextContent("Natural malefic");
+  });
 });

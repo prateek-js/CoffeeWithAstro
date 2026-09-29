@@ -36,6 +36,8 @@ export interface DrishtiAspect {
   fromHouse: number;
   /** Whether this aspect is classically benefic ("positive") or malefic ("negative"). */
   nature: AspectNature;
+  /** Human-readable rationale for `nature`, e.g. "Waxing Moon (Shukla Paksha)". */
+  natureReason: string;
 }
 
 export type AspectNature = "positive" | "negative";
@@ -69,6 +71,23 @@ export function aspectNature(planetName: string, subjects: readonly DrishtiSubje
     return isMercuryAfflicted(subjects, mercury.house_number) ? "negative" : "positive";
   }
   return "positive";
+}
+
+/** Human-readable rationale behind `aspectNature`'s classification of `planetName`. */
+export function aspectNatureReason(planetName: string, subjects: readonly DrishtiSubject[]): string {
+  if (NATURAL_BENEFICS.has(planetName)) return "Natural benefic";
+  if (NATURAL_MALEFICS.has(planetName)) return "Natural malefic";
+  if (planetName === "Moon") {
+    return isMoonWaxing(subjects) ? "Waxing Moon (Shukla Paksha)" : "Waning Moon (Krishna Paksha)";
+  }
+  if (planetName === "Mercury") {
+    const mercury = subjects.find((p) => p.name === "Mercury");
+    if (!mercury) return "Unafflicted";
+    return isMercuryAfflicted(subjects, mercury.house_number)
+      ? "Conjunct a natural malefic in its own house"
+      : "Unafflicted";
+  }
+  return "Not a classical benefic or malefic";
 }
 
 /** Sign-count offsets (0-based) of the houses each planet aspects. */
@@ -130,6 +149,7 @@ export function planetsAspectingHouse(
           aspect: ordinalAspectLabel(offset),
           fromHouse: planet.house_number,
           nature: aspectNature(planet.name, planets),
+          natureReason: aspectNatureReason(planet.name, planets),
         });
       }
     }

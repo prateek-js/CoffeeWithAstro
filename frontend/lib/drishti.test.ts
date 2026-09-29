@@ -1,5 +1,6 @@
 import {
   aspectNature,
+  aspectNatureReason,
   aspectSourceHouseCounts,
   aspectSourceHouseNatures,
   DRISHTI_ASPECT_OFFSETS,
@@ -124,6 +125,15 @@ describe("planetsAspectingHouse", () => {
       expect.objectContaining({ name: "Saturn", nature: "negative" }),
     ]);
   });
+
+  test("attaches a human-readable reason for the nature of each aspect", () => {
+    const planets: DrishtiSubject[] = [subject("Jupiter", 1), subject("Saturn", 10)];
+    const result = planetsAspectingHouse(planets, 7);
+    expect(result).toEqual([
+      expect.objectContaining({ name: "Jupiter", natureReason: "Natural benefic" }),
+      expect.objectContaining({ name: "Saturn", natureReason: "Natural malefic" }),
+    ]);
+  });
 });
 
 describe("aspectNature", () => {
@@ -165,11 +175,39 @@ describe("aspectNature", () => {
   });
 });
 
+describe("aspectNatureReason", () => {
+  test("natural benefics and malefics report their fixed classification", () => {
+    expect(aspectNatureReason("Jupiter", [])).toBe("Natural benefic");
+    expect(aspectNatureReason("Venus", [])).toBe("Natural benefic");
+    expect(aspectNatureReason("Saturn", [])).toBe("Natural malefic");
+  });
+
+  test("Moon's reason names its paksha", () => {
+    const waxing = [subject("Moon", 1, 100), subject("Sun", 1, 10)];
+    expect(aspectNatureReason("Moon", waxing)).toBe("Waxing Moon (Shukla Paksha)");
+
+    const waning = [subject("Moon", 1, 10), subject("Sun", 1, 100)];
+    expect(aspectNatureReason("Moon", waning)).toBe("Waning Moon (Krishna Paksha)");
+  });
+
+  test("Mercury's reason names the affliction, or lack thereof", () => {
+    const unafflicted = [subject("Mercury", 5), subject("Jupiter", 5)];
+    expect(aspectNatureReason("Mercury", unafflicted)).toBe("Unafflicted");
+
+    const afflicted = [subject("Mercury", 5), subject("Mars", 5)];
+    expect(aspectNatureReason("Mercury", afflicted)).toBe("Conjunct a natural malefic in its own house");
+  });
+
+  test("unknown/outer bodies get a generic reason", () => {
+    expect(aspectNatureReason("Uranus", [])).toBe("Not a classical benefic or malefic");
+  });
+});
+
 describe("aspectSourceHouseNatures", () => {
   test("groups aspects by source house", () => {
     const aspects: DrishtiAspect[] = [
-      { name: "Jupiter", aspect: "5th aspect", fromHouse: 3, nature: "positive" },
-      { name: "Saturn", aspect: "10th aspect", fromHouse: 9, nature: "negative" },
+      { name: "Jupiter", aspect: "5th aspect", fromHouse: 3, nature: "positive", natureReason: "Natural benefic" },
+      { name: "Saturn", aspect: "10th aspect", fromHouse: 9, nature: "negative", natureReason: "Natural malefic" },
     ];
     const result = aspectSourceHouseNatures(aspects);
     expect(result.get(3)).toBe("positive");
@@ -178,8 +216,8 @@ describe("aspectSourceHouseNatures", () => {
 
   test("negative wins when a house casts both a positive and negative aspect", () => {
     const aspects: DrishtiAspect[] = [
-      { name: "Jupiter", aspect: "5th aspect", fromHouse: 3, nature: "positive" },
-      { name: "Mars", aspect: "4th aspect", fromHouse: 3, nature: "negative" },
+      { name: "Jupiter", aspect: "5th aspect", fromHouse: 3, nature: "positive", natureReason: "Natural benefic" },
+      { name: "Mars", aspect: "4th aspect", fromHouse: 3, nature: "negative", natureReason: "Natural malefic" },
     ];
     expect(aspectSourceHouseNatures(aspects).get(3)).toBe("negative");
   });
@@ -188,15 +226,15 @@ describe("aspectSourceHouseNatures", () => {
 describe("aspectSourceHouseCounts", () => {
   test("counts one distinct planet per source house", () => {
     const aspects: DrishtiAspect[] = [
-      { name: "Sun", aspect: "7th aspect", fromHouse: 1, nature: "negative" },
+      { name: "Sun", aspect: "7th aspect", fromHouse: 1, nature: "negative", natureReason: "Natural malefic" },
     ];
     expect(aspectSourceHouseCounts(aspects).get(1)).toBe(1);
   });
 
   test("counts multiple planets aspecting from the same house", () => {
     const aspects: DrishtiAspect[] = [
-      { name: "Mars", aspect: "4th aspect", fromHouse: 3, nature: "negative" },
-      { name: "Jupiter", aspect: "5th aspect", fromHouse: 3, nature: "positive" },
+      { name: "Mars", aspect: "4th aspect", fromHouse: 3, nature: "negative", natureReason: "Natural malefic" },
+      { name: "Jupiter", aspect: "5th aspect", fromHouse: 3, nature: "positive", natureReason: "Natural benefic" },
     ];
     expect(aspectSourceHouseCounts(aspects).get(3)).toBe(2);
   });
