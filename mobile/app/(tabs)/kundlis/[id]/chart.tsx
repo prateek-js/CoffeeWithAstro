@@ -18,7 +18,7 @@ import {
   type ThreeDChartAccessData,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { aspectSourceHouseNatures, planetsAspectingHouse } from "@/lib/drishti";
+import { aspectSourceHouseCounts, aspectSourceHouseNatures, planetsAspectingHouse } from "@/lib/drishti";
 import { useTheme } from "@/lib/theme";
 import { DashaListNative } from "@/components/chart/DashaListNative";
 import { GrahaInspectorSheetNative } from "@/components/chart/GrahaInspectorSheetNative";
@@ -127,6 +127,7 @@ export default function ChartScreen() {
         )
       : [];
   const aspectedHouses = aspectSourceHouseNatures(houseAspects);
+  const aspectCounts = aspectSourceHouseCounts(houseAspects);
 
   const [access, setAccess] = useState<ThreeDChartAccessData | null>(null);
   const [accessLoading, setAccessLoading] = useState(true);
@@ -265,6 +266,7 @@ export default function ChartScreen() {
                     onSelectHouse={setSelectedHouse}
                     selectedHouse={selectedHouse}
                     aspectedHouses={aspectedHouses}
+                    aspectCounts={aspectCounts}
                   />
                 ) : (
                   <SouthIndianChartNative
@@ -272,6 +274,7 @@ export default function ChartScreen() {
                     onSelectHouse={setSelectedHouse}
                     selectedHouse={selectedHouse}
                     aspectedHouses={aspectedHouses}
+                    aspectCounts={aspectCounts}
                   />
                 )}
               </View>
@@ -389,13 +392,18 @@ export default function ChartScreen() {
                             ]}
                             testID={`drishti-${selectedHouse}-${a.name}`}
                           >
-                            <Text style={[styles.occupantName, { color: c.foreground }]}>
-                              {a.name}
-                              <Text style={{ opacity: 0.6, fontWeight: "400" }}>
-                                {"  "}
-                                {a.aspect} from house {a.fromHouse}
+                            <View style={{ flex: 1 }}>
+                              <Text style={[styles.occupantName, { color: c.foreground }]}>
+                                {a.name}
+                                <Text style={{ opacity: 0.6, fontWeight: "400" }}>
+                                  {"  "}
+                                  {a.aspect} from house {a.fromHouse}
+                                </Text>
                               </Text>
-                            </Text>
+                              <Text style={[styles.aspectReason, { color: c.foreground }]}>
+                                {a.natureReason}
+                              </Text>
+                            </View>
                             <View style={[styles.dignityBadge, { borderColor: natureColor }]}>
                               <Text style={[styles.dignityText, { color: natureColor }]}>
                                 {a.nature === "positive" ? "benefic" : "malefic"}
@@ -629,6 +637,7 @@ const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
       padding: 8,
     },
     occupantName: { fontSize: 13, fontWeight: "600" },
+    aspectReason: { fontSize: 11, fontStyle: "italic", opacity: 0.5, marginTop: 2 },
     badgeRow: { flexDirection: "row", gap: 6 },
     dignityBadge: {
       borderRadius: 4,

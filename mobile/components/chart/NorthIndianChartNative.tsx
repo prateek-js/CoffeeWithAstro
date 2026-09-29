@@ -1,6 +1,7 @@
 import { Fragment } from "react";
-import Svg, { Line, Polygon, Rect, Text as SvgText, TSpan } from "react-native-svg";
+import Svg, { Circle, G, Line, Polygon, Rect, Text as SvgText, TSpan } from "react-native-svg";
 
+import { computeAspectArrow } from "@/lib/chart-arrows";
 import { planetAbbreviation, type ChartPlanet } from "@/types/chart";
 import { useTheme } from "@/lib/theme";
 import type { AspectNature } from "@/lib/drishti";
@@ -57,6 +58,8 @@ export interface NorthIndianChartNativeProps {
   selectedHouse?: number | null;
   /** Houses that cast a drishti aspect onto `selectedHouse`, keyed by house number, with the aspect's benefic/malefic nature. */
   aspectedHouses?: Map<number, AspectNature>;
+  /** Number of distinct planets casting from each source house in `aspectedHouses`, for the arrow's "×N" badge. */
+  aspectCounts?: Map<number, number>;
 }
 
 // Tap-hotspot geometry per house — mirrors the web version's `renderHotspot`
@@ -101,11 +104,67 @@ function renderAspectGlow(houseNumber: number, color: string) {
   return <Polygon points={points} fill={color} opacity={0.3} pointerEvents="none" />;
 }
 
+function houseCenter(houseNumber: number): { x: number; y: number } {
+  const position = HOUSE_POSITIONS.find((house) => house.number === houseNumber);
+  return position ? { x: position.labelX, y: position.labelY } : { x: 150, y: 150 };
+}
+
+/** Arrow from an aspecting house's center to the selected house's center, with an "×N" badge when several planets cast from the same source house. */
+function renderAspectArrow(
+  fromHouse: number,
+  selectedHouse: number,
+  color: string,
+  count: number,
+  badgeBackground: string,
+) {
+  const source = houseCenter(fromHouse);
+  const target = houseCenter(selectedHouse);
+  const arrow = computeAspectArrow(source.x, source.y, target.x, target.y);
+
+  return (
+    <G key={fromHouse} testID={`north-aspect-arrow-${fromHouse}-${selectedHouse}`}>
+      <Line
+        x1={arrow.x1}
+        y1={arrow.y1}
+        x2={arrow.x2}
+        y2={arrow.y2}
+        stroke={color}
+        strokeWidth={1.5}
+        strokeOpacity={0.85}
+      />
+      <Polygon points={arrow.arrowheadPoints} fill={color} fillOpacity={0.85} />
+      {count > 1 && (
+        <>
+          <Circle
+            cx={arrow.badgeX}
+            cy={arrow.badgeY}
+            r={7}
+            fill={badgeBackground}
+            stroke={color}
+            strokeWidth={0.75}
+          />
+          <SvgText
+            x={arrow.badgeX}
+            y={arrow.badgeY + 2.5}
+            textAnchor="middle"
+            fill={color}
+            fontSize={7}
+            fontWeight="bold"
+          >
+            ×{count}
+          </SvgText>
+        </>
+      )}
+    </G>
+  );
+}
+
 export function NorthIndianChartNative({
   planets,
   onSelectHouse,
   selectedHouse,
   aspectedHouses,
+  aspectCounts,
 }: NorthIndianChartNativeProps) {
   const { theme } = useTheme();
   const c = theme.colors;
@@ -178,6 +237,20 @@ export function NorthIndianChartNative({
           </Fragment>
         );
       })}
+
+      {selectedHouse !== null && selectedHouse !== undefined && aspectedHouses && aspectedHouses.size > 0 && (
+        <G pointerEvents="none">
+          {Array.from(aspectedHouses.entries()).map(([fromHouse, nature]) =>
+            renderAspectArrow(
+              fromHouse,
+              selectedHouse,
+              nature === "positive" ? c.success : c.danger,
+              aspectCounts?.get(fromHouse) ?? 1,
+              c.surface,
+            ),
+          )}
+        </G>
+      )}
     </Svg>
   );
 }

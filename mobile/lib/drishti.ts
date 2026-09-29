@@ -25,6 +25,8 @@ export interface DrishtiAspect {
   fromHouse: number;
   /** Whether this aspect is classically benefic ("positive") or malefic ("negative"). */
   nature: AspectNature;
+  /** Human-readable rationale for `nature`, e.g. "Waxing Moon (Shukla Paksha)". */
+  natureReason: string;
 }
 
 export type AspectNature = "positive" | "negative";
@@ -58,6 +60,23 @@ export function aspectNature(planetName: string, subjects: readonly DrishtiSubje
     return isMercuryAfflicted(subjects, mercury.house_number) ? "negative" : "positive";
   }
   return "positive";
+}
+
+/** Human-readable rationale behind `aspectNature`'s classification of `planetName`. */
+export function aspectNatureReason(planetName: string, subjects: readonly DrishtiSubject[]): string {
+  if (NATURAL_BENEFICS.has(planetName)) return "Natural benefic";
+  if (NATURAL_MALEFICS.has(planetName)) return "Natural malefic";
+  if (planetName === "Moon") {
+    return isMoonWaxing(subjects) ? "Waxing Moon (Shukla Paksha)" : "Waning Moon (Krishna Paksha)";
+  }
+  if (planetName === "Mercury") {
+    const mercury = subjects.find((p) => p.name === "Mercury");
+    if (!mercury) return "Unafflicted";
+    return isMercuryAfflicted(subjects, mercury.house_number)
+      ? "Conjunct a natural malefic in its own house"
+      : "Unafflicted";
+  }
+  return "Not a classical benefic or malefic";
 }
 
 export const DRISHTI_ASPECT_OFFSETS: Readonly<Record<string, readonly number[]>> = {
@@ -116,6 +135,7 @@ export function planetsAspectingHouse(
           aspect: ordinalAspectLabel(offset),
           fromHouse: planet.house_number,
           nature: aspectNature(planet.name, planets),
+          natureReason: aspectNatureReason(planet.name, planets),
         });
       }
     }
@@ -138,4 +158,20 @@ export function aspectSourceHouseNatures(
     if (existing !== "negative") natures.set(aspect.fromHouse, aspect.nature);
   }
   return natures;
+}
+
+/**
+ * Number of distinct planets casting a drishti aspect from each source
+ * house — used to badge a single aspect arrow/glow with "×N" when several
+ * occupants of the same house all aspect the target, instead of drawing one
+ * arrow per planet.
+ */
+export function aspectSourceHouseCounts(
+  aspects: readonly DrishtiAspect[],
+): Map<number, number> {
+  const counts = new Map<number, number>();
+  for (const aspect of aspects) {
+    counts.set(aspect.fromHouse, (counts.get(aspect.fromHouse) ?? 0) + 1);
+  }
+  return counts;
 }
