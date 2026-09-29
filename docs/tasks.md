@@ -13,7 +13,7 @@
 > - When done, move the item to [Completed](#completed) with the date, commit/suite results, and a resolution note. Never delete entries.
 > - When adding an item, assign the next sequential ID (`TASK-###`). Never reuse an ID. Fill every field — Scope, Acceptance Criteria, and Done-when are mandatory.
 >
-> Last updated: 2026-09-21 (Consolidated all repository task files into `docs/tasks.md`; completed TASK-020 Pricing & Credits Overhaul, added TASK-019 Mobile 3D Astrolabe Bridge, and added TASK-021 Moon Cycle Tracker).
+> Last updated: 2026-09-29 (Added TASK-033/034/035 — birth chart real-planet-image redesign, static current-date transit chart, and premium timeline transit chart — scoped from feature research on the open-source `MoonDasha/vedic-planetary-transits` repo; planning only, no implementation yet).
 
 ---
 
@@ -601,6 +601,168 @@ already shipped in TASK-031d is sufficient signal on its own.
 **Acceptance Criteria:** none yet — blocked on the infra decision above.
 
 **Done when:** not applicable until re-scoped.
+
+---
+
+### TASK-033 — Birth chart visual redesign: real planet images
+
+**Added:** 2026-09-29 · **Priority:** medium · **Scope:** frontend (`frontend/components/chart/`) + mobile (`mobile/components/chart/`) · **Source:** feature research on [`MoonDasha/vedic-planetary-transits`](https://github.com/MoonDasha/vedic-planetary-transits) (open-source, MIT-licensed sidereal transit calculator/animator).
+
+**What to build:**
+Replace the current text-abbreviation planet rendering (`Su`, `Ma`, `Ju`, ...
+via `planetAbbreviation()`) in `NorthIndianChart.tsx` / `SouthIndianChart.tsx`
+(web) and their `*Native.tsx` counterparts (mobile) with real planet
+icon/image assets, styled after the referenced repo's approach:
+1. Source or commission a set of transparent PNG/SVG icons for the 9
+   traditional grahas (Sun, Moon, Mars, Mercury, Jupiter, Venus, Saturn,
+   Rahu, Ketu) — confirm licensing is compatible with this project before
+   reusing anything from the reference repo's `icons/` directory directly.
+2. Web: render icons in `<image>` elements inside the existing chart SVGs
+   (`frontend/components/chart/NorthIndianChart.tsx`,
+   `SouthIndianChart.tsx`), sized/positioned per house cell alongside the
+   existing retrograde `(R)` marker and `chara_karaka` (AK/AmK) badge —
+   those must remain, layered on/near the icon rather than removed.
+3. Mobile: same treatment in `NorthIndianChartNative.tsx` /
+   `SouthIndianChartNative.tsx` using `react-native-svg`'s `Image` element
+   (verbatim-port pattern already established for this component pair —
+   keep both platforms visually consistent).
+4. Graceful fallback: if an icon asset fails to load (or for any
+   not-yet-covered body, e.g. Uranus/Neptune/Pluto if ever added), fall back
+   to the current text abbreviation rather than rendering a broken image —
+   mirrors the reference repo's own fallback behavior.
+5. Icons must render correctly across all four theme tokens (`cosmic-dark`,
+   `roasted-mocha`, `paper-blueprint`, `starlight-light`) — decide whether a
+   single icon set works on all backgrounds or a per-theme/tinted variant is
+   needed; do not hardcode colors per the design-system rule in this file's
+   project facts.
+
+**Acceptance Criteria:**
+- [ ] All 9 traditional graha icons render in both North and South Indian
+      chart styles on web.
+- [ ] Same icons render in both chart styles on mobile via
+      `react-native-svg`.
+- [ ] Retrograde marker and Atmakaraka/Amatyakaraka badges still render
+      correctly alongside the new icons.
+- [ ] Broken/missing icon asset falls back to the existing text abbreviation
+      instead of a broken-image glyph.
+- [ ] Icons are legible against all four theme backgrounds.
+- [ ] `cd frontend && npx jest && npx tsc --noEmit` passes; mobile
+      `npx tsc --noEmit` passes (no jest infra on mobile).
+
+**Done when:** A user viewing either chart style, on web or mobile, in any
+theme, sees real planet icons instead of two-letter abbreviations, with all
+existing badges/markers still visible.
+
+---
+
+### TASK-034 — Static current-date transit chart
+
+**Added:** 2026-09-29 · **Priority:** medium · **Scope:** frontend
+(`frontend/components/chart/`, `frontend/app/`) + mobile
+(`mobile/app/(tabs)/kundlis/[id]/`) + backend (`backend/app/`) · **Depends
+on:** TASK-033 (shares the same planet-icon rendering) · **Source:** feature
+research on
+[`MoonDasha/vedic-planetary-transits`](https://github.com/MoonDasha/vedic-planetary-transits).
+
+**What to build:**
+Add a transit-chart view showing today's real-time planetary positions
+overlaid on/relative to an individual's own natal chart — a static (single
+date, non-animated) counterpart to the reference repo's animated wheel.
+1. **Backend/data** — `RawChartData.transit_planets` already exists
+   (`frontend/types/chart.ts`, `backend/app/schemas/chart.py`
+   `ChartResponse.transit_planets`) and is populated when a `transit_date`
+   is passed. Investigate whether the existing chart-fetch endpoint can be
+   called with `transit_date = today` as-is, or whether a
+   dedicated "current transit" endpoint/query param is cleaner; reuse the
+   existing Swiss-Ephemeris (kerykeion) computation path rather than adding
+   a second ephemeris integration.
+2. **Web UI** — new tab/section alongside the existing natal chart tabs
+   (`frontend/components/chart/ChartTabs.tsx`) showing transit planets on
+   the same North/South Indian layout, visually distinguished from natal
+   placements (e.g. outer ring vs. inner ring, or a distinct marker style —
+   look at how TASK-005's "Transit category filter tabs" already surfaces
+   transit data for prior art before inventing new UI language).
+3. **Mobile UI** — same view added to
+   `mobile/app/(tabs)/kundlis/[id]/chart.tsx`, following the existing
+   verbatim-port convention for chart components.
+4. Chart auto-refreshes to "today" on each load — no date picker in this
+   task (the timeline/date-scrubbing UI is explicitly deferred to TASK-035
+   as a premium feature).
+
+**Acceptance Criteria:**
+- [ ] Backend returns today's transit planet positions correctly relative
+      to a saved kundli's natal data, reusing the existing
+      `transit_planets` schema field.
+- [ ] Web: transit positions render distinguishably from natal positions on
+      the same chart, for both North and South Indian styles.
+- [ ] Mobile: same transit view available on the kundli detail screen.
+- [ ] Feature is available to all users (not premium-gated) per the user's
+      request — only the timeline view in TASK-035 is premium-gated.
+- [ ] `cd frontend && npx jest && npx tsc --noEmit` passes; backend
+      `cd backend && .venv/bin/pytest` passes; mobile `npx tsc --noEmit`
+      passes.
+
+**Done when:** Opening any kundli's chart shows, alongside the natal chart,
+a clearly-labeled "Transit" view reflecting the current date's real
+planetary positions against that individual's natal houses.
+
+---
+
+### TASK-035 — Premium timeline-based transit chart
+
+**Added:** 2026-09-29 · **Priority:** medium · **Scope:** frontend
+(`frontend/components/chart/`, `frontend/app/api/`) + mobile
+(`mobile/app/(tabs)/kundlis/[id]/`) + backend (`backend/app/`) · **Depends
+on:** TASK-034 (builds on the static transit chart's data path) ·
+**Source:** feature research on
+[`MoonDasha/vedic-planetary-transits`](https://github.com/MoonDasha/vedic-planetary-transits)
+(its playback/scrubbing timeline is the direct inspiration).
+
+**What to build:**
+Gate a richer, scrubbable timeline view of transits over time behind the
+Premium tier, reusing this repo's existing premium-gating pattern rather
+than inventing a new one — see the `three_d_chart` access-check precedent
+(`backend/app/routers/three_d_chart.py`,
+`frontend/app/api/three-d-chart/access/[id]/route.ts`: 404-before-403
+ownership check, then a proxied access decision based on Premium tier OR an
+active purchase grant).
+1. **Backend** — decide whether this reuses the exact
+   `three_d_chart_access`-style grant table (a new payment "kind") or is
+   gated purely by subscription tier with no separate purchase path (the
+   user's request only mentions "premium member," not a standalone
+   purchase) — needs a decision before implementation, default to
+   tier-only gating unless told otherwise.
+2. **Timeline UI** — date range picker or scrubber (inspired by the
+   reference repo's play/pause/prev/next/speed controls and calendar
+   picker) that recomputes transit positions for the selected date and
+   animates/steps planet movement across the chart. Reuse
+   TASK-034's transit-position data path per date, called repeatedly across
+   the scrubbed range (or fetched as a batch range) rather than building a
+   second computation path.
+3. **Gate UI** — non-premium users see an upsell prompt in place of the
+   timeline (reuse the two-tier upsell pattern already shipped for the 3D
+   chart, TASK-031c/TASK-031d, rather than a new bespoke gate component).
+4. **Mobile** — same timeline experience on
+   `mobile/app/(tabs)/kundlis/[id]/chart.tsx`; confirm whether
+   `react-native-svg` animation performance is acceptable for
+   day-by-day scrubbing before committing to a specific interaction model
+   (continuous drag vs. discrete step buttons).
+
+**Acceptance Criteria:**
+- [ ] Non-premium users see an upsell gate instead of the timeline
+      transit view, consistent with the existing 3D-chart upsell UX.
+- [ ] Premium users can scrub/step through dates and see transit positions
+      update accordingly, on both web and mobile.
+- [ ] Decision recorded (in this entry or a follow-up note) on whether a
+      separate one-time purchase grant is offered alongside subscription
+      access, mirroring or explicitly diverging from the 3D-chart model.
+- [ ] `cd frontend && npx jest && npx tsc --noEmit` passes; backend
+      `cd backend && .venv/bin/pytest` passes; mobile `npx tsc --noEmit`
+      passes.
+
+**Done when:** A Premium-tier user can open the timeline transit view on a
+kundli, scrub across a date range, and see planetary positions animate
+across the chart; a non-premium user sees an upsell gate instead.
 
 ---
 
