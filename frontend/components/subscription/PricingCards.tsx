@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 
+import { Tabs } from "@/components/ui/Tabs";
 import type { CreditPack, SubscriptionPlan } from "@/types/subscription";
 
 const CADENCE_LABELS: Record<SubscriptionPlan["cadence"], string> = {
@@ -199,30 +200,14 @@ export function PricingCards({
       {/* Tab Switcher & Discount Code Bar */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
         {showCreditPacks && (
-          <div className="inline-flex rounded-xl border border-border bg-surface/80 p-1 backdrop-blur-md">
-            <button
-              type="button"
-              onClick={() => setActiveTab("plans")}
-              className={`rounded-lg px-4 py-2 text-sm font-medium transition-all ${
-                activeTab === "plans"
-                  ? "bg-primary text-white shadow-sm"
-                  : "text-foreground/70 hover:text-foreground"
-              }`}
-            >
-              ⭐ All-Access Plans
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("credits")}
-              className={`rounded-lg px-4 py-2 text-sm font-medium transition-all ${
-                activeTab === "credits"
-                  ? "bg-primary text-white shadow-sm"
-                  : "text-foreground/70 hover:text-foreground"
-              }`}
-            >
-              🪙 Extra Astro Credits
-            </button>
-          </div>
+          <Tabs
+            items={[
+              { id: "plans", label: "⭐ All-Access Plans" },
+              { id: "credits", label: "🪙 Extra Astro Credits" },
+            ]}
+            active={activeTab}
+            onChange={setActiveTab}
+          />
         )}
 
         {/* Promo / Discount Code */}

@@ -1,8 +1,24 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { TokenPurchaseModal } from "@/components/subscription/TokenPurchaseModal";
+
+/**
+ * Header plan/credits widget — collapsed into a single chip (e.g. "⭐
+ * Premium · 42 credits ▾") that expands into a dropdown with the full
+ * detail (plan, credit balance, buy-credits/upgrade actions) on click.
+ * Previously this rendered three separate pills (tier badge, credits
+ * button, upgrade CTA) side by side; consolidating them here removes that
+ * repeated header real estate.
+ *
+ * The open/close mechanics (click-outside via pointerdown, Escape-to-close,
+ * focus return to the trigger) mirror `NotificationCenter`'s bell dropdown
+ * so the two header widgets behave identically.
+ */
 
 interface SubscriptionData {
   tier: "FREE" | "PREMIUM";
@@ -13,8 +29,11 @@ interface SubscriptionData {
 
 export function UserSubscriptionStatus() {
   const [subscription, setSubscription] = useState<SubscriptionData | null>(null);
-  const [isModalOpen, setIsModalOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [isOpen, setIsOpen] = useState(false);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   async function load() {
     try {
@@ -34,71 +53,113 @@ export function UserSubscriptionStatus() {
     load();
   }, []);
 
+  useEffect(() => {
+    if (!isOpen) return;
+
+    function handlePointerDown(event: PointerEvent) {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+        triggerRef.current?.focus();
+      }
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen]);
+
   if (isLoading || !subscription) {
     return null;
   }
 
   const isPremium = subscription.tier === "PREMIUM";
+  const hasCredits = subscription.tokenBalance > 0;
 
   return (
-    <div className="flex items-center gap-2.5">
-      {/* Tier Badge */}
-      <Link
-        href="/dashboard/upgrade"
-        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold transition-all hover:brightness-110 ${
-          isPremium
-            ? "border border-amber-500/40 bg-gradient-to-r from-amber-500/20 to-primary/20 text-amber-500 dark:text-amber-400 shadow-xs"
-            : "border border-border bg-surface text-foreground/70 hover:border-primary/50"
-        }`}
-        title={isPremium ? "Premium Account Active" : "Free Plan - Click to Upgrade"}
+    <div className="relative" ref={containerRef}>
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-haspopup="true"
+        aria-expanded={isOpen}
+        aria-label="Plan and credits"
+        onClick={() => setIsOpen((wasOpen) => !wasOpen)}
+        className="lofi-target inline-flex items-center gap-1.5 rounded-full border border-border bg-surface/80 px-3 py-1 text-xs font-semibold text-foreground transition-all hover:border-primary/50 hover:bg-surface-muted"
       >
-        <span>{isPremium ? "⭐ PREMIUM" : "FREE"}</span>
-      </Link>
+        <span className={isPremium ? "text-amber-500 dark:text-amber-400" : "text-foreground/80"}>
+          {isPremium ? "⭐ Premium" : "Free"}
+        </span>
+        <span className="text-foreground/30">·</span>
+        <span className={hasCredits ? "text-foreground" : "text-primary"}>
+          {hasCredits
+            ? `${subscription.tokenBalance.toLocaleString("en-IN")} credits`
+            : "Buy credits"}
+        </span>
+        <span
+          aria-hidden="true"
+          className={`text-foreground/50 transition-transform ${isOpen ? "rotate-180" : ""}`}
+        >
+          ▾
+        </span>
+      </button>
 
-      {/* Single Credits trigger -> Opens Buy Tokens Modal. Shows the
-          balance when the user has credits, or a "Buy Credits" prompt
-          when depleted — either way there is only one place to click. */}
-      {subscription.tokenBalance > 0 ? (
-        <button
-          type="button"
-          onClick={() => setIsModalOpen(true)}
-          className="group inline-flex items-center gap-1.5 rounded-full border border-border bg-surface/80 px-2.5 py-0.5 text-xs font-medium text-foreground transition-all hover:border-accent hover:bg-surface-muted"
-          title="Your Astro Credit Balance — click to recharge"
+      {isOpen && (
+        <div
+          role="region"
+          aria-label="Plan and credits detail"
+          className="absolute right-0 top-full z-50 mt-2 w-64 shadow-2xl"
         >
-          <span className="text-accent group-hover:scale-110 transition-transform">
-            🪙
-          </span>
-          <span className="font-semibold text-foreground">
-            {subscription.tokenBalance.toLocaleString("en-IN")}
-          </span>
-          <span className="hidden sm:inline text-foreground/60 text-[11px]">
-            Credits
-          </span>
-        </button>
-      ) : (
-        <button
-          type="button"
-          onClick={() => setIsModalOpen(true)}
-          className="inline-flex items-center gap-1 rounded-xl border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary transition-all hover:bg-primary/20"
-          title="You're out of credits — click to buy more"
-        >
-          <span>🪙</span>
-          <span>Buy Credits</span>
-        </button>
+          <div className="lofi-target flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 shadow-lg">
+            <div className="flex items-center justify-between gap-2">
+              <Badge variant={isPremium ? "warning" : "neutral"}>
+                {isPremium ? "⭐ Premium" : "Free plan"}
+              </Badge>
+              {!isPremium && (
+                <span className="text-[11px] text-foreground/60">
+                  {subscription.freeQuestionsUsed}/{subscription.freeQuestionsLimit} free Qs used
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between rounded-lg border border-border bg-surface-muted px-3 py-2">
+              <span className="text-xs text-foreground/70">Astro credits</span>
+              <span className="text-sm font-semibold text-foreground">
+                🪙 {subscription.tokenBalance.toLocaleString("en-IN")}
+              </span>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setIsOpen(false);
+                  setIsModalOpen(true);
+                }}
+              >
+                Buy credits
+              </Button>
+              <Link
+                href="/dashboard/upgrade"
+                onClick={() => setIsOpen(false)}
+                className="inline-flex items-center justify-center gap-1 rounded-lg bg-gradient-to-r from-primary to-accent px-3 py-1.5 text-xs font-semibold text-white shadow-sm shadow-primary/20 transition-all hover:brightness-110"
+              >
+                ✨ {isPremium ? "Manage plan" : "Upgrade"}
+              </Link>
+            </div>
+          </div>
+        </div>
       )}
 
-      {/* Upgrade CTA for free tier — separate destination, not the credits modal */}
-      {!isPremium && (
-        <Link
-          href="/dashboard/upgrade"
-          className="hidden sm:inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-primary to-accent px-3 py-1.5 text-xs font-semibold text-white shadow-sm shadow-primary/20 transition-all hover:brightness-110 hover:-translate-y-0.5"
-        >
-          <span>✨</span>
-          <span>Upgrade</span>
-        </Link>
-      )}
-
-      {/* Credit Top-up Modal */}
       <TokenPurchaseModal
         isOpen={isModalOpen}
         onClose={() => {

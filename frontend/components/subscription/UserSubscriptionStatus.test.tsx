@@ -19,7 +19,7 @@ describe("UserSubscriptionStatus", () => {
     global.fetch = mockedFetch as unknown as typeof fetch;
   });
 
-  it("renders FREE tier badge, token balance, and Upgrade button for free user", async () => {
+  it("renders a single collapsed chip with the free tier and credit balance", async () => {
     mockedFetch.mockResolvedValueOnce({
       ok: true,
       json: async () => ({
@@ -32,12 +32,12 @@ describe("UserSubscriptionStatus", () => {
 
     render(<UserSubscriptionStatus />);
 
-    expect(await screen.findByText("FREE")).toBeInTheDocument();
-    expect(screen.getByText("42")).toBeInTheDocument();
-    expect(screen.getByText("Upgrade")).toBeInTheDocument();
+    const trigger = await screen.findByRole("button", { name: "Plan and credits" });
+    expect(trigger).toHaveTextContent("Free");
+    expect(trigger).toHaveTextContent("42 credits");
   });
 
-  it("renders PREMIUM badge and + Credits button for premium user", async () => {
+  it("renders the premium tier on the collapsed chip", async () => {
     mockedFetch.mockResolvedValueOnce({
       ok: true,
       json: async () => ({
@@ -50,12 +50,56 @@ describe("UserSubscriptionStatus", () => {
 
     render(<UserSubscriptionStatus />);
 
-    expect(await screen.findByText("⭐ PREMIUM")).toBeInTheDocument();
-    expect(screen.getByText("500")).toBeInTheDocument();
-    expect(screen.getByText("+ Credits")).toBeInTheDocument();
+    const trigger = await screen.findByRole("button", { name: "Plan and credits" });
+    expect(trigger).toHaveTextContent("⭐ Premium");
+    expect(trigger).toHaveTextContent("500 credits");
   });
 
-  it("opens TokenPurchaseModal when clicking on the credit balance", async () => {
+  it("shows a Buy credits prompt on the chip when the balance is depleted", async () => {
+    mockedFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        tier: "FREE",
+        tokenBalance: 0,
+        freeQuestionsUsed: 10,
+        freeQuestionsLimit: 10,
+      }),
+    });
+
+    render(<UserSubscriptionStatus />);
+
+    const trigger = await screen.findByRole("button", { name: "Plan and credits" });
+    expect(trigger).toHaveTextContent("Buy credits");
+  });
+
+  it("expands a dropdown with plan detail, credit balance, and actions on click", async () => {
+    mockedFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        tier: "FREE",
+        tokenBalance: 42,
+        freeQuestionsUsed: 2,
+        freeQuestionsLimit: 10,
+      }),
+    });
+
+    render(<UserSubscriptionStatus />);
+
+    const trigger = await screen.findByRole("button", { name: "Plan and credits" });
+    fireEvent.click(trigger);
+
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    const panel = screen.getByRole("region", { name: "Plan and credits detail" });
+    expect(panel).toHaveTextContent("Free plan");
+    expect(panel).toHaveTextContent("2/10 free Qs used");
+    expect(panel).toHaveTextContent("42");
+    expect(screen.getByRole("link", { name: /Upgrade/ })).toHaveAttribute(
+      "href",
+      "/dashboard/upgrade",
+    );
+  });
+
+  it("opens TokenPurchaseModal when clicking Buy credits inside the dropdown", async () => {
     mockedFetch
       .mockResolvedValueOnce({
         ok: true,
@@ -73,12 +117,36 @@ describe("UserSubscriptionStatus", () => {
 
     render(<UserSubscriptionStatus />);
 
-    const creditsButton = await screen.findByTitle(
-      "Your Astro Credit Balance — click to recharge",
-    );
-    fireEvent.click(creditsButton);
+    const trigger = await screen.findByRole("button", { name: "Plan and credits" });
+    fireEvent.click(trigger);
+
+    fireEvent.click(screen.getByRole("button", { name: "Buy credits" }));
 
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
     expect(screen.getByText("Buy tokens")).toBeInTheDocument();
+  });
+
+  it("closes the dropdown on outside click", async () => {
+    mockedFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        tier: "FREE",
+        tokenBalance: 42,
+        freeQuestionsUsed: 2,
+        freeQuestionsLimit: 10,
+      }),
+    });
+
+    render(<UserSubscriptionStatus />);
+
+    const trigger = await screen.findByRole("button", { name: "Plan and credits" });
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+
+    fireEvent.pointerDown(document.body);
+
+    await waitFor(() => {
+      expect(trigger).toHaveAttribute("aria-expanded", "false");
+    });
   });
 });

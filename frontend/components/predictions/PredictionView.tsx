@@ -5,7 +5,7 @@ import { useState } from "react";
 import { PredictionOutput } from "@/components/predictions/PredictionOutput";
 import { TokenPurchaseModal } from "@/components/subscription/TokenPurchaseModal";
 import { usePrediction } from "@/hooks/usePrediction";
-import { buttonVariants } from "@/components/ui/Button";
+import { Tabs } from "@/components/ui/Tabs";
 
 /**
  * Client-side orchestrator for the Prediction Engine page (plan.md Task 33):
@@ -52,23 +52,16 @@ export function PredictionView({ kundliId }: PredictionViewProps) {
           <label className="text-sm font-medium mb-1">
             Category
           </label>
-          <div className="flex flex-wrap gap-2 mb-2" role="tablist">
-            {PREDICTION_CATEGORIES.map((option) => (
-              <button
-                key={option}
-                type="button"
-                role="tab"
-                aria-selected={category === option}
-                onClick={() => setCategory(option)}
-                className={buttonVariants({
-                  variant: category === option ? "primary" : "outline",
-                  size: "sm",
-                })}
-              >
-                {option.charAt(0).toUpperCase() + option.slice(1)}
-              </button>
-            ))}
-          </div>
+          <Tabs
+            items={PREDICTION_CATEGORIES.map((option) => ({
+              id: option,
+              label: option.charAt(0).toUpperCase() + option.slice(1),
+            }))}
+            active={category}
+            onChange={setCategory}
+            size="sm"
+            className="mb-2 flex-wrap"
+          />
         </div>
 
         <div className="flex flex-col gap-1">

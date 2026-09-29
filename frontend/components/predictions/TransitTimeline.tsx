@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { Tabs } from "@/components/ui/Tabs";
 import type { IngressEvent } from "@/hooks/usePrediction";
 
 /**
@@ -32,25 +33,18 @@ export function TransitTimeline({ ingresses }: TransitTimelineProps) {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter transits by category">
-        {TRANSIT_FILTERS.map((option) => (
-          <button
-            key={option}
-            type="button"
-            role="tab"
-            aria-selected={filter === option}
-            data-testid={`transit-filter-${option}`}
-            onClick={() => setFilter(option)}
-            className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-              filter === option
-                ? "bg-foreground text-background"
-                : "border border-black/10 text-foreground/70 hover:bg-surface-muted dark:border-white/15"
-            }`}
-          >
-            {option.charAt(0).toUpperCase() + option.slice(1)}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        items={TRANSIT_FILTERS.map((option) => ({
+          id: option,
+          label: option.charAt(0).toUpperCase() + option.slice(1),
+          testId: `transit-filter-${option}`,
+        }))}
+        active={filter}
+        onChange={setFilter}
+        ariaLabel="Filter transits by category"
+        size="sm"
+        className="flex-wrap"
+      />
 
       {filtered.length === 0 ? (
         <p className="text-sm text-foreground/60">

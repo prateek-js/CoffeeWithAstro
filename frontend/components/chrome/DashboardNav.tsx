@@ -1,7 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
+
+import { Tabs } from "@/components/ui/Tabs";
 
 const TABS = [
   { name: "Daily Brew", href: "/dashboard" },
@@ -14,28 +15,21 @@ const TABS = [
 export function DashboardNav() {
   const pathname = usePathname();
 
-  return (
-    <nav className="flex w-full items-center gap-6 overflow-x-auto border-b border-border bg-surface/50 px-8 py-3 backdrop-blur-md">
-      {TABS.map((tab) => {
-        const isActive =
-          tab.href === "/dashboard"
-            ? pathname === tab.href
-            : pathname.startsWith(tab.href);
+  const activeHref =
+    TABS.find((tab) =>
+      tab.href === "/dashboard" ? pathname === tab.href : pathname.startsWith(tab.href),
+    )?.href ?? TABS[0].href;
 
-        return (
-          <Link
-            key={tab.name}
-            href={tab.href}
-            className={`whitespace-nowrap pb-1 font-medium transition-colors ${
-              isActive
-                ? "border-b-2 border-primary text-primary"
-                : "border-b-2 border-transparent text-foreground/60 hover:text-foreground"
-            }`}
-          >
-            {tab.name}
-          </Link>
-        );
-      })}
+  return (
+    <nav className="w-full overflow-x-auto border-b border-border bg-surface/30 px-8 py-3 backdrop-blur-md">
+      <Tabs
+        items={TABS.map((tab) => ({
+          id: tab.href,
+          label: tab.name,
+          href: tab.href,
+        }))}
+        active={activeHref}
+      />
     </nav>
   );
 }
