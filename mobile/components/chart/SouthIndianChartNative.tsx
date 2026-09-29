@@ -3,6 +3,7 @@ import Svg, { Line, Rect, Text as SvgText, TSpan } from "react-native-svg";
 
 import { planetAbbreviation, SIGN_NAMES, type ChartPlanet } from "@/types/chart";
 import { useTheme } from "@/lib/theme";
+import type { AspectNature } from "@/lib/drishti";
 
 /**
  * South Indian style birth chart, ported from
@@ -57,12 +58,15 @@ export interface SouthIndianChartNativeProps {
   planets: ChartPlanet[];
   onSelectHouse?: (houseNumber: number) => void;
   selectedHouse?: number | null;
+  /** Houses that cast a drishti aspect onto `selectedHouse`, keyed by house number, with the aspect's benefic/malefic nature. */
+  aspectedHouses?: Map<number, AspectNature>;
 }
 
 export function SouthIndianChartNative({
   planets,
   onSelectHouse,
   selectedHouse,
+  aspectedHouses,
 }: SouthIndianChartNativeProps) {
   const { theme } = useTheme();
   const c = theme.colors;
@@ -101,6 +105,7 @@ export function SouthIndianChartNative({
         const centerY = cell.row * CELL_SIZE + CELL_SIZE / 2;
         const houseNumber = ((cell.signIndex - ascSignIndex + 12) % 12) + 1;
         const isSelected = selectedHouse === houseNumber;
+        const aspectNature = aspectedHouses?.get(houseNumber);
         return (
           <Fragment key={cell.signIndex}>
             {/* Tap hotspot + selection highlight (under labels/planets) */}
@@ -113,6 +118,17 @@ export function SouthIndianChartNative({
               opacity={isSelected ? 0.12 : 1}
               onPress={() => onSelectHouse?.(houseNumber)}
             />
+            {aspectNature && (
+              <Rect
+                x={cell.col * CELL_SIZE}
+                y={cell.row * CELL_SIZE}
+                width={CELL_SIZE}
+                height={CELL_SIZE}
+                fill={aspectNature === "positive" ? c.success : c.danger}
+                opacity={0.3}
+                pointerEvents="none"
+              />
+            )}
             <SvgText
               x={centerX}
               y={centerY - 30}

@@ -12,7 +12,7 @@ import { buttonVariants } from "@/components/ui/Button";
 import { CosmicBrewLoader } from "@/components/ui/CosmicBrewLoader";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { useChart } from "@/hooks/useChart";
-import { planetsAspectingHouse } from "@/lib/drishti";
+import { aspectSourceHouseNatures, planetsAspectingHouse } from "@/lib/drishti";
 import {
   DIVISIONAL_CHART_NAMES,
   divisionalChartPlanets,
@@ -55,6 +55,15 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
   const [activeView, setActiveView] = useState<ChartView>("north");
   const [selectedHouse, setSelectedHouse] = useState<number | null>(null);
   const [divisionalChart, setDivisionalChart] = useState("D9");
+
+  const houseAspects =
+    chart && selectedHouse !== null
+      ? planetsAspectingHouse(
+          chart.planets.filter((p) => p.name !== "Ascendant"),
+          selectedHouse,
+        )
+      : [];
+  const aspectedHouses = aspectSourceHouseNatures(houseAspects);
 
   return (
     <div className="flex flex-col gap-6">
@@ -116,17 +125,19 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
               <GlassCard className="flex items-center justify-center p-8 bg-background/40 h-[520px] max-h-[520px]">
                 <div className="w-full max-w-[420px] aspect-square">
                   {activeView === "north" && (
-                    <NorthIndianChart 
-                      planets={chart.planets} 
+                    <NorthIndianChart
+                      planets={chart.planets}
                       onSelectHouse={setSelectedHouse}
                       selectedHouse={selectedHouse}
+                      aspectedHouses={aspectedHouses}
                     />
                   )}
                   {activeView === "south" && (
-                    <SouthIndianChart 
-                      planets={chart.planets} 
+                    <SouthIndianChart
+                      planets={chart.planets}
                       onSelectHouse={setSelectedHouse}
                       selectedHouse={selectedHouse}
+                      aspectedHouses={aspectedHouses}
                     />
                   )}
                 </div>
@@ -211,36 +222,35 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
 
                   <div className="text-sm border-t border-border/50 pt-4">
                     <p className="text-xs uppercase tracking-wider text-foreground/50 mb-3">Drishti (Aspects)</p>
-                    {(() => {
-                      const aspects = planetsAspectingHouse(
-                        chart.planets.filter((p) => p.name !== "Ascendant"),
-                        selectedHouse,
-                      );
-                      if (aspects.length === 0) {
-                        return <p className="text-foreground/40 italic text-sm">No planetary aspects fall on this house.</p>;
-                      }
-                      return (
-                        <div className="flex flex-col gap-3">
-                          {aspects.map((a) => (
-                            <div
-                              key={`${a.name}-${a.aspect}`}
-                              className="flex justify-between items-center bg-surface/30 p-3 rounded-lg border border-border/30"
-                              data-testid={`drishti-${selectedHouse}-${a.name}-${a.aspect.split(" ")[0]}`}
-                            >
-                              <div className="flex flex-col">
-                                <span className="font-serif font-medium text-base">{a.name}</span>
-                                <span className="text-xs text-foreground/60">
-                                  {a.aspect} from house {a.fromHouse}
-                                </span>
-                              </div>
-                              <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full border bg-primary/10 text-primary border-primary/20">
-                                Aspect
+                    {houseAspects.length === 0 ? (
+                      <p className="text-foreground/40 italic text-sm">No planetary aspects fall on this house.</p>
+                    ) : (
+                      <div className="flex flex-col gap-3">
+                        {houseAspects.map((a) => (
+                          <div
+                            key={`${a.name}-${a.aspect}`}
+                            className="flex justify-between items-center bg-surface/30 p-3 rounded-lg border border-border/30"
+                            data-testid={`drishti-${selectedHouse}-${a.name}-${a.aspect.split(" ")[0]}`}
+                          >
+                            <div className="flex flex-col">
+                              <span className="font-serif font-medium text-base">{a.name}</span>
+                              <span className="text-xs text-foreground/60">
+                                {a.aspect} from house {a.fromHouse}
                               </span>
                             </div>
-                          ))}
-                        </div>
-                      );
-                    })()}
+                            <span
+                              className={`text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                                a.nature === "positive"
+                                  ? "bg-success/10 text-success border-success/20"
+                                  : "bg-danger/10 text-danger border-danger/20"
+                              }`}
+                            >
+                              {a.nature === "positive" ? "Benefic" : "Malefic"}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </GlassCard>
               ) : (

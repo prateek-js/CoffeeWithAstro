@@ -3,6 +3,7 @@ import {
   SIGN_NAMES,
   type ChartPlanet,
 } from "@/types/chart";
+import type { AspectNature } from "@/lib/drishti";
 
 /**
  * South Indian style birth chart: a fixed 4x4 grid where each cell is
@@ -49,9 +50,11 @@ export interface SouthIndianChartProps {
   planets: ChartPlanet[];
   onSelectHouse?: (houseNumber: number) => void;
   selectedHouse?: number | null;
+  /** Houses that cast a drishti aspect onto `selectedHouse`, keyed by house number, with the aspect's benefic/malefic nature. */
+  aspectedHouses?: Map<number, AspectNature>;
 }
 
-export function SouthIndianChart({ planets, onSelectHouse, selectedHouse }: SouthIndianChartProps) {
+export function SouthIndianChart({ planets, onSelectHouse, selectedHouse, aspectedHouses }: SouthIndianChartProps) {
   const planetsBySign = groupPlanetsBySign(planets);
 
   // Find the Ascendant's sign index to map signs to houses
@@ -123,6 +126,7 @@ export function SouthIndianChart({ planets, onSelectHouse, selectedHouse }: Sout
         // Calculate house number for this sign cell
         const houseNumber = ((cell.signIndex - ascSignIndex + 12) % 12) + 1;
         const isSelected = selectedHouse === houseNumber;
+        const aspectNature = aspectedHouses?.get(houseNumber);
 
         return (
           <g
@@ -140,6 +144,17 @@ export function SouthIndianChart({ planets, onSelectHouse, selectedHouse }: Sout
               opacity={isSelected ? 0.12 : undefined}
               className="hover:fill-primary/5 transition-colors cursor-pointer"
             />
+            {aspectNature && (
+              <rect
+                x={cell.col * CELL_SIZE}
+                y={cell.row * CELL_SIZE}
+                width={CELL_SIZE}
+                height={CELL_SIZE}
+                className={aspectNature === "positive" ? "fill-success/30" : "fill-danger/30"}
+                pointerEvents="none"
+                data-testid={`south-sign-${cell.signIndex}-aspect-${aspectNature}`}
+              />
+            )}
 
             <text
               x={centerX}

@@ -66,4 +66,17 @@ describe("NorthIndianChart", () => {
 
     expect(screen.getByTestId("planet-Saturn")).toHaveTextContent("Sa(R)");
   });
+
+  it("renders a colored glow on aspected houses, keyed by nature", () => {
+    const aspectedHouses = new Map<number, "positive" | "negative">([
+      [3, "positive"],
+      [9, "negative"],
+    ]);
+
+    render(<NorthIndianChart planets={[]} aspectedHouses={aspectedHouses} />);
+
+    expect(screen.getByTestId("north-house-3-aspect-positive")).toBeInTheDocument();
+    expect(screen.getByTestId("north-house-9-aspect-negative")).toBeInTheDocument();
+    expect(screen.queryByTestId(/north-house-5-aspect/)).not.toBeInTheDocument();
+  });
 });

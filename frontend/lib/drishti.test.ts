@@ -1,12 +1,15 @@
 import {
+  aspectNature,
+  aspectSourceHouseNatures,
   DRISHTI_ASPECT_OFFSETS,
   drishtiHousesFrom,
   planetsAspectingHouse,
+  type DrishtiAspect,
   type DrishtiSubject,
 } from "@/lib/drishti";
 
-function subject(name: string, house: number): DrishtiSubject {
-  return { name, house_number: house };
+function subject(name: string, house: number, longitude?: number): DrishtiSubject {
+  return { name, house_number: house, longitude };
 }
 
 describe("DRISHTI_ASPECT_OFFSETS", () => {
@@ -110,5 +113,73 @@ describe("planetsAspectingHouse", () => {
 
   test("empty chart yields no aspects", () => {
     expect(planetsAspectingHouse([], 1)).toEqual([]);
+  });
+
+  test("attaches benefic/malefic nature to each aspect", () => {
+    const planets: DrishtiSubject[] = [subject("Jupiter", 1), subject("Saturn", 10)];
+    const result = planetsAspectingHouse(planets, 7);
+    expect(result).toEqual([
+      expect.objectContaining({ name: "Jupiter", nature: "positive" }),
+      expect.objectContaining({ name: "Saturn", nature: "negative" }),
+    ]);
+  });
+});
+
+describe("aspectNature", () => {
+  test("natural benefics are always positive", () => {
+    expect(aspectNature("Jupiter", [])).toBe("positive");
+    expect(aspectNature("Venus", [])).toBe("positive");
+  });
+
+  test("natural malefics are always negative", () => {
+    expect(aspectNature("Sun", [])).toBe("negative");
+    expect(aspectNature("Mars", [])).toBe("negative");
+    expect(aspectNature("Saturn", [])).toBe("negative");
+    expect(aspectNature("Rahu", [])).toBe("negative");
+    expect(aspectNature("Ketu", [])).toBe("negative");
+  });
+
+  test("Moon is positive when waxing (ahead of the Sun) and negative when waning", () => {
+    const waxing = [subject("Moon", 1, 100), subject("Sun", 1, 10)];
+    expect(aspectNature("Moon", waxing)).toBe("positive");
+
+    const waning = [subject("Moon", 1, 10), subject("Sun", 1, 100)];
+    expect(aspectNature("Moon", waning)).toBe("negative");
+  });
+
+  test("Moon defaults to positive when longitude data is unavailable", () => {
+    expect(aspectNature("Moon", [subject("Moon", 1), subject("Sun", 1)])).toBe("positive");
+  });
+
+  test("Mercury is positive unless conjunct a natural malefic in the same house", () => {
+    const unafflicted = [subject("Mercury", 5), subject("Jupiter", 5)];
+    expect(aspectNature("Mercury", unafflicted)).toBe("positive");
+
+    const afflicted = [subject("Mercury", 5), subject("Mars", 5)];
+    expect(aspectNature("Mercury", afflicted)).toBe("negative");
+  });
+
+  test("unknown/outer bodies default to positive", () => {
+    expect(aspectNature("Uranus", [])).toBe("positive");
+  });
+});
+
+describe("aspectSourceHouseNatures", () => {
+  test("groups aspects by source house", () => {
+    const aspects: DrishtiAspect[] = [
+      { name: "Jupiter", aspect: "5th aspect", fromHouse: 3, nature: "positive" },
+      { name: "Saturn", aspect: "10th aspect", fromHouse: 9, nature: "negative" },
+    ];
+    const result = aspectSourceHouseNatures(aspects);
+    expect(result.get(3)).toBe("positive");
+    expect(result.get(9)).toBe("negative");
+  });
+
+  test("negative wins when a house casts both a positive and negative aspect", () => {
+    const aspects: DrishtiAspect[] = [
+      { name: "Jupiter", aspect: "5th aspect", fromHouse: 3, nature: "positive" },
+      { name: "Mars", aspect: "4th aspect", fromHouse: 3, nature: "negative" },
+    ];
+    expect(aspectSourceHouseNatures(aspects).get(3)).toBe("negative");
   });
 });

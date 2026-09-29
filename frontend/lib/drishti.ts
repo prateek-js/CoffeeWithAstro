@@ -23,6 +23,8 @@
 export interface DrishtiSubject {
   name: string;
   house_number: number;
+  /** Sidereal ecliptic longitude, 0-360. Needed only to classify Moon's paksha for `aspectNature`. */
+  longitude?: number;
 }
 
 export interface DrishtiAspect {
@@ -32,6 +34,41 @@ export interface DrishtiAspect {
   aspect: string;
   /** House the aspecting planet occupies (1-12). */
   fromHouse: number;
+  /** Whether this aspect is classically benefic ("positive") or malefic ("negative"). */
+  nature: AspectNature;
+}
+
+export type AspectNature = "positive" | "negative";
+
+/** Naturally benefic/malefic Parashari classification, independent of the ascendant. */
+const NATURAL_BENEFICS = new Set(["Jupiter", "Venus"]);
+const NATURAL_MALEFICS = new Set(["Sun", "Mars", "Saturn", "Rahu", "Ketu"]);
+
+/** Shukla Paksha (waxing) when the Moon is 0-180° ahead of the Sun; defaults to waxing if longitudes are missing. */
+function isMoonWaxing(subjects: readonly DrishtiSubject[]): boolean {
+  const moon = subjects.find((p) => p.name === "Moon");
+  const sun = subjects.find((p) => p.name === "Sun");
+  if (moon?.longitude === undefined || sun?.longitude === undefined) return true;
+  const distance = ((moon.longitude - sun.longitude) % 360 + 360) % 360;
+  return distance < 180;
+}
+
+/** Mercury is afflicted (treated as malefic) when a natural malefic occupies its house. */
+function isMercuryAfflicted(subjects: readonly DrishtiSubject[], mercuryHouse: number): boolean {
+  return subjects.some((p) => NATURAL_MALEFICS.has(p.name) && p.house_number === mercuryHouse);
+}
+
+/** Classical benefic/malefic nature of `planetName`'s aspect, given the other bodies on the chart. */
+export function aspectNature(planetName: string, subjects: readonly DrishtiSubject[]): AspectNature {
+  if (NATURAL_BENEFICS.has(planetName)) return "positive";
+  if (NATURAL_MALEFICS.has(planetName)) return "negative";
+  if (planetName === "Moon") return isMoonWaxing(subjects) ? "positive" : "negative";
+  if (planetName === "Mercury") {
+    const mercury = subjects.find((p) => p.name === "Mercury");
+    if (!mercury) return "positive";
+    return isMercuryAfflicted(subjects, mercury.house_number) ? "negative" : "positive";
+  }
+  return "positive";
 }
 
 /** Sign-count offsets (0-based) of the houses each planet aspects. */
@@ -92,9 +129,27 @@ export function planetsAspectingHouse(
           name: planet.name,
           aspect: ordinalAspectLabel(offset),
           fromHouse: planet.house_number,
+          nature: aspectNature(planet.name, planets),
         });
       }
     }
   }
   return results.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * Groups `aspects` by the house each aspect is cast from, for highlighting
+ * those source houses on the chart. When a house casts aspects of both
+ * natures onto the selected house, "negative" wins (a malefic influence is
+ * traditionally not cancelled out by a simultaneous benefic one).
+ */
+export function aspectSourceHouseNatures(
+  aspects: readonly DrishtiAspect[],
+): Map<number, AspectNature> {
+  const natures = new Map<number, AspectNature>();
+  for (const aspect of aspects) {
+    const existing = natures.get(aspect.fromHouse);
+    if (existing !== "negative") natures.set(aspect.fromHouse, aspect.nature);
+  }
+  return natures;
 }

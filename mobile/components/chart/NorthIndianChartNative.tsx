@@ -3,6 +3,7 @@ import Svg, { Line, Polygon, Rect, Text as SvgText, TSpan } from "react-native-s
 
 import { planetAbbreviation, type ChartPlanet } from "@/types/chart";
 import { useTheme } from "@/lib/theme";
+import type { AspectNature } from "@/lib/drishti";
 
 /**
  * North Indian style birth chart, ported from
@@ -54,6 +55,8 @@ export interface NorthIndianChartNativeProps {
   planets: ChartPlanet[];
   onSelectHouse?: (houseNumber: number) => void;
   selectedHouse?: number | null;
+  /** Houses that cast a drishti aspect onto `selectedHouse`, keyed by house number, with the aspect's benefic/malefic nature. */
+  aspectedHouses?: Map<number, AspectNature>;
 }
 
 // Tap-hotspot geometry per house — mirrors the web version's `renderHotspot`
@@ -91,10 +94,18 @@ function renderHotspot(
   );
 }
 
+/** Colored glow behind a house that casts a drishti aspect onto the selected house. */
+function renderAspectGlow(houseNumber: number, color: string) {
+  const points = HOUSE_HOTSPOTS[houseNumber];
+  if (!points) return null;
+  return <Polygon points={points} fill={color} opacity={0.3} pointerEvents="none" />;
+}
+
 export function NorthIndianChartNative({
   planets,
   onSelectHouse,
   selectedHouse,
+  aspectedHouses,
 }: NorthIndianChartNativeProps) {
   const { theme } = useTheme();
   const c = theme.colors;
@@ -121,12 +132,15 @@ export function NorthIndianChartNative({
 
       {HOUSE_POSITIONS.map((house) => {
         const housePlanets = planetsByHouse.get(house.number) ?? [];
+        const aspectNature = aspectedHouses?.get(house.number);
         return (
           <Fragment key={house.number}>
             {/* Tap hotspot + selection highlight (under the labels/planets) */}
             {renderHotspot(house.number, selectedHouse === house.number, () =>
               onSelectHouse?.(house.number),
             )}
+            {aspectNature &&
+              renderAspectGlow(house.number, aspectNature === "positive" ? c.success : c.danger)}
             <SvgText
               x={house.labelX}
               y={house.labelY - 10}

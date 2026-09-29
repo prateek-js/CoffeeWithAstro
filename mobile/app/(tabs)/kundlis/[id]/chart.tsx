@@ -18,7 +18,7 @@ import {
   type ThreeDChartAccessData,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { planetsAspectingHouse } from "@/lib/drishti";
+import { aspectSourceHouseNatures, planetsAspectingHouse } from "@/lib/drishti";
 import { useTheme } from "@/lib/theme";
 import { DashaListNative } from "@/components/chart/DashaListNative";
 import { GrahaInspectorSheetNative } from "@/components/chart/GrahaInspectorSheetNative";
@@ -118,6 +118,15 @@ export default function ChartScreen() {
   const [divisionalChart, setDivisionalChart] = useState("D9");
   const [selectedHouse, setSelectedHouse] = useState<number | null>(null);
   const [inspectedPlanet, setInspectedPlanet] = useState<ChartPlanet | null>(null);
+
+  const houseAspects =
+    chart && selectedHouse !== null
+      ? planetsAspectingHouse(
+          chart.planets.filter((p) => p.name !== "Ascendant"),
+          selectedHouse,
+        )
+      : [];
+  const aspectedHouses = aspectSourceHouseNatures(houseAspects);
 
   const [access, setAccess] = useState<ThreeDChartAccessData | null>(null);
   const [accessLoading, setAccessLoading] = useState(true);
@@ -255,12 +264,14 @@ export default function ChartScreen() {
                     planets={chart.planets}
                     onSelectHouse={setSelectedHouse}
                     selectedHouse={selectedHouse}
+                    aspectedHouses={aspectedHouses}
                   />
                 ) : (
                   <SouthIndianChartNative
                     planets={chart.planets}
                     onSelectHouse={setSelectedHouse}
                     selectedHouse={selectedHouse}
+                    aspectedHouses={aspectedHouses}
                   />
                 )}
               </View>
@@ -362,42 +373,38 @@ export default function ChartScreen() {
                     <Text style={[styles.inspectorHeading, { color: c.foreground }]}>
                       Drishti (Planetary Aspects):
                     </Text>
-                    {(() => {
-                      const aspects = planetsAspectingHouse(
-                        chart.planets.filter((p) => p.name !== "Ascendant"),
-                        selectedHouse,
-                      );
-                      if (aspects.length === 0) {
+                    {houseAspects.length === 0 ? (
+                      <Text style={[styles.occupantsEmpty, { color: c.foreground }]}>
+                        No planetary aspects fall on this house.
+                      </Text>
+                    ) : (
+                      houseAspects.map((a) => {
+                        const natureColor = a.nature === "positive" ? c.success : c.danger;
                         return (
-                          <Text style={[styles.occupantsEmpty, { color: c.foreground }]}>
-                            No planetary aspects fall on this house.
-                          </Text>
-                        );
-                      }
-                      return aspects.map((a) => (
-                        <View
-                          key={`${a.name}-${a.aspect}`}
-                          style={[
-                            styles.occupantRow,
-                            { backgroundColor: c.surfaceMuted, borderColor: c.border },
-                          ]}
-                          testID={`drishti-${selectedHouse}-${a.name}`}
-                        >
-                          <Text style={[styles.occupantName, { color: c.foreground }]}>
-                            {a.name}
-                            <Text style={{ opacity: 0.6, fontWeight: "400" }}>
-                              {"  "}
-                              {a.aspect} from house {a.fromHouse}
+                          <View
+                            key={`${a.name}-${a.aspect}`}
+                            style={[
+                              styles.occupantRow,
+                              { backgroundColor: c.surfaceMuted, borderColor: c.border },
+                            ]}
+                            testID={`drishti-${selectedHouse}-${a.name}`}
+                          >
+                            <Text style={[styles.occupantName, { color: c.foreground }]}>
+                              {a.name}
+                              <Text style={{ opacity: 0.6, fontWeight: "400" }}>
+                                {"  "}
+                                {a.aspect} from house {a.fromHouse}
+                              </Text>
                             </Text>
-                          </Text>
-                          <View style={[styles.dignityBadge, { borderColor: c.primary }]}>
-                            <Text style={[styles.dignityText, { color: c.primary }]}>
-                              drishti
-                            </Text>
+                            <View style={[styles.dignityBadge, { borderColor: natureColor }]}>
+                              <Text style={[styles.dignityText, { color: natureColor }]}>
+                                {a.nature === "positive" ? "benefic" : "malefic"}
+                              </Text>
+                            </View>
                           </View>
-                        </View>
-                      ));
-                    })()}
+                        );
+                      })
+                    )}
                   </View>
                 </View>
               )}

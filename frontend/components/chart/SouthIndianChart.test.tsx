@@ -63,4 +63,18 @@ describe("SouthIndianChart", () => {
     const libraCell = screen.getByTestId("south-sign-6");
     expect(libraCell).toContainElement(screen.getByTestId("planet-Venus"));
   });
+
+  it("renders a colored glow on aspected houses, keyed by nature", () => {
+    // No Ascendant planet present, so house number = sign_index + 1.
+    const aspectedHouses = new Map<number, "positive" | "negative">([
+      [3, "positive"], // signIndex 2, Gemini
+      [9, "negative"], // signIndex 8, Sagittarius
+    ]);
+
+    render(<SouthIndianChart planets={[]} aspectedHouses={aspectedHouses} />);
+
+    expect(screen.getByTestId("south-sign-2-aspect-positive")).toBeInTheDocument();
+    expect(screen.getByTestId("south-sign-8-aspect-negative")).toBeInTheDocument();
+    expect(screen.queryByTestId(/south-sign-4-aspect/)).not.toBeInTheDocument();
+  });
 });

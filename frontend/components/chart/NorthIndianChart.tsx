@@ -1,4 +1,5 @@
 import { planetAbbreviation, type ChartPlanet } from "@/types/chart";
+import type { AspectNature } from "@/lib/drishti";
 
 /**
  * North Indian style birth chart: a fixed 12-house diamond layout where
@@ -39,37 +40,56 @@ function groupPlanetsByHouse(
   return grouped;
 }
 
-function renderHotspot(houseNumber: number, selected: boolean) {
-  const commonProps = {
-    fill: selected ? "currentColor" : "transparent",
-    opacity: selected ? 0.12 : undefined,
-    className: "hover:fill-primary/5 transition-colors cursor-pointer",
-  };
+const HOUSE_HOTSPOT_POINTS: Record<number, string> = {
+  1: "150,0 225,75 150,150 75,75",
+  2: "0,0 150,0 75,75",
+  3: "0,150 0,0 75,75",
+  4: "0,150 75,75 150,150 75,225",
+  5: "0,300 0,150 75,225",
+  6: "150,300 0,300 75,225",
+  7: "150,300 225,225 150,150 75,225",
+  8: "300,300 150,300 225,225",
+  9: "300,150 300,300 225,225",
+  10: "300,150 225,225 150,150 225,75",
+  11: "300,0 300,150 225,75",
+  12: "150,0 300,0 225,75",
+};
 
-  switch (houseNumber) {
-    case 1: return <polygon points="150,0 225,75 150,150 75,75" {...commonProps} />;
-    case 2: return <polygon points="0,0 150,0 75,75" {...commonProps} />; 
-    case 3: return <polygon points="0,150 0,0 75,75" {...commonProps} />;
-    case 4: return <polygon points="0,150 75,75 150,150 75,225" {...commonProps} />;
-    case 5: return <polygon points="0,300 0,150 75,225" {...commonProps} />;
-    case 6: return <polygon points="150,300 0,300 75,225" {...commonProps} />;
-    case 7: return <polygon points="150,300 225,225 150,150 75,225" {...commonProps} />;
-    case 8: return <polygon points="300,300 150,300 225,225" {...commonProps} />;
-    case 9: return <polygon points="300,150 300,300 225,225" {...commonProps} />;
-    case 10: return <polygon points="300,150 225,225 150,150 225,75" {...commonProps} />;
-    case 11: return <polygon points="300,0 300,150 225,75" {...commonProps} />;
-    case 12: return <polygon points="150,0 300,0 225,75" {...commonProps} />;
-    default: return null;
-  }
+function renderHotspot(houseNumber: number, selected: boolean) {
+  const points = HOUSE_HOTSPOT_POINTS[houseNumber];
+  if (!points) return null;
+  return (
+    <polygon
+      points={points}
+      fill={selected ? "currentColor" : "transparent"}
+      opacity={selected ? 0.12 : undefined}
+      className="hover:fill-primary/5 transition-colors cursor-pointer"
+    />
+  );
+}
+
+/** Colored glow behind a house that casts a drishti aspect onto the selected house. */
+function renderAspectGlow(houseNumber: number, nature: AspectNature) {
+  const points = HOUSE_HOTSPOT_POINTS[houseNumber];
+  if (!points) return null;
+  return (
+    <polygon
+      points={points}
+      className={nature === "positive" ? "fill-success/30" : "fill-danger/30"}
+      pointerEvents="none"
+    />
+  );
 }
 
 export interface NorthIndianChartProps {
   planets: ChartPlanet[];
   onSelectHouse?: (houseNumber: number) => void;
   selectedHouse?: number | null;
+  /** Houses that cast a drishti aspect onto `selectedHouse`, keyed by house number, with the aspect's benefic/malefic nature. */
+  aspectedHouses?: Map<number, AspectNature>;
 }
 
-export function NorthIndianChart({ planets, onSelectHouse, selectedHouse }: NorthIndianChartProps) {
+export function NorthIndianChart({ planets, onSelectHouse, selectedHouse, aspectedHouses }: NorthIndianChartProps) {
   const planetsByHouse = groupPlanetsByHouse(planets);
   
   // Vedic charts label the cells with the Zodiac Sign number (1=Aries, 12=Pisces).
@@ -111,18 +131,24 @@ export function NorthIndianChart({ planets, onSelectHouse, selectedHouse }: Nort
       {HOUSE_POSITIONS.map((house) => {
         const housePlanets = planetsByHouse.get(house.number) ?? [];
         const isSelected = selectedHouse === house.number;
-        
+        const aspectNature = aspectedHouses?.get(house.number);
+
         // Calculate the Zodiac sign number for this house (1-based index)
         const zodiacSignNumber = ((ascSignIndex + house.number - 1) % 12) + 1;
-        
+
         return (
-          <g 
-            key={house.number} 
+          <g
+            key={house.number}
             data-testid={`north-house-${house.number}`}
             onClick={() => onSelectHouse?.(house.number)}
           >
             {/* Click hotspot and highlight overlay */}
             {renderHotspot(house.number, isSelected)}
+            {aspectNature && (
+              <g data-testid={`north-house-${house.number}-aspect-${aspectNature}`}>
+                {renderAspectGlow(house.number, aspectNature)}
+              </g>
+            )}
 
             <text
               x={house.labelX}
