@@ -271,3 +271,49 @@ export function toChartData(raw: RawChartData): ChartData {
     planets: attachHouseNumbers(raw.planets, raw.chalit),
   };
 }
+
+// ---------------------------------------------------------------------------
+// Transits (TASK-034)
+// ---------------------------------------------------------------------------
+
+/**
+ * Transit planets augmented with their house placement relative to the
+ * kundli's **natal** chart — the only join that gives a "where does today's
+ * Saturn fall in *my* chart" answer.
+ */
+export interface TransitChartPlanet extends RawChartPlanet {
+  house_number: number; // 1-12, whole-sign vs. the natal Ascendant
+}
+
+/**
+ * Attach whole-sign house numbers to `chart.transit_planets`, relative to
+ * the **natal Ascendant's sidereal sign** — the same whole-sign convention
+ * `divisionalChartPlanets` uses for varga charts (which also carry no
+ * `chalit` join), anchored to this chart's own Ascendant.
+ *
+ * The anchor must be the natal `planets` array's "Ascendant" entry, NOT
+ * `house_cusps.ascendant`: per the `ChartPlanet` doc comment the cusps are
+ * **tropical** while every planet `sign_index` (natal and transit alike) is
+ * **sidereal** (Lahiri), so deriving from the cusp would shift most charts
+ * by a house.
+ *
+ * Returns null when the chart carries no transit data (the field is absent
+ * for natal-only responses) or no natal Ascendant entry — both are expected
+ * for older cached payloads, so callers render no overlay rather than
+ * throwing.
+ *
+ * Verbatim port of `frontend/types/chart.ts::transitChartPlanets`.
+ */
+export function transitChartPlanets(
+  chart: Pick<RawChartData, "planets" | "transit_planets">,
+): TransitChartPlanet[] | null {
+  const transits = chart.transit_planets;
+  if (!transits || transits.length === 0) return null;
+  const asc = chart.planets.find((p) => p.name === "Ascendant");
+  if (!asc) return null;
+  const ascSign = asc.sign_index;
+  return transits.map((planet) => ({
+    ...planet,
+    house_number: (((planet.sign_index - ascSign) % 12) + 12) % 12 + 1,
+  }));
+}

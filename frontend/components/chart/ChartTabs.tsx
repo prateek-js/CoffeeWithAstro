@@ -12,19 +12,22 @@ import { CosmicBrewLoader } from "@/components/ui/CosmicBrewLoader";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Tabs } from "@/components/ui/Tabs";
 import { useChart } from "@/hooks/useChart";
+import { useTransitChart } from "@/hooks/useTransitChart";
 import { aspectSourceHouseCounts, aspectSourceHouseNatures, planetsAspectingHouse } from "@/lib/drishti";
 import {
   DIVISIONAL_CHART_NAMES,
   divisionalChartPlanets,
+  transitChartPlanets,
   type HouseSystem,
 } from "@/types/chart";
 
-type ChartView = "north" | "south" | "divisional" | "dasha" | "kp" | "threeD";
+type ChartView = "north" | "south" | "divisional" | "transit" | "dasha" | "kp" | "threeD";
 
 const CHART_VIEWS: { id: ChartView; label: string }[] = [
   { id: "north", label: "North Indian" },
   { id: "south", label: "South Indian" },
   { id: "divisional", label: "Divisional" },
+  { id: "transit", label: "Transit" },
   { id: "dasha", label: "Dasha" },
   { id: "kp", label: "KP" },
   { id: "threeD", label: "3D Celestial" },
@@ -52,6 +55,15 @@ export interface ChartTabsProps {
 export function ChartTabs({ kundliId }: ChartTabsProps) {
   const { chart, loading, error, houseSystem, setHouseSystem } =
     useChart(kundliId);
+  // TASK-034: fetched lazily-but-unconditionally (hooks can't be
+  // conditional); the fetch only fires once, on mount, and the Transit tab
+  // is the sole renderer of the result. Skipped for the 3D tab's internals
+  // — see useTransitChart's doc comment for why this isn't part of useChart.
+  const transit = useTransitChart(kundliId, houseSystem);
+  const transitPlanets = chart ? transitChartPlanets(chart) : null;
+  const transitOverlayPlanets = chart && transit.chart
+    ? transitChartPlanets(transit.chart)
+    : null;
   const [activeView, setActiveView] = useState<ChartView>("north");
   const [selectedHouse, setSelectedHouse] = useState<number | null>(null);
   const [divisionalChart, setDivisionalChart] = useState("D9");
@@ -320,6 +332,108 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
             </div>
           )}
           
+          {activeView === "transit" && (
+            <div className="flex flex-col gap-6">
+              {transit.loading && (
+                <GlassCard className="p-8 my-4 flex items-center justify-center">
+                  <CosmicBrewLoader
+                    title="Brewing Today's Transits..."
+                    subtitle="Calculating current planetary positions"
+                  />
+                </GlassCard>
+              )}
+
+              {transit.error && (
+                <GlassCard className="border-danger/20 bg-danger/5">
+                  <p className="text-sm text-danger">{transit.error}</p>
+                </GlassCard>
+              )}
+
+              {transit.chart && !transit.loading && !transit.error && (
+                <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr] items-start">
+                  <GlassCard className="flex flex-col items-center justify-center p-8 bg-background/40 h-[520px] max-h-[520px]">
+                    <div className="w-full max-w-[420px] aspect-square">
+                      {activeView === "transit" && (
+                        <NorthIndianChart
+                          planets={transit.chart.planets}
+                          transitPlanets={transitOverlayPlanets ?? undefined}
+                        />
+                      )}
+                    </div>
+                  </GlassCard>
+
+                  <GlassCard className="flex flex-col gap-4 p-6 bg-surface/40 h-[520px] max-h-[520px] overflow-y-auto">
+                    <div>
+                      <p className="text-xs uppercase tracking-widest text-primary font-bold">
+                        Gochara (Transits)
+                      </p>
+                      <h3 className="text-2xl font-serif font-medium mt-1">
+                        {transit.transitDate}
+                      </h3>
+                      <p className="text-sm text-foreground/70 mt-2 leading-relaxed">
+                        Today&apos;s real planetary positions plotted against
+                        your natal houses. Marked glyphs are transits; icons
+                        in the same cell show the natal placement for
+                        comparison.
+                      </p>
+                    </div>
+
+                    {/* Legend */}
+                    <div className="flex items-center gap-4 text-xs text-foreground/70">
+                      <span className="flex items-center gap-1.5">
+                        <span className="inline-block h-2.5 w-2.5 rounded-full bg-foreground/70" />
+                        Natal
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <span
+                          className="inline-block h-2.5 w-2.5 rounded-full border border-dashed border-accent"
+                          data-testid="transit-legend-swatch"
+                        />
+                        Transit (today)
+                      </span>
+                    </div>
+
+                    <div className="text-sm border-t border-border/50 pt-4">
+                      <p className="text-xs uppercase tracking-wider text-foreground/50 mb-3">
+                        Transit Positions
+                      </p>
+                      {transitOverlayPlanets && transitOverlayPlanets.length > 0 ? (
+                        <div className="flex flex-col gap-3">
+                          {transitOverlayPlanets.map((p) => (
+                            <div
+                              key={p.name}
+                              className="flex justify-between items-center bg-surface/30 p-3 rounded-lg border border-border/30"
+                              data-testid={`transit-planet-${p.name}`}
+                            >
+                              <div className="flex flex-col">
+                                <span className="font-serif font-medium text-base text-accent">
+                                  {p.name}
+                                  {p.retrograde && (
+                                    <span className="ml-1 text-[10px] uppercase tracking-wider text-foreground/60">
+                                      Retrograde
+                                    </span>
+                                  )}
+                                </span>
+                                <span className="text-xs text-foreground/60">
+                                  House {p.house_number} · {p.sign_name} (
+                                  {p.degree_in_sign.toFixed(2)}°)
+                                </span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-foreground/40 italic text-sm">
+                          Transit positions unavailable.
+                        </p>
+                      )}
+                    </div>
+                  </GlassCard>
+                </div>
+              )}
+            </div>
+          )}
+
           {activeView === "dasha" && (
             <GlassCard className="p-6">
                <DashaTimeline dashas={chart.dashas} />

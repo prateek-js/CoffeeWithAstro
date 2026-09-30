@@ -186,6 +186,50 @@ export async function fetchChart(
   return toChartData(raw);
 }
 
+/**
+ * Today's transit chart for a kundli — TASK-034's data path. Goes to
+ * FastAPI's `POST /chart` (direct, like `fetchChart` above) because only
+ * POST accepts `transit_date`: the GET `/chart/{id}` endpoint hardcodes
+ * `transit_date=None` (`backend/app/routers/chart.py`), and POST caches the
+ * transit chart in its own (kundli, house_system, cache_date) slot so the
+ * natal cache this app's other screens read stays untouched.
+ *
+ * Same encrypted-blob + 401 handling as `fetchChart`, minus the house-system
+ * default duplication — callers pass today's ISO date (`YYYY-MM-DD`), which
+ * the backend computes at local noon UTC.
+ */
+export async function fetchTransitChart(
+  token: string,
+  kundliId: string,
+  transitDate: string,
+  houseSystem: HouseSystem = "P",
+): Promise<ChartData> {
+  const response = await fetch(`${FASTAPI_URL}/chart`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      kundli_id: kundliId,
+      house_system: houseSystem,
+      transit_date: transitDate,
+    }),
+  });
+
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    if (response.status === 401) {
+      onUnauthorized?.();
+    }
+    throw new ApiError(response.status, body);
+  }
+
+  const buf = await response.arrayBuffer();
+  const raw = await decryptChartPayload<RawChartData>(buf, kundliId);
+  return toChartData(raw);
+}
+
 // ---------------------------------------------------------------------------
 // Rule evaluation — Next.js web app proxy (Task 23)
 // ---------------------------------------------------------------------------

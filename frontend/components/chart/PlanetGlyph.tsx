@@ -13,6 +13,10 @@ import { planetAbbreviation, type ChartPlanet } from "@/types/chart";
  * Shared between `NorthIndianChart.tsx` and `SouthIndianChart.tsx` — unlike
  * the web/mobile duplication elsewhere in this codebase, these two files
  * already live side by side and can share a same-platform subcomponent.
+ *
+ * `variant="transit"` (TASK-034) renders the marker in the accent color with
+ * a dashed ring so transit positions are distinguishable from natal
+ * placements when both occupy the same house cell.
  */
 export interface PlanetGlyphProps {
   planet: ChartPlanet;
@@ -21,6 +25,8 @@ export interface PlanetGlyphProps {
   y: number;
   /** Icon side length; ignored in text-fallback mode. */
   size: number;
+  /** "natal" (default) vs "transit" (accent-tinted, dashed ring) rendering. */
+  variant?: "natal" | "transit";
 }
 
 function karakaBadgeClass(karaka: ChartPlanet["chara_karaka"]): string {
@@ -35,9 +41,10 @@ function karakaSuffix(karaka: ChartPlanet["chara_karaka"]): string {
   return "";
 }
 
-export function PlanetGlyph({ planet, x, y, size }: PlanetGlyphProps) {
+export function PlanetGlyph({ planet, x, y, size, variant = "natal" }: PlanetGlyphProps) {
   const [iconFailed, setIconFailed] = useState(false);
   const iconSrc = PLANET_ICON_SRC[planet.name];
+  const isTransit = variant === "transit";
 
   if (!iconSrc || iconFailed) {
     return (
@@ -45,7 +52,9 @@ export function PlanetGlyph({ planet, x, y, size }: PlanetGlyphProps) {
         x={x}
         y={y + 3}
         textAnchor="middle"
-        className="fill-current text-[9px] font-medium pointer-events-none"
+        className={`text-[9px] font-medium pointer-events-none ${
+          isTransit ? "fill-accent" : "fill-current"
+        }`}
         data-testid={`planet-${planet.name}`}
       >
         {planetAbbreviation(planet.name)}
@@ -60,9 +69,24 @@ export function PlanetGlyph({ planet, x, y, size }: PlanetGlyphProps) {
   }
 
   const badge = `${planet.retrograde ? "(R)" : ""}${karakaSuffix(planet.chara_karaka).trim()}`;
+  // Dashed halo around the icon in transit mode — a single half-stroke of
+  // padding keeps it visible even when a natal glyph sits directly beside it.
+  const haloRadius = size / 2 + 2;
 
   return (
     <g data-testid={`planet-${planet.name}`}>
+      {isTransit && (
+        <circle
+          cx={x}
+          cy={y}
+          r={haloRadius}
+          fill="none"
+          strokeWidth={0.75}
+          strokeDasharray="2 1.5"
+          className="stroke-accent"
+          data-testid={`planet-${planet.name}-transit-ring`}
+        />
+      )}
       <image
         href={iconSrc}
         x={x - size / 2}
@@ -72,6 +96,7 @@ export function PlanetGlyph({ planet, x, y, size }: PlanetGlyphProps) {
         role="img"
         aria-label={`${planet.name} icon`}
         preserveAspectRatio="xMidYMid slice"
+        opacity={isTransit ? 0.9 : undefined}
         onError={() => setIconFailed(true)}
       />
       {badge && (
@@ -82,7 +107,9 @@ export function PlanetGlyph({ planet, x, y, size }: PlanetGlyphProps) {
           className={
             planet.chara_karaka
               ? `${karakaBadgeClass(planet.chara_karaka)} text-[6px]`
-              : "fill-current text-[6px] font-semibold opacity-80"
+              : isTransit
+                ? "fill-accent text-[6px] font-semibold"
+                : "fill-current text-[6px] font-semibold opacity-80"
           }
         >
           {badge}

@@ -16,6 +16,7 @@
 import {
   attachHouseNumbers,
   toChartData,
+  transitChartPlanets,
   type ChalitEntry,
   type HouseCusps,
   type RawChartData,
@@ -127,5 +128,135 @@ describe("toChartData", () => {
     // house_cusps.ascendant path: that comparison is on the fixture (sign
     // index 7) purely to prove it is present and unused by the derivation.
     expect(Math.floor(raw.house_cusps.ascendant / 30) % 12).toBe(7);
+  });
+});
+
+describe("transitChartPlanets", () => {
+  it("places transit planets whole-sign relative to the SIDEREAL natal Ascendant", () => {
+    // Natal Ascendant sign_index 6 (sidereal Libra) → transits in Libra
+    // land in house 1, Scorpio in house 2, etc. Sun (sign 2, Gemini) is
+    // (2 - 6) mod 12 = 8 → house 9.
+    const chart: RawChartData = {
+      kundli_id: "kundli-1",
+      house_system: "P",
+      planets: PLANETS,
+      house_cusps: TROPICAL_HOUSE_CUSPS,
+      divisional_charts: {},
+      dashas: { dashas: [] },
+      kp_cusps: [],
+      kp_planet_sublords: [],
+      kp_significators: {},
+      chalit: CHALIT,
+      transit_planets: [
+        rawPlanet({ name: "Saturn", sign_index: 6, retrograde: true }),
+        rawPlanet({ name: "Sun", sign_index: 2, planet_id: 0 }),
+        rawPlanet({ name: "Moon", sign_index: 9 }),
+      ],
+    };
+
+    const result = transitChartPlanets(chart);
+
+    expect(result?.map((p) => [p.name, p.house_number])).toEqual([
+      ["Saturn", 1],
+      ["Sun", 9],
+      ["Moon", 4],
+    ]);
+  });
+
+  it("does NOT anchor to the tropical house_cusps.ascendant", () => {
+    // The tropical cusp fixture's Ascendant is sign index 7 (Scorpio);
+    // anchoring there would put the sign-6 Saturn in house 12 instead of 1.
+    const chart: RawChartData = {
+      kundli_id: "kundli-1",
+      house_system: "P",
+      planets: PLANETS,
+      house_cusps: TROPICAL_HOUSE_CUSPS,
+      divisional_charts: {},
+      dashas: { dashas: [] },
+      kp_cusps: [],
+      kp_planet_sublords: [],
+      kp_significators: {},
+      chalit: CHALIT,
+      transit_planets: [rawPlanet({ name: "Saturn", sign_index: 6 })],
+    };
+
+    const result = transitChartPlanets(chart);
+
+    expect(result?.[0].house_number).toBe(1);
+    expect(result?.[0].house_number).not.toBe(12);
+  });
+
+  it("returns null when the chart carries no transit data", () => {
+    const chart: RawChartData = {
+      kundli_id: "kundli-1",
+      house_system: "P",
+      planets: PLANETS,
+      house_cusps: TROPICAL_HOUSE_CUSPS,
+      divisional_charts: {},
+      dashas: { dashas: [] },
+      kp_cusps: [],
+      kp_planet_sublords: [],
+      kp_significators: {},
+      chalit: CHALIT,
+    };
+
+    expect(transitChartPlanets(chart)).toBeNull();
+    expect(
+      transitChartPlanets({ ...chart, transit_planets: null }),
+    ).toBeNull();
+    expect(
+      transitChartPlanets({ ...chart, transit_planets: [] }),
+    ).toBeNull();
+  });
+
+  it("returns null when the natal chart has no Ascendant entry", () => {
+    const chart: RawChartData = {
+      kundli_id: "kundli-1",
+      house_system: "P",
+      planets: PLANETS.filter((p) => p.name !== "Ascendant"),
+      house_cusps: TROPICAL_HOUSE_CUSPS,
+      divisional_charts: {},
+      dashas: { dashas: [] },
+      kp_cusps: [],
+      kp_planet_sublords: [],
+      kp_significators: {},
+      chalit: CHALIT,
+      transit_planets: [rawPlanet({ name: "Saturn", sign_index: 6 })],
+    };
+
+    expect(transitChartPlanets(chart)).toBeNull();
+  });
+
+  it("carries the transit planet's own markers through untouched", () => {
+    const chart: RawChartData = {
+      kundli_id: "kundli-1",
+      house_system: "P",
+      planets: PLANETS,
+      house_cusps: TROPICAL_HOUSE_CUSPS,
+      divisional_charts: {},
+      dashas: { dashas: [] },
+      kp_cusps: [],
+      kp_planet_sublords: [],
+      kp_significators: {},
+      chalit: CHALIT,
+      transit_planets: [
+        rawPlanet({
+          name: "Mercury",
+          sign_index: 0,
+          retrograde: true,
+          speed: -0.5,
+        }),
+      ],
+    };
+
+    const result = transitChartPlanets(chart);
+
+    expect(result).toHaveLength(1);
+    expect(result?.[0]).toMatchObject({
+      name: "Mercury",
+      house_number: 7,
+      retrograde: true,
+      speed: -0.5,
+    });
   });
 });

@@ -48,6 +48,9 @@ const SIGN_CELL_POSITIONS: SignCellPosition[] = [
 const CELL_SIZE = 100;
 const GRID_LINE_COORDS = [0, 100, 200, 300, 400];
 
+/** Horizontal nudge (SVG units) so a transit glyph never lands exactly on top of a natal glyph in the same cell — mirrors the web version. */
+const TRANSIT_COLUMN_OFFSET = 16;
+
 function groupPlanetsBySign(
   planets: ChartPlanet[],
 ): Map<number, ChartPlanet[]> {
@@ -68,6 +71,8 @@ export interface SouthIndianChartNativeProps {
   aspectedHouses?: Map<number, AspectNature>;
   /** Number of distinct planets casting from each source house in `aspectedHouses`, for the arrow's "×N" badge. */
   aspectCounts?: Map<number, number>;
+  /** TASK-034: today's transit planets (natal-houses attached) rendered below the natal glyphs with the transit variant. */
+  transitPlanets?: ChartPlanet[];
 }
 
 function centerForHouse(houseNumber: number, ascSignIndex: number): { x: number; y: number } {
@@ -134,10 +139,12 @@ export function SouthIndianChartNative({
   selectedHouse,
   aspectedHouses,
   aspectCounts,
+  transitPlanets,
 }: SouthIndianChartNativeProps) {
   const { theme } = useTheme();
   const c = theme.colors;
   const planetsBySign = groupPlanetsBySign(planets);
+  const transitPlanetsBySign = groupPlanetsBySign(transitPlanets ?? []);
 
   // Find the Ascendant's sign index to map signs to houses — same mapping as
   // the web version's `SouthIndianChart.tsx`.
@@ -213,6 +220,20 @@ export function SouthIndianChartNative({
                 planet={planet}
                 x={centerX}
                 y={centerY - 10 + index * PLANET_ROW_PITCH}
+                size={PLANET_ICON_SIZE}
+                colors={c}
+              />
+            ))}
+            {(transitPlanetsBySign.get(cell.signIndex) ?? []).map((planet, index) => (
+              <PlanetGlyphNative
+                key={`transit-${planet.name}`}
+                planet={planet}
+                variant="transit"
+                x={centerX + TRANSIT_COLUMN_OFFSET}
+                y={
+                  centerY - 10 +
+                  (signPlanets.length + index) * PLANET_ROW_PITCH
+                }
                 size={PLANET_ICON_SIZE}
                 colors={c}
               />

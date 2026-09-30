@@ -57,6 +57,9 @@ function groupPlanetsByHouse(
   return grouped;
 }
 
+/** Horizontal nudge (SVG units) so a transit glyph never lands exactly on top of a natal glyph in the same cell — mirrors the web version. */
+const TRANSIT_COLUMN_OFFSET = 16;
+
 export interface NorthIndianChartNativeProps {
   planets: ChartPlanet[];
   onSelectHouse?: (houseNumber: number) => void;
@@ -65,6 +68,8 @@ export interface NorthIndianChartNativeProps {
   aspectedHouses?: Map<number, AspectNature>;
   /** Number of distinct planets casting from each source house in `aspectedHouses`, for the arrow's "×N" badge. */
   aspectCounts?: Map<number, number>;
+  /** TASK-034: today's transit planets (natal-houses attached) rendered below the natal glyphs with the transit variant. */
+  transitPlanets?: ChartPlanet[];
 }
 
 // Tap-hotspot geometry per house — mirrors the web version's `renderHotspot`
@@ -170,10 +175,12 @@ export function NorthIndianChartNative({
   selectedHouse,
   aspectedHouses,
   aspectCounts,
+  transitPlanets,
 }: NorthIndianChartNativeProps) {
   const { theme } = useTheme();
   const c = theme.colors;
   const planetsByHouse = groupPlanetsByHouse(planets);
+  const transitPlanetsByHouse = groupPlanetsByHouse(transitPlanets ?? []);
 
   return (
     <Svg
@@ -222,6 +229,20 @@ export function NorthIndianChartNative({
                 planet={planet}
                 x={house.labelX}
                 y={house.labelY + index * PLANET_ROW_PITCH}
+                size={PLANET_ICON_SIZE}
+                colors={c}
+              />
+            ))}
+            {(transitPlanetsByHouse.get(house.number) ?? []).map((planet, index) => (
+              <PlanetGlyphNative
+                key={`transit-${planet.name}`}
+                planet={planet}
+                variant="transit"
+                x={house.labelX + TRANSIT_COLUMN_OFFSET}
+                y={
+                  house.labelY +
+                  (housePlanets.length + index) * PLANET_ROW_PITCH
+                }
                 size={PLANET_ICON_SIZE}
                 colors={c}
               />

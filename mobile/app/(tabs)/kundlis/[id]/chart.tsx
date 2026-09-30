@@ -12,6 +12,7 @@ import {
 import {
   ApiError,
   fetchChart,
+  fetchTransitChart,
   getPaymentStatus,
   getThreeDChartAccess,
   purchaseThreeDChartAccess,
@@ -36,18 +37,28 @@ import type {
 import {
   DIVISIONAL_CHART_NAMES,
   divisionalChartPlanets,
+  transitChartPlanets,
 } from "@/types/chart";
 
-type ChartView = "north" | "south" | "divisional" | "dasha" | "kp" | "3d";
+type ChartView = "north" | "south" | "divisional" | "transit" | "dasha" | "kp" | "3d";
 
 const CHART_VIEWS: { id: ChartView; label: string }[] = [
   { id: "north", label: "North" },
   { id: "south", label: "South" },
   { id: "divisional", label: "Var" },
+  { id: "transit", label: "Transit" },
   { id: "dasha", label: "Dasha" },
   { id: "kp", label: "KP" },
   { id: "3d", label: "3D" },
 ];
+
+/** Today's date as YYYY-MM-DD in local time — the transit snapshot this view shows. */
+function todayIsoDate(now: Date = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
 
 const PAYMENT_POLL_INTERVAL_MS = 1500;
 
@@ -146,6 +157,34 @@ export default function ChartScreen() {
       setError("Failed to load chart. Please try again.");
     }
   }, [token, id, houseSystem]);
+
+  // TASK-034: today's transit chart, fetched once on mount (plus on house-
+  // system change). Kept separate from `load` — it lands in its own backend
+  // cache slot and is only rendered by the Transit tab. No date picker here;
+  // the scrubbing timeline is TASK-035's premium feature.
+  const [transitDate] = useState(() => todayIsoDate());
+  const [transitChart, setTransitChart] = useState<ChartData | null>(null);
+  const [transitLoading, setTransitLoading] = useState(false);
+  const [transitError, setTransitError] = useState<string | null>(null);
+
+  const loadTransit = useCallback(async () => {
+    if (!token || !id) return;
+    setTransitError(null);
+    setTransitLoading(true);
+    try {
+      setTransitChart(await fetchTransitChart(token, id, transitDate, houseSystem));
+    } catch {
+      setTransitError("Failed to load transit positions. Please try again.");
+    } finally {
+      setTransitLoading(false);
+    }
+  }, [token, id, transitDate, houseSystem]);
+
+  useEffect(() => {
+    (async () => {
+      await loadTransit();
+    })();
+  }, [loadTransit]);
 
   useEffect(() => {
     // Wrapped in an inner async IIFE (rather than calling `load()` directly)
@@ -418,6 +457,83 @@ export default function ChartScreen() {
               )}
             </>
           )}
+          {activeView === "transit" && (
+            <View style={styles.content}>
+              {transitLoading && (
+                <ActivityIndicator style={styles.spinner} color={c.primary} />
+              )}
+              {transitError && <Text style={styles.error}>{transitError}</Text>}
+              {transitChart && !transitLoading && !transitError && (
+                <>
+                  <View style={styles.transitHeader}>
+                    <Text style={[styles.transitTag, { color: c.primary }]}>
+                      GOCHARA (TRANSITS)
+                    </Text>
+                    <Text style={[styles.transitDate, { color: c.foreground }]}>
+                      {transitDate}
+                    </Text>
+                    <Text style={[styles.transitNote, { color: c.foreground }]}>
+                      Today&apos;s real planetary positions against your natal
+                      houses. Dashed accent rings mark transits.
+                    </Text>
+                    <View style={styles.transitLegend}>
+                      <View style={styles.transitLegendItem}>
+                        <View
+                          style={[
+                            styles.transitLegendSwatch,
+                            { backgroundColor: c.foreground },
+                          ]}
+                        />
+                        <Text style={[styles.transitLegendText, { color: c.foreground }]}>
+                          Natal
+                        </Text>
+                      </View>
+                      <View style={styles.transitLegendItem}>
+                        <View
+                          style={[
+                            styles.transitLegendSwatch,
+                            { backgroundColor: "transparent", borderColor: c.accent },
+                          ]}
+                        />
+                        <Text style={[styles.transitLegendText, { color: c.foreground }]}>
+                          Transit (today)
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+                  <View style={styles.chartBox}>
+                    <NorthIndianChartNative
+                      planets={transitChart.planets}
+                      transitPlanets={
+                        transitChartPlanets(transitChart) ?? undefined
+                      }
+                    />
+                  </View>
+                  <View style={[styles.transitList, { borderColor: c.border }]}>
+                    <Text style={[styles.inspectorHeading, { color: c.foreground }]}>
+                      Transit Positions:
+                    </Text>
+                    {(transitChartPlanets(transitChart) ?? []).map((p) => (
+                      <View
+                        key={p.name}
+                        style={styles.transitRow}
+                        testID={`transit-planet-${p.name}`}
+                      >
+                        <Text style={[styles.transitPlanetName, { color: c.accent }]}>
+                          {p.name}
+                          {p.retrograde ? " (R)" : ""}
+                        </Text>
+                        <Text style={[styles.transitPlanetMeta, { color: c.foreground }]}>
+                          House {p.house_number} · {p.sign_name} (
+                          {p.degree_in_sign.toFixed(2)}°)
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                </>
+              )}
+            </View>
+          )}
           {activeView === "divisional" && (
             <View style={styles.content}>
               <View style={styles.varRow}>
@@ -604,6 +720,28 @@ const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
     error: { color: c.danger },
     content: { gap: 20 },
     chartBox: { width: "100%", aspectRatio: 1, maxWidth: 420, alignSelf: "center" },
+    transitHeader: { gap: 4 },
+    transitTag: { fontSize: 10, fontWeight: "600", letterSpacing: 1 },
+    transitDate: { fontSize: 15, fontWeight: "600", marginTop: 2 },
+    transitNote: { fontSize: 12, opacity: 0.7, lineHeight: 17 },
+    transitLegend: { flexDirection: "row", gap: 16, marginTop: 6 },
+    transitLegendItem: { flexDirection: "row", alignItems: "center", gap: 6 },
+    transitLegendSwatch: {
+      width: 10,
+      height: 10,
+      borderRadius: 5,
+      borderWidth: 1,
+      borderStyle: "dashed",
+    },
+    transitLegendText: { fontSize: 11, opacity: 0.8 },
+    transitList: {
+      borderTopWidth: StyleSheet.hairlineWidth,
+      paddingTop: 10,
+      gap: 6,
+    },
+    transitRow: { gap: 1 },
+    transitPlanetName: { fontSize: 13, fontWeight: "600" },
+    transitPlanetMeta: { fontSize: 11, opacity: 0.6 },
     inspector: {
       borderRadius: 12,
       borderWidth: 1,

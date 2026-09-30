@@ -36,6 +36,9 @@ const SIGN_CELL_POSITIONS: SignCellPosition[] = [
 const CELL_SIZE = 100;
 const GRID_LINE_COORDS = [0, 100, 200, 300, 400];
 
+/** Horizontal nudge (SVG units) so a transit glyph never lands exactly on top of a natal glyph in the same cell. */
+const TRANSIT_COLUMN_OFFSET = 16;
+
 function groupPlanetsBySign(
   planets: ChartPlanet[],
 ): Map<number, ChartPlanet[]> {
@@ -117,6 +120,8 @@ export interface SouthIndianChartProps {
   aspectedHouses?: Map<number, AspectNature>;
   /** Number of distinct planets casting from each source house in `aspectedHouses`, for the arrow's "×N" badge. */
   aspectCounts?: Map<number, number>;
+  /** TASK-034: today's transit planets (natal-houses attached) rendered below the natal glyphs with the transit variant. */
+  transitPlanets?: ChartPlanet[];
 }
 
 export function SouthIndianChart({
@@ -125,8 +130,10 @@ export function SouthIndianChart({
   selectedHouse,
   aspectedHouses,
   aspectCounts,
+  transitPlanets,
 }: SouthIndianChartProps) {
   const planetsBySign = groupPlanetsBySign(planets);
+  const transitPlanetsBySign = groupPlanetsBySign(transitPlanets ?? []);
 
   // Find the Ascendant's sign index to map signs to houses
   const ascendantPlanet = planets.find((p) => p.name === "Ascendant");
@@ -241,6 +248,19 @@ export function SouthIndianChart({
                 planet={planet}
                 x={centerX}
                 y={centerY - 10 + index * PLANET_ROW_PITCH}
+                size={PLANET_ICON_SIZE}
+              />
+            ))}
+            {(transitPlanetsBySign.get(cell.signIndex) ?? []).map((planet, index) => (
+              <PlanetGlyph
+                key={`transit-${planet.name}`}
+                planet={planet}
+                variant="transit"
+                x={centerX + TRANSIT_COLUMN_OFFSET}
+                y={
+                  centerY - 10 +
+                  (signPlanets.length + index) * PLANET_ROW_PITCH
+                }
                 size={PLANET_ICON_SIZE}
               />
             ))}

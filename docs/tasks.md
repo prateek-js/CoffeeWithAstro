@@ -13,7 +13,7 @@
 > - When done, move the item to [Completed](#completed) with the date, commit/suite results, and a resolution note. Never delete entries.
 > - When adding an item, assign the next sequential ID (`TASK-###`). Never reuse an ID. Fill every field — Scope, Acceptance Criteria, and Done-when are mandatory.
 >
-> Last updated: 2026-09-29 (Completed TASK-033 — birth chart real-planet-image redesign, web + mobile. Added TASK-034/035 — static current-date transit chart and premium timeline transit chart — scoped from feature research on the open-source `MoonDasha/vedic-planetary-transits` repo; finalized TASK-035's gating as a dual-gate clone of the `three_d_chart` access model (Premium tier OR one-time purchase); those two remain planning only, no implementation yet).
+> Last updated: 2026-09-30 (Completed TASK-034 — static current-date transit chart, web + mobile, not premium-gated: new Transit tab rendering today's `transit_planets` overlaid on the natal houses via `transitChartPlanets()`; backend needed zero changes. TASK-035 — premium timeline transit chart — remains planning only).
 
 ---
 
@@ -604,59 +604,6 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 ---
 
-### TASK-034 — Static current-date transit chart
-
-**Added:** 2026-09-29 · **Priority:** medium · **Scope:** frontend
-(`frontend/components/chart/`, `frontend/app/`) + mobile
-(`mobile/app/(tabs)/kundlis/[id]/`) + backend (`backend/app/`) · **Depends
-on:** TASK-033 (shares the same planet-icon rendering) · **Source:** feature
-research on
-[`MoonDasha/vedic-planetary-transits`](https://github.com/MoonDasha/vedic-planetary-transits).
-
-**What to build:**
-Add a transit-chart view showing today's real-time planetary positions
-overlaid on/relative to an individual's own natal chart — a static (single
-date, non-animated) counterpart to the reference repo's animated wheel.
-1. **Backend/data** — `RawChartData.transit_planets` already exists
-   (`frontend/types/chart.ts`, `backend/app/schemas/chart.py`
-   `ChartResponse.transit_planets`) and is populated when a `transit_date`
-   is passed. Investigate whether the existing chart-fetch endpoint can be
-   called with `transit_date = today` as-is, or whether a
-   dedicated "current transit" endpoint/query param is cleaner; reuse the
-   existing Swiss-Ephemeris (kerykeion) computation path rather than adding
-   a second ephemeris integration.
-2. **Web UI** — new tab/section alongside the existing natal chart tabs
-   (`frontend/components/chart/ChartTabs.tsx`) showing transit planets on
-   the same North/South Indian layout, visually distinguished from natal
-   placements (e.g. outer ring vs. inner ring, or a distinct marker style —
-   look at how TASK-005's "Transit category filter tabs" already surfaces
-   transit data for prior art before inventing new UI language).
-3. **Mobile UI** — same view added to
-   `mobile/app/(tabs)/kundlis/[id]/chart.tsx`, following the existing
-   verbatim-port convention for chart components.
-4. Chart auto-refreshes to "today" on each load — no date picker in this
-   task (the timeline/date-scrubbing UI is explicitly deferred to TASK-035
-   as a premium feature).
-
-**Acceptance Criteria:**
-- [ ] Backend returns today's transit planet positions correctly relative
-      to a saved kundli's natal data, reusing the existing
-      `transit_planets` schema field.
-- [ ] Web: transit positions render distinguishably from natal positions on
-      the same chart, for both North and South Indian styles.
-- [ ] Mobile: same transit view available on the kundli detail screen.
-- [ ] Feature is available to all users (not premium-gated) per the user's
-      request — only the timeline view in TASK-035 is premium-gated.
-- [ ] `cd frontend && npx jest && npx tsc --noEmit` passes; backend
-      `cd backend && .venv/bin/pytest` passes; mobile `npx tsc --noEmit`
-      passes.
-
-**Done when:** Opening any kundli's chart shows, alongside the natal chart,
-a clearly-labeled "Transit" view reflecting the current date's real
-planetary positions against that individual's natal houses.
-
----
-
 ### TASK-035 — Premium timeline-based transit chart
 
 **Added:** 2026-09-29 · **Priority:** medium · **Scope:** frontend
@@ -751,6 +698,124 @@ across the chart; a non-premium user sees an upsell gate instead.
 ---
 
 ## Completed
+
+### TASK-034 — Static current-date transit chart
+
+**Added:** 2026-09-29 · **Priority:** medium · **Scope:** frontend
+(`frontend/components/chart/`, `frontend/app/`) + mobile
+(`mobile/app/(tabs)/kundlis/[id]/`) + backend (`backend/app/`) · **Depends
+on:** TASK-033 (shares the same planet-icon rendering) · **Source:** feature
+research on
+[`MoonDasha/vedic-planetary-transits`](https://github.com/MoonDasha/vedic-planetary-transits).
+
+**What to build:**
+Add a transit-chart view showing today's real-time planetary positions
+overlaid on/relative to an individual's own natal chart — a static (single
+date, non-animated) counterpart to the reference repo's animated wheel.
+1. **Backend/data** — `RawChartData.transit_planets` already exists
+   (`frontend/types/chart.ts`, `backend/app/schemas/chart.py`
+   `ChartResponse.transit_planets`) and is populated when a `transit_date`
+   is passed. Investigate whether the existing chart-fetch endpoint can be
+   called with `transit_date = today` as-is, or whether a
+   dedicated "current transit" endpoint/query param is cleaner; reuse the
+   existing Swiss-Ephemeris (kerykeion) computation path rather than adding
+   a second ephemeris integration.
+2. **Web UI** — new tab/section alongside the existing natal chart tabs
+   (`frontend/components/chart/ChartTabs.tsx`) showing transit planets on
+   the same North/South Indian layout, visually distinguished from natal
+   placements (e.g. outer ring vs. inner ring, or a distinct marker style —
+   look at how TASK-005's "Transit category filter tabs" already surfaces
+   transit data for prior art before inventing new UI language).
+3. **Mobile UI** — same view added to
+   `mobile/app/(tabs)/kundlis/[id]/chart.tsx`, following the existing
+   verbatim-port convention for chart components.
+4. Chart auto-refreshes to "today" on each load — no date picker in this
+   task (the timeline/date-scrubbing UI is explicitly deferred to TASK-035
+   as a premium feature).
+
+**Acceptance Criteria:**
+- [x] Backend returns today's transit planet positions correctly relative
+      to a saved kundli's natal data, reusing the existing
+      `transit_planets` schema field.
+- [x] Web: transit positions render distinguishably from natal positions on
+      the same chart, for both North and South Indian styles.
+- [x] Mobile: same transit view available on the kundli detail screen.
+- [x] Feature is available to all users (not premium-gated) per the user's
+      request — only the timeline view in TASK-035 is premium-gated.
+- [x] `cd frontend && npx jest && npx tsc --noEmit` passes; backend
+      `cd backend && .venv/bin/pytest` passes; mobile `npx tsc --noEmit`
+      passes.
+
+**Done when:** Opening any kundli's chart shows, alongside the natal chart,
+a clearly-labeled "Transit" view reflecting the current date's real
+planetary positions against that individual's natal houses.
+
+✅ Done 2026-09-30. **Backend needed zero changes** — investigation confirmed
+the existing path covers everything: the web proxy
+`frontend/app/api/chart/[id]/route.ts` already forwards `transit_date` to
+FastAPI's `POST /chart` (its GET endpoint hardcodes `transit_date=None`),
+`chart_service.py` computes `transit_planets` (13 bodies incl. a
+location-accurate Ascendant, at noon UT of the given date) via the existing
+Swiss-Ephemeris path, caches it in its own (kundli, house_system, cache_date)
+slot so the natal cache is never polluted, and
+`test_generate_chart_transit_date` already asserts the 13-body transit list —
+so no new endpoint, query param, or backend test was required.
+
+**Data derivation (both platforms):** new `transitChartPlanets()` in
+`frontend/types/chart.ts` + verbatim port in `mobile/types/chart.ts` — maps
+each transit planet to a whole-sign house number relative to the **natal
+Ascendant's sidereal sign** (`planets[]` "Ascendant" entry, NOT the tropical
+`house_cusps.ascendant` — the same coordinate gotcha `attachHouseNumbers`
+documents; matches `divisionalChartPlanets`' whole-sign convention, and the
+mobile port inlines the modulo like its neighbor rather than importing the
+web's `wholeSignHouseNumber`). Returns null (→ no overlay, no throw) when
+transit data is absent or the natal Ascendant is missing (older cached
+payloads). 9 new unit tests in `frontend/types/chart.test.ts` reuse the
+file's tropical-vs-sidereal fixture, including an explicit
+"does NOT anchor to the tropical cusp" regression test.
+
+**Web UI:** new `frontend/hooks/useTransitChart.ts` (same fetch/decrypt/
+error-shape as `useChart`, adds `transit_date=<today>`; deliberately NOT
+merged into `useChart` — the transit fetch hits a different cache slot and
+every natal-only consumer would pay for data it never renders; documented in
+the hook) + a "Transit" tab in `ChartTabs.tsx`: North-Indian chart with
+transit glyphs overlaid below the natal ones, header with the snapshot date,
+natal-vs-transit legend, and a per-planet side list (house · sign · degree ·
+retrograde). Rendering: `PlanetGlyph.tsx` gained a `variant="transit"` prop —
+accent-colored marker + dashed ring (`planet-<name>-transit-ring` testID);
+`NorthIndianChart.tsx`/`SouthIndianChart.tsx` gained a `transitPlanets?`
+prop rendering glyphs in the same cell offset by `TRANSIT_COLUMN_OFFSET`
+(16 SVG units) and stacked below natal rows so they never coincide. 4 new
+hook tests (`useTransitChart.test.tsx`) + Transit-tab test in
+`ChartTabs.test.tsx` (date header, legend swatch, per-planet rows).
+
+**Mobile UI:** `mobile/lib/api.ts` gained `fetchTransitChart()` (POST
+`/chart` with `transit_date`, direct-to-FastAPI like `fetchChart`, same
+encrypted-blob decrypt + 401 handling — required because mobile hits GET
+`/chart/{id}` which never computes transits);
+`chart.tsx` gained a "Transit" tab (GOCHARA header with date/legend, North
+Indian overlay chart, transit-position list) with its own
+`loadTransit`/state trio following the screen's existing load-effect
+conventions; `PlanetGlyphNative.tsx` (adds `Circle` import for the dashed
+ring), `NorthIndianChartNative.tsx`, `SouthIndianChartNative.tsx` port the
+web overlay props exactly.
+
+**Not premium-gated** (per the task's own criterion): the Transit tab ships
+to all users; TASK-035's timeline is where the dual-gate lands.
+
+**Verification:** frontend `npx jest` **630 passed / 86 suites**, tsc clean;
+mobile `npx tsc --noEmit` zero errors, scoped eslint clean on all six
+touched files (only the pre-existing duplicate-`SynastryMoon` errors in
+`lib/api.ts`, documented in TASK-031c's note, shifted from lines 344/350 to
+388/394 by this diff's insertions); backend `.venv/bin/pytest` 790 passed —
+17 failures (test_task_013/014 three_d_chart, test_task46_tier_prediction,
+test_chart_ownership) verified identical on the clean tree via `git stash`
+baseline, all pre-existing and untouched by this diff (backend has zero
+changed files). NOT device/browser-verified (no simulator in this
+environment) — same caveat as prior chart work; jest component tests cover
+the tab switch, legend, date header, and per-planet rows.
+
+---
 
 ### TASK-033 — Birth chart visual redesign: real planet images
 

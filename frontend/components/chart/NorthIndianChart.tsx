@@ -46,6 +46,9 @@ function groupPlanetsByHouse(
   return grouped;
 }
 
+/** Horizontal nudge (SVG units) so a transit glyph never lands exactly on top of a natal glyph in the same cell. */
+const TRANSIT_COLUMN_OFFSET = 16;
+
 const HOUSE_HOTSPOT_POINTS: Record<number, string> = {
   1: "150,0 225,75 150,150 75,75",
   2: "0,0 150,0 75,75",
@@ -148,6 +151,8 @@ export interface NorthIndianChartProps {
   aspectedHouses?: Map<number, AspectNature>;
   /** Number of distinct planets casting from each source house in `aspectedHouses`, for the arrow's "×N" badge. */
   aspectCounts?: Map<number, number>;
+  /** TASK-034: today's transit planets (natal-houses attached) rendered below the natal glyphs with the transit variant. */
+  transitPlanets?: ChartPlanet[];
 }
 
 export function NorthIndianChart({
@@ -156,8 +161,10 @@ export function NorthIndianChart({
   selectedHouse,
   aspectedHouses,
   aspectCounts,
+  transitPlanets,
 }: NorthIndianChartProps) {
   const planetsByHouse = groupPlanetsByHouse(planets);
+  const transitPlanetsByHouse = groupPlanetsByHouse(transitPlanets ?? []);
   
   // Vedic charts label the cells with the Zodiac Sign number (1=Aries, 12=Pisces).
   // The top cell (House 1) gets the Ascendant's sign index + 1.
@@ -231,6 +238,19 @@ export function NorthIndianChart({
                 planet={planet}
                 x={house.labelX}
                 y={house.labelY + index * PLANET_ROW_PITCH}
+                size={PLANET_ICON_SIZE}
+              />
+            ))}
+            {(transitPlanetsByHouse.get(house.number) ?? []).map((planet, index) => (
+              <PlanetGlyph
+                key={`transit-${planet.name}`}
+                planet={planet}
+                variant="transit"
+                x={house.labelX + TRANSIT_COLUMN_OFFSET}
+                y={
+                  house.labelY +
+                  (housePlanets.length + index) * PLANET_ROW_PITCH
+                }
                 size={PLANET_ICON_SIZE}
               />
             ))}

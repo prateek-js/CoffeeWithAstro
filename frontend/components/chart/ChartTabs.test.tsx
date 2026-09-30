@@ -25,6 +25,20 @@ const mockChart: ChartData = {
       dignity: "neutral",
       house_number: 1,
     },
+    {
+      planet_id: -1,
+      name: "Ascendant",
+      longitude: 40,
+      sign_index: 1,
+      sign_name: "Taurus",
+      degree_in_sign: 10,
+      nakshatra_index: 3,
+      nakshatra_name: "Rohini",
+      pada: 2,
+      retrograde: false,
+      speed: 0,
+      house_number: 1,
+    },
   ],
   house_cusps: {
     cusps: [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330],
@@ -41,6 +55,30 @@ const mockChart: ChartData = {
   chalit: [],
 };
 
+const mockTransitChart: ChartData = {
+  ...mockChart,
+  planets: [
+    {
+      ...mockChart.planets[1],
+    },
+  ],
+  transit_planets: [
+    {
+      planet_id: 6,
+      name: "Saturn",
+      longitude: 45.5,
+      sign_index: 1,
+      sign_name: "Taurus",
+      degree_in_sign: 15.5,
+      nakshatra_index: 3,
+      nakshatra_name: "Rohini",
+      pada: 2,
+      retrograde: true,
+      speed: -0.05,
+    },
+  ],
+};
+
 jest.mock("@/hooks/useChart", () => ({
   useChart: () => ({
     chart: mockChart,
@@ -48,6 +86,15 @@ jest.mock("@/hooks/useChart", () => ({
     error: null,
     houseSystem: "P",
     setHouseSystem: jest.fn(),
+  }),
+}));
+
+jest.mock("@/hooks/useTransitChart", () => ({
+  useTransitChart: () => ({
+    chart: mockTransitChart,
+    loading: false,
+    error: null,
+    transitDate: "2026-09-30",
   }),
 }));
 
@@ -62,10 +109,31 @@ describe("ChartTabs", () => {
     expect(screen.getByTestId("chart-tab-north")).toBeInTheDocument();
     expect(screen.getByTestId("chart-tab-south")).toBeInTheDocument();
     expect(screen.getByTestId("chart-tab-divisional")).toBeInTheDocument();
+    expect(screen.getByTestId("chart-tab-transit")).toBeInTheDocument();
     expect(screen.getByTestId("chart-tab-dasha")).toBeInTheDocument();
     expect(screen.getByTestId("chart-tab-kp")).toBeInTheDocument();
     expect(screen.getByTestId("chart-tab-threeD")).toBeInTheDocument();
     expect(screen.getByTestId("chart-tab-threeD")).toHaveTextContent("3D Celestial");
+  });
+
+  it("switches to the Transit tab and shows today's transit positions with date + legend (TASK-034)", () => {
+    render(<ChartTabs kundliId="k-1" />);
+
+    const transitTab = screen.getByTestId("chart-tab-transit");
+    fireEvent.click(transitTab);
+    expect(transitTab).toHaveAttribute("aria-selected", "true");
+
+    // Header shows the fetched snapshot date.
+    expect(screen.getByText("2026-09-30")).toBeInTheDocument();
+    // Legend distinguishes natal vs transit markers.
+    expect(screen.getByTestId("transit-legend-swatch")).toBeInTheDocument();
+    // The side panel lists each transit planet with natal-house placement.
+    expect(screen.getByTestId("transit-planet-Saturn")).toHaveTextContent(
+      "House 1",
+    );
+    expect(screen.getByTestId("transit-planet-Saturn")).toHaveTextContent(
+      "Retrograde",
+    );
   });
 
   it("switches to 3D Celestial view and renders ThreeDChartViewer when tab is clicked", () => {

@@ -1,4 +1,4 @@
-import { G, Image as SvgImage, Text as SvgText, TSpan } from "react-native-svg";
+import { Circle, G, Image as SvgImage, Text as SvgText, TSpan } from "react-native-svg";
 
 import { PLANET_ICON_SOURCE } from "@/lib/planet-icons";
 import type { ThemeColors } from "@/lib/theme";
@@ -14,6 +14,10 @@ import { planetAbbreviation, type ChartPlanet } from "@/types/chart";
  * `onError` prop, so there is no runtime broken-image fallback here — the
  * only fallback path is a missing `PLANET_ICON_SOURCE` entry (e.g. the
  * Ascendant, or Uranus/Neptune/Pluto).
+ *
+ * `variant="transit"` (TASK-034) renders the marker in the accent color with
+ * a dashed ring so transit positions are distinguishable from natal
+ * placements when both occupy the same house cell.
  */
 export interface PlanetGlyphNativeProps {
   planet: ChartPlanet;
@@ -23,6 +27,8 @@ export interface PlanetGlyphNativeProps {
   /** Icon side length; ignored in text-fallback mode. */
   size: number;
   colors: ThemeColors;
+  /** "natal" (default) vs "transit" (accent-tinted, dashed ring) rendering. */
+  variant?: "natal" | "transit";
 }
 
 function karakaColor(karaka: ChartPlanet["chara_karaka"], colors: ThemeColors): string | undefined {
@@ -37,8 +43,9 @@ function karakaSuffix(karaka: ChartPlanet["chara_karaka"]): string {
   return "";
 }
 
-export function PlanetGlyphNative({ planet, x, y, size, colors }: PlanetGlyphNativeProps) {
+export function PlanetGlyphNative({ planet, x, y, size, colors, variant = "natal" }: PlanetGlyphNativeProps) {
   const iconSource = PLANET_ICON_SOURCE[planet.name];
+  const isTransit = variant === "transit";
 
   if (!iconSource) {
     return (
@@ -48,7 +55,7 @@ export function PlanetGlyphNative({ planet, x, y, size, colors }: PlanetGlyphNat
         textAnchor="middle"
         fontSize={9}
         fontWeight="600"
-        fill="currentColor"
+        fill={isTransit ? colors.accent : "currentColor"}
         testID={`planet-${planet.name}`}
       >
         {planetAbbreviation(planet.name)}
@@ -63,9 +70,24 @@ export function PlanetGlyphNative({ planet, x, y, size, colors }: PlanetGlyphNat
   }
 
   const badge = `${planet.retrograde ? "(R)" : ""}${karakaSuffix(planet.chara_karaka).trim()}`;
+  // Dashed halo around the icon in transit mode — same geometry as the web
+  // version's transit ring (a single half-stroke of padding outside the icon).
+  const haloRadius = size / 2 + 2;
 
   return (
     <G testID={`planet-${planet.name}`}>
+      {isTransit && (
+        <Circle
+          cx={x}
+          cy={y}
+          r={haloRadius}
+          fill="none"
+          strokeWidth={0.75}
+          strokeDasharray="2 1.5"
+          stroke={colors.accent}
+          testID={`planet-${planet.name}-transit-ring`}
+        />
+      )}
       <SvgImage
         href={iconSource}
         x={x - size / 2}
@@ -82,8 +104,14 @@ export function PlanetGlyphNative({ planet, x, y, size, colors }: PlanetGlyphNat
           textAnchor="start"
           fontSize={6}
           fontWeight={planet.chara_karaka ? "bold" : "600"}
-          fill={planet.chara_karaka ? karakaColor(planet.chara_karaka, colors) : "currentColor"}
-          opacity={planet.chara_karaka ? 1 : 0.8}
+          fill={
+            planet.chara_karaka
+              ? karakaColor(planet.chara_karaka, colors)
+              : isTransit
+                ? colors.accent
+                : "currentColor"
+          }
+          opacity={planet.chara_karaka ? 1 : isTransit ? 1 : 0.8}
         >
           {badge}
         </SvgText>
