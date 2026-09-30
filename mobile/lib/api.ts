@@ -798,6 +798,52 @@ export function getPaymentStatus(
 }
 
 /**
+ * GET /transit-timeline/access/{kundli_id} — TASK-035's transit timeline
+ * access check, called directly against FastAPI (not the web proxy): the
+ * endpoint self-enforces 404-before-403 kundli ownership server-side
+ * (`backend/app/routers/transit_timeline.py`), mirroring the 3D chart's
+ * access endpoint above. Response is camelCase —
+ * `TransitTimelineAccessResponse` aliases every field and FastAPI
+ * serializes by alias.
+ */
+export interface TransitTimelineAccessData {
+  hasAccess: boolean;
+  expiresAt: string | null;
+  priceInRupees: number;
+  durationDays: number;
+  isPremium: boolean;
+}
+
+export function getTransitTimelineAccess(
+  token: string,
+  kundliId: string,
+): Promise<TransitTimelineAccessData> {
+  return requestJson<TransitTimelineAccessData>(
+    `${FASTAPI_URL}/transit-timeline/access/${kundliId}`,
+    token,
+  );
+}
+
+/**
+ * POST /api/transit-timeline/purchase/{kundli_id} — routed through the web
+ * proxy (`frontend/app/api/transit-timeline/purchase/[id]/route.ts`), NOT
+ * FastAPI directly: the generic `/payments/initiate` endpoint it forwards to
+ * does not verify caller ownership of `reference_id`, so the proxy's own
+ * Prisma-level ownership check on `kundli_id` is what makes this call safe.
+ * Same rationale as `purchaseThreeDChartAccess` above.
+ */
+export function purchaseTransitTimelineAccess(
+  token: string,
+  kundliId: string,
+): Promise<InitiatePaymentResponseData> {
+  return requestJson<InitiatePaymentResponseData>(
+    `${WEB_API_URL}/api/transit-timeline/purchase/${kundliId}`,
+    token,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+}
+
+/**
  * POST /coffee-reading — Task 34's Coffee Cup Reader: multipart upload of
  * `kundli_id` (form field) + an image file (JPEG/PNG, ≤5MB — 422 on
  * violation), answered with the vision model's tasseography reading plus

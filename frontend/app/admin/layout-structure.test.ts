@@ -50,6 +50,7 @@ describe("admin route-group structure (login outside the guarded layout)", () =>
       "settings/page.tsx",
       "verify/page.tsx",
       "three-d-chart/page.tsx",
+      "transit-timeline/page.tsx",
     ];
     for (const page of guardedPages) {
       expect(existsSync(join(ADMIN_DIR, "(panel)", page))).toBe(true);

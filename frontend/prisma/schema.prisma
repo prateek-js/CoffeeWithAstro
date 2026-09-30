@@ -48,6 +48,7 @@ model User {
   refreshTokens RefreshToken[]
   payments     Payment[]
   threeDChartAccesses ThreeDChartAccess[]
+  transitTimelineAccesses TransitTimelineAccess[]
 
   @@map("users")
 }
@@ -111,6 +112,7 @@ model Kundli {
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   chartCaches ChartCache[]
   threeDChartAccesses ThreeDChartAccess[]
+  transitTimelineAccesses TransitTimelineAccess[]
 
   @@map("kundlis")
 }
@@ -437,4 +439,35 @@ model ThreeDChartAccess {
   @@unique([userId, kundliId])
   @@index([expiresAt])
   @@map("three_d_chart_access")
+}
+
+// ---------------------------------------------------------------------------
+// Premium timeline-based transit chart (TASK-035)
+// Deliberate clone of the 3D chart's dual-mirrored access model above —
+// Premium tier OR a one-time purchase grant, extended on repurchase.
+// ---------------------------------------------------------------------------
+
+model TransitTimelineConfig {
+  id            String   @id @default("singleton")
+  priceInRupees Int      @default(299)
+  durationDays  Int      @default(180)
+  updatedAt     DateTime @updatedAt
+
+  @@map("transit_timeline_config")
+}
+
+model TransitTimelineAccess {
+  id          String   @id @default(cuid())
+  userId      String
+  kundliId    String
+  purchasedAt DateTime @default(now())
+  expiresAt   DateTime
+  active      Boolean  @default(true)
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kundli Kundli @relation(fields: [kundliId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kundliId])
+  @@index([expiresAt])
+  @@map("transit_timeline_access")
 }

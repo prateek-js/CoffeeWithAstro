@@ -8,6 +8,7 @@ import { NorthIndianChart } from "@/components/chart/NorthIndianChart";
 import { PlanetTable } from "@/components/chart/PlanetTable";
 import { SouthIndianChart } from "@/components/chart/SouthIndianChart";
 import { ThreeDChartViewer } from "@/components/chart/ThreeDChartViewer";
+import { TransitTimeline } from "@/components/chart/TransitTimeline";
 import { CosmicBrewLoader } from "@/components/ui/CosmicBrewLoader";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Tabs } from "@/components/ui/Tabs";
@@ -21,13 +22,14 @@ import {
   type HouseSystem,
 } from "@/types/chart";
 
-type ChartView = "north" | "south" | "divisional" | "transit" | "dasha" | "kp" | "threeD";
+type ChartView = "north" | "south" | "divisional" | "transit" | "timeline" | "dasha" | "kp" | "threeD";
 
 const CHART_VIEWS: { id: ChartView; label: string }[] = [
   { id: "north", label: "North Indian" },
   { id: "south", label: "South Indian" },
   { id: "divisional", label: "Divisional" },
   { id: "transit", label: "Transit" },
+  { id: "timeline", label: "Timeline" },
   { id: "dasha", label: "Dasha" },
   { id: "kp", label: "KP" },
   { id: "threeD", label: "3D Celestial" },
@@ -448,6 +450,10 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
 
           {activeView === "threeD" && (
             <ThreeDChartViewer chart={chart} kundliId={kundliId} />
+          )}
+
+          {activeView === "timeline" && (
+            <TransitTimeline chart={chart} kundliId={kundliId} />
           )}
 
           <PlanetTable planets={chart.planets} />

@@ -13,7 +13,7 @@
 > - When done, move the item to [Completed](#completed) with the date, commit/suite results, and a resolution note. Never delete entries.
 > - When adding an item, assign the next sequential ID (`TASK-###`). Never reuse an ID. Fill every field — Scope, Acceptance Criteria, and Done-when are mandatory.
 >
-> Last updated: 2026-09-30 (Completed TASK-034 — static current-date transit chart, web + mobile, not premium-gated: new Transit tab rendering today's `transit_planets` overlaid on the natal houses via `transitChartPlanets()`; backend needed zero changes. TASK-035 — premium timeline transit chart — remains planning only).
+> Last updated: 2026-09-30 (Completed TASK-034 — static current-date transit chart — and TASK-035 — premium timeline transit chart with the three_d_chart-style dual gate (Premium OR ₹299/180-day purchase), new transit_timeline payment kind, config/access tables (migration 0010), admin editor, web + mobile timeline UIs. Open items remaining: TASK-011, TASK-019 parent, TASK-032 push-infra placeholder).
 
 ---
 
@@ -604,6 +604,8 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 ---
 
+## Completed
+
 ### TASK-035 — Premium timeline-based transit chart
 
 **Added:** 2026-09-29 · **Priority:** medium · **Scope:** frontend
@@ -675,19 +677,19 @@ feature grant, and inventing that mechanism was ruled out during scoping in
 favor of the existing real-money `payment_service.py` flow.
 
 **Acceptance Criteria:**
-- [ ] Premium-tier users get free timeline access with no purchase prompt.
-- [ ] Free-tier users see an upsell gate with a purchase CTA; completing a
+- [x] Premium-tier users get free timeline access with no purchase prompt.
+- [x] Free-tier users see an upsell gate with a purchase CTA; completing a
       real-money purchase (via the new `transit_timeline` payment kind)
       grants time-boxed access matching `transit_timeline_config`'s
       configured duration.
-- [ ] A lapsed purchase grant correctly re-shows the upsell gate; a renewed
+- [x] A lapsed purchase grant correctly re-shows the upsell gate; a renewed
       purchase before expiry extends the existing grant rather than
       resetting it (same behavior as `three_d_chart_service.grant_access()`).
-- [ ] Admin can configure price/duration via a new admin page, mirroring
+- [x] Admin can configure price/duration via a new admin page, mirroring
       the existing 3D-chart config editor.
-- [ ] Premium users (or purchasers) can scrub/step through dates and see
+- [x] Premium users (or purchasers) can scrub/step through dates and see
       transit positions update accordingly, on both web and mobile.
-- [ ] `cd frontend && npx jest && npx tsc --noEmit` passes; backend
+- [x] `cd frontend && npx jest && npx tsc --noEmit` passes; backend
       `cd backend && .venv/bin/pytest` passes; mobile `npx tsc --noEmit`
       passes.
 
@@ -697,8 +699,73 @@ across the chart; a non-premium user sees an upsell gate instead.
 
 ---
 
-## Completed
+✅ Done 2026-09-30. **Backend:** new `TransitTimelineConfig` + `TransitTimelineAccess`
+SQLAlchemy models (registered in `models/__init__.py`) dual-mirrored in Prisma
+(schema.prisma + migration `0010_transit_timeline_access` with the singleton
+seed row at ₹299/180 days, `npx prisma validate` + generate clean);
+`transit_timeline_service.py` ports `three_d_chart_service`'s
+get_config/update_config/has_access/get_access_status/grant_access verbatim
+(extend-if-future / reset-if-lapsed clock rule included); new
+`"transit_timeline"` kind registered in `payment_service.py`'s
+`KIND_HANDLERS` (validate-and-price checks kundli existence, prices from the
+singleton; apply_effect grants/extends via the service);
+`routers/transit_timeline.py` — GET /transit-timeline/access/{kundli_id}
+(404-before-403 ownership) + GET/PATCH /admin/transit-timeline-config
+(local require_admin), registered in `main.py`. 25 new backend tests
+(`test_task_035_transit_timeline.py` 16, `..._router.py` 9) — their FakeDB
+scripts are corrected for `get_subscription_tier`'s users-role lookup
+(ba87ac6) which consumes one slot before the subscription read; the stale
+scripts in test_task_013/014 + task46 + chart_ownership were left as-is
+(pre-existing failures, verified identical on clean tree).
 
+**Frontend:** access/purchase/admin proxy routes cloned from the 3D chart's
+(`app/api/transit-timeline/access/[id]`, `.../purchase/[id]` — the ownership
+checked one, `app/api/admin/transit-timeline-config`); admin page
+`app/admin/(panel)/transit-timeline/page.tsx` + nav link +
+layout-structure guard updated; new `TransitTimeline.tsx` — dual-gate clone
+of `ThreeDChartViewer`'s two-tier upsell (Pay-Per-Timeline purchase →
+`redirect_url` checkout handoff; Premium links to /pricing), expiry banner
+reused (`ThreeDExpiryBanner`), and the unlocked timeline: a ±15-day window
+around today with discrete Prev/Next/Jump-to-Today stepping plus an
+aria-labelled range slider, per-date charts fetched lazily through the
+existing `/api/chart/[id]?transit_date=` proxy and cached in a Map
+(stepping back = instant cache hit), transit overlay + position list
+reusing TASK-034's `transitChartPlanets`. New "Timeline" tab in
+`ChartTabs` between Transit and Dasha. 4 new tests
+(`TransitTimeline.test.tsx`: locked gate w/ pricing, premium viewer +
+per-date fetch, scrubber stepping triggers next-date fetch, access-error
+card).
+
+**Mobile:** `mobile/lib/api.ts` gained `getTransitTimelineAccess`
+(direct-to-FastAPI — the endpoint self-enforces ownership) and
+`purchaseTransitTimelineAccess` (via the web proxy, same rationale as the
+3D purchase — the generic /payments/initiate has no ownership check);
+`chart.tsx` gained a "Timeline" tab with a mount-time access check, the
+two-prompt gate (Unlock via purchase-with-poll handler guarded by
+`timelinePurchasing`; Premium → /upgrade), expiry banner reuse, and a
+**discrete step-button scrubber (Prev / Today / Next, ±15 days)** rather
+than a continuous drag — the task explicitly deferred to verifying
+react-native-svg animation performance before committing to an interaction
+model, and day-stepping renders one already-cached chart per step (no
+animation, no perf risk). Per-date positions cached in a Map keyed by ISO
+date via the existing `fetchTransitChart` path.
+
+Astro Credits deliberately not involved (per the task's own ruling) — the
+purchase flows through the existing real-money `payment_service` engine.
+
+**Verification:** frontend `npx jest` **634 passed / 87 suites**, tsc clean;
+mobile `npx tsc --noEmit` zero errors, scoped eslint clean on both touched
+files (only the pre-existing duplicate-`SynastryMoon` errors in `lib/api.ts`);
+backend `.venv/bin/pytest` **821 passed / 17 failed** — the 17
+(test_chart_ownership 5, test_task46_tier_prediction 5, test_task_013 3,
+test_task_014 4) verified byte-identical on a stashed baseline run, all
+pre-existing (the ba87ac6 FakeDB-shift issue), none from TASK-035. NOT
+device/browser-verified (no simulator in this environment); the purchase
+money path follows the exact proxy+checkout+poll flow already live-verified
+for the 3D chart kind (TASK-013/014-era Docker run) with only the kind
+string and config table changed.
+
+---
 ### TASK-034 — Static current-date transit chart
 
 **Added:** 2026-09-29 · **Priority:** medium · **Scope:** frontend

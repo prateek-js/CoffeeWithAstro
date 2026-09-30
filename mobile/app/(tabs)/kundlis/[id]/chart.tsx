@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   ScrollView,
@@ -15,8 +15,11 @@ import {
   fetchTransitChart,
   getPaymentStatus,
   getThreeDChartAccess,
+  getTransitTimelineAccess,
   purchaseThreeDChartAccess,
+  purchaseTransitTimelineAccess,
   type ThreeDChartAccessData,
+  type TransitTimelineAccessData,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { aspectSourceHouseCounts, aspectSourceHouseNatures, planetsAspectingHouse } from "@/lib/drishti";
@@ -40,13 +43,14 @@ import {
   transitChartPlanets,
 } from "@/types/chart";
 
-type ChartView = "north" | "south" | "divisional" | "transit" | "dasha" | "kp" | "3d";
+type ChartView = "north" | "south" | "divisional" | "transit" | "timeline" | "dasha" | "kp" | "3d";
 
 const CHART_VIEWS: { id: ChartView; label: string }[] = [
   { id: "north", label: "North" },
   { id: "south", label: "South" },
   { id: "divisional", label: "Var" },
   { id: "transit", label: "Transit" },
+  { id: "timeline", label: "Timeline" },
   { id: "dasha", label: "Dasha" },
   { id: "kp", label: "KP" },
   { id: "3d", label: "3D" },
@@ -246,6 +250,104 @@ export default function ChartScreen() {
       setPurchasing(false);
     }
   }, [token, id, loadAccess]);
+
+  // ------------------------------------------------------------------
+  // TASK-035: premium timeline transit chart — dual-gated exactly like
+  // the 3D chart above (Premium tier OR a time-boxed purchased grant).
+  // ------------------------------------------------------------------
+  const [timelineAccess, setTimelineAccess] = useState<TransitTimelineAccessData | null>(null);
+  const [timelineAccessLoading, setTimelineAccessLoading] = useState(true);
+  const [timelineAccessError, setTimelineAccessError] = useState<string | null>(null);
+  const [timelinePurchasing, setTimelinePurchasing] = useState(false);
+  const [timelinePurchaseError, setTimelinePurchaseError] = useState<string | null>(null);
+
+  // Discrete step model (not a continuous drag): the task explicitly calls
+  // for confirming react-native-svg performance before committing to an
+  // interaction model, and discrete day-stepping keeps each render to one
+  // cached chart lookup — the same per-date fetch path as the static
+  // Transit tab.
+  const [timelineOffset, setTimelineOffset] = useState(0);
+  const [timelineChartCache, setTimelineChartCache] = useState<Map<string, ChartData>>(
+    () => new Map(),
+  );
+
+  const loadTimelineAccess = useCallback(async () => {
+    if (!token || !id) return;
+    setTimelineAccessError(null);
+    try {
+      setTimelineAccess(await getTransitTimelineAccess(token, id));
+    } catch {
+      setTimelineAccessError("Failed to check timeline access. Please try again.");
+    }
+  }, [token, id]);
+
+  useEffect(() => {
+    (async () => {
+      setTimelineAccessLoading(true);
+      await loadTimelineAccess();
+      setTimelineAccessLoading(false);
+    })();
+  }, [loadTimelineAccess]);
+
+  const timelineDate = useMemo(() => {
+    const [y, m, d] = transitDate.split("-").map(Number);
+    const date = new Date(y, m - 1, d + timelineOffset);
+    const ny = date.getFullYear();
+    const nm = String(date.getMonth() + 1).padStart(2, "0");
+    const nd = String(date.getDate()).padStart(2, "0");
+    return `${ny}-${nm}-${nd}`;
+  }, [transitDate, timelineOffset]);
+
+  const loadTimelineDate = useCallback(async () => {
+    if (!token || !id) return;
+    if (timelineChartCache.has(timelineDate)) return;
+    try {
+      const fetched = await fetchTransitChart(token, id, timelineDate, houseSystem);
+      setTimelineChartCache((prev) => new Map(prev).set(timelineDate, fetched));
+    } catch {
+      // The date row simply stays unloaded; the view shows an error line.
+      setTimelineAccessError("Failed to load transit positions for that date.");
+    }
+  }, [token, id, timelineDate, timelineChartCache, houseSystem]);
+
+  useEffect(() => {
+    (async () => {
+      await loadTimelineDate();
+    })();
+  }, [loadTimelineDate]);
+
+  const handleTimelinePurchase = useCallback(async () => {
+    if (!token || !id || timelinePurchasing) return;
+    setTimelinePurchaseError(null);
+    setTimelinePurchasing(true);
+    try {
+      const initiated = await purchaseTransitTimelineAccess(token, id);
+      let status = initiated.status;
+      while (status === "PENDING") {
+        await new Promise((resolve) => setTimeout(resolve, PAYMENT_POLL_INTERVAL_MS));
+        const polled = await getPaymentStatus(token, initiated.payment_id);
+        status = polled.status;
+      }
+      if (status === "FAILED") {
+        setTimelinePurchaseError("Payment failed. Please try again.");
+        return;
+      }
+      await loadTimelineAccess();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        setTimelinePurchaseError("Couldn't find that payment — please try again.");
+      } else {
+        setTimelinePurchaseError("Purchase failed. Please try again.");
+      }
+    } finally {
+      setTimelinePurchasing(false);
+    }
+  }, [token, id, timelinePurchasing, loadTimelineAccess]);
+
+  const timelineChartData = timelineChartCache.get(timelineDate) ?? null;
+  const timelineOverlay = timelineChartData
+    ? transitChartPlanets(timelineChartData)
+    : null;
 
   return (
     <ScrollView
@@ -578,6 +680,129 @@ export default function ChartScreen() {
               })()}
             </View>
           )}
+          {activeView === "timeline" && (
+            <View style={styles.content}>
+              {timelineAccessLoading && (
+                <ActivityIndicator style={styles.spinner} color={c.primary} />
+              )}
+              {timelineAccessError && <Text style={styles.error}>{timelineAccessError}</Text>}
+              {!timelineAccessLoading && !timelineAccessError && timelineAccess && !timelineAccess.hasAccess && (
+                <View style={styles.threeDGate} testID="timeline-locked-gate">
+                  <UpgradePrompt
+                    title="Unlock the Transit Timeline"
+                    message={`Scrub transits across ±15 days around today for ${timelineAccess.priceInRupees}₹ / ${timelineAccess.durationDays} days.`}
+                    ctaLabel={
+                      timelinePurchasing
+                        ? "Processing…"
+                        : `Unlock (₹${timelineAccess.priceInRupees})`
+                    }
+                    onCtaPress={handleTimelinePurchase}
+                    testID="timeline-unlock-cta"
+                  />
+                  <UpgradePrompt
+                    title="Upgrade to Premium"
+                    message="Get unlimited timeline access plus every other premium feature."
+                    ctaLabel="View Premium Plans"
+                    onCtaPress={() => router.push("/upgrade")}
+                    testID="timeline-premium-cta"
+                  />
+                  {timelinePurchaseError && <Text style={styles.error}>{timelinePurchaseError}</Text>}
+                </View>
+              )}
+              {!timelineAccessLoading && !timelineAccessError && timelineAccess?.hasAccess && (
+                <>
+                  <ThreeDExpiryBannerNative
+                    expiresAt={timelineAccess.expiresAt}
+                    isPremium={timelineAccess.isPremium}
+                    priceInRupees={timelineAccess.priceInRupees}
+                    durationDays={timelineAccess.durationDays}
+                    onRenew={handleTimelinePurchase}
+                    renewing={timelinePurchasing}
+                  />
+                  <View style={styles.transitHeader}>
+                    <Text style={[styles.transitTag, { color: c.primary }]}>
+                      GOCHARA TIMELINE
+                    </Text>
+                    <Text style={[styles.transitDate, { color: c.foreground }]}>
+                      {timelineDate}
+                    </Text>
+                    <Text style={[styles.transitNote, { color: c.foreground }]}>
+                      Step day-by-day through the planets&apos; movement against
+                      your natal houses. Dashed accent rings mark transits.
+                    </Text>
+                  </View>
+                  <View style={styles.scrubberRow}>
+                    <TouchableOpacity
+                      style={[styles.scrubButton, { borderColor: c.border }]}
+                      onPress={() =>
+                        setTimelineOffset((prev) => Math.max(-15, prev - 1))
+                      }
+                      disabled={timelineOffset <= -15}
+                      testID="timeline-prev"
+                    >
+                      <Text style={[styles.scrubButtonText, { color: c.foreground }]}>
+                        ← Prev
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.scrubButton, { borderColor: c.border }]}
+                      onPress={() => setTimelineOffset(0)}
+                      disabled={timelineOffset === 0}
+                      testID="timeline-today"
+                    >
+                      <Text style={[styles.scrubButtonText, { color: c.foreground }]}>
+                        Today
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.scrubButton, { borderColor: c.border }]}
+                      onPress={() =>
+                        setTimelineOffset((prev) => Math.min(15, prev + 1))
+                      }
+                      disabled={timelineOffset >= 15}
+                      testID="timeline-next"
+                    >
+                      <Text style={[styles.scrubButtonText, { color: c.foreground }]}>
+                        Next →
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                  {timelinePurchaseError && <Text style={styles.error}>{timelinePurchaseError}</Text>}
+                  <View style={styles.chartBox}>
+                    {timelineChartData ? (
+                      <NorthIndianChartNative
+                        planets={timelineChartData.planets}
+                        transitPlanets={timelineOverlay ?? undefined}
+                      />
+                    ) : (
+                      <ActivityIndicator style={styles.spinner} color={c.primary} />
+                    )}
+                  </View>
+                  <View style={[styles.transitList, { borderColor: c.border }]}>
+                    <Text style={[styles.inspectorHeading, { color: c.foreground }]}>
+                      Transit Positions:
+                    </Text>
+                    {(timelineOverlay ?? []).map((p) => (
+                      <View
+                        key={p.name}
+                        style={styles.transitRow}
+                        testID={`transit-planet-${p.name}`}
+                      >
+                        <Text style={[styles.transitPlanetName, { color: c.accent }]}>
+                          {p.name}
+                          {p.retrograde ? " (R)" : ""}
+                        </Text>
+                        <Text style={[styles.transitPlanetMeta, { color: c.foreground }]}>
+                          House {p.house_number} · {p.sign_name} (
+                          {p.degree_in_sign.toFixed(2)}°)
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                </>
+              )}
+            </View>
+          )}
           {activeView === "dasha" && <DashaListNative dashas={chart.dashas} />}
           {activeView === "kp" && <KPTableNative cusps={chart.kp_cusps} />}
 
@@ -742,6 +967,18 @@ const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
     transitRow: { gap: 1 },
     transitPlanetName: { fontSize: 13, fontWeight: "600" },
     transitPlanetMeta: { fontSize: 11, opacity: 0.6 },
+    scrubberRow: {
+      flexDirection: "row",
+      gap: 8,
+      justifyContent: "center",
+    },
+    scrubButton: {
+      borderWidth: 1,
+      borderRadius: 8,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+    },
+    scrubButtonText: { fontSize: 12, fontWeight: "600" },
     inspector: {
       borderRadius: 12,
       borderWidth: 1,

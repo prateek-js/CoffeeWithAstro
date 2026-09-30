@@ -66,6 +66,16 @@ model, the router's request/response contract, and every caller of
     (`app.services.three_d_chart_service`), and `apply_effect` grants/
     extends a `ThreeDChartAccess` row using the same extend-if-future/
     reset-if-lapsed rule as `_subscription_plan_apply_effect`.
+
+  - "transit_timeline" (TASK-035) is the fourth registered kind, for the
+    premium timeline-based transit chart — a deliberate clone of the
+    "three_d_chart" kind above: `reference_id` is a user-owned
+    `kundliId` whose existence (not ownership) `validate_and_price`
+    checks, pricing comes from the admin-configurable
+    `TransitTimelineConfig` singleton
+    (`app.services.transit_timeline_service`), and `apply_effect` grants/
+    extends a `TransitTimelineAccess` row via the service's verbatim port
+    of `three_d_chart_service.grant_access`'s clock rule.
 """
 from __future__ import annotations
 
@@ -87,6 +97,7 @@ from app.services import (
     subscription_plan_service,
     subscription_service,
     three_d_chart_service,
+    transit_timeline_service,
 )
 
 STATUS_PENDING = "PENDING"
@@ -214,6 +225,27 @@ async def _three_d_chart_apply_effect(db: AsyncSession, payment: Payment) -> Non
     )
 
 
+async def _transit_timeline_validate_and_price(
+    db: AsyncSession, reference_id: str
+) -> int:
+    # Same ownership posture as "three_d_chart" above — reference_id is a
+    # kundliId and existence (not ownership) is checked here; ownership
+    # enforcement is the frontend proxy route's job (TASK-035).
+    result = await db.execute(select(Kundli).where(Kundli.id == reference_id))
+    kundli = result.scalar_one_or_none()
+    if kundli is None:
+        raise UnknownReferenceError(reference_id)
+    config = await transit_timeline_service.get_config(db)
+    return config.price_in_rupees
+
+
+async def _transit_timeline_apply_effect(db: AsyncSession, payment: Payment) -> None:
+    config = await transit_timeline_service.get_config(db)
+    await transit_timeline_service.grant_access(
+        db, payment.user_id, payment.reference_id, config.duration_days
+    )
+
+
 KIND_HANDLERS: Dict[str, PaymentKindHandler] = {
     "credit_pack": PaymentKindHandler(
         validate_and_price=_credit_pack_validate_and_price,
@@ -226,6 +258,10 @@ KIND_HANDLERS: Dict[str, PaymentKindHandler] = {
     "three_d_chart": PaymentKindHandler(
         validate_and_price=_three_d_chart_validate_and_price,
         apply_effect=_three_d_chart_apply_effect,
+    ),
+    "transit_timeline": PaymentKindHandler(
+        validate_and_price=_transit_timeline_validate_and_price,
+        apply_effect=_transit_timeline_apply_effect,
     ),
 }
 
