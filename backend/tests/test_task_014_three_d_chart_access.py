@@ -117,9 +117,10 @@ class TestAccessResponse:
         kundli = _make_kundli()
         subscription = _make_subscription(tier="FREE")
         config = _make_config(price_in_rupees=499, duration_days=180)
-        # Call order: Kundli lookup, Subscription lookup, access-row lookup,
-        # config lookup.
-        db = FakeDB([kundli, subscription, None, config])
+        # Call order: Kundli lookup, users-role lookup (get_user_role
+        # swallows the FakeResult lacking fetchone → non-admin),
+        # Subscription lookup, access-row lookup, config lookup.
+        db = FakeDB([kundli, None, subscription, None, config])
 
         response = _get(
             "/three-d-chart/access/k-1",
@@ -143,7 +144,7 @@ class TestAccessResponse:
         expires_at = datetime.now(timezone.utc) + timedelta(days=30)
         access = _make_access(expires_at=expires_at)
         config = _make_config()
-        db = FakeDB([kundli, subscription, access, config])
+        db = FakeDB([kundli, None, subscription, access, config])
 
         response = _get(
             "/three-d-chart/access/k-1",
@@ -162,7 +163,7 @@ class TestAccessResponse:
         subscription = _make_subscription(tier="FREE")
         access = _make_access(expires_at=datetime.now(timezone.utc) - timedelta(days=1))
         config = _make_config()
-        db = FakeDB([kundli, subscription, access, config])
+        db = FakeDB([kundli, None, subscription, access, config])
 
         response = _get(
             "/three-d-chart/access/k-1",
@@ -179,7 +180,7 @@ class TestAccessResponse:
         kundli = _make_kundli()
         subscription = _make_subscription(tier="PREMIUM")
         config = _make_config()
-        db = FakeDB([kundli, subscription, None, config])
+        db = FakeDB([kundli, None, subscription, None, config])
 
         response = _get(
             "/three-d-chart/access/k-1",

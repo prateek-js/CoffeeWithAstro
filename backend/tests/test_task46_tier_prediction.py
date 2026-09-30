@@ -30,6 +30,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from app.ai_quota_config import FEATURE_PREDICTION
+from app.auth import UserContext
 from app.services import prediction_service
 from app.services.ai_quota import QuotaResult
 from app.services.prediction_service import (
@@ -360,7 +361,10 @@ class TestPredictionEndpointEngineMarker:
 
         kundli = SimpleNamespace(id="k-1", user_id="user-1")
 
-        app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        # Real UserContext: the prediction router reads user.is_admin
+        # (ba87ac6), which a bare SimpleNamespace without the attribute
+        # would crash on with a 500.
+        app.dependency_overrides[get_current_user] = lambda: UserContext(
             user_id="user-1", role="USER"
         )
 

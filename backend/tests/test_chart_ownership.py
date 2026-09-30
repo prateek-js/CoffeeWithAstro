@@ -18,6 +18,8 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from app.auth import UserContext
+
 from fastapi.testclient import TestClient
 
 
@@ -58,9 +60,12 @@ def _override(user_id: str, db):
     from app.database import get_db
     from app.main import app
 
-    app.dependency_overrides[get_current_user] = lambda: type(
-        "UC", (), {"user_id": user_id, "role": "USER"}
-    )()
+
+    # Real UserContext (not a bare type stub): routers read user.is_admin
+    # (added by ba87ac6), which only exists as a property on the real model.
+    app.dependency_overrides[get_current_user] = lambda: UserContext(
+        user_id=user_id, role="USER"
+    )
     app.dependency_overrides[get_db] = _fake_get_db_factory(db)
 
 
@@ -310,25 +315,52 @@ class TestEvaluateOwnership:
 
 class TestChartOwnershipAdminRole:
     """
-    Admins are NOT granted cross-kundli chart access by this check —
-    chart ownership is strictly per-owner (matching prediction.py /
-    ai_chat.py, which make no role exception). Documented via test.
+    ADMIN callers bypass the chart ownership gate (ba87ac6: "Allow ADMIN
+    role to inspect and manage any kundli across dashboard pages and API
+    routes" — the `and not user.is_admin` clause on every 403 check in
+    chart.py). Task 38's original test asserted the opposite (strict
+    per-owner 403 for admins too); the product decision in ba87ac6
+    superseded it and this test documents the superseding behavior.
+
+    NOTE: the original version of this test used a bare ``type("UC", ...)``
+    stub without ``is_admin`` — after ba87ac6 added the ``is_admin`` read
+    to the ownership check, that stub raised AttributeError and surfaced as
+    a misleading 500, masking the stale assertion for weeks. The real
+    ``UserContext`` (which carries the ``is_admin`` property) is used here
+    so the gate is actually exercised.
     """
 
-    def test_admin_gets_403_for_other_users_kundli(self):
+    def test_admin_gets_access_to_other_users_kundli(self):
         from app.auth import get_current_user
         from app.database import get_db
         from app.main import app
 
-        db = _FakeDB(_make_kundli(user_id="user-b", kundli_id="kundli-b"))
-        app.dependency_overrides[get_current_user] = lambda: type(
-            "UC", (), {"user_id": "admin-1", "role": "ADMIN"}
-        )()
+        # Sequence: kundli lookup, then the cache-entry lookup (GET /chart
+        # proceeds past the ownership gate for admins and queries the
+        # cache; None → generate_chart path, which the test stops before
+        # by patching it).
+        db = _FakeDB(
+            _make_kundli(user_id="user-b", kundli_id="kundli-b"),
+            None,
+        )
+        app.dependency_overrides[get_current_user] = lambda: UserContext(
+            user_id="admin-1", role="ADMIN"
+        )
         app.dependency_overrides[get_db] = _fake_get_db_factory(db)
         try:
-            client = TestClient(app, raise_server_exceptions=False)
-            response = client.get("/chart/kundli-b")
+            with patch(
+                "app.routers.chart.generate_chart",
+                new_callable=AsyncMock,
+                return_value={},
+            ), patch(
+                "app.routers.chart.encrypt_payload",
+                return_value=b"blob",
+            ):
+                client = TestClient(app, raise_server_exceptions=False)
+                response = client.get("/chart/kundli-b")
         finally:
             _clear()
 
-        assert response.status_code == 403
+        # The ownership gate did NOT fire for the ADMIN caller — the
+        # request proceeded past it (to the cache lookup / generation).
+        assert response.status_code != 403

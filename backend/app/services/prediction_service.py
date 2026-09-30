@@ -134,15 +134,19 @@ def _summarize_natal(chart: Dict[str, Any], now: datetime) -> str:
     return "\n".join(lines)
 
 
-def _rules_eval_user_context(user_id: str) -> UserContext:
+def _rules_eval_user_context(user_id: str, role: str = "USER") -> UserContext:
     """
     Build the rule-evaluation context from the real requesting user (same
     discipline as chat_service's Thinking mode — Task 42 review iteration 1,
     Important #2): rule_service.list_rules scopes to the user's own rules +
     admin rules, and re-derives the caller's tier from that user_id, so
     premium-marked admin rules are excluded for FREE callers at the source.
+
+    ``role`` carries the caller's resolved role (ba87ac6): ADMIN callers
+    evaluate against the admin rule scope. Defaults to "USER" so the
+    historical single-argument call shape stays valid.
     """
-    return UserContext(user_id=user_id, role="USER")
+    return UserContext(user_id=user_id, role=role)
 
 
 def _filter_rules_for_tier(rules: List[Any], tier: str) -> List[Any]:

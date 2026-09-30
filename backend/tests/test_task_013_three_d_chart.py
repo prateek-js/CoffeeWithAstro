@@ -130,7 +130,9 @@ class TestHasAccess:
     @pytest.mark.asyncio
     async def test_premium_tier_grants_access_without_grant_row(self):
         subscription = _make_subscription(tier="PREMIUM")
-        db = FakeDB([subscription])
+        # Sequence: users-role lookup (get_user_role swallows the
+        # FakeResult lacking fetchone → non-admin), subscription.
+        db = FakeDB([None, subscription])
 
         result = await three_d_chart_service.has_access(db, "user-1", "k-1")
 
@@ -140,7 +142,8 @@ class TestHasAccess:
     async def test_active_unexpired_grant_grants_access(self):
         subscription = _make_subscription(tier="FREE")
         access = _make_access(expires_at=datetime.now(timezone.utc) + timedelta(days=10))
-        db = FakeDB([subscription, access])
+        # Sequence: role lookup, subscription, access row.
+        db = FakeDB([None, subscription, access])
 
         result = await three_d_chart_service.has_access(db, "user-1", "k-1")
 
@@ -150,7 +153,8 @@ class TestHasAccess:
     async def test_expired_grant_denies_access(self):
         subscription = _make_subscription(tier="FREE")
         access = _make_access(expires_at=datetime.now(timezone.utc) - timedelta(days=1))
-        db = FakeDB([subscription, access])
+        # Sequence: role lookup, subscription, access row.
+        db = FakeDB([None, subscription, access])
 
         result = await three_d_chart_service.has_access(db, "user-1", "k-1")
 
@@ -162,7 +166,8 @@ class TestHasAccess:
         access = _make_access(
             expires_at=datetime.now(timezone.utc) + timedelta(days=10), active=False
         )
-        db = FakeDB([subscription, access])
+        # Sequence: role lookup, subscription, access row.
+        db = FakeDB([None, subscription, access])
 
         result = await three_d_chart_service.has_access(db, "user-1", "k-1")
 
@@ -171,7 +176,8 @@ class TestHasAccess:
     @pytest.mark.asyncio
     async def test_no_grant_row_denies_access(self):
         subscription = _make_subscription(tier="FREE")
-        db = FakeDB([subscription, None])
+        # Sequence: role lookup, subscription, access row.
+        db = FakeDB([None, subscription, None])
 
         result = await three_d_chart_service.has_access(db, "user-1", "k-1")
 
