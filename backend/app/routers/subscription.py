@@ -12,7 +12,9 @@ Routes:
                           quota helper). Kept as the mobile app's instant
                           simulated-buy path; the web app uses the
                           checkout flow (`POST /payments/initiate` +
-                          `/checkout/{id}` polling) instead.
+                          `/checkout/{id}` polling) instead. TASK-036:
+                          gated behind SIMULATED_PURCHASES_ENABLED —
+                          403 by default.
   POST /subscription/purchase-plan — simulated subscription-plan
                           purchase (TASK-029): the same instant-buy
                           convention as purchase-pack, but for the
@@ -23,7 +25,8 @@ Routes:
                           `expires_at` by `plan.duration_days` (stacking
                           on top of any existing future expiry, so a
                           renewal purchased before the current term ends
-                          doesn't lose the remaining days).
+                          doesn't lose the remaining days). Same
+                          SIMULATED_PURCHASES_ENABLED gate.
 
 Auth dependency (`get_current_user`) is declared before the DB dependency
 in the endpoint signature, per the ordering established in Task 11.
@@ -48,10 +51,32 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import UserContext, get_current_user
 from app.ai_quota_config import get_free_questions_limit
 from app.database import get_db
+from app.purchase_gate_config import simulated_purchases_enabled
 from app.schemas.subscription import SubscriptionResponse
 from app.services import credit_pack_service, subscription_plan_service, subscription_service
 
 router = APIRouter(tags=["subscription"])
+
+
+def _require_simulated_purchases_enabled() -> None:
+    """TASK-036 guard shared by both SIMULATED instant-buy endpoints:
+    they grant real tier/credits with no payment provider, so they are
+    dead unless SIMULATED_PURCHASES_ENABLED opts them back in (the
+    checkout flow /payments/initiate is unaffected). Fail-closed: unset
+    or misspelled env means blocked. Checked before any lookup so a
+    blocked caller learns the endpoint's state without probing it."""
+    if not simulated_purchases_enabled():
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "error": "simulated_purchases_disabled",
+                "message": (
+                    "Simulated instant-buy is disabled. Purchases run "
+                    "through the checkout flow: POST /payments/initiate "
+                    "then poll GET /payments/{id}/status."
+                ),
+            },
+        )
 
 
 class PurchasePackRequest(BaseModel):
@@ -137,8 +162,11 @@ async def purchase_pack(
     This is a clearly-labeled SIMULATED checkout — no payment provider is
     contacted and no real money moves; real payments are Task 43. The web
     app buys through the checkout flow instead; this endpoint remains the
-    mobile app's instant-buy path.
+    mobile app's instant-buy path — but only while SIMULATED_PURCHASES_ENABLED
+    opts it in (TASK-036: it is dead by default, since it grants real
+    credits for free).
     """
+    _require_simulated_purchases_enabled()
     pack = await credit_pack_service.get_pack_by_id(db, request.pack_id)
     if pack is None:
         raise HTTPException(
@@ -194,8 +222,11 @@ async def purchase_plan(
 
     Clearly-labeled SIMULATED — no payment provider is contacted. The web
     app buys plans through the real checkout flow instead; this endpoint
-    is mobile-only, mirroring `purchase_pack`'s existing convention.
+    is mobile-only, mirroring `purchase_pack`'s existing convention —
+    and gated by the same SIMULATED_PURCHASES_ENABLED flag (TASK-036),
+    off by default.
     """
+    _require_simulated_purchases_enabled()
     plan = await subscription_plan_service.get_plan_by_slug(db, request.slug)
     if plan is None:
         raise HTTPException(

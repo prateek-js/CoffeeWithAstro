@@ -169,6 +169,17 @@ def _fake_db_dependency(db: FakeDB):
     return fake_get_db
 
 
+@pytest.fixture(autouse=True)
+def _simulated_purchases_enabled(monkeypatch):
+    """TASK-036: the SIMULATED instant-buy endpoints
+    (/subscription/purchase-pack, /subscription/purchase-plan) are
+    production-disabled by default, so the whole suite opts them back in
+    — every pre-existing purchase test then exercises its original
+    behavior unchanged. The gate's own both-state tests opt OUT
+    explicitly with monkeypatch, so the flag itself stays covered."""
+    monkeypatch.setenv("SIMULATED_PURCHASES_ENABLED", "1")
+
+
 def clear_app_overrides(app: FastAPI) -> None:
     app.dependency_overrides = {}
 

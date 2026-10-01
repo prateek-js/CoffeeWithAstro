@@ -120,9 +120,11 @@ export default function UpgradeScreen() {
         );
       } catch (error) {
         setPurchaseError(
-          error instanceof ApiError && error.status === 422
-            ? `Unknown plan: ${name}.`
-            : "Purchase failed. Please try again.",
+          error instanceof ApiError && error.status === 403
+            ? "Instant purchases are disabled. Please buy from the web app."
+            : error instanceof ApiError && error.status === 422
+              ? `Unknown plan: ${name}.`
+              : "Purchase failed. Please try again.",
         );
       } finally {
         setPurchasingSlug(null);
@@ -144,9 +146,11 @@ export default function UpgradeScreen() {
         );
       } catch (error) {
         setPurchaseError(
-          error instanceof ApiError && error.status === 422
-            ? `Unknown pack: ${label}.`
-            : "Purchase failed. Please try again.",
+          error instanceof ApiError && error.status === 403
+            ? "Instant purchases are disabled. Please buy from the web app."
+            : error instanceof ApiError && error.status === 422
+              ? `Unknown pack: ${label}.`
+              : "Purchase failed. Please try again.",
         );
       } finally {
         setPurchasingPackId(null);

@@ -13,6 +13,7 @@ import {
 import { ChatInterface, type ChatMessage } from "@/components/ai/ChatInterface";
 import { UpgradePrompt } from "@/components/subscription/UpgradePrompt";
 import {
+  ApiError,
   fetchCreditPacks,
   getSubscription,
   isQuotaExhausted,
@@ -171,8 +172,15 @@ export default function AssistantScreen() {
       const response = await purchaseCreditPack(token, packId);
       setTokenBalance(response.new_token_balance);
       setPackResult(`+${response.credits_added} credits added`);
-    } catch {
-      setPackError("Purchase failed — please try again.");
+    } catch (err) {
+      // TASK-036: the backend 403s the simulated instant-buy when
+      // SIMULATED_PURCHASES_ENABLED is unset — point at the web app's
+      // checkout instead of a generic failure.
+      setPackError(
+        err instanceof ApiError && err.status === 403
+          ? "Instant purchases are disabled. Please buy from the web app."
+          : "Purchase failed — please try again.",
+      );
     } finally {
       setPackBusy(null);
     }
