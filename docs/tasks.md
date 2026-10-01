@@ -13,7 +13,7 @@
 > - When done, move the item to [Completed](#completed) with the date, commit/suite results, and a resolution note. Never delete entries.
 > - When adding an item, assign the next sequential ID (`TASK-###`). Never reuse an ID. Fill every field — Scope, Acceptance Criteria, and Done-when are mandatory.
 >
-> Last updated: 2026-10-01 (Ledger hygiene: TASK-023..031d moved from Open to Completed with commit hashes — all were done 2026-09-25/26 and closed in `fd5202c`..`8442cd2`. Also Completed this week: TASK-036 simulated-purchase env gate (`5800f8a`) and TASK-037 mobile Jest infra + component tests (`e2cc881`); the 2026-09-27 review's fix pass (`42a3338`..`79a2067`) closed its findings. Open items remaining: TASK-011 (low), TASK-019 parent entry (all sub-items 031a-d shipped), TASK-032 push-infra placeholder).
+> Last updated: 2026-10-01 (TASK-011 user preferences DONE (`bbacf0c`) — per-user default dashboard tab: Prisma field + migration 0011, PATCH /api/preferences/dashboard-tab, /dashboard server-side redirect honoring point, DashboardNav "Set as default" affordance; 652 jest. Earlier same day: ledger hygiene moved TASK-023..031d to Completed (`a2ab1c5`); TASK-036 purchase gate (`5800f8a`) and TASK-037 mobile Jest (`e2cc881`) shipped; the 2026-09-27 review's fix pass (`42a3338`..`79a2067`) closed its findings. Open items remaining: TASK-019 parent entry (all sub-items 031a-d shipped; 60-FPS device criterion unmet) and TASK-032 push-infra placeholder).
 
 ---
 
@@ -59,24 +59,6 @@
 ---
 
 ## Open
-
-### TASK-011 — Backend Support for User Preferences (Web UI Overhaul)
-
-**Added:** 2026-09-10 · **Priority:** low · **Scope:** backend + frontend API proxy.
-
-**What to build:**
-During the Web UI overhaul (Phase 1-5 of the glassmorphism redesign), the layout was restructured into a tabbed dashboard (Daily Brew, Birth Chart, Dream Oracle). Currently, navigation state (like the last visited tab) or user preference for the default tab is not persisted.
-1. **Backend** — Add a `default_dashboard_tab` field to the User schema/model (or a generic `preferences` JSON column). Update the user profile endpoint to accept updates to this field.
-2. **Frontend** — Update the `DashboardNav` to read and set this preference via a server action or API call, so users land on their preferred tool.
-
-**Acceptance Criteria:**
-- [ ] User schema includes a mechanism to store dashboard preferences.
-- [ ] API endpoint allows updating the preference.
-- [ ] Next.js frontend fetches this preference on login/dashboard load and redirects/defaults to the correct tab.
-
-**Done when:** A user can set their default tab to "Dream Oracle", sign out, sign back in, and immediately land on the Dream Oracle tab.
-
----
 
 ### TASK-019 — Mobile 3D Celestial Astrolabe WebView Bridge
 
@@ -133,6 +115,56 @@ already shipped in TASK-031d is sufficient signal on its own.
 ---
 
 ## Completed
+
+### TASK-011 — Backend Support for User Preferences (Web UI Overhaul)
+
+**Added:** 2026-09-10 · **Completed:** 2026-10-01 · **Priority:** low · **Scope:** frontend (`frontend/` — the "backend" turned out to be Prisma-direct, not FastAPI). **Commit:** `bbacf0c`.
+
+**What was built (commit `bbacf0c`):**
+- `User.defaultDashboardTab` (nullable `String?`, migration 0011) — plain
+  TEXT + app-side validation, mirroring `themePreference`'s deliberate
+  posture (the tab set lives in app code and may rename/add tabs without
+  a migration).
+- `lib/dashboard-tabs.ts` — single source of truth for the five tab
+  hrefs, consumed by both `DashboardNav` and the preference route's
+  validation.
+- `PATCH /api/preferences/dashboard-tab` — frontend-only, Prisma-direct
+  (no FastAPI endpoint exists for preferences; same posture as the
+  theme route): 401 unauthenticated, 400 for any non-tab href,
+  persists after validation.
+- **Honoring point is `app/dashboard/page.tsx` itself**: the bare
+  `/dashboard` route redirects server-side to the stored tab
+  (re-validated on read, so a renamed/removed tab degrades to no
+  redirect). `?stay=1` opts out — `DashboardNav`'s "Daily Brew" tab
+  links to `/dashboard?stay=1` so Daily Brew stays reachable when
+  another tab is the preference.
+- `DashboardNav` gains a "Set as default" button (authenticated only),
+  following `ThemeSwitcher`'s optimistic-with-rollback pattern.
+
+**Scope correction (2026-10-01):** the task's "Backend" item assumed a
+FastAPI User model to extend — this codebase's User lives only in
+Prisma (FastAPI has no users ORM model; it reads roles via raw SQL).
+Preferences are therefore a Next.js/Prisma concern end-to-end, exactly
+like `themePreference` (plan.md Task 25). A signin-server-action
+approach was explored and abandoned mid-flight: the OAuth flow
+completes after the server action runs, so the user identity isn't
+known at that point; the /dashboard server-side redirect is the honest
+honoring point (also works on hard refresh, not just post-signin).
+
+**Verification:** frontend 652 jest / 90 suites (18 new: route
+401/400/200 matrix, shared-list contract, nav affordance incl. both
+rollback paths), tsc clean. **Migration 0011 NOT live-verified** (Docker
+daemon not running) — single nullable ADD COLUMN, verified by
+inspection; run `npx prisma migrate deploy` against production before
+the banner's auto-deploy claims it (2026-09-21 incident lesson).
+
+**Done-when caveat:** the "sign out, sign back in, immediately land on
+Dream Oracle" flow is implemented (sign-in redirects to /dashboard,
+which redirects to the stored tab) but not live-verified in a browser —
+same no-device caveat as the mobile tasks; jest + tsc cover the
+contract.
+
+---
 
 ### TASK-023 — Generic (kundli-less) chat + hard premium gate for kundli-scoped chat
 
