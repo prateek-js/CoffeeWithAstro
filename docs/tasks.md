@@ -611,49 +611,41 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 ---
 
+## Completed
+
 ### TASK-036 — Gate the simulated purchase endpoints behind an env flag
 
-**Added:** 2026-10-01 · **Priority:** high (pre-launch blocker) · **Scope:** backend (`backend/app/`) + deploy config.
+**Added:** 2026-10-01 · **Completed:** 2026-10-01 · **Priority:** high (pre-launch blocker) · **Scope:** backend (`backend/app/`) + deploy config.
 
-**What to build:**
-`POST /subscription/purchase-pack` (`backend/app/routers/subscription.py`,
-instant credit-pack grant) and `POST /subscription/purchase-plan` (same
-file, instant PREMIUM grant from TASK-029) are SIMULATED — documented
-in-code, no real payment provider — but live and reachable: any
-authenticated user can grant themselves PREMIUM + credits for free by
-POSTing to them directly. The web checkout flow (`POST /payments/initiate`
-→ `/checkout/{id}` polling) is the legitimate path on both platforms.
-Before real launch these instant-buy endpoints must be disabled unless
-explicitly enabled for dev/testing:
+**What was built (commit `5800f8a`):**
+- `backend/app/purchase_gate_config.py` — `simulated_purchases_enabled()`
+  reads `SIMULATED_PURCHASES_ENABLED` at call time; unset/blank/non-truthy
+  fails closed to OFF (truthy spellings: 1/true/yes/on, case-insensitive).
+- Both SIMULATED instant-buy endpoints (`/subscription/purchase-pack`,
+  `/subscription/purchase-plan`) call a shared `_require_simulated_purchases_enabled()`
+  guard FIRST — 403 `simulated_purchases_disabled` with a message pointing
+  at the checkout flow (`POST /payments/initiate`), before any DB lookup.
+- `backend/tests/conftest.py` gained an autouse fixture setting the flag
+  so every pre-existing purchase test exercises its original behavior
+  unchanged; `backend/tests/test_task_036_purchase_gate.py` (17 tests)
+  opts OUT explicitly to cover both states — 403 + zero lookups + no
+  commit when off, original purchase behavior when on, plus the
+  truthy/falsy env parsing matrix.
+- Mobile `app/upgrade.tsx` (both buy handlers) and
+  `app/(tabs)/assistant/index.tsx` (pack sheet) map the 403 to
+  "Instant purchases are disabled. Please buy from the web app."; the web
+  proxies pass upstream statuses through verbatim, so no proxy change.
+- Web buys via the checkout flow (`TokenPurchaseModal.tsx` →
+  `/api/payments/initiate`) — unaffected by the gate.
 
-- Add `SIMULATED_PURCHASES_ENABLED` to `backend/app/config.py` (or a new
-  `app/purchase_config.py`, mirroring the fail-closed read-at-call-time
-  pattern of `app/payment_config.py`) — default **off**.
-- Both endpoints return 403 `{"error": "simulated_purchases_disabled"}`
-  when the flag is off, with a message pointing at the checkout flow.
-- Mobile `mobile/lib/api.ts` `purchaseCreditPack()` /
-  `purchaseSubscriptionPlan()` (both go through the web proxies
-  `frontend/app/api/subscription/purchase-pack|plan/route.ts`) currently
-  surface only generic errors — map the new 403 to the existing
-  "unavailable, use checkout" UX or the `/upgrade` screen.
-- Confirm nothing else calls these endpoints (web checkout does NOT —
-  `TokenPurchaseModal.tsx` uses `/payments/initiate`).
+**Outstanding decision (unchanged):** whether mobile keeps an instant-buy
+path at all once a real payment gateway lands — it would need the same
+gateway wiring as web, not this simulation flag.
 
-**Decisions needed:** (1) whether mobile keeps an instant-buy path at all
-once payments are real (it would need the same gateway wiring as web, not
-a simulation flag); (2) whether the flag defaults on in dev (`backend/.env`)
-so existing mobile dev flows keep working locally.
-
-**Acceptance Criteria:**
-- [ ] Flag absent/unset → both endpoints 403 with
-  `simulated_purchases_disabled`; no credits/tier change occurs.
-- [ ] Flag set → behavior byte-identical to today (existing
-  `test_task_d_routers.py` / TASK-029 tests pass unchanged behind the flag).
-- [ ] Router tests for both the blocked and enabled states.
-- [ ] Mobile handles the 403 gracefully (no raw error dump).
-
-**Done when:** backend suite green with the new tests; manual check that
-`purchase-pack` with the flag off returns 403 and grants nothing.
+**Verification:** backend 859 pytest passed (842 + 17 new); mobile
+`tsc --noEmit` + scoped eslint clean. The flag-off live probe (manual
+curl) was not run — the 17-test both-state file covers the same contract
+at the TestClient level.
 
 ---
 
@@ -700,7 +692,6 @@ above, and the web suite stays green (634 jest / 87 suites).
 
 ---
 
-## Completed
 
 ### TASK-035 — Premium timeline-based transit chart
 
