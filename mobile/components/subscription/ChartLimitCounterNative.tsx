@@ -43,7 +43,15 @@ export function ChartLimitCounterNative() {
           setMaxFreeKundlis(settings.maxFreeKundlis);
           setKundliCount(kundlis.length);
         } catch {
-          // Degrade gracefully, mirroring UserSubscriptionStatusNative.
+          // Degrade gracefully (2026-10 review fix): a failed refetch
+          // clears the stale state so the counter hides itself — the
+          // previous behavior silently kept showing the last good
+          // numbers (e.g. a deleted chart's count) as if current.
+          if (!cancelled) {
+            setIsPremium(null);
+            setMaxFreeKundlis(null);
+            setKundliCount(null);
+          }
         }
       })();
       return () => {

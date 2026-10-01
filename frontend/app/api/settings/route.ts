@@ -11,9 +11,18 @@
  */
 import { NextResponse } from "next/server";
 
-import { getMaxFreeKundlis } from "@/lib/app-settings";
+import { DEFAULT_MAX_FREE_KUNDLIS, getMaxFreeKundlis } from "@/lib/app-settings";
 
 export async function GET() {
-  const maxFreeKundlis = await getMaxFreeKundlis();
+  // Fail safe (2026-10 review fix): a DB hiccup must degrade to the
+  // migration default rather than surface as an unhandled 500 on a
+  // public, unauthenticated route that the web dashboard and mobile both
+  // poll for the free-tier limit UI.
+  let maxFreeKundlis: number;
+  try {
+    maxFreeKundlis = await getMaxFreeKundlis();
+  } catch {
+    maxFreeKundlis = DEFAULT_MAX_FREE_KUNDLIS;
+  }
   return NextResponse.json({ maxFreeKundlis }, { status: 200 });
 }
