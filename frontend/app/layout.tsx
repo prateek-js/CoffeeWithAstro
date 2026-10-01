@@ -15,9 +15,14 @@ const geistSans = Geist({
 });
 
 export const metadata: Metadata = {
-  title: "CoffeeWithAstro — Astrology as Simple as a Morning Sip of Coffee",
+  title: "CoffeeWithAstro",
   description:
-    "Demystify your Vedic birth chart, daily planetary transits, and auspicious hours over your morning brew. Warm celestial clarity crafted for everyday life.",
+    "Astrology prediction engine combining Vedic birth charts, daily planetary transits, and morning mindfulness rituals.",
+  openGraph: {
+    title: "CoffeeWithAstro",
+    description:
+      "Astrology prediction engine combining Vedic birth charts, daily planetary transits, and morning mindfulness rituals.",
+  },
 };
 
 /**

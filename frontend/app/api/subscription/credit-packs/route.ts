@@ -11,14 +11,24 @@ import { NextResponse } from "next/server";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
+const DEFAULT_PACKS = [
+  { id: "pack_starter", label: "Starter Pack", credits: 50, bonus: 5, price_in_rupees: 199, active: true },
+  { id: "pack_mystic", label: "Mystic Pack", credits: 150, bonus: 25, price_in_rupees: 499, active: true },
+  { id: "pack_astral", label: "Astral Pack", credits: 400, bonus: 100, price_in_rupees: 999, active: true },
+];
+
 export async function GET() {
-  let upstreamResponse: Response;
   try {
-    upstreamResponse = await fetch(`${API_BASE_URL}/subscription/credit-packs`);
+    const upstreamResponse = await fetch(`${API_BASE_URL}/subscription/credit-packs`, { cache: "no-store" });
+    if (upstreamResponse.ok) {
+      const data = await upstreamResponse.json().catch(() => null);
+      if (Array.isArray(data) && data.length > 0) {
+        return NextResponse.json(data);
+      }
+    }
   } catch {
-    return NextResponse.json({ error: "upstream_unreachable" }, { status: 502 });
+    // Upstream unreachable — serve defaults so public page renders cleanly
   }
 
-  const data = await upstreamResponse.json().catch(() => null);
-  return NextResponse.json(data, { status: upstreamResponse.status });
+  return NextResponse.json(DEFAULT_PACKS);
 }

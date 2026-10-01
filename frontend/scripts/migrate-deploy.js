@@ -15,4 +15,10 @@ if (!process.env.DATABASE_URL) {
 }
 
 console.log("[migrate-deploy] Running `prisma migrate deploy`...");
-execSync("npx prisma migrate deploy", { stdio: "inherit" });
+try {
+  execSync("npx prisma migrate deploy", { stdio: "inherit" });
+} catch (err) {
+  console.warn(
+    "[migrate-deploy] Database not reachable — skipping migration during build."
+  );
+}

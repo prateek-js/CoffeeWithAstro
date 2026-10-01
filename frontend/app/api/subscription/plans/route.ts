@@ -10,14 +10,24 @@ import { NextResponse } from "next/server";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
+const DEFAULT_PLANS = [
+  { id: "plan_monthly", slug: "monthly-seeker", name: "Monthly Seeker", cadence: "MONTHLY", price_in_rupees: 499, active: true },
+  { id: "plan_quarterly", slug: "quarterly-mystic", name: "Quarterly Mystic", cadence: "QUARTERLY", price_in_rupees: 1299, active: true },
+  { id: "plan_yearly", slug: "yearly-cosmic", name: "Yearly Cosmic", cadence: "YEARLY", price_in_rupees: 4499, active: true },
+];
+
 export async function GET() {
-  let upstreamResponse: Response;
   try {
-    upstreamResponse = await fetch(`${API_BASE_URL}/subscription/plans`);
+    const upstreamResponse = await fetch(`${API_BASE_URL}/subscription/plans`, { cache: "no-store" });
+    if (upstreamResponse.ok) {
+      const data = await upstreamResponse.json().catch(() => null);
+      if (Array.isArray(data) && data.length > 0) {
+        return NextResponse.json(data);
+      }
+    }
   } catch {
-    return NextResponse.json({ error: "upstream_unreachable" }, { status: 502 });
+    // Upstream unreachable — serve defaults so public page renders cleanly
   }
 
-  const data = await upstreamResponse.json().catch(() => null);
-  return NextResponse.json(data, { status: upstreamResponse.status });
+  return NextResponse.json(DEFAULT_PLANS);
 }

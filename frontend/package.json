@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev -p 3000 -H 0.0.0.0",
     "postinstall": "prisma generate",
     "build": "node scripts/migrate-deploy.js && next build",
     "start": "next start",
@@ -20,6 +20,7 @@
     "@types/three": "^0.186.0",
     "@xyflow/react": "^12.11.3",
     "bcryptjs": "^3.0.3",
+    "dotenv": "^16.4.7",
     "jose": "^6.2.9",
     "next": "15.5.23",
     "next-auth": "^5.0.0-beta.32",

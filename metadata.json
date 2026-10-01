@@ -1,0 +1,6 @@
+{
+  "name": "CoffeeWithAstro",
+  "description": "Astrology prediction engine combining Vedic birth charts, daily planetary transits, and morning mindfulness rituals.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
