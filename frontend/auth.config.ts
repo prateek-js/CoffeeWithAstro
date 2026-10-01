@@ -13,6 +13,11 @@ import type { NextAuthConfig } from "next-auth";
  * server-side `auth()` calls in Server Components.
  */
 export const authConfig: NextAuthConfig = {
+  secret:
+    process.env.AUTH_SECRET ||
+    process.env.NEXTAUTH_SECRET ||
+    "coffeewithastro-jwt-auth-secret-32-chars-minimum-length",
+  trustHost: true,
   session: { strategy: "jwt" },
   pages: {
     signIn: "/signin",

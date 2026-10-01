@@ -138,40 +138,6 @@ export default function Home() {
             </div>
           </div>
         </section>
-
-        {/* Final CTA Banner */}
-        <section className="relative px-6 py-20 sm:px-10 lg:py-24">
-          <div className="mx-auto max-w-4xl">
-            <GlassCard glow className="relative p-8 sm:p-14 text-center overflow-hidden">
-              <div className="pointer-events-none absolute -top-24 -left-24 h-48 w-48 rounded-full bg-primary/20 blur-3xl" />
-              <div className="pointer-events-none absolute -bottom-24 -right-24 h-48 w-48 rounded-full bg-accent/20 blur-3xl" />
-
-              <span className="text-4xl">☕ ✨</span>
-              <h2 className="font-serif text-3xl sm:text-5xl font-semibold mt-4 text-foreground">
-                Your Cosmic Cup is Waiting.
-              </h2>
-              <p className="mx-auto mt-4 max-w-xl text-sm sm:text-base text-foreground/75 leading-relaxed">
-                Unlock your complete Vedic birth chart (Kundli), daily personalized roast predictions, and dream oracle with a single click.
-              </p>
-
-              <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
-                <Link
-                  href="/signin"
-                  className="w-full sm:w-auto flex items-center justify-center gap-2 rounded-xl bg-primary px-8 py-4 font-semibold text-primary-foreground shadow-xl shadow-primary/30 transition-all hover:-translate-y-0.5 hover:bg-primary/90"
-                >
-                  <span>Start Your Cosmic Journey</span>
-                  <span>→</span>
-                </Link>
-                <Link
-                  href="/dashboard"
-                  className="w-full sm:w-auto rounded-xl border border-border bg-surface px-6 py-4 font-semibold text-foreground/80 hover:bg-surface-muted hover:text-foreground transition-all"
-                >
-                  Preview Dashboard
-                </Link>
-              </div>
-            </GlassCard>
-          </div>
-        </section>
       </main>
 
       {/* Footer */}

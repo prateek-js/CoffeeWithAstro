@@ -57,6 +57,11 @@ function isAdminEmail(email: string | null | undefined): boolean {
  */
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
+  secret:
+    process.env.AUTH_SECRET ||
+    process.env.NEXTAUTH_SECRET ||
+    authConfig.secret ||
+    "coffeewithastro-jwt-auth-secret-32-chars-minimum-length",
   adapter: PrismaAdapter(prisma),
   providers: [Google],
   events: {
