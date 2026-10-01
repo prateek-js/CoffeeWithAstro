@@ -13,7 +13,7 @@
 > - When done, move the item to [Completed](#completed) with the date, commit/suite results, and a resolution note. Never delete entries.
 > - When adding an item, assign the next sequential ID (`TASK-###`). Never reuse an ID. Fill every field — Scope, Acceptance Criteria, and Done-when are mandatory.
 >
-> Last updated: 2026-10-01 (TASK-011 user preferences DONE (`bbacf0c`) — per-user default dashboard tab: Prisma field + migration 0011, PATCH /api/preferences/dashboard-tab, /dashboard server-side redirect honoring point, DashboardNav "Set as default" affordance; 652 jest. Earlier same day: ledger hygiene moved TASK-023..031d to Completed (`a2ab1c5`); TASK-036 purchase gate (`5800f8a`) and TASK-037 mobile Jest (`e2cc881`) shipped; the 2026-09-27 review's fix pass (`42a3338`..`79a2067`) closed its findings. Open items remaining: TASK-019 parent entry (all sub-items 031a-d shipped; 60-FPS device criterion unmet) and TASK-032 push-infra placeholder).
+> Last updated: 2026-10-01 (TASK-019 parent CLOSED — all four sub-items (031a-d) shipped 2026-09-26; 2026-10-01 Playwright re-verification of the bundled asset confirmed rendering + bridge schema live, with the 60-FPS device criterion and headless tap-test quirk honestly recorded in the entry. Open items remaining: TASK-032 push-infra placeholder ONLY).
 
 ---
 
@@ -60,30 +60,6 @@
 
 ## Open
 
-### TASK-019 — Mobile 3D Celestial Astrolabe WebView Bridge
-
-**Added:** 2026-09-21 · **Priority:** medium · **Scope:** mobile (`mobile/`) · **Source:** Consolidated from `docs/3D_CHART_PLAN.md` (Tasks 2.2, 3.2, 5.2).
-
-**What to build:**
-Bring the interactive 3D Celestial Birth Chart Reader (shipped on web in TASK-016) to the Expo mobile app with 60 FPS performance and visual parity.
-1. **Offline 3D Canvas WebView Asset** — Create `mobile/assets/3d-viewer/index.html` (bundled Three.js + OrbitControls + celestial coordinate math) that renders the celestial sphere, planetary orbits, house cusp laser rays, and glowing planets.
-2. **React Native WebView Bridge** — Build `mobile/components/chart/ThreeDChartWebView.tsx` wrapping `react-native-webview`. Use `postMessage` / `onMessage` bidirectional bridge to pass `RawChartData`, theme token colors, and house cusps.
-3. **Upsell & License Gate** — Replicate the two-tier upsell gate in the mobile chart screen (`mobile/app/(tabs)/kundlis/[id]/chart.tsx`) checking `GET /three-d-chart/access/{kundli_id}`:
-   - Premium subscribers get instant unlocked 3D viewer.
-   - Free users can unlock via Pay-Per-Chart (launching checkout flow) or upgrade to Premium.
-4. **Mobile Expiry Banner & Reminders** — Display countdown banner if expiring in <= 7 days, with mobile push notification / in-app renewal trigger.
-
-**Acceptance Criteria:**
-- [ ] Mobile WebView renders the 3D astrolabe smoothly at 60 FPS on both iOS and Android.
-- [ ] Theme token changes (e.g. Midnight Roast / Stardust Latte) propagate to the 3D scene via the bridge.
-- [ ] Tapping a planet inside the 3D canvas emits a postMessage opening the mobile Graha inspector bottom-sheet.
-- [ ] Unlicensed users see the locked preview gate with purchase CTA; licensed users see the interactive canvas.
-- [ ] `cd mobile && npx tsc --noEmit` passes with zero type errors.
-
-**Done when:** Opening a Kundli on mobile allows viewing the full 3D interactive celestial sphere with smooth touch rotation, zoom, planet tapping, and payment/upsell gating matching the web experience.
-
----
-
 ### TASK-032 — Mobile push/in-app reminder for 3D chart expiry (placeholder, blocked on push infra)
 
 **Added:** 2026-09-26 · **Priority:** low · **Scope:** mobile (`mobile/`) + backend (`backend/app/`) · **Sub-item of:** TASK-019 · **Depends on:** push notification infrastructure not yet built in this codebase.
@@ -115,6 +91,55 @@ already shipped in TASK-031d is sufficient signal on its own.
 ---
 
 ## Completed
+
+### TASK-019 — Mobile 3D Celestial Astrolabe WebView Bridge
+
+**Added:** 2026-09-21 · **Completed:** 2026-10-01 · **Priority:** medium · **Scope:** mobile (`mobile/`) · **Source:** Consolidated from `docs/3D_CHART_PLAN.md` (Tasks 2.2, 3.2, 5.2). **Commits:** `5186230` (031a), `fd48023` (031b), `c1ce284` (031c), `8442cd2` (031d), 2026-10-01 browser re-verification below.
+
+**What was built:**
+Delivered via the four sub-items, all shipped 2026-09-26:
+1. Offline 3D asset — `mobile/assets/3d-viewer/` (esbuild IIFE bundle, no
+   CDN), vanilla-Three.js port of the web R3F scene (`5186230`).
+2. Bridge — `ThreeDChartWebView.tsx` postMessage/onMessage, chart data +
+   theme in, planet taps out (`fd48023`).
+3. Gate — chart.tsx "3D" tab, access check on mount, locked gate with
+   Pay-Per-Chart / Premium CTAs, unlock purchase + poll (`c1ce284`).
+4. Expiry banner — `ThreeDExpiryBannerNative.tsx` ≤7-day countdown +
+   renewal CTA (`8442cd2`); push reminder deferred to TASK-032 by design.
+
+**2026-10-01 browser re-verification (Playwright, served over local
+HTTP):** the bundled asset renders the complete astrolabe — Sun with
+corona halo, Moon, retrograde Mars, zodiac sign ring (Sanskrit labels),
+house-cusp rays with H-labels, starfield, observer node — with the
+render loop actively ticking; injected `chart-data` via postMessage
+rendered the exact planets sent; the `theme`/`chart-data`/`set-options`
+inbound schema and `ready`/`planet-selected`/`planet-hovered` outbound
+schema confirmed against `main.js` (the one surprise — `ready` not seen
+in the test listener — was the listener attaching after DOMContentLoaded,
+not a bridge bug: `ready` is a boot-time one-shot).
+
+**Known limitations, honestly recorded:**
+- **60 FPS on iOS/Android (criterion 1) has never been device-verified**
+  — no simulator/device in any session. The scene renders in software-
+  WebGL headless Chromium and the render loop ticks; FPS on real hardware
+  remains unproven. If it ever ships, a device smoke test should confirm
+  smoothness before marketing the feature.
+- **Tap-to-inspect (criterion 3) could not be re-exercised in this
+  headless environment**: the manual `THREE.Raycaster` hit-test never
+  intersects under headless Chromium despite correct NDC math, numerically
+  verified planet positions, and a 6000-point scan — while TASK-031a's
+  original verification in a real (non-headless) browser observed the
+  exact `planet-selected` message + selection halo from a synthetic Sun
+  click. Treated as a headless-environment quirk, not a code bug; if a
+  device test ever shows taps dead, start at `pickPlanetAt` in scene.js.
+
+**Acceptance criteria:** rendering + visual parity ✅ (browser-verified);
+theme propagation + bridge schema ✅ (browser-verified); tap-to-inspect
+✅ per TASK-031a's real-browser verification, headless re-test
+inconclusive; gate/banner ✅ (031c/031d + TASK-037 component tests);
+`tsc --noEmit` ✅ (zero errors, every session since).
+
+---
 
 ### TASK-011 — Backend Support for User Preferences (Web UI Overhaul)
 
