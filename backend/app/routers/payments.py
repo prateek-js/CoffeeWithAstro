@@ -31,7 +31,11 @@ from app.schemas.payments import (
 )
 from app.services import payment_service
 from app.services.discount_service import InvalidDiscountCodeError, normalize_code
-from app.services.payment_service import UnknownKindError, UnknownReferenceError
+from app.services.payment_service import (
+    PaymentOwnershipError,
+    UnknownKindError,
+    UnknownReferenceError,
+)
 
 router = APIRouter(tags=["payments"])
 
@@ -46,7 +50,11 @@ async def initiate_payment(
     Start a simulated checkout for `kind`/`reference_id`.
 
     422s for an unregistered `kind` or an invalid `reference_id` for an
-    otherwise-known `kind` (e.g. an unknown credit-pack id).
+    otherwise-known `kind` (e.g. an unknown credit-pack id). 403s when the
+    `reference_id` names a caller-owned resource (e.g. a kundli) the payer
+    does not own — the kundli-scoped kinds enforce that backend-side
+    (`PaymentOwnershipError`), so this endpoint is safe to hit directly
+    with any reference.
     """
     try:
         payment = await payment_service.initiate_payment(
@@ -56,6 +64,17 @@ async def initiate_payment(
             reference_id=request.reference_id,
             simulate_outcome=request.simulate_outcome,
             discount_code=request.discount_code,
+        )
+    except PaymentOwnershipError:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "error": "payment_ownership",
+                "message": (
+                    f"reference_id {request.reference_id!r} for kind "
+                    f"{request.kind!r} does not belong to the requesting user"
+                ),
+            },
         )
     except UnknownKindError:
         raise HTTPException(

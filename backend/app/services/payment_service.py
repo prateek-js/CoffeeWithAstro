@@ -59,20 +59,23 @@ model, the router's request/response contract, and every caller of
   - "three_d_chart" (TASK-013) is the third registered kind, for the 3D
     Celestial Birth Chart Reader. `reference_id` is a user-owned
     `kundliId` (unlike the catalog ids `credit_pack`/`subscription_plan`
-    use) — ownership enforcement is deliberately NOT done here; it's the
-    frontend proxy route's job (TASK-014), so `validate_and_price` only
-    checks that a `Kundli` row exists. Pricing/duration come from the
-    admin-configurable `ThreeDChartConfig` singleton
-    (`app.services.three_d_chart_service`), and `apply_effect` grants/
-    extends a `ThreeDChartAccess` row using the same extend-if-future/
-    reset-if-lapsed rule as `_subscription_plan_apply_effect`.
+    use) — the payer must own that kundli: `validate_and_price` verifies
+    `kundli.user_id == user_id` and raises `PaymentOwnershipError`
+    otherwise (mapped to 403 by the routers; 2026-10 review fix — the
+    original "ownership is the frontend proxy's job" posture left the
+    generic /payments/initiate route as an unguarded second path).
+    Pricing/duration come from the admin-configurable
+    `ThreeDChartConfig` singleton (`app.services.three_d_chart_service`),
+    and `apply_effect` grants/extends a `ThreeDChartAccess` row using the
+    same extend-if-future/reset-if-lapsed rule as
+    `_subscription_plan_apply_effect`.
 
   - "transit_timeline" (TASK-035) is the fourth registered kind, for the
     premium timeline-based transit chart — a deliberate clone of the
-    "three_d_chart" kind above: `reference_id` is a user-owned
-    `kundliId` whose existence (not ownership) `validate_and_price`
-    checks, pricing comes from the admin-configurable
-    `TransitTimelineConfig` singleton
+    "three_d_chart" kind above: `reference_id` is a user-owned `kundliId`
+    whose existence AND ownership `validate_and_price` checks (same
+    `PaymentOwnershipError` posture), pricing comes from the
+    admin-configurable `TransitTimelineConfig` singleton
     (`app.services.transit_timeline_service`), and `apply_effect` grants/
     extends a `TransitTimelineAccess` row via the service's verbatim port
     of `three_d_chart_service.grant_access`'s clock rule.
@@ -113,22 +116,39 @@ class UnknownReferenceError(ValueError):
     """Raised when `reference_id` is invalid for an otherwise-known `kind`."""
 
 
+class PaymentOwnershipError(ValueError):
+    """Raised when a kundli-scoped kind's `reference_id` names a kundli the
+    payer does not own. Mapped to 403 by the routers — distinct from
+    `UnknownReferenceError` (422) so a foreign id is not indistinguishable
+    from a typo'd one."""
+
+
 @dataclass(frozen=True)
 class PaymentKindHandler:
     """
     A registered payment kind's pricing + effect functions.
 
     `validate_and_price` raises `UnknownReferenceError` for a bad
-    `reference_id`; `apply_effect` performs the kind's real-world effect
-    (e.g. crediting tokens) and is only ever called once per payment, from
-    inside `get_payment_status` at the PENDING -> SUCCEEDED transition.
+    `reference_id` — and, for kinds whose `reference_id` is caller-owned
+    (the kundli-scoped kinds), `PaymentOwnershipError` when the reference
+    belongs to a different user. Ownership is enforced HERE, in the
+    backend service, not delegated to any particular frontend proxy:
+    `initiate_payment` is the single chokepoint every purchase path
+    flows through, so a check at this layer closes every route to it at
+    once (the review-fix lesson from the 3D-chart BOLA finding — a
+    proxy-side check alone leaves a second live path unguarded).
+    `apply_effect` performs the kind's real-world effect (e.g. crediting
+    tokens) and is only ever called once per payment, from inside
+    `get_payment_status` at the PENDING -> SUCCEEDED transition.
     """
 
-    validate_and_price: Callable[[AsyncSession, str], Awaitable[int]]
+    validate_and_price: Callable[[AsyncSession, str, str], Awaitable[int]]
     apply_effect: Callable[[AsyncSession, Payment], Awaitable[None]]
 
 
-async def _credit_pack_validate_and_price(db: AsyncSession, reference_id: str) -> int:
+async def _credit_pack_validate_and_price(
+    db: AsyncSession, reference_id: str, user_id: str
+) -> int:
     pack = await credit_pack_service.get_pack_by_id(db, reference_id, only_active=True)
     if pack is None:
         raise UnknownReferenceError(reference_id)
@@ -164,7 +184,9 @@ async def _credit_pack_apply_effect(db: AsyncSession, payment: Payment) -> None:
     subscription.token_balance += total_credits
 
 
-async def _subscription_plan_validate_and_price(db: AsyncSession, reference_id: str) -> int:
+async def _subscription_plan_validate_and_price(
+    db: AsyncSession, reference_id: str, user_id: str
+) -> int:
     plan = await subscription_plan_service.get_plan_by_slug(db, reference_id, only_active=True)
     if plan is None:
         raise UnknownReferenceError(reference_id)
@@ -207,13 +229,21 @@ async def _subscription_plan_apply_effect(db: AsyncSession, payment: Payment) ->
     subscription.token_balance += credits_to_add
 
 
-async def _three_d_chart_validate_and_price(db: AsyncSession, reference_id: str) -> int:
-    # No ownership check here by design — reference_id is a kundliId, and
-    # ownership enforcement is the frontend proxy route's job (TASK-014).
+async def _three_d_chart_validate_and_price(
+    db: AsyncSession, reference_id: str, user_id: str
+) -> int:
+    # Ownership IS enforced here (review fix, 2026-10): reference_id is a
+    # kundliId, and relying on each frontend proxy to check it left the
+    # generic /payments/initiate path open to a BOLA — any authenticated
+    # user could price+initiate against someone else's kundli. The check
+    # lives in the backend kind handler so every route to initiate_payment
+    # is covered, not just the proxies that remember to check.
     result = await db.execute(select(Kundli).where(Kundli.id == reference_id))
     kundli = result.scalar_one_or_none()
     if kundli is None:
         raise UnknownReferenceError(reference_id)
+    if kundli.user_id != user_id:
+        raise PaymentOwnershipError(reference_id)
     config = await three_d_chart_service.get_config(db)
     return config.price_in_rupees
 
@@ -226,15 +256,17 @@ async def _three_d_chart_apply_effect(db: AsyncSession, payment: Payment) -> Non
 
 
 async def _transit_timeline_validate_and_price(
-    db: AsyncSession, reference_id: str
+    db: AsyncSession, reference_id: str, user_id: str
 ) -> int:
     # Same ownership posture as "three_d_chart" above — reference_id is a
-    # kundliId and existence (not ownership) is checked here; ownership
-    # enforcement is the frontend proxy route's job (TASK-035).
+    # kundliId and the payer must own it; enforced backend-side so every
+    # initiate path is covered.
     result = await db.execute(select(Kundli).where(Kundli.id == reference_id))
     kundli = result.scalar_one_or_none()
     if kundli is None:
         raise UnknownReferenceError(reference_id)
+    if kundli.user_id != user_id:
+        raise PaymentOwnershipError(reference_id)
     config = await transit_timeline_service.get_config(db)
     return config.price_in_rupees
 
@@ -296,7 +328,7 @@ async def initiate_payment(
     `Payment` row is written.
     """
     handler = _get_handler(kind)
-    amount_in_rupees = await handler.validate_and_price(db, reference_id)
+    amount_in_rupees = await handler.validate_and_price(db, reference_id, user_id)
 
     discount_code_id: Optional[str] = None
     if discount_code is not None:

@@ -266,6 +266,24 @@ class TestThreeDChartPaymentKind:
         assert payment.status == payment_service.STATUS_PENDING
 
     @pytest.mark.asyncio
+    async def test_foreign_kundli_rejected_with_ownership_error(self):
+        """2026-10 review fix (Critical #1): the payer must own the kundli —
+        a caller initiating against someone else's kundli gets
+        PaymentOwnershipError (403), not a PENDING payment granting access
+        to it."""
+        kundli = _make_kundli(user_id="someone-else")
+        db = FakeDB([kundli])  # kundli exists but belongs to another user
+
+        with pytest.raises(payment_service.PaymentOwnershipError):
+            await payment_service.initiate_payment(
+                db,
+                user_id="user-1",
+                kind="three_d_chart",
+                reference_id="k-1",
+                simulate_outcome="succeed",
+            )
+
+    @pytest.mark.asyncio
     async def test_apply_effect_grants_access_exactly_once(self):
         config = _make_config(price_in_rupees=499, duration_days=180)
         payment = _make_payment(
