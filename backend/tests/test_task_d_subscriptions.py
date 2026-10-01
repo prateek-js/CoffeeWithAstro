@@ -386,7 +386,8 @@ class TestSubscriptionPlanPricing:
     @pytest.mark.asyncio
     async def test_initiate_prices_from_plan_row(self):
         plan = _make_plan(price_in_rupees=499)
-        db = FakeDB([plan])
+        # Sequence: plan lookup, in-flight-PENDING lookup (dedup).
+        db = FakeDB([plan, None])
 
         payment = await payment_service.initiate_payment(
             db,
@@ -434,7 +435,8 @@ class TestSubscriptionPlanPricing:
     async def test_initiate_with_valid_discount_reduces_amount(self):
         plan = _make_plan(price_in_rupees=499)
         discount = _make_discount(discount_type="PERCENT", discount_value=20)
-        db = FakeDB([plan, discount])
+        # Sequence: plan lookup, in-flight-PENDING lookup (dedup), discount lookup.
+        db = FakeDB([plan, None, discount])
 
         payment = await payment_service.initiate_payment(
             db,

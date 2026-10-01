@@ -304,8 +304,9 @@ class TestTransitTimelinePaymentKind:
     async def test_validate_and_price_computes_from_config(self):
         kundli = _make_kundli()
         config = _make_config(price_in_rupees=399, duration_days=90)
-        # Sequence: kundli lookup, config lookup (validate_and_price).
-        db = FakeDB([kundli, config])
+        # Sequence: kundli lookup, config lookup (validate_and_price),
+        # in-flight-PENDING lookup (dedup).
+        db = FakeDB([kundli, config, None])
 
         payment = await payment_service.initiate_payment(
             db,

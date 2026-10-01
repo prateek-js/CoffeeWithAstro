@@ -388,8 +388,9 @@ class TestInitiateInvalidDiscountCode:
 
         plan = _make_plan()
         discount = _make_discount(**code_setup) if code_setup else None
-        # Sequence: plan lookup (validate_and_price), discount lookup.
-        db = FakeDB([plan, discount])
+        # Sequence: plan lookup (validate_and_price), in-flight-PENDING
+        # lookup (dedup), discount lookup.
+        db = FakeDB([plan, None, discount])
         response = _post(
             "/payments/initiate",
             json={
@@ -426,7 +427,8 @@ class TestInitiateInvalidDiscountCode:
     def test_initiate_success_with_discount_returns_reduced_amount(self):
         plan = _make_plan(price_in_rupees=499)
         discount = _make_discount(discount_type="PERCENT", discount_value=20)
-        db = FakeDB([plan, discount])
+        # Sequence: plan lookup, in-flight-PENDING lookup (dedup), discount lookup.
+        db = FakeDB([plan, None, discount])
         response = _post(
             "/payments/initiate",
             json={

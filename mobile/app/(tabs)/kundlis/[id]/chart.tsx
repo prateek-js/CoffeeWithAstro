@@ -224,7 +224,7 @@ export default function ChartScreen() {
   }, [loadAccess]);
 
   const handleUnlockPurchase = useCallback(async () => {
-    if (!token || !id) return;
+    if (!token || !id || purchasing) return;
     setPurchaseError(null);
     setPurchasing(true);
     try {
@@ -249,7 +249,7 @@ export default function ChartScreen() {
     } finally {
       setPurchasing(false);
     }
-  }, [token, id, loadAccess]);
+  }, [token, id, purchasing, loadAccess]);
 
   // ------------------------------------------------------------------
   // TASK-035: premium timeline transit chart — dual-gated exactly like
@@ -697,6 +697,7 @@ export default function ChartScreen() {
                         : `Unlock (₹${timelineAccess.priceInRupees})`
                     }
                     onCtaPress={handleTimelinePurchase}
+                    disabled={timelinePurchasing}
                     testID="timeline-unlock-cta"
                   />
                   <UpgradePrompt
@@ -817,6 +818,7 @@ export default function ChartScreen() {
                     message={`Explore the 3D celestial chart for ${access.priceInRupees}₹ / ${access.durationDays} days.`}
                     ctaLabel={purchasing ? "Processing…" : `Unlock (₹${access.priceInRupees})`}
                     onCtaPress={handleUnlockPurchase}
+                    disabled={purchasing}
                     testID="three-d-unlock-cta"
                   />
                   <UpgradePrompt

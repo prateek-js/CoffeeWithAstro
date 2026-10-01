@@ -305,6 +305,24 @@ def _get_handler(kind: str) -> PaymentKindHandler:
     return handler
 
 
+async def _get_in_flight_payment(
+    db: AsyncSession, user_id: str, kind: str, reference_id: str
+) -> Optional[Payment]:
+    """The user's still-PENDING payment for this kind/reference, if any —
+    the duplicate-initiation guard `initiate_payment` dedupes on. Scoped
+    to the same user too (a PENDING row for someone else must never be
+    visible here, mirroring `get_payment_for_user`'s ownership rule)."""
+    result = await db.execute(
+        select(Payment).where(
+            Payment.user_id == user_id,
+            Payment.kind == kind,
+            Payment.reference_id == reference_id,
+            Payment.status == STATUS_PENDING,
+        )
+    )
+    return result.scalar_one_or_none()
+
+
 async def initiate_payment(
     db: AsyncSession,
     *,
@@ -318,8 +336,19 @@ async def initiate_payment(
     Create a new PENDING Payment row for `kind`/`reference_id`.
 
     Raises `UnknownKindError` / `UnknownReferenceError` for invalid input
-    (callers map these to 422). The price is always computed here from
-    the registered handler — never taken from caller input.
+    (callers map these to 422), and `PaymentOwnershipError` when a
+    kundli-scoped kind's `reference_id` belongs to another user (callers
+    map this to 403). The price is always computed here from the
+    registered handler — never taken from caller input.
+
+    Duplicate-initiation guard (2026-10 review fix, Critical #2): while an
+    earlier PENDING payment for the same user/kind/reference is still
+    in flight, a re-initiate returns that existing row instead of writing
+    a second one — a double-tapped Unlock then poll-waits on the same
+    payment rather than stacking two, each independently resolving and
+    applying its effect. Only PENDING is deduped: a resolved payment
+    (SUCCEEDED grants are consumed, FAILED means "try again") legitimately
+    allows a fresh initiate.
 
     `discount_code`, if given, is validated and applied generically here
     (any `kind` accepts any active, universal `DiscountCode` — decision
@@ -329,6 +358,10 @@ async def initiate_payment(
     """
     handler = _get_handler(kind)
     amount_in_rupees = await handler.validate_and_price(db, reference_id, user_id)
+
+    pending = await _get_in_flight_payment(db, user_id, kind, reference_id)
+    if pending is not None:
+        return pending
 
     discount_code_id: Optional[str] = None
     if discount_code is not None:

@@ -121,7 +121,9 @@ class TestInitiatePayment:
     @pytest.mark.asyncio
     async def test_computes_price_from_pack_catalog_and_stays_pending(self):
         pack = _make_pack(pack_id="pack-1000", credits=1000, bonus=100, price_in_rupees=2000)
-        db = FakeDB([pack])
+        # Sequence: pack lookup, in-flight-PENDING lookup (dedup), then the
+        # repeated-None any further executes (payment insert has no reads).
+        db = FakeDB([pack, None])
 
         payment = await payment_service.initiate_payment(
             db,
@@ -134,6 +136,64 @@ class TestInitiatePayment:
         assert payment.amount_in_rupees == 2000
         assert payment.status == payment_service.STATUS_PENDING
         assert payment.resolves_at > datetime.now(timezone.utc)
+
+    @pytest.mark.asyncio
+    async def test_in_flight_pending_payment_is_returned_not_duplicated(self):
+        """2026-10 review fix (Critical #2): while an earlier PENDING
+        payment for the same user/kind/reference is in flight, a
+        re-initiate (double-tapped Unlock) returns that row instead of
+        writing a second one whose resolution would stack the effect."""
+        in_flight = _make_payment(
+            payment_id="pay-in-flight", reference_id="pack-1000", status="PENDING"
+        )
+        # Sequence: pack lookup, in-flight-PENDING lookup (hits).
+        db = FakeDB([_make_pack(pack_id="pack-1000"), in_flight])
+
+        payment = await payment_service.initiate_payment(
+            db,
+            user_id="test-user-id",
+            kind="credit_pack",
+            reference_id="pack-1000",
+            simulate_outcome="succeed",
+        )
+
+        assert payment is in_flight
+        assert payment.status == payment_service.STATUS_PENDING
+        # The dedup lookup filtered on the caller's user/kind/reference +
+        # PENDING status (FakeDB can't evaluate WHERE clauses — assert the
+        # filter columns are present in the SQL, per the test_initiate_plan_
+        # lookup_filters_on_active convention; Payment's columns are
+        # camelCase-quoted, hence "userId"/"referenceId").
+        assert all(
+            col in str(db.statements[1])
+            for col in ("userId", "kind", "referenceId", "status")
+        )
+
+    @pytest.mark.asyncio
+    async def test_resolved_payment_allows_fresh_initiate(self):
+        """Only PENDING is deduped — a resolved payment (SUCCEEDED grants
+        are consumed, FAILED means "try again") must not block a new one."""
+        from app.models.payment import Payment as PaymentModel
+
+        resolved = _make_payment(
+            payment_id="pay-old", reference_id="pack-1000", status="SUCCEEDED"
+        )
+        # Sequence: pack lookup, in-flight-PENDING lookup (misses — the
+        # scripted row is SUCCEEDED but the WHERE clause filters it in
+        # real SQL; here the script simply returns the next value).
+        db = FakeDB([_make_pack(pack_id="pack-1000"), None])
+
+        payment = await payment_service.initiate_payment(
+            db,
+            user_id="test-user-id",
+            kind="credit_pack",
+            reference_id="pack-1000",
+            simulate_outcome="succeed",
+        )
+
+        assert payment is not resolved
+        assert isinstance(payment, PaymentModel)
+        assert payment.status == payment_service.STATUS_PENDING
 
 
 # ---------------------------------------------------------------------------
@@ -249,7 +309,8 @@ class TestInitiateEndpoint:
     def test_success_returns_pending_with_redirect_url(self):
         app = _app()
         pack = _make_pack()
-        override_app_with_db(app, FakeDB([pack]), user=make_authenticated_user())
+        # Sequence: pack lookup, in-flight-PENDING lookup (dedup).
+        override_app_with_db(app, FakeDB([pack, None]), user=make_authenticated_user())
         try:
             response = make_test_client().post(
                 "/payments/initiate",

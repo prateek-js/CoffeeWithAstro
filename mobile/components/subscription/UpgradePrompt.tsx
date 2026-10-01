@@ -7,6 +7,9 @@ export interface UpgradePromptProps {
   ctaLabel?: string;
   /** Optional handler; when absent the CTA keeps the "Coming soon" placeholder behavior (Task 21/23). */
   onCtaPress?: () => void;
+  /** Disables the CTA (e.g. while a purchase is in flight — a double-tap
+   * must not initiate a second payment; 2026-10 review fix, Critical #2). */
+  disabled?: boolean;
   testID?: string;
 }
 
@@ -24,6 +27,7 @@ export function UpgradePrompt({
   message,
   ctaLabel = "Buy tokens",
   onCtaPress,
+  disabled = false,
   testID,
 }: UpgradePromptProps) {
   const [tapped, setTapped] = useState(false);
@@ -36,14 +40,16 @@ export function UpgradePrompt({
         <Text style={styles.comingSoon}>Coming soon</Text>
       ) : (
         <TouchableOpacity
-          style={styles.button}
+          style={[styles.button, disabled && styles.buttonDisabled]}
           onPress={() => {
+            if (disabled) return;
             if (onCtaPress) {
               onCtaPress();
             } else {
               setTapped(true);
             }
           }}
+          disabled={disabled}
           testID={testID ? `${testID}-cta` : undefined}
         >
           <Text style={styles.buttonText}>{ctaLabel}</Text>
@@ -73,5 +79,6 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   buttonText: { color: "#fff", fontWeight: "600", fontSize: 13 },
+  buttonDisabled: { opacity: 0.5 },
   comingSoon: { fontSize: 13, fontWeight: "600", opacity: 0.7, marginTop: 4 },
 });
