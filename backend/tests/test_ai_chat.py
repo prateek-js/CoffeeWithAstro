@@ -460,6 +460,25 @@ class TestGetBaristaReply:
 
         assert mock_quota.await_count == 0
 
+    @pytest.mark.asyncio
+    async def test_free_user_kundli_plus_thinking_reports_premium_not_thinking(self):
+        """2026-10 review fix (gate ordering): a FREE user sending
+        kundli_id + mode="thinking" violates both the per-kundli gate and
+        the Thinking gate — the per-kundli one (broader) must win, so they
+        get PremiumRequiredError, not ThinkingUpgradeRequiredError."""
+        from app.services import chat_service
+
+        with pytest.raises(chat_service.PremiumRequiredError):
+            await chat_service.get_barista_reply(
+                kundli_id="k-1",
+                message="hi",
+                conversation_history=None,
+                user_id="test-user-id",
+                db=self._make_db(),
+                tier="FREE",
+                mode="thinking",
+            )
+
 
 # ---------------------------------------------------------------------------
 # Prompt-construction unit tests

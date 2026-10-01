@@ -426,7 +426,11 @@ def _matched_rules():
 
 class TestThinkingPremiumGate:
     async def test_free_user_with_positive_balance_rejected(self):
-        """The core Amendment 7 gate: FREE tier + tokens still rejected."""
+        """The core Amendment 7 gate: FREE tier + tokens still rejected.
+
+        Uses the generic (kundli-less) chat — since the 2026-10 gate-order
+        fix the per-kundli gate runs first, so the Thinking gate for a
+        FREE user is only reachable without a kundli_id."""
         from app.services import chat_service
 
         with patch.object(
@@ -434,7 +438,7 @@ class TestThinkingPremiumGate:
         ) as mock_quota:
             with pytest.raises(chat_service.ThinkingUpgradeRequiredError):
                 await chat_service.get_barista_reply(
-                    kundli_id="k-1", message="hi", conversation_history=None,
+                    kundli_id=None, message="hi", conversation_history=None,
                     user_id="u", db=MagicMock(),
                     mode="thinking", tier="FREE",
                 )
@@ -615,15 +619,19 @@ class TestThinkingPremiumGate:
                 chat_service, "generate_text", new_callable=AsyncMock
             ) as mock_generate,
         ):
+            # Generic chat (kundli_id=None): the per-kundli gate does not
+            # apply, so the Thinking gate itself short-circuits — before
+            # quota, chart, and AI (2026-10: moved off kundli_id="k-1",
+            # where the broader per-kundli gate now fires first).
             with pytest.raises(chat_service.ThinkingUpgradeRequiredError):
                 await chat_service.get_barista_reply(
-                    kundli_id="k-1", message="hi", conversation_history=None,
+                    kundli_id=None, message="hi", conversation_history=None,
                     user_id="u", db=MagicMock(),
                     mode="thinking", tier="FREE",
                 )
         assert mock_quota.await_count == 0
-        assert mock_quota.await_count == 0
-        assert mock_quota.await_count == 0
+        assert mock_chart.await_count == 0
+        assert mock_generate.await_count == 0
 
 
 # ---------------------------------------------------------------------------
@@ -661,8 +669,15 @@ class TestThinkingEndpointGate:
         app.dependency_overrides[get_current_user] = user_override
         app.dependency_overrides[get_db] = db_override
         try:
+            # Patch on the router's namespace (routers.ai_chat imports the
+            # symbol directly, so patching chat_service.get_barista_reply
+            # wouldn't reach the endpoint — 2026-10 fix while correcting
+            # the gate order; the mock makes the endpoint's Thinking up-sell
+            # payload deterministically observable).
+            from app.routers import ai_chat as ai_chat_router
+
             with patch.object(
-                chat_service, "get_barista_reply", new_callable=AsyncMock,
+                ai_chat_router, "get_barista_reply", new_callable=AsyncMock,
                 side_effect=chat_service.ThinkingUpgradeRequiredError(),
             ):
                 response = TestClient(

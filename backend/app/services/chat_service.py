@@ -305,12 +305,17 @@ async def get_barista_reply(
 
     Order of operations (per Task 31 acceptance criteria, extended by
     Task 42 and TASK-023):
-      1. Thinking premium gate FIRST — a FREE-tier user requesting
-         "thinking" is rejected with a 403 up-sell error even when they
-         hold a positive token balance (Amendment 7 requirement 2).
-      2. Per-kundli chat premium gate (TASK-023) — a non-PREMIUM user
-         passing a ``kundli_id`` is rejected with PremiumRequiredError.
-         The generic chat (``kundli_id=None``) has no such gate.
+      1. Per-kundli chat premium gate FIRST (TASK-023) — a non-PREMIUM
+         user passing a ``kundli_id`` is rejected with
+         PremiumRequiredError. The generic chat (``kundli_id=None``) has
+         no such gate. (2026-10 review fix: this runs before the
+         Thinking gate so a FREE user sending kundli_id + mode="thinking"
+         gets the more accurate ``premium_required`` 403, not the
+         mode-specific ``thinking_upgrade_required`` — the chart they
+         named is off-limits at any mode.)
+      2. Thinking premium gate — a FREE-tier user requesting "thinking"
+         is rejected with a 403 up-sell error even when they hold a
+         positive token balance (Amendment 7 requirement 2).
       3. Quota is checked and consumed BEFORE any chart resolution or AI
          call — a 402 quota_exhausted short-circuits without calling the
          provider.
@@ -338,17 +343,19 @@ async def get_barista_reply(
     if is_admin:
         tier = "PREMIUM"
 
-    # Step 0: Thinking is premium-only regardless of token balance
+    # Step 0 (TASK-023): the per-kundli chat is hard premium-only. Checked
+    # before quota so a FREE user is never charged for a chat they cannot
+    # use; the generic (kundli_id=None) chat has no such gate. Runs before
+    # the Thinking gate (2026-10 review fix) — the per-kundli restriction
+    # is the broader one, so its error wins for a FREE user combining both.
+    if kundli_id is not None and tier != "PREMIUM":
+        raise PremiumRequiredError()
+
+    # Step 0b: Thinking is premium-only regardless of token balance
     # (Amendment 7 requirement 2). Checked before quota so a free user is
     # never charged a token for a mode they cannot use.
     if mode == "thinking" and tier != "PREMIUM":
         raise ThinkingUpgradeRequiredError()
-
-    # Step 0b (TASK-023): the per-kundli chat is hard premium-only. Checked
-    # before quota so a FREE user is never charged for a chat they cannot
-    # use; the generic (kundli_id=None) chat has no such gate.
-    if kundli_id is not None and tier != "PREMIUM":
-        raise PremiumRequiredError()
 
     # Step 1: quota first — fail closed before doing any work.
     quota = await check_and_consume_quota(user_id, db, is_admin=is_admin)

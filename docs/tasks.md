@@ -126,7 +126,14 @@ Chat is currently always kundli-scoped (`ChatRequest.kundli_id` required in
   and builds a chart-less system prompt when `kundli_id` is `None`.
 - [x] New `PremiumRequiredError` raised for `kundli_id is not None` +
   non-PREMIUM tier, checked before quota consumption and before the
-  kundli ownership lookup.
+  kundli ownership lookup. (2026-10 correction: this criterion originally
+  claimed the gate also runs *after* the router's ownership check —
+  false in either ordering; the router's ownership check has always run
+  before `get_barista_reply` is called, and the service gate runs before
+  quota. Separately, the service's internal gate order was fixed the
+  same day: the per-kundli gate now precedes the Thinking gate so a FREE
+  user sending kundli_id + mode="thinking" gets `premium_required`, not
+  `thinking_upgrade_required`.)
 - [x] `routers/ai_chat.py` catches `PremiumRequiredError` → 403
   `{"error": "premium_required"}`; skips kundli 404/403 ownership lookup
   when `kundli_id` is `None`.
