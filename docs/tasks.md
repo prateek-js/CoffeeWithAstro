@@ -611,6 +611,95 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 ---
 
+### TASK-036 — Gate the simulated purchase endpoints behind an env flag
+
+**Added:** 2026-10-01 · **Priority:** high (pre-launch blocker) · **Scope:** backend (`backend/app/`) + deploy config.
+
+**What to build:**
+`POST /subscription/purchase-pack` (`backend/app/routers/subscription.py`,
+instant credit-pack grant) and `POST /subscription/purchase-plan` (same
+file, instant PREMIUM grant from TASK-029) are SIMULATED — documented
+in-code, no real payment provider — but live and reachable: any
+authenticated user can grant themselves PREMIUM + credits for free by
+POSTing to them directly. The web checkout flow (`POST /payments/initiate`
+→ `/checkout/{id}` polling) is the legitimate path on both platforms.
+Before real launch these instant-buy endpoints must be disabled unless
+explicitly enabled for dev/testing:
+
+- Add `SIMULATED_PURCHASES_ENABLED` to `backend/app/config.py` (or a new
+  `app/purchase_config.py`, mirroring the fail-closed read-at-call-time
+  pattern of `app/payment_config.py`) — default **off**.
+- Both endpoints return 403 `{"error": "simulated_purchases_disabled"}`
+  when the flag is off, with a message pointing at the checkout flow.
+- Mobile `mobile/lib/api.ts` `purchaseCreditPack()` /
+  `purchaseSubscriptionPlan()` (both go through the web proxies
+  `frontend/app/api/subscription/purchase-pack|plan/route.ts`) currently
+  surface only generic errors — map the new 403 to the existing
+  "unavailable, use checkout" UX or the `/upgrade` screen.
+- Confirm nothing else calls these endpoints (web checkout does NOT —
+  `TokenPurchaseModal.tsx` uses `/payments/initiate`).
+
+**Decisions needed:** (1) whether mobile keeps an instant-buy path at all
+once payments are real (it would need the same gateway wiring as web, not
+a simulation flag); (2) whether the flag defaults on in dev (`backend/.env`)
+so existing mobile dev flows keep working locally.
+
+**Acceptance Criteria:**
+- [ ] Flag absent/unset → both endpoints 403 with
+  `simulated_purchases_disabled`; no credits/tier change occurs.
+- [ ] Flag set → behavior byte-identical to today (existing
+  `test_task_d_routers.py` / TASK-029 tests pass unchanged behind the flag).
+- [ ] Router tests for both the blocked and enabled states.
+- [ ] Mobile handles the 403 gracefully (no raw error dump).
+
+**Done when:** backend suite green with the new tests; manual check that
+`purchase-pack` with the flag off returns 403 and grants nothing.
+
+---
+
+### TASK-037 — Mobile component test infrastructure + coverage for reviewed components
+
+**Added:** 2026-10-01 · **Priority:** medium · **Scope:** mobile (`mobile/`).
+
+**What to build:**
+`mobile/package.json` has no `test` script at all — zero test coverage
+exists for ANY mobile component. The 2026-09-27 3-track review explicitly
+flagged this: `ThreeDChartWebView`, `GrahaInspectorSheetNative`,
+`ThreeDExpiryBannerNative`, and `UpgradePrompt` (all payment/upsell-
+adjacent) shipped with no automated verification. Stand up a Jest +
+`@testing-library/react-native` setup (mirror the web suite's
+`frontend/jest.config.ts` conventions — jest-expo preset, mocked
+`react-native-webview`, theme-provider wrapper), then port the review
+checklist as tests:
+
+- `UpgradePrompt`: disabled prop blocks `onCtaPress` (the Critical #2
+  re-entrancy fix has no automated guard against regression);
+  placeholder "Coming soon" behavior when no handler.
+- `ThreeDExpiryBannerNative`: `calculateDaysRemaining` boundary math
+  (`0 <= days <= 7` renders, `< 0` and `> 7` return null, invalid date
+  → null) — web's `ThreeDExpiryBanner` has the same function with no
+  test either; consider a shared case list.
+- `ChartLimitCounterNative`: failed refetch clears stale state (the
+  2026-10 Minor fix).
+- `GrahaInspectorSheetNative`: renders selected planet, close callback.
+
+**Decisions needed:** (1) jest-expo vs. pure jest+babel preset given the
+existing metro.config.js asset handling; (2) whether to also run these in
+CI (none exists yet) or leave them to the pre-push checklist.
+
+**Acceptance Criteria:**
+- [ ] `cd mobile && npm test` runs a Jest suite via jest-expo (or agreed
+  equivalent) with zero type errors.
+- [ ] `UpgradePrompt` disabled-CTA test (guards Critical #2's mobile fix).
+- [ ] `calculateDaysRemaining` boundary tests matching web's math.
+- [ ] `ChartLimitCounterNative` stale-state-clearing test.
+- [ ] Pre-existing `tsc --noEmit` + scoped eslint stay clean.
+
+**Done when:** `npm test` green in `mobile/` with the component tests
+above, and the web suite stays green (634 jest / 87 suites).
+
+---
+
 ## Completed
 
 ### TASK-035 — Premium timeline-based transit chart
