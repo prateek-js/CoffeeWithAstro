@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   ScrollView,
@@ -18,6 +18,7 @@ import {
   getTransitTimelineAccess,
   purchaseThreeDChartAccess,
   purchaseTransitTimelineAccess,
+  type PaymentStatusData,
   type ThreeDChartAccessData,
   type TransitTimelineAccessData,
 } from "@/lib/api";
@@ -65,6 +66,11 @@ function todayIsoDate(now: Date = new Date()): string {
 }
 
 const PAYMENT_POLL_INTERVAL_MS = 1500;
+// Bounded poll loop (2026-10 review fix): the simulated gateway resolves
+// within 5s by default (payment_config.get_simulation_delay_seconds), so
+// 20 attempts / 30s is ~6x headroom for a healthy payment while a stuck
+// PENDING can no longer spin the loop (and its network calls) forever.
+const PAYMENT_POLL_MAX_ATTEMPTS = 20;
 
 // Classical house significations (bhava karakas) — mirrors the web
 // ChartTabs.tsx HOUSE_KARAKAS table; keep both in sync.
@@ -150,6 +156,18 @@ export default function ChartScreen() {
   const [purchasing, setPurchasing] = useState(false);
   const [purchaseError, setPurchaseError] = useState<string | null>(null);
 
+  // 2026-10 review fix: the purchase poll loop outlives its screen — a
+  // user can navigate away mid-poll — so every setState below must check
+  // this ref before firing (setState-after-unmount is a no-op warning
+  // today but a crash source in older RN versions).
+  const isMounted = useRef(true);
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
+
   const styles = getStyles(c);
 
   const load = useCallback(async () => {
@@ -223,6 +241,28 @@ export default function ChartScreen() {
     })();
   }, [loadAccess]);
 
+  // Bounded PENDING → final-status poll shared by both purchase handlers
+  // (2026-10 review fix: the loops were unbounded, so a payment stuck
+  // PENDING — or an unmounted screen — polled forever). Throws the last
+  // poll error on exhaustion so the caller surfaces its own message.
+  const pollPaymentStatus = useCallback(
+    async (paymentId: string): Promise<PaymentStatusData["status"]> => {
+      let lastError: unknown = null;
+      for (let attempt = 0; attempt < PAYMENT_POLL_MAX_ATTEMPTS; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, PAYMENT_POLL_INTERVAL_MS));
+        try {
+          if (!token) throw new Error("Signed out while the payment was pending.");
+          const status = (await getPaymentStatus(token, paymentId)).status;
+          if (status !== "PENDING") return status;
+        } catch (err) {
+          lastError = err;
+        }
+      }
+      throw lastError ?? new Error("Payment is still pending — please check again shortly.");
+    },
+    [token],
+  );
+
   const handleUnlockPurchase = useCallback(async () => {
     if (!token || !id || purchasing) return;
     setPurchaseError(null);
@@ -230,26 +270,32 @@ export default function ChartScreen() {
     try {
       const initiated = await purchaseThreeDChartAccess(token, id);
       let status = initiated.status;
-      while (status === "PENDING") {
-        await new Promise((resolve) => setTimeout(resolve, PAYMENT_POLL_INTERVAL_MS));
-        const polled = await getPaymentStatus(token, initiated.payment_id);
-        status = polled.status;
+      if (status === "PENDING") {
+        status = await pollPaymentStatus(initiated.payment_id);
       }
+      if (!isMounted.current) return;
       if (status === "FAILED") {
         setPurchaseError("Payment failed. Please try again.");
         return;
       }
+      if (status !== "SUCCEEDED") {
+        setPurchaseError("Purchase is taking longer than expected — check access again shortly.");
+        return;
+      }
       await loadAccess();
     } catch (err) {
+      if (!isMounted.current) return;
       if (err instanceof ApiError && err.status === 404) {
         setPurchaseError("Couldn't find that payment — please try again.");
       } else {
         setPurchaseError("Purchase failed. Please try again.");
       }
     } finally {
-      setPurchasing(false);
+      if (isMounted.current) {
+        setPurchasing(false);
+      }
     }
-  }, [token, id, purchasing, loadAccess]);
+  }, [token, id, purchasing, loadAccess, pollPaymentStatus]);
 
   // ------------------------------------------------------------------
   // TASK-035: premium timeline transit chart — dual-gated exactly like
@@ -323,26 +369,34 @@ export default function ChartScreen() {
     try {
       const initiated = await purchaseTransitTimelineAccess(token, id);
       let status = initiated.status;
-      while (status === "PENDING") {
-        await new Promise((resolve) => setTimeout(resolve, PAYMENT_POLL_INTERVAL_MS));
-        const polled = await getPaymentStatus(token, initiated.payment_id);
-        status = polled.status;
+      if (status === "PENDING") {
+        status = await pollPaymentStatus(initiated.payment_id);
       }
+      if (!isMounted.current) return;
       if (status === "FAILED") {
         setTimelinePurchaseError("Payment failed. Please try again.");
         return;
       }
+      if (status !== "SUCCEEDED") {
+        setTimelinePurchaseError(
+          "Purchase is taking longer than expected — check access again shortly.",
+        );
+        return;
+      }
       await loadTimelineAccess();
     } catch (err) {
+      if (!isMounted.current) return;
       if (err instanceof ApiError && err.status === 404) {
         setTimelinePurchaseError("Couldn't find that payment — please try again.");
       } else {
         setTimelinePurchaseError("Purchase failed. Please try again.");
       }
     } finally {
-      setTimelinePurchasing(false);
+      if (isMounted.current) {
+        setTimelinePurchasing(false);
+      }
     }
-  }, [token, id, timelinePurchasing, loadTimelineAccess]);
+  }, [token, id, timelinePurchasing, loadTimelineAccess, pollPaymentStatus]);
 
   const timelineChartData = timelineChartCache.get(timelineDate) ?? null;
   const timelineOverlay = timelineChartData
