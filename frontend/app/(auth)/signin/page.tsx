@@ -104,7 +104,11 @@ export default function SignInPage() {
                 </p>
               </div>
 
-              {/* Google Sign-In Form */}
+              {/* Google Sign-In Form — TASK-011's honoring point is the
+                  /dashboard page itself (it redirects to the signed-in
+                  user's stored defaultDashboardTab server-side), so the
+                  sign-in action keeps the plain /dashboard redirectTo and
+                  the preference survives sign-out/sign-in cycles. */}
               <form
                 action={async () => {
                   "use server";

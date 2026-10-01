@@ -39,6 +39,15 @@ model User {
   /// `isThemeName`), not the schema, so adding a 5th theme later never
   /// requires a migration.
   themePreference String?
+  /// Nullable: `null` means no preference has been chosen yet, in which
+  /// case sign-in lands on `/dashboard` as before (TASK-011). Stores the
+  /// pathname of one of the dashboard tabs (e.g. "/dashboard/dream"); set
+  /// via `PATCH /api/preferences/dashboard-tab` and honored by the
+  /// sign-in server action's redirect. Plain `String?` + app-side
+  /// validation (same rationale as `themePreference` above): the tab set
+  /// lives in `DashboardNav`'s TABS list and may rename/add tabs without
+  /// a migration.
+  defaultDashboardTab String?
 
   accounts     Account[]
   sessions     Session[]

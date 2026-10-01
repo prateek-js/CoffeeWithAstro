@@ -7,12 +7,35 @@ import { CoffeeCupArt } from "@/components/ui/CoffeeCupArt";
 import { MoonCycleCard } from "@/components/dashboard/MoonCycleCard";
 import { prisma } from "@/lib/prisma";
 import { getActiveKundliId } from "@/lib/active-kundli";
+import { isDashboardTabHref } from "@/lib/dashboard-tabs";
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ stay?: string }>;
+}) {
   const session = await auth();
 
   if (!session?.user?.id) {
     redirect("/signin");
+  }
+
+  // TASK-011: honor the user's stored default dashboard tab. The
+  // preference is validated against DASHBOARD_TABS at write time; the
+  // isDashboardTabHref re-check here also degrades gracefully if the
+  // stored value names a tab that has since been renamed/removed (no
+  // stale redirect to a dead route). `?stay=1` opts out — "Daily Brew"
+  // must stay reachable even when another tab is the default (the
+  // DashboardNav's "Daily Brew" tab links here with the flag).
+  const { stay } = await searchParams;
+  if (stay !== "1") {
+    const user = await prisma.user.findUnique({
+      where: { id: session.user.id },
+      select: { defaultDashboardTab: true },
+    });
+    if (isDashboardTabHref(user?.defaultDashboardTab) && user!.defaultDashboardTab !== "/dashboard") {
+      redirect(user!.defaultDashboardTab);
+    }
   }
 
   // Find active Kundli or fallback to user's first Kundli
