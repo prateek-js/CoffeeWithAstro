@@ -91,7 +91,15 @@ export function ThreeDChartWebView({
       <WebView
         ref={webViewRef}
         source={ThreeDViewerHtml}
-        originWhitelist={["*"]}
+        originWhitelist={["file://*", "about:blank"]}
+        onShouldStartLoadWithRequest={(request) =>
+          // Navigation-lock (2026-10 review fix, defense-in-depth): the
+          // viewer is a bundled, self-contained asset — the only legitimate
+          // loads are its own file:// document and the about:blank the
+          // Android WebView starts on. Any http(s) request (e.g. an
+          // injected anchor or a redirect) is refused rather than followed.
+          request.url.startsWith("file://") || request.url === "about:blank"
+        }
         onMessage={handleMessage}
         style={styles.webview}
         javaScriptEnabled
