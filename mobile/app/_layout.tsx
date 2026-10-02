@@ -5,6 +5,7 @@ import { View } from "react-native";
 import { BiometricUnlockGate } from "@/components/auth/BiometricUnlockGate";
 import { AnimatedSolarSystemSplash } from "@/components/chrome/AnimatedSolarSystemSplash";
 import { AuthProvider, useAuth } from "@/lib/auth";
+import { useNotifications } from "@/lib/notifications";
 import { ThemeProvider, useTheme } from "@/lib/theme";
 
 /**
@@ -76,10 +77,16 @@ function ThemedStatusBar() {
   return <StatusBar style={theme.colorScheme === "dark" ? "light" : "dark"} />;
 }
 
+function NotificationBootstrap() {
+  useNotifications();
+  return null;
+}
+
 export default function RootLayout() {
   return (
     <ThemeProvider>
       <AuthProvider>
+        <NotificationBootstrap />
         <ThemedStatusBar />
         <RootNavigator />
       </AuthProvider>

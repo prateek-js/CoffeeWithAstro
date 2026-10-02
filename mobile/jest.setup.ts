@@ -48,3 +48,53 @@ jest.mock("expo-router", () => ({
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
+
+jest.mock("expo-notifications", () => ({
+  setNotificationHandler: jest.fn(),
+  getPermissionsAsync: jest.fn().mockResolvedValue({ status: "granted", granted: true }),
+  requestPermissionsAsync: jest.fn().mockResolvedValue({ status: "granted", granted: true }),
+  getExpoPushTokenAsync: jest.fn().mockResolvedValue({ data: "ExponentPushToken[mock-token-12345]" }),
+  setNotificationChannelAsync: jest.fn().mockResolvedValue(null),
+  addNotificationReceivedListener: jest.fn().mockReturnValue({ remove: jest.fn() }),
+  addNotificationResponseReceivedListener: jest.fn().mockReturnValue({ remove: jest.fn() }),
+  scheduleNotificationAsync: jest.fn().mockResolvedValue("mock-notification-id"),
+  cancelScheduledNotificationAsync: jest.fn().mockResolvedValue(undefined),
+  cancelAllScheduledNotificationsAsync: jest.fn().mockResolvedValue(undefined),
+  AndroidImportance: {
+    MAX: 5,
+    HIGH: 4,
+    DEFAULT: 3,
+    LOW: 2,
+    MIN: 1,
+    NONE: 0,
+  },
+  SchedulableTriggerInputTypes: {
+    TIME_INTERVAL: "timeInterval",
+    DATE: "date",
+    DAILY: "daily",
+    WEEKLY: "weekly",
+    MONTHLY: "monthly",
+    YEARLY: "yearly",
+  },
+}));
+
+let mockDeviceIsDevice = true;
+jest.mock("expo-device", () => ({
+  get isDevice() {
+    return mockDeviceIsDevice;
+  },
+  set isDevice(val: boolean) {
+    mockDeviceIsDevice = val;
+  },
+}));
+
+jest.mock("expo-constants", () => ({
+  expoConfig: {
+    extra: {
+      eas: {
+        projectId: "ae97f13f-e162-4528-acac-055331aa55be",
+      },
+    },
+  },
+}));
+

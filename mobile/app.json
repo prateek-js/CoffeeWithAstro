@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "CoffeeWithAstro",
-    "slug": "coffee-with-astro-mobile",
+    "slug": "coffeewithastro",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -41,8 +41,20 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/icon.png",
+          "color": "#208AEF"
+        }
       ]
     ],
+    "extra": {
+      "eas": {
+        "projectId": "ae97f13f-e162-4528-acac-055331aa55be"
+      }
+    },
     "experiments": {
       "typedRoutes": true
     }
