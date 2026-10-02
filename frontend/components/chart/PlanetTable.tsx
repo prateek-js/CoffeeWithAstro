@@ -1,4 +1,5 @@
 import { GlassCard } from "@/components/ui/GlassCard";
+import { isPlanetCombust, isPlanetRetrograde } from "@/lib/planet-status";
 import type { ChartPlanet } from "@/types/chart";
 
 export interface PlanetTableProps {
@@ -61,9 +62,14 @@ export function PlanetTable({ planets }: PlanetTableProps) {
                 {planet.name}
               </span>
               <div className="flex items-center gap-2">
-                {planet.retrograde && (
+                {isPlanetRetrograde(planet) && (
                   <span className="inline-flex items-center rounded-full bg-danger/10 border border-danger/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-danger">
                     Retrograde
+                  </span>
+                )}
+                {isPlanetCombust(planet, planets) && (
+                  <span className="inline-flex items-center rounded-full bg-red-500/15 border border-red-500/30 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-red-500 dark:text-red-400">
+                    Combust
                   </span>
                 )}
                 {getKarakaBadge(planet.chara_karaka)}

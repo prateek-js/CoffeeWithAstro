@@ -100,7 +100,7 @@ describe("NorthIndianChart", () => {
     expect(screen.queryByTestId(/north-house-5-aspect/)).not.toBeInTheDocument();
   });
 
-  it("draws an arrow from each aspecting house to the selected house", () => {
+  it("draws an arrow from the selected house to each aspected target house", () => {
     const aspectedHouses = new Map<number, "positive" | "negative">([
       [3, "positive"],
       [9, "negative"],
@@ -114,9 +114,9 @@ describe("NorthIndianChart", () => {
       />,
     );
 
-    expect(screen.getByTestId("north-aspect-arrow-3-7")).toBeInTheDocument();
-    expect(screen.getByTestId("north-aspect-arrow-9-7")).toBeInTheDocument();
-    expect(screen.queryByTestId("north-aspect-arrow-5-7")).not.toBeInTheDocument();
+    expect(screen.getByTestId("north-aspect-arrow-7-3")).toBeInTheDocument();
+    expect(screen.getByTestId("north-aspect-arrow-7-9")).toBeInTheDocument();
+    expect(screen.queryByTestId("north-aspect-arrow-7-5")).not.toBeInTheDocument();
   });
 
   it("does not draw arrows when no house is selected", () => {
@@ -127,7 +127,7 @@ describe("NorthIndianChart", () => {
     expect(screen.queryByTestId(/north-aspect-arrow-/)).not.toBeInTheDocument();
   });
 
-  it("shows a ×N count badge only when more than one planet casts from the source house", () => {
+  it("shows a ×N count badge only when more than one aspect hits the target house", () => {
     const aspectedHouses = new Map<number, "positive" | "negative">([
       [3, "negative"],
       [9, "positive"],
@@ -143,7 +143,65 @@ describe("NorthIndianChart", () => {
       />,
     );
 
-    expect(screen.getByTestId("north-aspect-arrow-3-7")).toHaveTextContent("×2");
-    expect(screen.getByTestId("north-aspect-arrow-9-7")).not.toHaveTextContent("×");
+    expect(screen.getByTestId("north-aspect-arrow-7-3")).toHaveTextContent("×2");
+    expect(screen.getByTestId("north-aspect-arrow-7-9")).not.toHaveTextContent("×");
+  });
+
+  it("never marks Rahu or Ketu as retrograde even if retrograde flag is true", () => {
+    const planets = [
+      fakePlanet({ name: "Rahu", house_number: 2, retrograde: true }),
+      fakePlanet({ name: "Ketu", house_number: 8, retrograde: true }),
+    ];
+
+    render(<NorthIndianChart planets={planets} />);
+
+    expect(screen.getByTestId("planet-Rahu")).not.toHaveTextContent("(R)");
+    expect(screen.getByTestId("planet-Ketu")).not.toHaveTextContent("(R)");
+  });
+
+  it("displays a hover card with planet name, degree, and status badges on mouse enter", () => {
+    const planets = [
+      fakePlanet({ name: "Sun", longitude: 10, house_number: 1 }),
+      fakePlanet({
+        name: "Saturn",
+        longitude: 195,
+        sign_index: 6,
+        sign_name: "Libra",
+        degree_in_sign: 15.25,
+        house_number: 7,
+        retrograde: true,
+      }),
+      fakePlanet({
+        name: "Mercury",
+        longitude: 14,
+        sign_index: 0,
+        sign_name: "Aries",
+        degree_in_sign: 14.0,
+        house_number: 1,
+        retrograde: false,
+      }),
+    ];
+
+    render(<NorthIndianChart planets={planets} />);
+
+    // Hover Saturn (Retrograde + Exalted)
+    fireEvent.mouseEnter(screen.getByTestId("planet-Saturn"));
+
+    const hoverCard = screen.getByTestId("planet-hover-card");
+    expect(hoverCard).toBeInTheDocument();
+    expect(hoverCard).toHaveTextContent("Saturn");
+    expect(hoverCard).toHaveTextContent("15.25°");
+    expect(screen.getByTestId("status-retrograde")).toHaveTextContent("Retrograde");
+    expect(screen.getByTestId("status-exalted")).toHaveTextContent("Exalted");
+
+    // Hover Mercury (Combust)
+    fireEvent.mouseEnter(screen.getByTestId("planet-Mercury"));
+    expect(screen.getByTestId("planet-hover-card")).toHaveTextContent("Mercury");
+    expect(screen.getByTestId("planet-hover-card")).toHaveTextContent("14.00°");
+    expect(screen.getByTestId("status-combust")).toHaveTextContent("Combust");
+
+    // Mouse leave removes card
+    fireEvent.mouseLeave(screen.getByTestId("planet-Mercury"));
+    expect(screen.queryByTestId("planet-hover-card")).not.toBeInTheDocument();
   });
 });

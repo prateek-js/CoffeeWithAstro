@@ -369,6 +369,6 @@ def _build_planet_data(
         nakshatra_index=nakshatra_index,
         nakshatra_name=nakshatra_name,
         pada=pada,
-        retrograde=speed < 0.0,
+        retrograde=(speed < 0.0) if name not in ("Rahu", "Ketu", "Ascendant") else False,
         speed=speed,
     )

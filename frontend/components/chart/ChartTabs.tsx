@@ -16,7 +16,15 @@ import { GlassCard } from "@/components/ui/GlassCard";
 import { Tabs } from "@/components/ui/Tabs";
 import { useChart } from "@/hooks/useChart";
 import { useTransitChart } from "@/hooks/useTransitChart";
-import { aspectSourceHouseCounts, aspectSourceHouseNatures, planetsAspectingHouse } from "@/lib/drishti";
+import {
+  aspectSourceHouseCounts,
+  aspectSourceHouseNatures,
+  aspectTargetHouseCounts,
+  aspectTargetHouseNatures,
+  aspectsCastFromHouse,
+  planetsAspectingHouse,
+} from "@/lib/drishti";
+import { isPlanetRetrograde } from "@/lib/planet-status";
 import {
   DIVISIONAL_CHART_NAMES,
   divisionalChartPlanets,
@@ -83,15 +91,34 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
   const [divisionalChart, setDivisionalChart] = useState("D9");
   const [isExpanded, setIsExpanded] = useState(false);
 
-  const houseAspects =
+  const [aspectMode, setAspectMode] = useState<"outgoing" | "incoming">("outgoing");
+
+  const outgoingAspects =
+    chart && selectedHouse !== null
+      ? aspectsCastFromHouse(
+          chart.planets.filter((p) => p.name !== "Ascendant"),
+          selectedHouse,
+        )
+      : [];
+  const incomingAspects =
     chart && selectedHouse !== null
       ? planetsAspectingHouse(
           chart.planets.filter((p) => p.name !== "Ascendant"),
           selectedHouse,
         )
       : [];
-  const aspectedHouses = aspectSourceHouseNatures(houseAspects);
-  const aspectCounts = aspectSourceHouseCounts(houseAspects);
+
+  const houseAspects = aspectMode === "outgoing" ? outgoingAspects : incomingAspects;
+
+  const aspectedHouses =
+    aspectMode === "outgoing"
+      ? aspectTargetHouseNatures(outgoingAspects)
+      : aspectSourceHouseNatures(incomingAspects);
+
+  const aspectCounts =
+    aspectMode === "outgoing"
+      ? aspectTargetHouseCounts(outgoingAspects)
+      : aspectSourceHouseCounts(incomingAspects);
 
   function renderHouseInspectorContent() {
     if (!chart) return null;
@@ -186,21 +213,58 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
         </div>
 
         <div className="text-sm border-t border-border/50 pt-4">
-          <p className="text-xs uppercase tracking-wider text-foreground/50 mb-3">Drishti (Aspects)</p>
+          <div className="flex items-center justify-between mb-3">
+            <p className="text-xs uppercase tracking-wider text-foreground/50 font-semibold">
+              {aspectMode === "outgoing" ? "Drishti Cast (To other Houses)" : "Drishti Received (From other Houses)"}
+            </p>
+            <div className="flex items-center rounded-lg border border-border/40 p-0.5 bg-surface/50 text-[10px]">
+              <button
+                type="button"
+                onClick={() => setAspectMode("outgoing")}
+                className={`px-2 py-0.5 rounded-md font-medium transition-all ${
+                  aspectMode === "outgoing"
+                    ? "bg-primary text-white shadow-sm font-semibold"
+                    : "text-foreground/60 hover:text-foreground"
+                }`}
+                data-testid="aspect-mode-outgoing"
+              >
+                Cast ↗
+              </button>
+              <button
+                type="button"
+                onClick={() => setAspectMode("incoming")}
+                className={`px-2 py-0.5 rounded-md font-medium transition-all ${
+                  aspectMode === "incoming"
+                    ? "bg-primary text-white shadow-sm font-semibold"
+                    : "text-foreground/60 hover:text-foreground"
+                }`}
+                data-testid="aspect-mode-incoming"
+              >
+                Received ↙
+              </button>
+            </div>
+          </div>
+
           {houseAspects.length === 0 ? (
-            <p className="text-foreground/40 italic text-sm">No planetary aspects fall on this house.</p>
+            <p className="text-foreground/40 italic text-sm">
+              {aspectMode === "outgoing"
+                ? "No planetary aspects cast from this house."
+                : "No planetary aspects fall on this house."}
+            </p>
           ) : (
             <div className="flex flex-col gap-3">
               {houseAspects.map((a) => (
                 <div
-                  key={`${a.name}-${a.aspect}`}
+                  key={`${a.name}-${a.aspect}-${a.targetHouse ?? a.fromHouse}`}
                   className="flex justify-between items-center bg-surface/30 p-3 rounded-lg border border-border/30"
                   data-testid={`drishti-${selectedHouse}-${a.name}-${a.aspect.split(" ")[0]}`}
                 >
                   <div className="flex flex-col">
-                    <span className="font-serif font-medium text-base">{a.name}</span>
-                    <span className="text-xs text-foreground/60">
-                      {a.aspect} from house {a.fromHouse}
+                    <span className="font-serif font-medium text-base text-foreground">{a.name}</span>
+                    <span className="text-xs text-foreground/70">
+                      {aspectMode === "outgoing"
+                        ? `${a.aspect} on House ${a.targetHouse}`
+                        : `${a.aspect} from House ${a.fromHouse}`}
                     </span>
                     <span className="text-[11px] italic text-foreground/40 mt-0.5">
                       {a.natureReason}
@@ -272,7 +336,7 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
                   <div className="flex flex-col">
                     <span className="font-serif font-medium text-base text-accent">
                       {p.name}
-                      {p.retrograde && (
+                      {isPlanetRetrograde(p) && (
                         <span className="ml-1 text-[10px] uppercase tracking-wider text-foreground/60">
                           Retrograde
                         </span>

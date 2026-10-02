@@ -1,8 +1,11 @@
+import { useState } from "react";
+
 import { computeAspectArrow } from "@/lib/chart-arrows";
 import type { ChartPlanet } from "@/types/chart";
 import type { AspectNature } from "@/lib/drishti";
 
 import { PlanetGlyph } from "./PlanetGlyph";
+import { PlanetHoverCard } from "./PlanetHoverCard";
 
 const PLANET_ICON_SIZE = 15;
 const PLANET_ROW_PITCH = 16;
@@ -95,17 +98,17 @@ function houseCenter(houseNumber: number): { x: number; y: number } {
   return position ? { x: position.labelX, y: position.labelY } : { x: 150, y: 150 };
 }
 
-/** Arrow from an aspecting house's center to the selected house's center, with an "×N" badge when several planets cast from the same source house. */
-function renderAspectArrow(fromHouse: number, selectedHouse: number, nature: AspectNature, count: number) {
-  const source = houseCenter(fromHouse);
-  const target = houseCenter(selectedHouse);
+/** Arrow from the selected house's center to a target house that it aspects, with an "×N" badge when several aspects fall on the same target house. */
+function renderAspectArrow(sourceHouse: number, targetHouse: number, nature: AspectNature, count: number) {
+  const source = houseCenter(sourceHouse);
+  const target = houseCenter(targetHouse);
   const arrow = computeAspectArrow(source.x, source.y, target.x, target.y);
   const colorClass = nature === "positive" ? "text-success" : "text-danger";
 
   return (
     <g
-      key={fromHouse}
-      data-testid={`north-aspect-arrow-${fromHouse}-${selectedHouse}`}
+      key={`${sourceHouse}-${targetHouse}`}
+      data-testid={`north-aspect-arrow-${sourceHouse}-${targetHouse}`}
       className={colorClass}
     >
       <line
@@ -166,105 +169,145 @@ export function NorthIndianChart({
   const planetsByHouse = groupPlanetsByHouse(planets);
   const transitPlanetsByHouse = groupPlanetsByHouse(transitPlanets ?? []);
   
+  const [hoveredPlanet, setHoveredPlanet] = useState<{
+    planet: ChartPlanet;
+    coords: { x: number; y: number };
+    variant?: "natal" | "transit";
+  } | null>(null);
+
+  const handlePlanetHover = (
+    planet: ChartPlanet | null,
+    coords: { x: number; y: number } | null,
+    variant?: "natal" | "transit",
+  ) => {
+    if (planet && coords) {
+      setHoveredPlanet({ planet, coords, variant });
+    } else {
+      setHoveredPlanet(null);
+    }
+  };
+
   // Vedic charts label the cells with the Zodiac Sign number (1=Aries, 12=Pisces).
   // The top cell (House 1) gets the Ascendant's sign index + 1.
   const ascendantPlanet = planets.find((p) => p.name === "Ascendant");
   const ascSignIndex = ascendantPlanet ? ascendantPlanet.sign_index : 0;
 
   return (
-    <svg
-      viewBox="0 0 300 300"
-      role="img"
-      aria-label="North Indian birth chart"
-      className="h-full w-full select-none"
-      data-testid="north-indian-chart"
+    <div
+      className="relative h-full w-full select-none"
+      data-testid="north-indian-chart-wrapper"
+      onMouseLeave={() => setHoveredPlanet(null)}
     >
-      {/* Outer square */}
-      <rect
-        x={0}
-        y={0}
-        width={300}
-        height={300}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1}
-      />
+      <svg
+        viewBox="0 0 300 300"
+        role="img"
+        aria-label="North Indian birth chart"
+        className="h-full w-full select-none"
+        data-testid="north-indian-chart"
+      >
+        {/* Outer square */}
+        <rect
+          x={0}
+          y={0}
+          width={300}
+          height={300}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1}
+        />
 
-      {/* Kendra diamond (connects the midpoints of each side) */}
-      <polygon
-        points="150,0 300,150 150,300 0,150"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={0.75}
-      />
+        {/* Kendra diamond (connects the midpoints of each side) */}
+        <polygon
+          points="150,0 300,150 150,300 0,150"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={0.75}
+        />
 
-      {/* Corner-to-corner diagonals */}
-      <line x1={0} y1={0} x2={300} y2={300} stroke="currentColor" strokeWidth={0.75} />
-      <line x1={300} y1={0} x2={0} y2={300} stroke="currentColor" strokeWidth={0.75} />
+        {/* Corner-to-corner diagonals */}
+        <line x1={0} y1={0} x2={300} y2={300} stroke="currentColor" strokeWidth={0.75} />
+        <line x1={300} y1={0} x2={0} y2={300} stroke="currentColor" strokeWidth={0.75} />
 
-      {HOUSE_POSITIONS.map((house) => {
-        const housePlanets = planetsByHouse.get(house.number) ?? [];
-        const isSelected = selectedHouse === house.number;
-        const aspectNature = aspectedHouses?.get(house.number);
+        {HOUSE_POSITIONS.map((house) => {
+          const housePlanets = planetsByHouse.get(house.number) ?? [];
+          const isSelected = selectedHouse === house.number;
+          const aspectNature = aspectedHouses?.get(house.number);
 
-        // Calculate the Zodiac sign number for this house (1-based index)
-        const zodiacSignNumber = ((ascSignIndex + house.number - 1) % 12) + 1;
+          // Calculate the Zodiac sign number for this house (1-based index)
+          const zodiacSignNumber = ((ascSignIndex + house.number - 1) % 12) + 1;
 
-        return (
-          <g
-            key={house.number}
-            data-testid={`north-house-${house.number}`}
-            onClick={() => onSelectHouse?.(house.number)}
-          >
-            {/* Click hotspot and highlight overlay */}
-            {renderHotspot(house.number, isSelected)}
-            {aspectNature && (
-              <g data-testid={`north-house-${house.number}-aspect-${aspectNature}`}>
-                {renderAspectGlow(house.number, aspectNature)}
-              </g>
-            )}
-
-            <text
-              x={house.labelX}
-              y={house.labelY - 10}
-              textAnchor="middle"
-              className="fill-current text-[9.5px] font-bold opacity-75 pointer-events-none"
+          return (
+            <g
+              key={house.number}
+              data-testid={`north-house-${house.number}`}
+              onClick={() => onSelectHouse?.(house.number)}
             >
-              {zodiacSignNumber}
-            </text>
-            {housePlanets.map((planet, index) => (
-              <PlanetGlyph
-                key={planet.name}
-                planet={planet}
-                x={house.labelX}
-                y={house.labelY + index * PLANET_ROW_PITCH}
-                size={PLANET_ICON_SIZE}
-              />
-            ))}
-            {(transitPlanetsByHouse.get(house.number) ?? []).map((planet, index) => (
-              <PlanetGlyph
-                key={`transit-${planet.name}`}
-                planet={planet}
-                variant="transit"
-                x={house.labelX + TRANSIT_COLUMN_OFFSET}
-                y={
-                  house.labelY +
-                  (housePlanets.length + index) * PLANET_ROW_PITCH
-                }
-                size={PLANET_ICON_SIZE}
-              />
-            ))}
-          </g>
-        );
-      })}
+              {/* Click hotspot and highlight overlay */}
+              {renderHotspot(house.number, isSelected)}
+              {aspectNature && (
+                <g data-testid={`north-house-${house.number}-aspect-${aspectNature}`}>
+                  {renderAspectGlow(house.number, aspectNature)}
+                </g>
+              )}
 
-      {selectedHouse !== null && selectedHouse !== undefined && aspectedHouses && aspectedHouses.size > 0 && (
-        <g pointerEvents="none">
-          {Array.from(aspectedHouses.entries()).map(([fromHouse, nature]) =>
-            renderAspectArrow(fromHouse, selectedHouse, nature, aspectCounts?.get(fromHouse) ?? 1),
-          )}
-        </g>
+              <text
+                x={house.labelX}
+                y={house.labelY - 10}
+                textAnchor="middle"
+                className="fill-current text-[9.5px] font-bold opacity-75 pointer-events-none"
+              >
+                {zodiacSignNumber}
+              </text>
+              {housePlanets.map((planet, index) => (
+                <PlanetGlyph
+                  key={planet.name}
+                  planet={planet}
+                  x={house.labelX}
+                  y={house.labelY + index * PLANET_ROW_PITCH}
+                  size={PLANET_ICON_SIZE}
+                  allPlanets={planets}
+                  onHover={(p, coords) => handlePlanetHover(p, coords, "natal")}
+                />
+              ))}
+              {(transitPlanetsByHouse.get(house.number) ?? []).map((planet, index) => (
+                <PlanetGlyph
+                  key={`transit-${planet.name}`}
+                  planet={planet}
+                  variant="transit"
+                  x={house.labelX + TRANSIT_COLUMN_OFFSET}
+                  y={
+                    house.labelY +
+                    (housePlanets.length + index) * PLANET_ROW_PITCH
+                  }
+                  size={PLANET_ICON_SIZE}
+                  allPlanets={transitPlanets ?? planets}
+                  onHover={(p, coords) => handlePlanetHover(p, coords, "transit")}
+                />
+              ))}
+            </g>
+          );
+        })}
+
+        {selectedHouse !== null && selectedHouse !== undefined && aspectedHouses && aspectedHouses.size > 0 && (
+          <g pointerEvents="none">
+            {Array.from(aspectedHouses.entries()).map(([targetHouse, nature]) =>
+              renderAspectArrow(selectedHouse, targetHouse, nature, aspectCounts?.get(targetHouse) ?? 1),
+            )}
+          </g>
+        )}
+      </svg>
+
+      {hoveredPlanet && (
+        <PlanetHoverCard
+          planet={hoveredPlanet.planet}
+          x={hoveredPlanet.coords.x}
+          y={hoveredPlanet.coords.y}
+          viewBoxWidth={300}
+          viewBoxHeight={300}
+          allPlanets={hoveredPlanet.variant === "transit" ? (transitPlanets ?? planets) : planets}
+          variant={hoveredPlanet.variant}
+        />
       )}
-    </svg>
+    </div>
   );
 }

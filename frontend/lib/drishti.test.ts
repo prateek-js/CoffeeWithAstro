@@ -3,6 +3,9 @@ import {
   aspectNatureReason,
   aspectSourceHouseCounts,
   aspectSourceHouseNatures,
+  aspectTargetHouseCounts,
+  aspectTargetHouseNatures,
+  aspectsCastFromHouse,
   DRISHTI_ASPECT_OFFSETS,
   drishtiHousesFrom,
   planetsAspectingHouse,
@@ -243,3 +246,80 @@ describe("aspectSourceHouseCounts", () => {
     expect(aspectSourceHouseCounts([]).size).toBe(0);
   });
 });
+
+describe("aspectsCastFromHouse", () => {
+  test("returns empty array when house has no planets", () => {
+    const planets: DrishtiSubject[] = [subject("Sun", 1)];
+    expect(aspectsCastFromHouse(planets, 2)).toEqual([]);
+  });
+
+  test("calculates outgoing aspects for Mars in house 1", () => {
+    const planets: DrishtiSubject[] = [subject("Mars", 1)];
+    const aspects = aspectsCastFromHouse(planets, 1);
+    expect(aspects).toEqual([
+      expect.objectContaining({ name: "Mars", aspect: "4th aspect", fromHouse: 1, targetHouse: 4, nature: "negative" }),
+      expect.objectContaining({ name: "Mars", aspect: "7th aspect", fromHouse: 1, targetHouse: 7, nature: "negative" }),
+      expect.objectContaining({ name: "Mars", aspect: "8th aspect", fromHouse: 1, targetHouse: 8, nature: "negative" }),
+    ]);
+  });
+
+  test("calculates outgoing aspects for multiple planets in the same house", () => {
+    const planets: DrishtiSubject[] = [subject("Sun", 1), subject("Jupiter", 1)];
+    const aspects = aspectsCastFromHouse(planets, 1);
+    // Sun casts 7th -> house 7
+    // Jupiter casts 5th -> 5, 7th -> 7, 9th -> 9
+    // Sorted by targetHouse, then name
+    expect(aspects.map((a) => `${a.name} ${a.aspect} -> H${a.targetHouse}`)).toEqual([
+      "Jupiter 5th aspect -> H5",
+      "Jupiter 7th aspect -> H7",
+      "Sun 7th aspect -> H7",
+      "Jupiter 9th aspect -> H9",
+    ]);
+  });
+
+  test("calculates wrap-around targets correctly", () => {
+    const planets: DrishtiSubject[] = [subject("Saturn", 11)];
+    // Saturn from 11: offsets 2, 6, 9 -> 3rd aspect on 1, 7th aspect on 5, 10th aspect on 8
+    const aspects = aspectsCastFromHouse(planets, 11);
+    expect(aspects.map((a) => `${a.name} ${a.aspect} -> H${a.targetHouse}`)).toEqual([
+      "Saturn 3rd aspect -> H1",
+      "Saturn 7th aspect -> H5",
+      "Saturn 10th aspect -> H8",
+    ]);
+  });
+});
+
+describe("aspectTargetHouseNatures", () => {
+  test("groups aspects by target house", () => {
+    const aspects: DrishtiAspect[] = [
+      { name: "Jupiter", aspect: "5th aspect", fromHouse: 1, targetHouse: 5, nature: "positive", natureReason: "Natural benefic" },
+      { name: "Saturn", aspect: "7th aspect", fromHouse: 1, targetHouse: 7, nature: "negative", natureReason: "Natural malefic" },
+    ];
+    const result = aspectTargetHouseNatures(aspects);
+    expect(result.get(5)).toBe("positive");
+    expect(result.get(7)).toBe("negative");
+  });
+
+  test("negative takes precedence when multiple aspects hit the same target house", () => {
+    const aspects: DrishtiAspect[] = [
+      { name: "Jupiter", aspect: "7th aspect", fromHouse: 1, targetHouse: 7, nature: "positive", natureReason: "Natural benefic" },
+      { name: "Sun", aspect: "7th aspect", fromHouse: 1, targetHouse: 7, nature: "negative", natureReason: "Natural malefic" },
+    ];
+    const result = aspectTargetHouseNatures(aspects);
+    expect(result.get(7)).toBe("negative");
+  });
+});
+
+describe("aspectTargetHouseCounts", () => {
+  test("counts aspects per target house", () => {
+    const aspects: DrishtiAspect[] = [
+      { name: "Jupiter", aspect: "5th aspect", fromHouse: 1, targetHouse: 5, nature: "positive", natureReason: "Natural benefic" },
+      { name: "Jupiter", aspect: "7th aspect", fromHouse: 1, targetHouse: 7, nature: "positive", natureReason: "Natural benefic" },
+      { name: "Sun", aspect: "7th aspect", fromHouse: 1, targetHouse: 7, nature: "negative", natureReason: "Natural malefic" },
+    ];
+    const result = aspectTargetHouseCounts(aspects);
+    expect(result.get(5)).toBe(1);
+    expect(result.get(7)).toBe(2);
+  });
+});
+

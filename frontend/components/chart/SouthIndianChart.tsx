@@ -1,8 +1,11 @@
+import { useState } from "react";
+
 import { computeAspectArrow } from "@/lib/chart-arrows";
 import { SIGN_NAMES, type ChartPlanet } from "@/types/chart";
 import type { AspectNature } from "@/lib/drishti";
 
 import { PlanetGlyph } from "./PlanetGlyph";
+import { PlanetHoverCard } from "./PlanetHoverCard";
 
 const PLANET_ICON_SIZE = 16;
 const PLANET_ROW_PITCH = 17;
@@ -58,23 +61,23 @@ function centerForHouse(houseNumber: number, ascSignIndex: number): { x: number;
   return { x: cell.col * CELL_SIZE + CELL_SIZE / 2, y: cell.row * CELL_SIZE + CELL_SIZE / 2 };
 }
 
-/** Arrow from an aspecting house's center to the selected house's center, with an "×N" badge when several planets cast from the same source house. */
+/** Arrow from the selected house's center to a target house that it aspects, with an "×N" badge when several aspects fall on the same target house. */
 function renderAspectArrow(
-  fromHouse: number,
-  selectedHouse: number,
+  sourceHouse: number,
+  targetHouse: number,
   nature: AspectNature,
   count: number,
   ascSignIndex: number,
 ) {
-  const source = centerForHouse(fromHouse, ascSignIndex);
-  const target = centerForHouse(selectedHouse, ascSignIndex);
+  const source = centerForHouse(sourceHouse, ascSignIndex);
+  const target = centerForHouse(targetHouse, ascSignIndex);
   const arrow = computeAspectArrow(source.x, source.y, target.x, target.y);
   const colorClass = nature === "positive" ? "text-success" : "text-danger";
 
   return (
     <g
-      key={fromHouse}
-      data-testid={`south-aspect-arrow-${fromHouse}-${selectedHouse}`}
+      key={`${sourceHouse}-${targetHouse}`}
+      data-testid={`south-aspect-arrow-${sourceHouse}-${targetHouse}`}
       className={colorClass}
     >
       <line
@@ -135,146 +138,186 @@ export function SouthIndianChart({
   const planetsBySign = groupPlanetsBySign(planets);
   const transitPlanetsBySign = groupPlanetsBySign(transitPlanets ?? []);
 
+  const [hoveredPlanet, setHoveredPlanet] = useState<{
+    planet: ChartPlanet;
+    coords: { x: number; y: number };
+    variant?: "natal" | "transit";
+  } | null>(null);
+
+  const handlePlanetHover = (
+    planet: ChartPlanet | null,
+    coords: { x: number; y: number } | null,
+    variant?: "natal" | "transit",
+  ) => {
+    if (planet && coords) {
+      setHoveredPlanet({ planet, coords, variant });
+    } else {
+      setHoveredPlanet(null);
+    }
+  };
+
   // Find the Ascendant's sign index to map signs to houses
   const ascendantPlanet = planets.find((p) => p.name === "Ascendant");
   const ascSignIndex = ascendantPlanet ? ascendantPlanet.sign_index : 0;
 
   return (
-    <svg
-      viewBox="0 0 400 400"
-      role="img"
-      aria-label="South Indian birth chart"
-      className="h-full w-full select-none"
-      data-testid="south-indian-chart"
+    <div
+      className="relative h-full w-full select-none"
+      data-testid="south-indian-chart-wrapper"
+      onMouseLeave={() => setHoveredPlanet(null)}
     >
-      {/* Outer square */}
-      <rect
-        x={0}
-        y={0}
-        width={400}
-        height={400}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1}
-      />
+      <svg
+        viewBox="0 0 400 400"
+        role="img"
+        aria-label="South Indian birth chart"
+        className="h-full w-full select-none"
+        data-testid="south-indian-chart"
+      >
+        {/* Outer square */}
+        <rect
+          x={0}
+          y={0}
+          width={400}
+          height={400}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1}
+        />
 
-      {/* Outer ring cell borders (skip the empty 2x2 center) */}
-      {GRID_LINE_COORDS.map((coord) => (
-        <g key={`grid-${coord}`}>
-          <line
-            x1={coord}
-            y1={0}
-            x2={coord}
-            y2={100}
-            stroke="currentColor"
-            strokeWidth={0.75}
-          />
-          <line
-            x1={coord}
-            y1={300}
-            x2={coord}
-            y2={400}
-            stroke="currentColor"
-            strokeWidth={0.75}
-          />
-          <line
-            x1={0}
-            y1={coord}
-            x2={100}
-            y2={coord}
-            stroke="currentColor"
-            strokeWidth={0.75}
-          />
-          <line
-            x1={300}
-            y1={coord}
-            x2={400}
-            y2={coord}
-            stroke="currentColor"
-            strokeWidth={0.75}
-          />
-        </g>
-      ))}
-
-      {SIGN_CELL_POSITIONS.map((cell) => {
-        const signPlanets = planetsBySign.get(cell.signIndex) ?? [];
-        const centerX = cell.col * CELL_SIZE + CELL_SIZE / 2;
-        const centerY = cell.row * CELL_SIZE + CELL_SIZE / 2;
-
-        // Calculate house number for this sign cell
-        const houseNumber = ((cell.signIndex - ascSignIndex + 12) % 12) + 1;
-        const isSelected = selectedHouse === houseNumber;
-        const aspectNature = aspectedHouses?.get(houseNumber);
-
-        return (
-          <g
-            key={cell.signIndex}
-            data-testid={`south-sign-${cell.signIndex}`}
-            onClick={() => onSelectHouse?.(houseNumber)}
-          >
-            {/* Click hotspot and highlight overlay */}
-            <rect
-              x={cell.col * CELL_SIZE}
-              y={cell.row * CELL_SIZE}
-              width={CELL_SIZE}
-              height={CELL_SIZE}
-              fill={isSelected ? "currentColor" : "transparent"}
-              opacity={isSelected ? 0.12 : undefined}
-              className="hover:fill-primary/5 transition-colors cursor-pointer"
+        {/* Outer ring cell borders (skip the empty 2x2 center) */}
+        {GRID_LINE_COORDS.map((coord) => (
+          <g key={`grid-${coord}`}>
+            <line
+              x1={coord}
+              y1={0}
+              x2={coord}
+              y2={100}
+              stroke="currentColor"
+              strokeWidth={0.75}
             />
-            {aspectNature && (
+            <line
+              x1={coord}
+              y1={300}
+              x2={coord}
+              y2={400}
+              stroke="currentColor"
+              strokeWidth={0.75}
+            />
+            <line
+              x1={0}
+              y1={coord}
+              x2={100}
+              y2={coord}
+              stroke="currentColor"
+              strokeWidth={0.75}
+            />
+            <line
+              x1={300}
+              y1={coord}
+              x2={400}
+              y2={coord}
+              stroke="currentColor"
+              strokeWidth={0.75}
+            />
+          </g>
+        ))}
+
+        {SIGN_CELL_POSITIONS.map((cell) => {
+          const signPlanets = planetsBySign.get(cell.signIndex) ?? [];
+          const centerX = cell.col * CELL_SIZE + CELL_SIZE / 2;
+          const centerY = cell.row * CELL_SIZE + CELL_SIZE / 2;
+
+          // Calculate house number for this sign cell
+          const houseNumber = ((cell.signIndex - ascSignIndex + 12) % 12) + 1;
+          const isSelected = selectedHouse === houseNumber;
+          const aspectNature = aspectedHouses?.get(houseNumber);
+
+          return (
+            <g
+              key={cell.signIndex}
+              data-testid={`south-sign-${cell.signIndex}`}
+              onClick={() => onSelectHouse?.(houseNumber)}
+            >
+              {/* Click hotspot and highlight overlay */}
               <rect
                 x={cell.col * CELL_SIZE}
                 y={cell.row * CELL_SIZE}
                 width={CELL_SIZE}
                 height={CELL_SIZE}
-                className={aspectNature === "positive" ? "fill-success/30" : "fill-danger/30"}
-                pointerEvents="none"
-                data-testid={`south-sign-${cell.signIndex}-aspect-${aspectNature}`}
+                fill={isSelected ? "currentColor" : "transparent"}
+                opacity={isSelected ? 0.12 : undefined}
+                className="hover:fill-primary/5 transition-colors cursor-pointer"
               />
-            )}
+              {aspectNature && (
+                <rect
+                  x={cell.col * CELL_SIZE}
+                  y={cell.row * CELL_SIZE}
+                  width={CELL_SIZE}
+                  height={CELL_SIZE}
+                  className={aspectNature === "positive" ? "fill-success/30" : "fill-danger/30"}
+                  pointerEvents="none"
+                  data-testid={`south-sign-${cell.signIndex}-aspect-${aspectNature}`}
+                />
+              )}
 
-            <text
-              x={centerX}
-              y={centerY - 30}
-              textAnchor="middle"
-              className="fill-current text-[9.5px] font-bold opacity-75 pointer-events-none"
-            >
-              {SIGN_NAMES[cell.signIndex]}
-            </text>
-            {signPlanets.map((planet, index) => (
-              <PlanetGlyph
-                key={planet.name}
-                planet={planet}
+              <text
                 x={centerX}
-                y={centerY - 10 + index * PLANET_ROW_PITCH}
-                size={PLANET_ICON_SIZE}
-              />
-            ))}
-            {(transitPlanetsBySign.get(cell.signIndex) ?? []).map((planet, index) => (
-              <PlanetGlyph
-                key={`transit-${planet.name}`}
-                planet={planet}
-                variant="transit"
-                x={centerX + TRANSIT_COLUMN_OFFSET}
-                y={
-                  centerY - 10 +
-                  (signPlanets.length + index) * PLANET_ROW_PITCH
-                }
-                size={PLANET_ICON_SIZE}
-              />
-            ))}
-          </g>
-        );
-      })}
+                y={centerY - 30}
+                textAnchor="middle"
+                className="fill-current text-[9.5px] font-bold opacity-75 pointer-events-none"
+              >
+                {SIGN_NAMES[cell.signIndex]}
+              </text>
+              {signPlanets.map((planet, index) => (
+                <PlanetGlyph
+                  key={planet.name}
+                  planet={planet}
+                  x={centerX}
+                  y={centerY - 10 + index * PLANET_ROW_PITCH}
+                  size={PLANET_ICON_SIZE}
+                  allPlanets={planets}
+                  onHover={(p, coords) => handlePlanetHover(p, coords, "natal")}
+                />
+              ))}
+              {(transitPlanetsBySign.get(cell.signIndex) ?? []).map((planet, index) => (
+                <PlanetGlyph
+                  key={`transit-${planet.name}`}
+                  planet={planet}
+                  variant="transit"
+                  x={centerX + TRANSIT_COLUMN_OFFSET}
+                  y={
+                    centerY - 10 +
+                    (signPlanets.length + index) * PLANET_ROW_PITCH
+                  }
+                  size={PLANET_ICON_SIZE}
+                  allPlanets={transitPlanets ?? planets}
+                  onHover={(p, coords) => handlePlanetHover(p, coords, "transit")}
+                />
+              ))}
+            </g>
+          );
+        })}
 
-      {selectedHouse !== null && selectedHouse !== undefined && aspectedHouses && aspectedHouses.size > 0 && (
-        <g pointerEvents="none">
-          {Array.from(aspectedHouses.entries()).map(([fromHouse, nature]) =>
-            renderAspectArrow(fromHouse, selectedHouse, nature, aspectCounts?.get(fromHouse) ?? 1, ascSignIndex),
-          )}
-        </g>
+        {selectedHouse !== null && selectedHouse !== undefined && aspectedHouses && aspectedHouses.size > 0 && (
+          <g pointerEvents="none">
+            {Array.from(aspectedHouses.entries()).map(([targetHouse, nature]) =>
+              renderAspectArrow(selectedHouse, targetHouse, nature, aspectCounts?.get(targetHouse) ?? 1, ascSignIndex),
+            )}
+          </g>
+        )}
+      </svg>
+
+      {hoveredPlanet && (
+        <PlanetHoverCard
+          planet={hoveredPlanet.planet}
+          x={hoveredPlanet.coords.x}
+          y={hoveredPlanet.coords.y}
+          viewBoxWidth={400}
+          viewBoxHeight={400}
+          allPlanets={hoveredPlanet.variant === "transit" ? (transitPlanets ?? planets) : planets}
+          variant={hoveredPlanet.variant}
+        />
       )}
-    </svg>
+    </div>
   );
 }

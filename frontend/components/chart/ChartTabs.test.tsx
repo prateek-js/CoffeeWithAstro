@@ -166,10 +166,11 @@ describe("ChartTabs", () => {
     render(<ChartTabs kundliId="k-1" />);
 
     // Sun occupies house 1 and casts its 7th aspect onto house 7.
-    fireEvent.click(screen.getByTestId("north-house-7"));
+    fireEvent.click(screen.getByTestId("north-house-1"));
 
-    const aspectRow = screen.getByTestId("drishti-7-Sun-7th");
+    const aspectRow = screen.getByTestId("drishti-1-Sun-7th");
     expect(aspectRow).toHaveTextContent("Sun");
+    expect(aspectRow).toHaveTextContent("7th aspect on House 7");
     expect(aspectRow).toHaveTextContent("Natural malefic");
   });
 });

@@ -82,21 +82,21 @@ function centerForHouse(houseNumber: number, ascSignIndex: number): { x: number;
   return { x: cell.col * CELL_SIZE + CELL_SIZE / 2, y: cell.row * CELL_SIZE + CELL_SIZE / 2 };
 }
 
-/** Arrow from an aspecting house's center to the selected house's center, with an "×N" badge when several planets cast from the same source house. */
+/** Arrow from the selected house to an aspected target house, with an "×N" badge when several planets cast onto that house. */
 function renderAspectArrow(
-  fromHouse: number,
-  selectedHouse: number,
+  sourceHouse: number,
+  targetHouse: number,
   color: string,
   count: number,
   ascSignIndex: number,
   badgeBackground: string,
 ) {
-  const source = centerForHouse(fromHouse, ascSignIndex);
-  const target = centerForHouse(selectedHouse, ascSignIndex);
+  const source = centerForHouse(sourceHouse, ascSignIndex);
+  const target = centerForHouse(targetHouse, ascSignIndex);
   const arrow = computeAspectArrow(source.x, source.y, target.x, target.y);
 
   return (
-    <G key={fromHouse} testID={`south-aspect-arrow-${fromHouse}-${selectedHouse}`}>
+    <G key={`${sourceHouse}-${targetHouse}`} testID={`south-aspect-arrow-${sourceHouse}-${targetHouse}`}>
       <Line
         x1={arrow.x1}
         y1={arrow.y1}
@@ -245,12 +245,12 @@ export function SouthIndianChartNative({
 
       {selectedHouse !== null && selectedHouse !== undefined && aspectedHouses && aspectedHouses.size > 0 && (
         <G pointerEvents="none">
-          {Array.from(aspectedHouses.entries()).map(([fromHouse, nature]) =>
+          {Array.from(aspectedHouses.entries()).map(([targetHouse, nature]) =>
             renderAspectArrow(
-              fromHouse,
               selectedHouse,
+              targetHouse,
               nature === "positive" ? c.success : c.danger,
-              aspectCounts?.get(fromHouse) ?? 1,
+              aspectCounts?.get(targetHouse) ?? 1,
               ascSignIndex,
               c.surface,
             ),

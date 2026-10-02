@@ -57,11 +57,22 @@ CALC_VERSION = 4
 # column, so the unique key stays untouched).
 
 
+def _is_combust(planet_name: str, planet_lon: float, sun_lon: Optional[float]) -> bool:
+    if sun_lon is None or planet_name in ("Sun", "Rahu", "Ketu", "Ascendant"):
+        return False
+    diff = abs(planet_lon - sun_lon) % 360.0
+    sep = min(diff, 360.0 - diff)
+    return sep <= 8.0
+
+
 def _planet_data_to_dict(
-    planet, chara_karakas: Optional[Dict[str, str]] = None
+    planet,
+    chara_karakas: Optional[Dict[str, str]] = None,
+    sun_lon: Optional[float] = None,
 ) -> Dict[str, Any]:
     """Convert a PlanetData dataclass instance to a plain dict."""
     dignity = compute_dignity(planet.name, planet.sign_index, planet.degree_in_sign)
+    is_combust = _is_combust(planet.name, planet.longitude, sun_lon)
     return {
         "planet_id": planet.planet_id,
         "name": planet.name,
@@ -72,9 +83,10 @@ def _planet_data_to_dict(
         "nakshatra_index": planet.nakshatra_index,
         "nakshatra_name": planet.nakshatra_name,
         "pada": planet.pada,
-        "retrograde": planet.retrograde,
+        "retrograde": False if planet.name in ("Rahu", "Ketu", "Ascendant") else planet.retrograde,
         "speed": planet.speed,
         "dignity": dignity,
+        "is_combust": is_combust,
         "chara_karaka": chara_karakas.get(planet.name) if chara_karakas else None,
     }
 
@@ -94,10 +106,12 @@ def _divisional_charts_to_dict(
     divisional: Dict[str, list]
 ) -> Dict[str, list]:
     """Serialise the divisional chart output to plain dicts."""
-    return {
-        chart_name: [_planet_data_to_dict(p) for p in planets]
-        for chart_name, planets in divisional.items()
-    }
+    res = {}
+    for chart_name, planets in divisional.items():
+        sun = next((p for p in planets if getattr(p, "name", None) == "Sun"), None)
+        sun_lon = getattr(sun, "longitude", None) if sun else None
+        res[chart_name] = [_planet_data_to_dict(p, None, sun_lon) for p in planets]
+    return res
 
 
 def _build_datetime_from_kundli(kundli: Kundli) -> datetime:
@@ -363,7 +377,9 @@ async def generate_chart(
         transit_planet_list = get_planet_positions_with_location(
             jd_transit, swe.SIDM_LAHIRI, lat, lon
         )
-        transit_planets = [_planet_data_to_dict(p) for p in transit_planet_list]
+        transit_sun = next((p for p in transit_planet_list if p.name == "Sun"), None)
+        transit_sun_lon = transit_sun.longitude if transit_sun else None
+        transit_planets = [_planet_data_to_dict(p, None, transit_sun_lon) for p in transit_planet_list]
 
     # ------------------------------------------------------------------
     # Step 12: Serialise all results
@@ -375,13 +391,15 @@ async def generate_chart(
     # the real degree_in_sign values in planets_lahiri, not the synthetic
     # (zeroed) degrees used in divisional_charts["D1"].
     chara_karakas = compute_chara_karakas(planets_lahiri)
+    sun_planet = next((p for p in planets_lahiri if p.name == "Sun"), None)
+    sun_lon = sun_planet.longitude if sun_planet else None
 
     chart_data: Dict[str, Any] = {
         "kundli_id": kundli_id,
         "house_system": house_cusp_data.house_system,
         "calc_version": CALC_VERSION,
         "birth_timezone": birth_tz,
-        "planets": [_planet_data_to_dict(p, chara_karakas) for p in planets_lahiri],
+        "planets": [_planet_data_to_dict(p, chara_karakas, sun_lon) for p in planets_lahiri],
         "house_cusps": _house_cusp_data_to_dict(house_cusp_data),
         "divisional_charts": _divisional_charts_to_dict(divisional),
         "dashas": dashas,

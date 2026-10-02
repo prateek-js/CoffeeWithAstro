@@ -76,7 +76,10 @@ function formatPlanet(planet: RawChartPlanet | undefined): string {
     return "Unavailable";
   }
   const degrees = planet.degree_in_sign.toFixed(2);
-  const retrograde = planet.retrograde ? " (retrograde)" : "";
+  const retrograde =
+    planet.retrograde && planet.name !== "Rahu" && planet.name !== "Ketu"
+      ? " (retrograde)"
+      : "";
   return `${planet.sign_name} ${degrees}°${retrograde}`;
 }
 

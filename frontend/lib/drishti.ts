@@ -34,6 +34,8 @@ export interface DrishtiAspect {
   aspect: string;
   /** House the aspecting planet occupies (1-12). */
   fromHouse: number;
+  /** House the aspect falls on (1-12). */
+  targetHouse?: number;
   /** Whether this aspect is classically benefic ("positive") or malefic ("negative"). */
   nature: AspectNature;
   /** Human-readable rationale for `nature`, e.g. "Waxing Moon (Shukla Paksha)". */
@@ -186,6 +188,72 @@ export function aspectSourceHouseCounts(
   const counts = new Map<number, number>();
   for (const aspect of aspects) {
     counts.set(aspect.fromHouse, (counts.get(aspect.fromHouse) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/**
+ * All drishti aspects cast by planets occupying `fromHouse` onto other houses.
+ * For each occupant of `fromHouse`, computes all target houses it aspects
+ * based on DRISHTI_ASPECT_OFFSETS.
+ */
+export function aspectsCastFromHouse(
+  planets: readonly DrishtiSubject[],
+  fromHouse: number,
+): DrishtiAspect[] {
+  const results: DrishtiAspect[] = [];
+  const occupants = planets.filter((p) => p.house_number === fromHouse);
+
+  for (const planet of occupants) {
+    const offsets = DRISHTI_ASPECT_OFFSETS[planet.name];
+    if (!offsets) continue;
+    for (const offset of offsets) {
+      const targetHouse = ((fromHouse - 1 + offset) % 12) + 1;
+      results.push({
+        name: planet.name,
+        aspect: ordinalAspectLabel(offset),
+        fromHouse,
+        targetHouse,
+        nature: aspectNature(planet.name, planets),
+        natureReason: aspectNatureReason(planet.name, planets),
+      });
+    }
+  }
+
+  return results.sort(
+    (a, b) =>
+      (a.targetHouse ?? 0) - (b.targetHouse ?? 0) ||
+      a.name.localeCompare(b.name)
+  );
+}
+
+/**
+ * Groups aspects cast from a house by their target house, for highlighting
+ * the target houses on the chart. When multiple aspects fall on the target
+ * house, "negative" takes precedence.
+ */
+export function aspectTargetHouseNatures(
+  aspects: readonly DrishtiAspect[],
+): Map<number, AspectNature> {
+  const natures = new Map<number, AspectNature>();
+  for (const aspect of aspects) {
+    if (aspect.targetHouse === undefined) continue;
+    const existing = natures.get(aspect.targetHouse);
+    if (existing !== "negative") natures.set(aspect.targetHouse, aspect.nature);
+  }
+  return natures;
+}
+
+/**
+ * Number of distinct aspects cast onto each target house from the selected house.
+ */
+export function aspectTargetHouseCounts(
+  aspects: readonly DrishtiAspect[],
+): Map<number, number> {
+  const counts = new Map<number, number>();
+  for (const aspect of aspects) {
+    if (aspect.targetHouse === undefined) continue;
+    counts.set(aspect.targetHouse, (counts.get(aspect.targetHouse) ?? 0) + 1);
   }
   return counts;
 }

@@ -387,7 +387,7 @@ export function calculateTransitingPlanets(
       nakshatraLord: NAKSHATRAS[nakIndex].lord,
       pada,
       speed,
-      isRetrograde: retro,
+      isRetrograde: name === "Rahu" || name === "Ketu" ? false : retro,
       houseNumber,
     };
   }
@@ -400,8 +400,8 @@ export function calculateTransitingPlanets(
     buildPlanet("Jupiter", "♃", jupSid, 0.083, false),
     buildPlanet("Venus", "♀", venSid, 1.15, false),
     buildPlanet("Saturn", "♄", satSid, 0.033, false),
-    buildPlanet("Rahu", "☊", rahuSid, -0.053, true),
-    buildPlanet("Ketu", "☋", ketuSid, -0.053, true),
+    buildPlanet("Rahu", "☊", rahuSid, -0.053, false),
+    buildPlanet("Ketu", "☋", ketuSid, -0.053, false),
   ];
 
   // Lunar Phase, Tithi & Illumination

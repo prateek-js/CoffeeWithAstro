@@ -16,6 +16,7 @@
  * `MatchedRule`) shapes rather than redefining them, since both already
  * mirror the backend response shapes this feature composes.
  */
+import { isPlanetRetrograde } from "@/lib/planet-status";
 import type { DashaNode, RawChartData, RawChartPlanet } from "@/types/chart";
 import type { MatchedRule, StoredEvaluateResult } from "@/types/evaluate";
 
@@ -73,7 +74,7 @@ function formatPlanet(planet: RawChartPlanet | undefined): string {
     return "Unavailable";
   }
   const degrees = planet.degree_in_sign.toFixed(2);
-  const retrograde = planet.retrograde ? " (retrograde)" : "";
+  const retrograde = isPlanetRetrograde(planet) ? " (retrograde)" : "";
   return `${planet.sign_name} ${degrees}°${retrograde}`;
 }
 

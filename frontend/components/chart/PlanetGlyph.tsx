@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { PLANET_ICON_SRC } from "@/lib/planet-icons";
+import { getPlanetTooltipSummary, isPlanetRetrograde } from "@/lib/planet-status";
 import { planetAbbreviation, type ChartPlanet } from "@/types/chart";
 
 /**
@@ -27,6 +28,10 @@ export interface PlanetGlyphProps {
   size: number;
   /** "natal" (default) vs "transit" (accent-tinted, dashed ring) rendering. */
   variant?: "natal" | "transit";
+  /** Optional all planets list in the chart to assess combustion distance */
+  allPlanets?: ChartPlanet[];
+  /** Optional hover event handler for rich interactive tooltip popover */
+  onHover?: (planet: ChartPlanet | null, coords: { x: number; y: number } | null) => void;
 }
 
 function karakaBadgeClass(karaka: ChartPlanet["chara_karaka"]): string {
@@ -41,40 +46,63 @@ function karakaSuffix(karaka: ChartPlanet["chara_karaka"]): string {
   return "";
 }
 
-export function PlanetGlyph({ planet, x, y, size, variant = "natal" }: PlanetGlyphProps) {
+export function PlanetGlyph({
+  planet,
+  x,
+  y,
+  size,
+  variant = "natal",
+  allPlanets,
+  onHover,
+}: PlanetGlyphProps) {
   const [iconFailed, setIconFailed] = useState(false);
   const iconSrc = PLANET_ICON_SRC[planet.name];
   const isTransit = variant === "transit";
+  const isRetro = isPlanetRetrograde(planet);
+  const tooltipSummary = getPlanetTooltipSummary(planet, allPlanets);
 
   if (!iconSrc || iconFailed) {
     return (
-      <text
-        x={x}
-        y={y + 3}
-        textAnchor="middle"
-        className={`text-[10px] font-semibold pointer-events-none ${
-          isTransit ? "fill-accent" : "fill-current"
-        }`}
+      <g
         data-testid={`planet-${planet.name}`}
+        className="cursor-pointer"
+        onMouseEnter={() => onHover?.(planet, { x, y })}
+        onMouseLeave={() => onHover?.(null, null)}
       >
-        {planetAbbreviation(planet.name)}
-        {planet.retrograde ? "(R)" : ""}
-        {planet.chara_karaka && (
-          <tspan className={karakaBadgeClass(planet.chara_karaka)}>
-            {karakaSuffix(planet.chara_karaka)}
-          </tspan>
-        )}
-      </text>
+        <title>{tooltipSummary}</title>
+        <text
+          x={x}
+          y={y + 3}
+          textAnchor="middle"
+          className={`text-[10px] font-semibold ${
+            isTransit ? "fill-accent" : "fill-current"
+          }`}
+        >
+          {planetAbbreviation(planet.name)}
+          {isRetro ? "(R)" : ""}
+          {planet.chara_karaka && (
+            <tspan className={karakaBadgeClass(planet.chara_karaka)}>
+              {karakaSuffix(planet.chara_karaka)}
+            </tspan>
+          )}
+        </text>
+      </g>
     );
   }
 
-  const badge = `${planet.retrograde ? "(R)" : ""}${karakaSuffix(planet.chara_karaka).trim()}`;
+  const badge = `${isRetro ? "(R)" : ""}${karakaSuffix(planet.chara_karaka).trim()}`;
   // Dashed halo around the icon in transit mode — a single half-stroke of
   // padding keeps it visible even when a natal glyph sits directly beside it.
   const haloRadius = size / 2 + 2;
 
   return (
-    <g data-testid={`planet-${planet.name}`}>
+    <g
+      data-testid={`planet-${planet.name}`}
+      className="cursor-pointer"
+      onMouseEnter={() => onHover?.(planet, { x, y })}
+      onMouseLeave={() => onHover?.(null, null)}
+    >
+      <title>{tooltipSummary}</title>
       {isTransit && (
         <circle
           cx={x}

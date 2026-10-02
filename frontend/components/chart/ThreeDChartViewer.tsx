@@ -10,6 +10,7 @@ import { CosmicBrewLoader } from "@/components/ui/CosmicBrewLoader";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { ThreeDExpiryBanner } from "@/components/chart/ThreeDExpiryBanner";
 import { PLANET_STYLING } from "@/lib/celestial-coordinates";
+import { isPlanetRetrograde } from "@/lib/planet-status";
 import type { ChartData, ChartPlanet } from "@/types/chart";
 
 // Dynamically import the WebGL Canvas scene to prevent SSR issues in Next.js App Router
@@ -403,7 +404,7 @@ export function ThreeDChartViewer({ chart, kundliId }: ThreeDChartViewerProps) {
                     Motion
                   </span>
                   <span className="font-medium text-base text-foreground">
-                    {selectedPlanet.retrograde ? (
+                    {isPlanetRetrograde(selectedPlanet) ? (
                       <span className="text-danger font-semibold">Retrograde (R)</span>
                     ) : (
                       "Direct"

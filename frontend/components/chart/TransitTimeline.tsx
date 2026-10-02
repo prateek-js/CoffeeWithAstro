@@ -11,6 +11,7 @@ import { NorthIndianChart } from "@/components/chart/NorthIndianChart";
 import { ThreeDExpiryBanner } from "@/components/chart/ThreeDExpiryBanner";
 import { ChartExpandModal } from "@/components/chart/ChartExpandModal";
 import { decryptChartPayload } from "@/lib/chart-crypto";
+import { isPlanetRetrograde } from "@/lib/planet-status";
 import {
   transitChartPlanets,
   type ChartData,
@@ -497,7 +498,7 @@ export function TransitTimeline({ kundliId, chart }: TransitTimelineProps) {
                     <div className="flex flex-col">
                       <span className="font-serif font-medium text-base text-accent">
                         {p.name}
-                        {p.retrograde && (
+                        {isPlanetRetrograde(p) && (
                           <span className="ml-1 text-[10px] uppercase tracking-wider text-foreground/60">
                             Retrograde
                           </span>
