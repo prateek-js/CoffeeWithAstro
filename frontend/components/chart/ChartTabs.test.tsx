@@ -110,10 +110,26 @@ describe("ChartTabs", () => {
     expect(screen.getByTestId("chart-tab-south")).toBeInTheDocument();
     expect(screen.getByTestId("chart-tab-divisional")).toBeInTheDocument();
     expect(screen.getByTestId("chart-tab-transit")).toBeInTheDocument();
+    expect(screen.getByTestId("chart-tab-moonTransit")).toBeInTheDocument();
+    expect(screen.getByTestId("chart-tab-moonTransit")).toHaveTextContent("Moon Transit");
     expect(screen.getByTestId("chart-tab-dasha")).toBeInTheDocument();
     expect(screen.getByTestId("chart-tab-kp")).toBeInTheDocument();
     expect(screen.getByTestId("chart-tab-threeD")).toBeInTheDocument();
     expect(screen.getByTestId("chart-tab-threeD")).toHaveTextContent("3D Celestial");
+  });
+
+  it("opens and closes the expanded chart modal when the Expand button is clicked", () => {
+    render(<ChartTabs kundliId="k-1" />);
+
+    const expandBtn = screen.getByTestId("expand-chart-button");
+    expect(expandBtn).toBeInTheDocument();
+
+    fireEvent.click(expandBtn);
+    expect(screen.getByRole("dialog", { name: "North Indian Birth Chart" })).toBeInTheDocument();
+
+    const closeBtn = screen.getByTestId("close-expanded-chart");
+    fireEvent.click(closeBtn);
+    expect(screen.queryByRole("dialog", { name: "North Indian Birth Chart" })).not.toBeInTheDocument();
   });
 
   it("switches to the Transit tab and shows today's transit positions with date + legend (TASK-034)", () => {

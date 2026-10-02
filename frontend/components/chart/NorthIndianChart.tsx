@@ -4,8 +4,8 @@ import type { AspectNature } from "@/lib/drishti";
 
 import { PlanetGlyph } from "./PlanetGlyph";
 
-const PLANET_ICON_SIZE = 12;
-const PLANET_ROW_PITCH = 13;
+const PLANET_ICON_SIZE = 15;
+const PLANET_ROW_PITCH = 16;
 
 /**
  * North Indian style birth chart: a fixed 12-house diamond layout where
@@ -47,7 +47,7 @@ function groupPlanetsByHouse(
 }
 
 /** Horizontal nudge (SVG units) so a transit glyph never lands exactly on top of a natal glyph in the same cell. */
-const TRANSIT_COLUMN_OFFSET = 16;
+const TRANSIT_COLUMN_OFFSET = 19;
 
 const HOUSE_HOTSPOT_POINTS: Record<number, string> = {
   1: "150,0 225,75 150,150 75,75",
@@ -228,7 +228,7 @@ export function NorthIndianChart({
               x={house.labelX}
               y={house.labelY - 10}
               textAnchor="middle"
-              className="fill-current text-[7px] opacity-50 pointer-events-none"
+              className="fill-current text-[9.5px] font-bold opacity-75 pointer-events-none"
             >
               {zodiacSignNumber}
             </text>

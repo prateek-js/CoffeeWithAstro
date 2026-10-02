@@ -8,8 +8,8 @@ import type { AspectNature } from "@/lib/drishti";
 
 import { PlanetGlyphNative } from "./PlanetGlyphNative";
 
-const PLANET_ICON_SIZE = 14;
-const PLANET_ROW_PITCH = 15;
+const PLANET_ICON_SIZE = 16;
+const PLANET_ROW_PITCH = 17;
 
 /**
  * South Indian style birth chart, ported from
@@ -49,7 +49,7 @@ const CELL_SIZE = 100;
 const GRID_LINE_COORDS = [0, 100, 200, 300, 400];
 
 /** Horizontal nudge (SVG units) so a transit glyph never lands exactly on top of a natal glyph in the same cell — mirrors the web version. */
-const TRANSIT_COLUMN_OFFSET = 16;
+const TRANSIT_COLUMN_OFFSET = 19;
 
 function groupPlanetsBySign(
   planets: ChartPlanet[],
@@ -207,8 +207,9 @@ export function SouthIndianChartNative({
               x={centerX}
               y={centerY - 30}
               textAnchor="middle"
-              fontSize={7}
-              opacity={0.5}
+              fontSize={9.5}
+              fontWeight="bold"
+              opacity={0.75}
               fill="currentColor"
               testID={`south-sign-${cell.signIndex}`}
             >

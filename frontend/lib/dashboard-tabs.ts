@@ -16,7 +16,6 @@ export interface DashboardTab {
 export const DASHBOARD_TABS: DashboardTab[] = [
   { name: "Daily Brew", href: "/dashboard" },
   { name: "Birth Chart", href: "/dashboard/chart" },
-  { name: "Moon Transit", href: "/dashboard/transit" },
   { name: "Saved Charts", href: "/dashboard/kundlis" },
   { name: "Dream Oracle", href: "/dashboard/dream" },
   { name: "Upgrade & Credits", href: "/dashboard/upgrade" },

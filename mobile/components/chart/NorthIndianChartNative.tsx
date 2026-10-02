@@ -8,8 +8,8 @@ import type { AspectNature } from "@/lib/drishti";
 
 import { PlanetGlyphNative } from "./PlanetGlyphNative";
 
-const PLANET_ICON_SIZE = 12;
-const PLANET_ROW_PITCH = 13;
+const PLANET_ICON_SIZE = 15;
+const PLANET_ROW_PITCH = 16;
 
 /**
  * North Indian style birth chart, ported from
@@ -58,7 +58,7 @@ function groupPlanetsByHouse(
 }
 
 /** Horizontal nudge (SVG units) so a transit glyph never lands exactly on top of a natal glyph in the same cell — mirrors the web version. */
-const TRANSIT_COLUMN_OFFSET = 16;
+const TRANSIT_COLUMN_OFFSET = 19;
 
 export interface NorthIndianChartNativeProps {
   planets: ChartPlanet[];
@@ -216,8 +216,9 @@ export function NorthIndianChartNative({
               x={house.labelX}
               y={house.labelY - 10}
               textAnchor="middle"
-              fontSize={7}
-              opacity={0.5}
+              fontSize={9.5}
+              fontWeight="bold"
+              opacity={0.75}
               fill="currentColor"
               testID={`north-house-${house.number}`}
             >

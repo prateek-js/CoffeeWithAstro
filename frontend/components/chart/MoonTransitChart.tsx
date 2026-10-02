@@ -14,6 +14,7 @@ import {
   ZODIAC_SYMBOLS,
 } from "@/lib/moon-transit-engine";
 import type { ChartData } from "@/types/chart";
+import { ChartExpandModal } from "@/components/chart/ChartExpandModal";
 
 export interface MoonTransitChartProps {
   natalChart?: ChartData | null;
@@ -132,6 +133,7 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
   const [motionMode, setMotionMode] = useState<MotionMode>("continuous");
   const [selectedHouse, setSelectedHouse] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<"jumpTable" | "ephemeris" | "rules">("jumpTable");
+  const [isExpanded, setIsExpanded] = useState(false);
 
   // Date Range & Transport States
   const [startDate] = useState(() => new Date());
@@ -292,7 +294,7 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
     return (
       <svg
         viewBox="0 0 400 400"
-        className="w-full max-w-[420px] aspect-square text-foreground select-none mx-auto"
+        className={`w-full ${isCompact ? "max-w-[460px]" : "max-w-[620px]"} aspect-square text-foreground select-none mx-auto`}
       >
         {/* Background cosmic sphere */}
         <circle cx={cx} cy={cy} r={rOuter} className="fill-surface/40 stroke-border stroke-1" />
@@ -337,9 +339,9 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
                 x={labelPos.x}
                 y={labelPos.y + 3.5}
                 textAnchor="middle"
-                className="text-[10px] font-bold fill-foreground"
+                className="text-[11.5px] font-bold fill-foreground"
               >
-                {signSymbol} <tspan className="text-[7px] font-mono">{sign.slice(0, 3)}</tspan>
+                {signSymbol} <tspan className="text-[8px] font-mono font-bold">{sign.slice(0, 3)}</tspan>
               </text>
             </g>
           );
@@ -368,8 +370,8 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
                 x={labelPos.x}
                 y={labelPos.y + 2.5}
                 textAnchor="middle"
-                className={`text-[5.5px] font-mono select-none ${
-                  isCurrentMoonNak ? "fill-amber-300 font-bold" : "fill-foreground/50"
+                className={`text-[7px] font-bold font-mono select-none ${
+                  isCurrentMoonNak ? "fill-amber-300" : "fill-foreground/70"
                 }`}
               >
                 {nak.name.slice(0, 3)}
@@ -415,12 +417,12 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
                 x={labelPos.x}
                 y={labelPos.y + 3}
                 textAnchor="middle"
-                className={`text-[8px] font-mono font-bold select-none ${
+                className={`text-[9.5px] font-mono font-extrabold select-none ${
                   isChandrashtamaHouse
                     ? "fill-amber-400"
                     : isFavorableHouse
                     ? "fill-emerald-400"
-                    : "fill-foreground/60"
+                    : "fill-foreground/75"
                 }`}
               >
                 H{houseNum}
@@ -488,7 +490,7 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
     return (
       <svg
         viewBox="0 0 300 300"
-        className={`w-full ${isCompact ? "max-w-[320px]" : "max-w-[420px]"} aspect-square text-foreground select-none mx-auto`}
+        className={`w-full ${isCompact ? "max-w-[360px]" : "max-w-[620px]"} aspect-square text-foreground select-none mx-auto`}
       >
         <rect x={0} y={0} width={300} height={300} fill="none" stroke="currentColor" strokeWidth={1.2} className="stroke-border" />
         <polygon points="150,0 300,150 150,300 0,150" fill="none" stroke="currentColor" strokeWidth={1} className="stroke-border" />
@@ -528,15 +530,15 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
                 stroke={isCurrentMoonHouse ? "#f59e0b" : "none"}
                 strokeWidth={isCurrentMoonHouse ? 1.5 : 0}
               />
-              <text x={coords.labelX} y={coords.labelY - 14} textAnchor="middle" className="text-[8px] font-mono fill-foreground/60 select-none">
+              <text x={coords.labelX} y={coords.labelY - 14} textAnchor="middle" className="text-[10px] font-bold font-mono fill-foreground/75 select-none">
                 {signSymbol} {signIdx + 1}
               </text>
               <text
                 x={coords.labelX}
                 y={coords.labelY - 24}
                 textAnchor="middle"
-                className={`text-[7px] font-bold uppercase select-none ${
-                  isChandrashtamaHouse ? "fill-amber-400 font-extrabold" : isFavorableHouse ? "fill-emerald-400" : "fill-foreground/40"
+                className={`text-[8.5px] font-bold uppercase select-none ${
+                  isChandrashtamaHouse ? "fill-amber-400 font-extrabold" : isFavorableHouse ? "fill-emerald-400 font-bold" : "fill-foreground/50"
                 }`}
               >
                 H{houseNum} {isChandrashtamaHouse ? "⚠️" : ""}
@@ -545,16 +547,16 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
               {planetsInHouse.map((planet, pIdx) => {
                 const isMoon = planet.name === "Moon";
                 return (
-                  <g key={planet.name} transform={`translate(${coords.labelX}, ${coords.labelY + pIdx * 11})`}>
+                  <g key={planet.name} transform={`translate(${coords.labelX}, ${coords.labelY + pIdx * 12})`}>
                     {isMoon ? (
                       <g>
-                        <circle cx={0} cy={-3} r={8} className="fill-accent/30 animate-pulse stroke-accent stroke-1" />
-                        <text x={0} y={0} textAnchor="middle" className="text-[8.5px] font-bold fill-amber-300">
+                        <circle cx={0} cy={-3} r={9} className="fill-accent/30 animate-pulse stroke-accent stroke-1" />
+                        <text x={0} y={0} textAnchor="middle" className="text-[9.5px] font-bold fill-amber-300">
                           ☽ Mo
                         </text>
                       </g>
                     ) : (
-                      <text x={0} y={0} textAnchor="middle" className="text-[7.5px] font-mono font-medium fill-foreground/90">
+                      <text x={0} y={0} textAnchor="middle" className="text-[8.5px] font-mono font-semibold fill-foreground/90">
                         {planet.symbol} {planet.name.slice(0, 2)}
                       </text>
                     )}
@@ -573,7 +575,7 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
     return (
       <svg
         viewBox="0 0 400 400"
-        className={`w-full ${isCompact ? "max-w-[320px]" : "max-w-[420px]"} aspect-square text-foreground select-none mx-auto`}
+        className={`w-full ${isCompact ? "max-w-[360px]" : "max-w-[620px]"} aspect-square text-foreground select-none mx-auto`}
       >
         <rect x={0} y={0} width={400} height={400} fill="none" stroke="currentColor" strokeWidth={1.2} className="stroke-border" />
 
@@ -612,15 +614,15 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
                 strokeWidth={0.8}
                 className={isCurrentMoonHouse ? "stroke-accent stroke-2" : "stroke-border"}
               />
-              <text x={x + 6} y={y + 14} className="text-[9px] font-bold font-mono fill-foreground/75">
+              <text x={x + 6} y={y + 14} className="text-[10px] font-bold font-mono fill-foreground/80">
                 {signSymbol} {signName.slice(0, 3)}
               </text>
               <text
                 x={x + 94}
                 y={y + 14}
                 textAnchor="end"
-                className={`text-[8px] font-mono font-bold ${
-                  isChandrashtamaHouse ? "fill-amber-400 font-extrabold" : isFavorableHouse ? "fill-emerald-400" : "fill-foreground/40"
+                className={`text-[8.5px] font-mono font-bold ${
+                  isChandrashtamaHouse ? "fill-amber-400 font-extrabold" : isFavorableHouse ? "fill-emerald-400 font-bold" : "fill-foreground/50"
                 }`}
               >
                 H{houseNum} {isChandrashtamaHouse ? "⚠️" : ""}
@@ -630,16 +632,16 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
                 {planetsInHouse.map((planet, pIdx) => {
                   const isMoon = planet.name === "Moon";
                   return (
-                    <g key={planet.name} transform={`translate(0, ${pIdx * 12})`}>
+                    <g key={planet.name} transform={`translate(0, ${pIdx * 13})`}>
                       {isMoon ? (
                         <g>
-                          <circle cx={0} cy={-3} r={8} className="fill-accent/30 animate-pulse stroke-accent stroke-1" />
-                          <text x={0} y={0} textAnchor="middle" className="text-[9px] font-bold fill-amber-300">
+                          <circle cx={0} cy={-3} r={9} className="fill-accent/30 animate-pulse stroke-accent stroke-1" />
+                          <text x={0} y={0} textAnchor="middle" className="text-[9.5px] font-bold fill-amber-300">
                             ☽ Mo
                           </text>
                         </g>
                       ) : (
-                        <text x={0} y={0} textAnchor="middle" className="text-[8px] font-mono font-medium fill-foreground/80">
+                        <text x={0} y={0} textAnchor="middle" className="text-[8.5px] font-mono font-semibold fill-foreground/85">
                           {planet.symbol} {planet.name.slice(0, 2)}
                         </text>
                       )}
@@ -960,7 +962,17 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
                 <span className="text-xs font-bold uppercase tracking-wider text-accent">
                   1. Circular Zodiac Wheel
                 </span>
-                <span className="text-[11px] text-foreground/60 font-mono">360° Nakshatras</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] text-foreground/60 font-mono">360° Nakshatras</span>
+                  <button
+                    type="button"
+                    onClick={() => setChartView("circular")}
+                    className="text-[11px] font-semibold text-primary hover:underline inline-flex items-center gap-0.5"
+                    title="Focus and enlarge Circular Wheel"
+                  >
+                    ⛶ Expand
+                  </button>
+                </div>
               </div>
               <div className="py-2">{renderCircularWheel(true)}</div>
             </div>
@@ -971,7 +983,17 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
                 <span className="text-xs font-bold uppercase tracking-wider text-accent">
                   2. North Indian Diamond
                 </span>
-                <span className="text-[11px] text-foreground/60 font-mono">Fixed Houses</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] text-foreground/60 font-mono">Fixed Houses</span>
+                  <button
+                    type="button"
+                    onClick={() => setChartView("north")}
+                    className="text-[11px] font-semibold text-primary hover:underline inline-flex items-center gap-0.5"
+                    title="Focus and enlarge North Indian Diamond"
+                  >
+                    ⛶ Expand
+                  </button>
+                </div>
               </div>
               <div className="py-2">{renderNorthIndian(true)}</div>
             </div>
@@ -982,7 +1004,17 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
                 <span className="text-xs font-bold uppercase tracking-wider text-accent">
                   3. South Indian Grid
                 </span>
-                <span className="text-[11px] text-foreground/60 font-mono">Fixed Signs</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] text-foreground/60 font-mono">Fixed Signs</span>
+                  <button
+                    type="button"
+                    onClick={() => setChartView("south")}
+                    className="text-[11px] font-semibold text-primary hover:underline inline-flex items-center gap-0.5"
+                    title="Focus and enlarge South Indian Grid"
+                  >
+                    ⛶ Expand
+                  </button>
+                </div>
               </div>
               <div className="py-2">{renderSouthIndian(true)}</div>
             </div>
@@ -990,7 +1022,7 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <div className="lg:col-span-7 p-6 rounded-2xl border border-border/70 bg-surface/60 backdrop-blur-xl flex flex-col gap-4">
+          <div className="lg:col-span-8 p-6 rounded-2xl border border-border/70 bg-surface/60 backdrop-blur-xl flex flex-col gap-4">
             <div className="flex items-center justify-between">
               <span className="text-sm font-bold text-foreground">
                 {chartView === "circular"
@@ -999,15 +1031,31 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
                   ? "North Indian Diamond Chart"
                   : "South Indian Sign Chart"}
               </span>
-              <div className="flex items-center gap-3 text-[11px] text-foreground/70">
-                <span className="flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded bg-emerald-500/30 border border-emerald-500" />
-                  <span>Shubha</span>
-                </span>
-                <span className="flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded bg-amber-500/30 border border-amber-500" />
-                  <span>Chandrashtama</span>
-                </span>
+              <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 text-[11px] text-foreground/70">
+                  <span className="flex items-center gap-1">
+                    <span className="h-2.5 w-2.5 rounded bg-emerald-500/30 border border-emerald-500" />
+                    <span>Shubha</span>
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <span className="h-2.5 w-2.5 rounded bg-amber-500/30 border border-amber-500" />
+                    <span>Chandrashtama</span>
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsExpanded(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1 text-xs font-semibold text-foreground/80 hover:text-foreground hover:border-primary/50 transition-all shadow-sm"
+                  title="Fullscreen View"
+                  aria-label="Expand Moon Transit Chart"
+                  data-testid="expand-moon-chart-button"
+                >
+                  <svg className="w-3.5 h-3.5 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15" />
+                  </svg>
+                  <span>Expand</span>
+                </button>
               </div>
             </div>
 
@@ -1018,7 +1066,7 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
             </div>
           </div>
 
-          <div className="lg:col-span-5 flex flex-col gap-4">
+          <div className="lg:col-span-4 flex flex-col gap-4">
             {/* Live Coordinates HUD */}
             <div className="p-5 rounded-2xl border border-primary/40 bg-surface/70 backdrop-blur-xl shadow-lg shadow-primary/10 flex flex-col gap-4">
               <div className="flex items-center justify-between">
@@ -1397,6 +1445,154 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
           </div>
         )}
       </div>
+
+      <ChartExpandModal
+        isOpen={isExpanded}
+        onClose={() => setIsExpanded(false)}
+        title={
+          chartView === "circular"
+            ? "Expanded Circular Zodiac Wheel"
+            : chartView === "north"
+            ? "Expanded North Indian Diamond Chart"
+            : chartView === "south"
+            ? "Expanded South Indian Grid Chart"
+            : "Expanded Moon Transit Simulator"
+        }
+        subtitle={`Simulated for ${formatDateTime(simulatedTime)} • Speed: ${playSpeed}x`}
+        controls={
+          <div className="flex items-center rounded-xl border border-border bg-surface p-1 text-xs font-medium">
+            <button
+              type="button"
+              onClick={() => setChartView("circular")}
+              className={`px-2.5 py-1 rounded-lg transition-all ${
+                chartView === "circular"
+                  ? "bg-primary text-white shadow-sm font-semibold"
+                  : "text-foreground/70 hover:text-foreground"
+              }`}
+            >
+              Circular
+            </button>
+            <button
+              type="button"
+              onClick={() => setChartView("north")}
+              className={`px-2.5 py-1 rounded-lg transition-all ${
+                chartView === "north"
+                  ? "bg-primary text-white shadow-sm font-semibold"
+                  : "text-foreground/70 hover:text-foreground"
+              }`}
+            >
+              North
+            </button>
+            <button
+              type="button"
+              onClick={() => setChartView("south")}
+              className={`px-2.5 py-1 rounded-lg transition-all ${
+                chartView === "south"
+                  ? "bg-primary text-white shadow-sm font-semibold"
+                  : "text-foreground/70 hover:text-foreground"
+              }`}
+            >
+              South
+            </button>
+          </div>
+        }
+        inspector={
+          <div className="flex flex-col gap-4">
+            <div className="p-5 rounded-2xl border border-primary/40 bg-surface/70 backdrop-blur-xl shadow-lg shadow-primary/10 flex flex-col gap-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-accent/20 text-base shadow-sm">
+                    ☽
+                  </span>
+                  <div>
+                    <h3 className="font-serif text-lg font-bold text-foreground">
+                      Transiting Moon
+                    </h3>
+                    <span className="text-xs text-foreground/60">Live Coordinates</span>
+                  </div>
+                </div>
+
+                {currentMoon.isChandrashtama ? (
+                  <span className="rounded-full border border-amber-500 bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-400 animate-pulse flex items-center gap-1">
+                    <span>⚠️</span> Chandrashtama
+                  </span>
+                ) : (
+                  <span className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-xs font-bold text-emerald-400 flex items-center gap-1">
+                    <span>✓</span> Shubha Transit
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 pt-2 border-t border-border/40 text-xs">
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-foreground/50">Zodiac Sign</span>
+                  <p className="font-bold text-foreground text-sm">{currentMoon.signName} ({currentMoon.degreeInSign.toFixed(2)}°)</p>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-foreground/50">House from {referenceFrame === "moon" ? "Moon" : "Lagna"}</span>
+                  <p className="font-bold text-accent text-sm">House {currentMoon.houseNumber}</p>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-foreground/50">Nakshatra</span>
+                  <p className="font-bold text-foreground text-sm">{currentMoon.nakshatraName} (Pada {currentMoon.pada})</p>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-foreground/50">Lord</span>
+                  <p className="font-bold text-foreground text-sm">{currentMoon.nakshatraLord}</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Quick Transport Controls in Modal */}
+            <div className="p-4 rounded-2xl border border-border/60 bg-surface/60 flex flex-col gap-3">
+              <span className="text-xs font-bold uppercase tracking-wider text-primary">Transport Controls</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsPlaying((p) => !p)}
+                  className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all shadow-md flex items-center justify-center gap-1.5 ${
+                    isPlaying
+                      ? "bg-amber-600 text-white hover:bg-amber-500 shadow-amber-600/30"
+                      : "bg-primary text-white hover:bg-primary/90 shadow-primary/30"
+                  }`}
+                >
+                  <span>{isPlaying ? "⏸ Pause" : "▶ Play Motion"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepTime(-1)}
+                  className="p-2 px-3 rounded-xl border border-border bg-surface text-xs font-semibold hover:border-primary/50 text-foreground"
+                >
+                  -1h
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepTime(1)}
+                  className="p-2 px-3 rounded-xl border border-border bg-surface text-xs font-semibold hover:border-primary/50 text-foreground"
+                >
+                  +1h
+                </button>
+              </div>
+
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={0.1}
+                value={progressPct}
+                onChange={(e) => handleScrubberChange(Number(e.target.value))}
+                className="w-full accent-primary h-2 bg-surface-muted rounded-lg appearance-none cursor-pointer mt-1"
+              />
+            </div>
+          </div>
+        }
+      >
+        {chartView === "north"
+          ? renderNorthIndian(false)
+          : chartView === "south"
+          ? renderSouthIndian(false)
+          : renderCircularWheel(false)}
+      </ChartExpandModal>
     </div>
   );
 }

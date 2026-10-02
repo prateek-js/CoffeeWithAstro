@@ -89,12 +89,6 @@ export default async function FlatChartPage() {
 
       <div className="flex flex-wrap items-center gap-3 border-b border-border/50 pb-4">
         <Link
-          href="/dashboard/transit"
-          className={buttonVariants({ variant: "primary", size: "sm" })}
-        >
-          🌙 Moon Transit
-        </Link>
-        <Link
           href={`/dashboard/kundlis/${kundli.id}/daily-brew`}
           className={buttonVariants({ variant: "outline", size: "sm" })}
         >

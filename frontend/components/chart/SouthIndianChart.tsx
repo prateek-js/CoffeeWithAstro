@@ -4,8 +4,8 @@ import type { AspectNature } from "@/lib/drishti";
 
 import { PlanetGlyph } from "./PlanetGlyph";
 
-const PLANET_ICON_SIZE = 14;
-const PLANET_ROW_PITCH = 15;
+const PLANET_ICON_SIZE = 16;
+const PLANET_ROW_PITCH = 17;
 
 /**
  * South Indian style birth chart: a fixed 4x4 grid where each cell is
@@ -37,7 +37,7 @@ const CELL_SIZE = 100;
 const GRID_LINE_COORDS = [0, 100, 200, 300, 400];
 
 /** Horizontal nudge (SVG units) so a transit glyph never lands exactly on top of a natal glyph in the same cell. */
-const TRANSIT_COLUMN_OFFSET = 16;
+const TRANSIT_COLUMN_OFFSET = 19;
 
 function groupPlanetsBySign(
   planets: ChartPlanet[],
@@ -238,7 +238,7 @@ export function SouthIndianChart({
               x={centerX}
               y={centerY - 30}
               textAnchor="middle"
-              className="fill-current text-[7px] opacity-50 pointer-events-none"
+              className="fill-current text-[9.5px] font-bold opacity-75 pointer-events-none"
             >
               {SIGN_NAMES[cell.signIndex]}
             </text>

@@ -52,7 +52,7 @@ export function PlanetGlyph({ planet, x, y, size, variant = "natal" }: PlanetGly
         x={x}
         y={y + 3}
         textAnchor="middle"
-        className={`text-[9px] font-medium pointer-events-none ${
+        className={`text-[10px] font-semibold pointer-events-none ${
           isTransit ? "fill-accent" : "fill-current"
         }`}
         data-testid={`planet-${planet.name}`}
@@ -81,8 +81,8 @@ export function PlanetGlyph({ planet, x, y, size, variant = "natal" }: PlanetGly
           cy={y}
           r={haloRadius}
           fill="none"
-          strokeWidth={0.75}
-          strokeDasharray="2 1.5"
+          strokeWidth={0.85}
+          strokeDasharray="2.5 1.5"
           className="stroke-accent"
           data-testid={`planet-${planet.name}-transit-ring`}
         />
@@ -96,20 +96,20 @@ export function PlanetGlyph({ planet, x, y, size, variant = "natal" }: PlanetGly
         role="img"
         aria-label={`${planet.name} icon`}
         preserveAspectRatio="xMidYMid slice"
-        opacity={isTransit ? 0.9 : undefined}
+        opacity={isTransit ? 0.95 : undefined}
         onError={() => setIconFailed(true)}
       />
       {badge && (
         <text
           x={x + size / 2 + 1}
-          y={y + 2}
+          y={y + 2.5}
           textAnchor="start"
           className={
             planet.chara_karaka
-              ? `${karakaBadgeClass(planet.chara_karaka)} text-[6px]`
+              ? `${karakaBadgeClass(planet.chara_karaka)} text-[7px] font-bold`
               : isTransit
-                ? "fill-accent text-[6px] font-semibold"
-                : "fill-current text-[6px] font-semibold opacity-80"
+                ? "fill-accent text-[7px] font-bold"
+                : "fill-current text-[7px] font-bold opacity-85"
           }
         >
           {badge}
