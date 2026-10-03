@@ -28,17 +28,19 @@ export function LagnaHouseSelectorNative({
   return (
     <View style={styles.container} testID="lagna-house-selector">
       <View style={styles.headerRow}>
-        <Text style={[styles.label, { color: c.foreground }]}>
+        <Text style={[styles.label, { color: c.foreground }]} numberOfLines={1}>
           Lagna from: House {value} ({lagnaSign}){isRotated ? "" : " · natal"}
         </Text>
-        {isRotated && (
-          <TouchableOpacity
-            onPress={() => onChange(DEFAULT_LAGNA_HOUSE)}
-            testID="lagna-house-reset"
-          >
-            <Text style={[styles.reset, { color: c.primary }]}>Reset</Text>
-          </TouchableOpacity>
-        )}
+        <View style={styles.resetSlot}>
+          {isRotated && (
+            <TouchableOpacity
+              onPress={() => onChange(DEFAULT_LAGNA_HOUSE)}
+              testID="lagna-house-reset"
+            >
+              <Text style={[styles.reset, { color: c.primary }]}>Reset</Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
         {HOUSES.map((house) => {
@@ -74,8 +76,9 @@ export function LagnaHouseSelectorNative({
 
 const styles = StyleSheet.create({
   container: { gap: 8 },
-  headerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  label: { fontSize: 13, fontWeight: "600" },
+  headerRow: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 20 },
+  label: { flex: 1, fontSize: 13, fontWeight: "600" },
+  resetSlot: { width: 44, alignItems: "flex-end" },
   reset: { fontSize: 12, fontWeight: "600", textDecorationLine: "underline" },
   chips: { flexDirection: "row", gap: 6 },
   chip: {
