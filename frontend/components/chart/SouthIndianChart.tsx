@@ -125,6 +125,8 @@ export interface SouthIndianChartProps {
   aspectCounts?: Map<number, number>;
   /** TASK-034: today's transit planets (natal-houses attached) rendered below the natal glyphs with the transit variant. */
   transitPlanets?: ChartPlanet[];
+  /** Sign index (0 = Aries) of house 1; overrides the Ascendant planet's sign when the chart is rotated to another house. */
+  ascSignIndex?: number;
 }
 
 export function SouthIndianChart({
@@ -134,6 +136,7 @@ export function SouthIndianChart({
   aspectedHouses,
   aspectCounts,
   transitPlanets,
+  ascSignIndex: ascSignIndexOverride,
 }: SouthIndianChartProps) {
   const planetsBySign = groupPlanetsBySign(planets);
   const transitPlanetsBySign = groupPlanetsBySign(transitPlanets ?? []);
@@ -158,7 +161,8 @@ export function SouthIndianChart({
 
   // Find the Ascendant's sign index to map signs to houses
   const ascendantPlanet = planets.find((p) => p.name === "Ascendant");
-  const ascSignIndex = ascendantPlanet ? ascendantPlanet.sign_index : 0;
+  const ascSignIndex =
+    ascSignIndexOverride ?? (ascendantPlanet ? ascendantPlanet.sign_index : 0);
 
   return (
     <div
@@ -260,6 +264,26 @@ export function SouthIndianChart({
                 />
               )}
 
+              {houseNumber === 1 && (
+                <line
+                  x1={cell.col * CELL_SIZE}
+                  y1={cell.row * CELL_SIZE + 22}
+                  x2={cell.col * CELL_SIZE + 22}
+                  y2={cell.row * CELL_SIZE}
+                  stroke="currentColor"
+                  strokeWidth={1.25}
+                  pointerEvents="none"
+                  data-testid="south-lagna-marker"
+                />
+              )}
+              <text
+                x={cell.col * CELL_SIZE + 6}
+                y={cell.row * CELL_SIZE + 12}
+                className="fill-current text-[8px] font-semibold opacity-50 pointer-events-none"
+                data-testid={`south-house-label-${cell.signIndex}`}
+              >
+                {houseNumber}
+              </text>
               <text
                 x={centerX}
                 y={centerY - 30}

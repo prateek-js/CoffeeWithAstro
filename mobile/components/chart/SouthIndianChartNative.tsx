@@ -73,6 +73,8 @@ export interface SouthIndianChartNativeProps {
   aspectCounts?: Map<number, number>;
   /** TASK-034: today's transit planets (natal-houses attached) rendered below the natal glyphs with the transit variant. */
   transitPlanets?: ChartPlanet[];
+  /** Sign index (0 = Aries) of house 1; overrides the Ascendant planet's sign when the chart is rotated to another house. */
+  ascSignIndex?: number;
 }
 
 function centerForHouse(houseNumber: number, ascSignIndex: number): { x: number; y: number } {
@@ -140,6 +142,7 @@ export function SouthIndianChartNative({
   aspectedHouses,
   aspectCounts,
   transitPlanets,
+  ascSignIndex: ascSignIndexOverride,
 }: SouthIndianChartNativeProps) {
   const { theme } = useTheme();
   const c = theme.colors;
@@ -149,7 +152,8 @@ export function SouthIndianChartNative({
   // Find the Ascendant's sign index to map signs to houses — same mapping as
   // the web version's `SouthIndianChart.tsx`.
   const ascendantPlanet = planets.find((p) => p.name === "Ascendant");
-  const ascSignIndex = ascendantPlanet ? ascendantPlanet.sign_index : 0;
+  const ascSignIndex =
+    ascSignIndexOverride ?? (ascendantPlanet ? ascendantPlanet.sign_index : 0);
 
   return (
     <Svg
@@ -203,6 +207,29 @@ export function SouthIndianChartNative({
                 pointerEvents="none"
               />
             )}
+            {houseNumber === 1 && (
+              <Line
+                x1={cell.col * CELL_SIZE}
+                y1={cell.row * CELL_SIZE + 22}
+                x2={cell.col * CELL_SIZE + 22}
+                y2={cell.row * CELL_SIZE}
+                stroke="currentColor"
+                strokeWidth={1.25}
+                pointerEvents="none"
+                testID="south-lagna-marker"
+              />
+            )}
+            <SvgText
+              x={cell.col * CELL_SIZE + 6}
+              y={cell.row * CELL_SIZE + 12}
+              fontSize={8}
+              fontWeight="600"
+              opacity={0.5}
+              fill="currentColor"
+              testID={`south-house-label-${cell.signIndex}`}
+            >
+              {houseNumber}
+            </SvgText>
             <SvgText
               x={centerX}
               y={centerY - 30}

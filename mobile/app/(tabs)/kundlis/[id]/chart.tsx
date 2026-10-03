@@ -23,10 +23,16 @@ import {
   type TransitTimelineAccessData,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import {
+  DEFAULT_LAGNA_HOUSE,
+  natalAscSignIndex,
+  rotateChart,
+} from "@/lib/chart-rotation";
 import { aspectSourceHouseCounts, aspectSourceHouseNatures, planetsAspectingHouse } from "@/lib/drishti";
 import { useTheme } from "@/lib/theme";
 import { DashaListNative } from "@/components/chart/DashaListNative";
 import { GrahaInspectorSheetNative } from "@/components/chart/GrahaInspectorSheetNative";
+import { LagnaHouseSelectorNative } from "@/components/chart/LagnaHouseSelectorNative";
 import { KPTableNative } from "@/components/chart/KPTableNative";
 import { NorthIndianChartNative } from "@/components/chart/NorthIndianChartNative";
 import { SouthIndianChartNative } from "@/components/chart/SouthIndianChartNative";
@@ -140,10 +146,22 @@ export default function ChartScreen() {
   const [selectedHouse, setSelectedHouse] = useState<number | null>(null);
   const [inspectedPlanet, setInspectedPlanet] = useState<ChartPlanet | null>(null);
 
+  const [lagnaHouse, setLagnaHouse] = useState(DEFAULT_LAGNA_HOUSE);
+  const rotated = useMemo(
+    () => (chart ? rotateChart(chart.planets, lagnaHouse) : null),
+    [chart, lagnaHouse],
+  );
+  const viewPlanets = rotated?.planets ?? [];
+
+  const handleLagnaHouseChange = useCallback((house: number) => {
+    setLagnaHouse(house);
+    setSelectedHouse(null);
+  }, []);
+
   const houseAspects =
     chart && selectedHouse !== null
       ? planetsAspectingHouse(
-          chart.planets.filter((p) => p.name !== "Ascendant"),
+          viewPlanets.filter((p) => p.name !== "Ascendant"),
           selectedHouse,
         )
       : [];
@@ -454,10 +472,15 @@ export default function ChartScreen() {
         <View style={styles.content}>
           {(activeView === "north" || activeView === "south") && (
             <>
+              <LagnaHouseSelectorNative
+                value={lagnaHouse}
+                natalAscSignIndex={natalAscSignIndex(chart.planets)}
+                onChange={handleLagnaHouseChange}
+              />
               <View style={styles.chartBox}>
                 {activeView === "north" ? (
                   <NorthIndianChartNative
-                    planets={chart.planets}
+                    planets={viewPlanets}
                     onSelectHouse={setSelectedHouse}
                     selectedHouse={selectedHouse}
                     aspectedHouses={aspectedHouses}
@@ -465,7 +488,8 @@ export default function ChartScreen() {
                   />
                 ) : (
                   <SouthIndianChartNative
-                    planets={chart.planets}
+                    planets={viewPlanets}
+                    ascSignIndex={rotated?.ascSignIndex}
                     onSelectHouse={setSelectedHouse}
                     selectedHouse={selectedHouse}
                     aspectedHouses={aspectedHouses}
@@ -511,7 +535,7 @@ export default function ChartScreen() {
                       Occupying Planets:
                     </Text>
                     {(() => {
-                      const occupants = chart.planets.filter(
+                      const occupants = viewPlanets.filter(
                         (p) => p.house_number === selectedHouse,
                       );
                       if (occupants.length === 0) {

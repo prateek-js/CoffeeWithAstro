@@ -173,4 +173,41 @@ describe("ChartTabs", () => {
     expect(aspectRow).toHaveTextContent("7th aspect on House 7");
     expect(aspectRow).toHaveTextContent("Natural malefic");
   });
+  it("rotates the North chart so a chosen house becomes the Lagna (Bhava chart)", () => {
+    render(<ChartTabs kundliId="k-1" />);
+
+    // Natal: Taurus lagna -> house 1 is labelled sign 2.
+    expect(screen.getByTestId("north-house-1")).toHaveTextContent("2");
+
+    fireEvent.change(screen.getByTestId("lagna-house-select"), { target: { value: "7" } });
+
+    // House 7 (Scorpio) is now house 1 -> sign 8; the Sun (natal H1) is now in house 7.
+    expect(screen.getByTestId("north-house-1")).toHaveTextContent("8");
+    expect(screen.getByTestId("north-house-7")).toHaveTextContent("Su");
+
+    fireEvent.click(screen.getByTestId("lagna-house-select-reset"));
+    expect(screen.getByTestId("north-house-1")).toHaveTextContent("2");
+    expect(screen.queryByTestId("lagna-house-select-reset")).not.toBeInTheDocument();
+  });
+
+  it("clears the selected house when the Lagna rotation changes", () => {
+    render(<ChartTabs kundliId="k-1" />);
+
+    fireEvent.click(screen.getByTestId("north-house-1"));
+    expect(screen.getByText("Bhava Inspector")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByTestId("lagna-house-select"), { target: { value: "4" } });
+    expect(screen.queryByText("Bhava Inspector")).not.toBeInTheDocument();
+  });
+
+  it("keeps the rotation when switching to the South Indian chart", () => {
+    render(<ChartTabs kundliId="k-1" />);
+
+    fireEvent.change(screen.getByTestId("lagna-house-select"), { target: { value: "7" } });
+    fireEvent.click(screen.getByTestId("chart-tab-south"));
+
+    // Scorpio (sign 7) is now house 1 and carries the lagna marker.
+    expect(screen.getByTestId("south-house-label-7")).toHaveTextContent("1");
+    expect(screen.getAllByTestId("south-lagna-marker")).toHaveLength(1);
+  });
 });

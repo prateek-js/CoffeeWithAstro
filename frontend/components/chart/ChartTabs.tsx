@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { DashaTimeline } from "@/components/chart/DashaTimeline";
 import { KPTable } from "@/components/chart/KPTable";
@@ -24,9 +24,16 @@ import {
   aspectsCastFromHouse,
   planetsAspectingHouse,
 } from "@/lib/drishti";
+import {
+  DEFAULT_LAGNA_HOUSE,
+  natalAscSignIndex,
+  rotateChart,
+  signIndexOfHouse,
+} from "@/lib/chart-rotation";
 import { isPlanetRetrograde } from "@/lib/planet-status";
 import {
   DIVISIONAL_CHART_NAMES,
+  SIGN_NAMES,
   divisionalChartPlanets,
   transitChartPlanets,
   type HouseSystem,
@@ -90,20 +97,68 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
   const [selectedHouse, setSelectedHouse] = useState<number | null>(null);
   const [divisionalChart, setDivisionalChart] = useState("D9");
   const [isExpanded, setIsExpanded] = useState(false);
+  const [lagnaHouse, setLagnaHouse] = useState(DEFAULT_LAGNA_HOUSE);
+
+  const rotated = useMemo(
+    () => (chart ? rotateChart(chart.planets, lagnaHouse) : null),
+    [chart, lagnaHouse],
+  );
+  const viewPlanets = rotated?.planets ?? [];
+  const isRotated = lagnaHouse !== DEFAULT_LAGNA_HOUSE;
+
+  function handleLagnaHouseChange(house: number) {
+    setLagnaHouse(house);
+    setSelectedHouse(null);
+  }
+
+  function renderLagnaSelector(testId: string) {
+    const natalAsc = chart ? natalAscSignIndex(chart.planets) : 0;
+    return (
+      <div className="flex items-center gap-2">
+        <label className="flex items-center gap-2 text-xs font-medium text-foreground/70">
+          Lagna from
+          <select
+            value={lagnaHouse}
+            onChange={(event) => handleLagnaHouseChange(Number(event.target.value))}
+            className="rounded-lg border border-border bg-surface/90 px-2 py-1.5 text-xs font-semibold text-foreground outline-none backdrop-blur-md transition-colors focus:border-primary"
+            data-testid={testId}
+          >
+            {Array.from({ length: 12 }, (_, i) => i + 1).map((house) => (
+              <option key={house} value={house}>
+                {house === DEFAULT_LAGNA_HOUSE
+                  ? `House 1 — ${SIGN_NAMES[signIndexOfHouse(natalAsc, house)]} (natal)`
+                  : `House ${house} — ${SIGN_NAMES[signIndexOfHouse(natalAsc, house)]}`}
+              </option>
+            ))}
+          </select>
+        </label>
+        {isRotated && (
+          <button
+            type="button"
+            onClick={() => handleLagnaHouseChange(DEFAULT_LAGNA_HOUSE)}
+            className="rounded-lg border border-border bg-surface/90 px-2 py-1.5 text-xs font-semibold text-foreground/80 transition-colors hover:border-primary/60 hover:text-foreground"
+            data-testid={`${testId}-reset`}
+          >
+            Reset
+          </button>
+        )}
+      </div>
+    );
+  }
 
   const [aspectMode, setAspectMode] = useState<"outgoing" | "incoming">("outgoing");
 
   const outgoingAspects =
     chart && selectedHouse !== null
       ? aspectsCastFromHouse(
-          chart.planets.filter((p) => p.name !== "Ascendant"),
+          viewPlanets.filter((p) => p.name !== "Ascendant"),
           selectedHouse,
         )
       : [];
   const incomingAspects =
     chart && selectedHouse !== null
       ? planetsAspectingHouse(
-          chart.planets.filter((p) => p.name !== "Ascendant"),
+          viewPlanets.filter((p) => p.name !== "Ascendant"),
           selectedHouse,
         )
       : [];
@@ -138,7 +193,7 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
       );
     }
 
-    const occupants = chart.planets.filter((p) => p.house_number === selectedHouse);
+    const occupants = viewPlanets.filter((p) => p.house_number === selectedHouse);
 
     return (
       <GlassCard className="flex flex-col gap-6 bg-surface/40 backdrop-blur-xl border-accent/30 shadow-[0_0_40px_rgba(245,158,11,0.05)] min-h-[580px] lg:min-h-[620px] max-h-[620px] overflow-y-auto p-6">
@@ -425,10 +480,15 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
                   <span>Expand</span>
                 </button>
 
+                <div className="absolute top-4 left-4 z-10">
+                  {renderLagnaSelector("lagna-house-select")}
+                </div>
+
                 <div className="w-full max-w-[540px] aspect-square flex items-center justify-center">
                   {activeView === "north" && (
                     <NorthIndianChart
-                      planets={chart.planets}
+                      planets={viewPlanets}
+                      ascSignIndex={rotated?.ascSignIndex}
                       onSelectHouse={setSelectedHouse}
                       selectedHouse={selectedHouse}
                       aspectedHouses={aspectedHouses}
@@ -437,7 +497,8 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
                   )}
                   {activeView === "south" && (
                     <SouthIndianChart
-                      planets={chart.planets}
+                      planets={viewPlanets}
+                      ascSignIndex={rotated?.ascSignIndex}
                       onSelectHouse={setSelectedHouse}
                       selectedHouse={selectedHouse}
                       aspectedHouses={aspectedHouses}
@@ -604,7 +665,16 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
                 ? `Divisional Chart — ${DIVISIONAL_CHART_NAMES.find((c) => c.id === divisionalChart)?.label ?? divisionalChart}`
                 : "Current Transit Chart (Gochara)"
             }
-            subtitle="Expanded high-resolution view with interactive house inspector"
+            subtitle={
+              isRotated && (activeView === "north" || activeView === "south")
+                ? `Bhava chart — House ${lagnaHouse} (${SIGN_NAMES[rotated?.ascSignIndex ?? 0]}) taken as Lagna`
+                : "Expanded high-resolution view with interactive house inspector"
+            }
+            controls={
+              activeView === "north" || activeView === "south"
+                ? renderLagnaSelector("modal-lagna-house-select")
+                : undefined
+            }
             inspector={
               (activeView === "north" || activeView === "south")
                 ? renderHouseInspectorContent()
@@ -628,7 +698,8 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
           >
             {activeView === "north" && (
               <NorthIndianChart
-                planets={chart.planets}
+                planets={viewPlanets}
+                ascSignIndex={rotated?.ascSignIndex}
                 onSelectHouse={setSelectedHouse}
                 selectedHouse={selectedHouse}
                 aspectedHouses={aspectedHouses}
@@ -637,7 +708,8 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
             )}
             {activeView === "south" && (
               <SouthIndianChart
-                planets={chart.planets}
+                planets={viewPlanets}
+                ascSignIndex={rotated?.ascSignIndex}
                 onSelectHouse={setSelectedHouse}
                 selectedHouse={selectedHouse}
                 aspectedHouses={aspectedHouses}

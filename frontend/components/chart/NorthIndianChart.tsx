@@ -156,6 +156,8 @@ export interface NorthIndianChartProps {
   aspectCounts?: Map<number, number>;
   /** TASK-034: today's transit planets (natal-houses attached) rendered below the natal glyphs with the transit variant. */
   transitPlanets?: ChartPlanet[];
+  /** Sign index (0 = Aries) of house 1; overrides the Ascendant planet's sign when the chart is rotated to another house. */
+  ascSignIndex?: number;
 }
 
 export function NorthIndianChart({
@@ -165,6 +167,7 @@ export function NorthIndianChart({
   aspectedHouses,
   aspectCounts,
   transitPlanets,
+  ascSignIndex: ascSignIndexOverride,
 }: NorthIndianChartProps) {
   const planetsByHouse = groupPlanetsByHouse(planets);
   const transitPlanetsByHouse = groupPlanetsByHouse(transitPlanets ?? []);
@@ -190,7 +193,8 @@ export function NorthIndianChart({
   // Vedic charts label the cells with the Zodiac Sign number (1=Aries, 12=Pisces).
   // The top cell (House 1) gets the Ascendant's sign index + 1.
   const ascendantPlanet = planets.find((p) => p.name === "Ascendant");
-  const ascSignIndex = ascendantPlanet ? ascendantPlanet.sign_index : 0;
+  const ascSignIndex =
+    ascSignIndexOverride ?? (ascendantPlanet ? ascendantPlanet.sign_index : 0);
 
   return (
     <div
