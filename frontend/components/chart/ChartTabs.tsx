@@ -466,22 +466,21 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
           {(activeView === "north" || activeView === "south") && (
             <div className="grid gap-6 lg:grid-cols-[1.35fr_1fr] items-start">
               <GlassCard className="flex flex-col items-center justify-center p-6 md:p-8 bg-background/40 min-h-[580px] lg:min-h-[620px] relative group">
-                <button
-                  type="button"
-                  onClick={() => setIsExpanded(true)}
-                  className="absolute top-4 right-4 z-10 inline-flex items-center gap-1.5 rounded-xl border border-border/80 bg-surface/90 px-3 py-1.5 text-xs font-semibold text-foreground/80 backdrop-blur-md transition-all hover:bg-surface hover:text-foreground hover:border-primary/60 shadow-sm"
-                  title="Expand Chart (Fullscreen)"
-                  aria-label="Expand Chart"
-                  data-testid="expand-chart-button"
-                >
-                  <svg className="w-4 h-4 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15" />
-                  </svg>
-                  <span>Expand</span>
-                </button>
-
-                <div className="absolute top-4 left-4 z-10">
+                <div className="flex w-full flex-wrap items-center justify-between gap-3 pb-4">
                   {renderLagnaSelector("lagna-house-select")}
+                  <button
+                    type="button"
+                    onClick={() => setIsExpanded(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-border/80 bg-surface/90 px-3 py-1.5 text-xs font-semibold text-foreground/80 backdrop-blur-md transition-all hover:bg-surface hover:text-foreground hover:border-primary/60 shadow-sm"
+                    title="Expand Chart (Fullscreen)"
+                    aria-label="Expand Chart"
+                    data-testid="expand-chart-button"
+                  >
+                    <svg className="w-4 h-4 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15" />
+                    </svg>
+                    <span>Expand</span>
+                  </button>
                 </div>
 
                 <div className="w-full max-w-[540px] aspect-square flex items-center justify-center">
