@@ -120,7 +120,7 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
           <select
             value={lagnaHouse}
             onChange={(event) => handleLagnaHouseChange(Number(event.target.value))}
-            className="rounded-lg border border-border bg-surface/90 px-2 py-1.5 text-xs font-semibold text-foreground outline-none backdrop-blur-md transition-colors focus:border-primary"
+            className="w-48 rounded-lg border border-border bg-surface/90 px-2 py-1.5 text-xs font-semibold text-foreground outline-none backdrop-blur-md transition-colors focus:border-primary"
             data-testid={testId}
           >
             {Array.from({ length: 12 }, (_, i) => i + 1).map((house) => (
@@ -132,16 +132,18 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
             ))}
           </select>
         </label>
-        {isRotated && (
-          <button
-            type="button"
-            onClick={() => handleLagnaHouseChange(DEFAULT_LAGNA_HOUSE)}
-            className="rounded-lg border border-border bg-surface/90 px-2 py-1.5 text-xs font-semibold text-foreground/80 transition-colors hover:border-primary/60 hover:text-foreground"
-            data-testid={`${testId}-reset`}
-          >
-            Reset
-          </button>
-        )}
+        <div className="flex w-16 shrink-0 justify-start">
+          {isRotated && (
+            <button
+              type="button"
+              onClick={() => handleLagnaHouseChange(DEFAULT_LAGNA_HOUSE)}
+              className="rounded-lg border border-border bg-surface/90 px-2 py-1.5 text-xs font-semibold text-foreground/80 transition-colors hover:border-primary/60 hover:text-foreground"
+              data-testid={`${testId}-reset`}
+            >
+              Reset
+            </button>
+          )}
+        </div>
       </div>
     );
   }
@@ -483,7 +485,7 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
                   </button>
                 </div>
 
-                <div className="w-full max-w-[540px] aspect-square flex items-center justify-center">
+                <div className="w-full max-w-[540px] shrink-0 aspect-square flex items-center justify-center">
                   {activeView === "north" && (
                     <NorthIndianChart
                       planets={viewPlanets}
