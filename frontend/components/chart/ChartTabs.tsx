@@ -12,7 +12,7 @@ import { TransitTimeline } from "@/components/chart/TransitTimeline";
 import { MoonTransitChart } from "@/components/chart/MoonTransitChart";
 import { NavataraReport } from "@/components/chart/NavataraReport";
 import { FeatureGate } from "@/components/feature-flags/FeatureGate";
-import { useFeature } from "@/components/feature-flags/FeatureFlagsProvider";
+import { useFeatureAccess } from "@/components/feature-flags/FeatureFlagsProvider";
 import { ChartExpandModal } from "@/components/chart/ChartExpandModal";
 import { CosmicBrewLoader } from "@/components/ui/CosmicBrewLoader";
 import { GlassCard } from "@/components/ui/GlassCard";
@@ -55,18 +55,22 @@ type ChartView =
   | "kp"
   | "threeD";
 
-/** A view with `feature` set is governed by that runtime flag (TASK-039). */
-const CHART_VIEWS: { id: ChartView; label: string; feature?: FeatureKey }[] = [
-  { id: "north", label: "North Indian" },
-  { id: "south", label: "South Indian" },
-  { id: "divisional", label: "Divisional" },
-  { id: "transit", label: "Transit" },
-  { id: "moonTransit", label: "🌙 Moon Transit" },
-  { id: "timeline", label: "Timeline" },
-  { id: "dasha", label: "Dasha" },
-  { id: "navatara", label: "Navatara", feature: "navatara_report" },
-  { id: "kp", label: "KP" },
-  { id: "threeD", label: "3D Celestial" },
+/**
+ * A view with `feature` set is governed by that runtime flag (TASK-039):
+ * hidden/pending drops its tab, locked/disabled replaces its content with a
+ * notice. `title` names the view in those notices.
+ */
+const CHART_VIEWS: { id: ChartView; label: string; title: string; feature?: FeatureKey }[] = [
+  { id: "north", label: "North Indian", title: "North Indian chart" },
+  { id: "south", label: "South Indian", title: "South Indian chart" },
+  { id: "divisional", label: "Divisional", title: "Divisional charts", feature: "divisional_charts" },
+  { id: "transit", label: "Transit", title: "The transit chart", feature: "transit_chart" },
+  { id: "moonTransit", label: "🌙 Moon Transit", title: "The Moon transit chart", feature: "moon_transit" },
+  { id: "timeline", label: "Timeline", title: "The transit timeline", feature: "transit_timeline" },
+  { id: "dasha", label: "Dasha", title: "Dasha" },
+  { id: "navatara", label: "Navatara", title: "Navatara Chakra", feature: "navatara_report" },
+  { id: "kp", label: "KP", title: "The KP table", feature: "kp_table" },
+  { id: "threeD", label: "3D Celestial", title: "The 3D celestial chart", feature: "three_d_chart" },
 ];
 
 const HOUSE_KARAKAS: Record<number, { title: string; karaka: string; significations: string }> = {
@@ -101,13 +105,11 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
   const transitOverlayPlanets = chart && transit.chart
     ? transitChartPlanets(transit.chart)
     : null;
-  const navataraAccess = useFeature("navatara_report").access;
-  const featureAccessByKey: Record<FeatureKey, string> = { navatara_report: navataraAccess };
+  const featureAccess = useFeatureAccess();
   const visibleViews = CHART_VIEWS.filter(
     (view) =>
       !view.feature ||
-      (featureAccessByKey[view.feature] !== "hidden" &&
-        featureAccessByKey[view.feature] !== "pending"),
+      (featureAccess[view.feature] !== "hidden" && featureAccess[view.feature] !== "pending"),
   );
   const [selectedView, setActiveView] = useState<ChartView>("north");
   // If the selected view's flag flips to hidden while it is open, fall back
@@ -115,6 +117,15 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
   const activeView: ChartView = visibleViews.some((view) => view.id === selectedView)
     ? selectedView
     : "north";
+  const activeDefinition = CHART_VIEWS.find((view) => view.id === activeView);
+  // A locked/disabled view keeps its tab but shows a notice instead of content.
+  const blockedFeature =
+    activeDefinition?.feature &&
+    (featureAccess[activeDefinition.feature] === "locked" ||
+      featureAccess[activeDefinition.feature] === "disabled")
+      ? activeDefinition.feature
+      : null;
+  const isView = (id: ChartView) => activeView === id && !blockedFeature;
   const [selectedHouse, setSelectedHouse] = useState<number | null>(null);
   const [divisionalChart, setDivisionalChart] = useState("D9");
   const [isExpanded, setIsExpanded] = useState(false);
@@ -445,7 +456,7 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
           items={visibleViews.map((view) => ({
             id: view.id,
             label:
-              view.feature && featureAccessByKey[view.feature] === "locked"
+              view.feature && featureAccess[view.feature] === "locked"
                 ? `${view.label} 🔒`
                 : view.label,
             testId: `chart-tab-${view.id}`,
@@ -489,7 +500,13 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
 
       {chart && !loading && !error && (
         <div className="flex flex-col gap-8">
-          {(activeView === "north" || activeView === "south") && (
+          {blockedFeature && activeDefinition && (
+            <FeatureGate feature={blockedFeature} title={activeDefinition.title}>
+              {null}
+            </FeatureGate>
+          )}
+
+          {(isView("north") || isView("south")) && (
             <div className="grid gap-6 lg:grid-cols-[1.35fr_1fr] items-start">
               <GlassCard className="flex flex-col items-center justify-center p-6 md:p-8 bg-background/40 min-h-[580px] lg:min-h-[620px] relative group">
                 <div className="flex w-full flex-wrap items-center justify-between gap-3 pb-4">
@@ -510,7 +527,7 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
                 </div>
 
                 <div className="w-full max-w-[540px] shrink-0 aspect-square flex items-center justify-center">
-                  {activeView === "north" && (
+                  {isView("north") && (
                     <NorthIndianChart
                       planets={viewPlanets}
                       ascSignIndex={rotated?.ascSignIndex}
@@ -520,7 +537,7 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
                       aspectCounts={aspectCounts}
                     />
                   )}
-                  {activeView === "south" && (
+                  {isView("south") && (
                     <SouthIndianChart
                       planets={viewPlanets}
                       ascSignIndex={rotated?.ascSignIndex}
@@ -537,7 +554,7 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
             </div>
           )}
           
-          {activeView === "divisional" && (
+          {isView("divisional") && (
             <div className="flex flex-col gap-6">
               <Tabs
                 items={DIVISIONAL_CHART_NAMES.map(({ id, label }) => ({
@@ -603,7 +620,7 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
             </div>
           )}
           
-          {activeView === "transit" && (
+          {isView("transit") && (
             <div className="flex flex-col gap-6">
               {transit.loading && (
                 <GlassCard className="p-8 my-4 flex items-center justify-center">
@@ -651,41 +668,39 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
             </div>
           )}
 
-          {activeView === "moonTransit" && (
+          {isView("moonTransit") && (
             <MoonTransitChart natalChart={chart} kundliId={kundliId} />
           )}
 
-          {activeView === "dasha" && (
+          {isView("dasha") && (
             <GlassCard className="p-6">
                <DashaTimeline dashas={chart.dashas} />
             </GlassCard>
           )}
           
-          {activeView === "navatara" && (
+          {isView("navatara") && (
             <GlassCard className="p-6">
-              <FeatureGate feature="navatara_report" title="Navatara Chakra">
-                <NavataraReport
-                  chart={chart}
-                  transitChart={transit.chart}
-                  transitLoading={transit.loading}
-                  transitError={transit.error}
-                  kundliName={kundliName}
-                />
-              </FeatureGate>
+              <NavataraReport
+                chart={chart}
+                transitChart={transit.chart}
+                transitLoading={transit.loading}
+                transitError={transit.error}
+                kundliName={kundliName}
+              />
             </GlassCard>
           )}
 
-          {activeView === "kp" && (
+          {isView("kp") && (
             <GlassCard className="p-6">
               <KPTable cusps={chart.kp_cusps} />
             </GlassCard>
           )}
 
-          {activeView === "threeD" && (
+          {isView("threeD") && (
             <ThreeDChartViewer chart={chart} kundliId={kundliId} />
           )}
 
-          {activeView === "timeline" && (
+          {isView("timeline") && (
             <TransitTimeline chart={chart} kundliId={kundliId} />
           )}
 
@@ -696,28 +711,28 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
             isOpen={isExpanded}
             onClose={() => setIsExpanded(false)}
             title={
-              activeView === "north"
+              isView("north")
                 ? "North Indian Birth Chart"
-                : activeView === "south"
+                : isView("south")
                 ? "South Indian Birth Chart"
-                : activeView === "divisional"
+                : isView("divisional")
                 ? `Divisional Chart — ${DIVISIONAL_CHART_NAMES.find((c) => c.id === divisionalChart)?.label ?? divisionalChart}`
                 : "Current Transit Chart (Gochara)"
             }
             subtitle={
-              isRotated && (activeView === "north" || activeView === "south")
+              isRotated && (isView("north") || isView("south"))
                 ? `Bhava chart — House ${lagnaHouse} (${SIGN_NAMES[rotated?.ascSignIndex ?? 0]}) taken as Lagna`
                 : "Expanded high-resolution view with interactive house inspector"
             }
             controls={
-              activeView === "north" || activeView === "south"
+              isView("north") || isView("south")
                 ? renderLagnaSelector("modal-lagna-house-select")
                 : undefined
             }
             inspector={
-              (activeView === "north" || activeView === "south")
+              (isView("north") || isView("south"))
                 ? renderHouseInspectorContent()
-                : activeView === "divisional"
+                : isView("divisional")
                 ? (
                     <div className="flex flex-col gap-4 p-6 bg-surface/50 rounded-2xl border border-border/50">
                       <h4 className="font-serif text-lg font-bold">
@@ -730,12 +745,12 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
                       </p>
                     </div>
                   )
-                : activeView === "transit"
+                : isView("transit")
                 ? renderTransitDetailsContent()
                 : undefined
             }
           >
-            {activeView === "north" && (
+            {isView("north") && (
               <NorthIndianChart
                 planets={viewPlanets}
                 ascSignIndex={rotated?.ascSignIndex}
@@ -745,7 +760,7 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
                 aspectCounts={aspectCounts}
               />
             )}
-            {activeView === "south" && (
+            {isView("south") && (
               <SouthIndianChart
                 planets={viewPlanets}
                 ascSignIndex={rotated?.ascSignIndex}
@@ -755,12 +770,12 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
                 aspectCounts={aspectCounts}
               />
             )}
-            {activeView === "divisional" && (
+            {isView("divisional") && (
               <NorthIndianChart
                 planets={divisionalChartPlanets(chart.divisional_charts[divisionalChart]) ?? chart.planets}
               />
             )}
-            {activeView === "transit" && transit.chart && (
+            {isView("transit") && transit.chart && (
               <NorthIndianChart
                 planets={transit.chart.planets}
                 transitPlanets={transitOverlayPlanets ?? undefined}

@@ -4,9 +4,13 @@
 import "@testing-library/jest-dom";
 import { act, render, screen, waitFor } from "@testing-library/react";
 
-import { FeatureGate } from "@/components/feature-flags/FeatureGate";
-import { FeatureFlagsProvider, useFeature } from "@/components/feature-flags/FeatureFlagsProvider";
-import { FEATURE_FLAG_POLL_MS } from "@/lib/feature-flags";
+import { FeatureEntry, FeatureGate } from "@/components/feature-flags/FeatureGate";
+import {
+  FeatureFlagsProvider,
+  useFeature,
+  useFeatureAccess,
+} from "@/components/feature-flags/FeatureFlagsProvider";
+import { FEATURE_FLAG_POLL_MS, FEATURE_KEYS } from "@/lib/feature-flags";
 
 let mockSessionStatus = "authenticated";
 jest.mock("next-auth/react", () => ({
@@ -257,5 +261,119 @@ describe("FeatureGate", () => {
     await act(async () => {});
     expect(container).toBeEmptyDOMElement();
     expect(screen.queryByText("secret content")).not.toBeInTheDocument();
+  });
+});
+
+describe("FeatureGate whenHidden", () => {
+  function page(whenHidden?: "nothing" | "notice") {
+    return render(
+      <FeatureFlagsProvider>
+        <FeatureGate feature="dream_oracle" title="Dream Oracle" whenHidden={whenHidden}>
+          <p>page content</p>
+        </FeatureGate>
+      </FeatureFlagsProvider>,
+    );
+  }
+  const dreamFlags = (mode: string) => () => ok({ flags: { dream_oracle: mode } });
+
+  it('shows a "not available" notice for a hidden page when asked (direct URL / stale link)', async () => {
+    route({ flags: dreamFlags("HIDDEN") });
+    page("notice");
+    expect(await screen.findByTestId("feature-hidden-dream_oracle")).toHaveTextContent("isn't available right now");
+    expect(screen.getByTestId("feature-hidden-dream_oracle")).toHaveTextContent("Dream Oracle has been turned off");
+    expect(screen.queryByText("page content")).not.toBeInTheDocument();
+  });
+
+  it("still renders nothing for a hidden block by default", async () => {
+    route({ flags: dreamFlags("HIDDEN") });
+    const { container } = page();
+    await waitFor(() => expect(callsTo("/api/feature-flags")).toBe(1));
+    await act(async () => {});
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("does not flash the notice while still pending", () => {
+    route({ flags: () => new Promise(() => {}) });
+    const { container } = page("notice");
+    expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe("FeatureEntry", () => {
+  function entry() {
+    return render(
+      <FeatureFlagsProvider>
+        <FeatureEntry feature="coffee_reader">
+          <a href="/coffee">Coffee Reader</a>
+        </FeatureEntry>
+      </FeatureFlagsProvider>,
+    );
+  }
+  const coffee = (mode: string) => () => ok({ flags: { coffee_reader: mode } });
+
+  it("shows the entry when the feature is free", async () => {
+    route({ flags: coffee("FREE") });
+    entry();
+    expect(await screen.findByRole("link", { name: "Coffee Reader" })).toBeInTheDocument();
+  });
+
+  it.each(["DISABLED"])("keeps the entry when %s so the destination can explain", async (mode) => {
+    route({ flags: coffee(mode) });
+    entry();
+    expect(await screen.findByRole("link", { name: "Coffee Reader" })).toBeInTheDocument();
+  });
+
+  it("keeps the entry for a locked (premium) feature", async () => {
+    route({ flags: coffee("PREMIUM"), subscription: () => ok({ tier: "FREE" }) });
+    entry();
+    expect(await screen.findByRole("link", { name: "Coffee Reader" })).toBeInTheDocument();
+  });
+
+  it("drops the entry when hidden, and while still pending", async () => {
+    route({ flags: coffee("HIDDEN") });
+    entry();
+    expect(screen.queryByRole("link", { name: "Coffee Reader" })).not.toBeInTheDocument(); // pending
+    await waitFor(() => expect(callsTo("/api/feature-flags")).toBe(1));
+    await act(async () => {});
+    expect(screen.queryByRole("link", { name: "Coffee Reader" })).not.toBeInTheDocument();
+  });
+});
+
+describe("useFeatureAccess", () => {
+  function AccessProbe() {
+    const access = useFeatureAccess();
+    return <div data-testid="map">{JSON.stringify(access)}</div>;
+  }
+  const mapOf = () => JSON.parse(screen.getByTestId("map").textContent ?? "{}") as Record<string, string>;
+
+  it("covers every registered flag", () => {
+    render(<AccessProbe />);
+    expect(Object.keys(mapOf()).sort()).toEqual([...FEATURE_KEYS].sort());
+  });
+
+  it("resolves each flag independently", async () => {
+    route({ flags: () => ok({ flags: { kp_table: "HIDDEN", three_d_chart: "DISABLED", dream_oracle: "PREMIUM" } }), subscription: () => ok({ tier: "FREE" }) });
+    render(
+      <FeatureFlagsProvider>
+        <AccessProbe />
+      </FeatureFlagsProvider>,
+    );
+    await waitFor(() => expect(mapOf().kp_table).toBe("hidden"));
+    await waitFor(() => expect(mapOf().dream_oracle).toBe("locked"));
+    expect(mapOf()).toMatchObject({
+      three_d_chart: "disabled",
+      navatara_report: "available",
+      daily_brew: "available",
+    });
+  });
+
+  it("is all pending until flags load", () => {
+    route({ flags: () => new Promise(() => {}) });
+    render(
+      <FeatureFlagsProvider>
+        <AccessProbe />
+      </FeatureFlagsProvider>,
+    );
+    expect(Object.values(mapOf()).every((access) => access === "pending")).toBe(true);
   });
 });

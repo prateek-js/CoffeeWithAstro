@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { ChartTabs } from "@/components/chart/ChartTabs";
+import { FeatureEntry } from "@/components/feature-flags/FeatureGate";
 import { prisma } from "@/lib/prisma";
 import { getActiveKundliId } from "@/lib/active-kundli";
 import { GlassCard } from "@/components/ui/GlassCard";
@@ -88,30 +89,38 @@ export default async function FlatChartPage() {
       />
 
       <div className="flex flex-wrap items-center gap-3 border-b border-border/50 pb-4">
-        <Link
-          href={`/dashboard/kundlis/${kundli.id}/daily-brew`}
-          className={buttonVariants({ variant: "outline", size: "sm" })}
-        >
-          Daily Brew
-        </Link>
-        <Link
-          href={`/dashboard/kundlis/${kundli.id}/synastry`}
-          className={buttonVariants({ variant: "outline", size: "sm" })}
-        >
-          Synastry
-        </Link>
-        <Link
-          href={`/dashboard/kundlis/${kundli.id}/run-rules`}
-          className={buttonVariants({ variant: "outline", size: "sm" })}
-        >
-          Run Rules
-        </Link>
-        <Link
-          href={`/dashboard/kundlis/${kundli.id}/coffee-reader`}
-          className={buttonVariants({ variant: "outline", size: "sm" })}
-        >
-          Coffee Reader
-        </Link>
+        <FeatureEntry feature="daily_brew">
+          <Link
+            href={`/dashboard/kundlis/${kundli.id}/daily-brew`}
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            Daily Brew
+          </Link>
+        </FeatureEntry>
+        <FeatureEntry feature="synastry">
+          <Link
+            href={`/dashboard/kundlis/${kundli.id}/synastry`}
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            Synastry
+          </Link>
+        </FeatureEntry>
+        <FeatureEntry feature="rule_engine">
+          <Link
+            href={`/dashboard/kundlis/${kundli.id}/run-rules`}
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            Run Rules
+          </Link>
+        </FeatureEntry>
+        <FeatureEntry feature="coffee_reader">
+          <Link
+            href={`/dashboard/kundlis/${kundli.id}/coffee-reader`}
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            Coffee Reader
+          </Link>
+        </FeatureEntry>
       </div>
 
       <ChartTabs kundliId={kundli.id} />

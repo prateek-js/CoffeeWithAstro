@@ -10,6 +10,8 @@
 import "@testing-library/jest-dom";
 import { act, render, screen, waitFor } from "@testing-library/react";
 
+import { FeatureFlagsProvider } from "@/components/feature-flags/FeatureFlagsProvider";
+
 const useSessionMock = jest.fn();
 const usePathnameMock = jest.fn();
 
@@ -115,5 +117,59 @@ describe("DashboardNav (TASK-011 default-tab affordance)", () => {
         "Set as default",
       );
     });
+  });
+});
+
+describe("DashboardNav feature flags (TASK-039)", () => {
+  function withFlags(flags: Record<string, string> | "pending") {
+    global.fetch = jest.fn((url: string) => {
+      if (url === "/api/feature-flags") {
+        return flags === "pending"
+          ? new Promise(() => {})
+          : Promise.resolve({ ok: true, status: 200, json: async () => ({ flags }) });
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+    }) as unknown as typeof fetch;
+    return render(
+      <FeatureFlagsProvider>
+        <DashboardNav />
+      </FeatureFlagsProvider>,
+    );
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    usePathnameMock.mockReturnValue("/dashboard");
+    useSessionMock.mockReturnValue({ status: "authenticated" });
+  });
+
+  it("drops the Dream Oracle tab when dream_oracle is hidden, keeping the other four", async () => {
+    withFlags({ dream_oracle: "HIDDEN" });
+    await waitFor(() => expect(screen.queryByRole("tab", { name: "Dream Oracle" })).toBeNull());
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "Daily Brew",
+      "Birth Chart",
+      "Saved Charts",
+      "Upgrade & Credits",
+    ]);
+  });
+
+  it("does not flash the tab while flags are still loading", () => {
+    withFlags("pending");
+    expect(screen.queryByRole("tab", { name: "Dream Oracle" })).toBeNull();
+    expect(screen.getAllByRole("tab")).toHaveLength(4);
+  });
+
+  it.each(["FREE", "DISABLED"])("keeps the Dream Oracle tab when dream_oracle is %s", async (mode) => {
+    withFlags({ dream_oracle: mode });
+    expect(await screen.findByRole("tab", { name: "Dream Oracle" })).toHaveAttribute("href", "/dashboard/dream");
+    expect(screen.getAllByRole("tab")).toHaveLength(5);
+  });
+
+  it("falls back to the first tab as active when the current tab is hidden", async () => {
+    usePathnameMock.mockReturnValue("/dashboard/dream");
+    withFlags({ dream_oracle: "HIDDEN" });
+    await waitFor(() => expect(screen.queryByRole("tab", { name: "Dream Oracle" })).toBeNull());
+    expect(screen.getByRole("tab", { name: "Daily Brew" })).toHaveAttribute("aria-selected", "true");
   });
 });

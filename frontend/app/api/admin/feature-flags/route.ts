@@ -16,10 +16,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdminBackendToken } from "@/lib/admin-guard";
 import {
   FEATURE_FLAGS,
+  FEATURE_GROUPS,
   FEATURE_KEYS,
-  FEATURE_MODES,
+  allowedModes,
   isFeatureKey,
   isFeatureMode,
+  isModeAllowed,
+  type FeatureFlagDefinition,
   type FeatureKey,
 } from "@/lib/feature-flags";
 import { loadFeatureModes } from "@/lib/feature-flags-server";
@@ -32,24 +35,33 @@ async function listFlags() {
   const updatedAtByKey = new Map(rows.map((row) => [row.key, row.updatedAt]));
   const overridden = new Set(rows.map((row) => row.key));
 
-  return FEATURE_KEYS.map((key: FeatureKey) => ({
-    key,
-    label: FEATURE_FLAGS[key].label,
-    description: FEATURE_FLAGS[key].description,
-    defaultMode: FEATURE_FLAGS[key].defaultMode,
-    mode: modes[key],
-    // A stored row with an unrecognised mode is ignored by the resolver, so
-    // only count it as an override when it actually changes behaviour.
-    overridden: overridden.has(key) && modes[key] !== FEATURE_FLAGS[key].defaultMode,
-    updatedAt: updatedAtByKey.get(key) ?? null,
-  }));
+  return FEATURE_KEYS.map((key: FeatureKey) => {
+    const definition: FeatureFlagDefinition = FEATURE_FLAGS[key];
+    return {
+      key,
+      label: definition.label,
+      description: definition.description,
+      group: definition.group,
+      platforms: definition.platforms ?? ["web", "mobile"],
+      note: definition.note ?? null,
+      allowedModes: allowedModes(key),
+      defaultMode: definition.defaultMode,
+      mode: modes[key],
+      // A stored row with an unrecognised mode is ignored by the resolver, so
+      // only count it as an override when it actually changes behaviour.
+      overridden: overridden.has(key) && modes[key] !== definition.defaultMode,
+      updatedAt: updatedAtByKey.get(key) ?? null,
+    };
+  });
 }
+
+const payload = async () => ({ flags: await listFlags(), groups: FEATURE_GROUPS });
 
 export async function GET() {
   const guard = await requireAdminBackendToken();
   if ("error" in guard) return guard.error;
 
-  return NextResponse.json({ flags: await listFlags(), modes: FEATURE_MODES }, { status: 200 });
+  return NextResponse.json(await payload(), { status: 200 });
 }
 
 export async function PATCH(request: NextRequest) {
@@ -71,11 +83,11 @@ export async function PATCH(request: NextRequest) {
       { status: 422 },
     );
   }
-  if (mode !== null && !isFeatureMode(mode)) {
+  if (mode !== null && (!isFeatureMode(mode) || !isModeAllowed(key, mode))) {
     return NextResponse.json(
       {
         error: "validation_error",
-        fields: { mode: `Must be one of ${FEATURE_MODES.join(", ")}, or null to reset.` },
+        fields: { mode: `Must be one of ${allowedModes(key).join(", ")}, or null to reset.` },
       },
       { status: 422 },
     );
@@ -91,5 +103,5 @@ export async function PATCH(request: NextRequest) {
     });
   }
 
-  return NextResponse.json({ flags: await listFlags(), modes: FEATURE_MODES }, { status: 200 });
+  return NextResponse.json(await payload(), { status: 200 });
 }

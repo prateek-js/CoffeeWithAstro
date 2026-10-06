@@ -10,6 +10,13 @@ export interface FeatureGateNativeProps {
   feature: FeatureKey;
   /** Shown in the locked / unavailable notices, e.g. "Navatara Chakra". */
   title: string;
+  /**
+   * What a HIDDEN feature renders. "nothing" suits a block inside a screen
+   * whose entry point is removed elsewhere; "notice" suits a whole screen a
+   * user can still reach (deep link, stale navigation) and lays every
+   * blocked state out as a full-screen notice.
+   */
+  whenHidden?: "nothing" | "notice";
   children: ReactNode;
 }
 
@@ -19,7 +26,7 @@ export interface FeatureGateNativeProps {
  * user) or a "temporarily unavailable" notice (DISABLED). Hidden/pending
  * features render nothing - callers also drop the feature's nav entry.
  */
-export function FeatureGateNative({ feature, title, children }: FeatureGateNativeProps) {
+export function FeatureGateNative({ feature, title, whenHidden = "nothing", children }: FeatureGateNativeProps) {
   const { access } = useFeature(feature);
   const { theme } = useTheme();
   const router = useRouter();
@@ -27,8 +34,13 @@ export function FeatureGateNative({ feature, title, children }: FeatureGateNativ
 
   if (access === "available") return <>{children}</>;
 
+  const page = whenHidden === "notice";
+  // A full-screen page needs its own background and padding; an inline block does not.
+  const wrap = (node: ReactNode) =>
+    page ? <View style={[styles.page, { backgroundColor: c.background }]}>{node}</View> : node;
+
   if (access === "locked") {
-    return (
+    return wrap(
       <View style={[styles.box, { borderColor: c.primary, backgroundColor: c.surface }]} testID={`feature-locked-${feature}`}>
         <Text style={[styles.title, { color: c.foreground }]}>{title} is a Premium feature</Text>
         <Text style={[styles.body, { color: c.foreground }]}>Upgrade to Premium to unlock it.</Text>
@@ -40,23 +52,46 @@ export function FeatureGateNative({ feature, title, children }: FeatureGateNativ
         >
           <Text style={[styles.buttonText, { color: c.primaryForeground }]}>See Premium plans</Text>
         </TouchableOpacity>
-      </View>
+      </View>,
     );
   }
 
   if (access === "disabled") {
-    return (
+    return wrap(
       <View style={[styles.box, { borderColor: c.border, backgroundColor: c.surfaceMuted }]} testID={`feature-disabled-${feature}`}>
         <Text style={[styles.title, { color: c.foreground }]}>{title} is temporarily unavailable</Text>
         <Text style={[styles.body, { color: c.foreground }]}>We&apos;ve switched it off for now. Please check back soon.</Text>
-      </View>
+      </View>,
     );
   }
 
-  return null;
+  if (access === "hidden" && page) {
+    return wrap(
+      <View style={[styles.box, { borderColor: c.border, backgroundColor: c.surfaceMuted }]} testID={`feature-hidden-${feature}`}>
+        <Text style={[styles.title, { color: c.foreground }]}>This screen isn&apos;t available right now</Text>
+        <Text style={[styles.body, { color: c.foreground }]}>{title} has been turned off. Please check back later.</Text>
+      </View>,
+    );
+  }
+
+  // hidden (inline) and pending: render nothing. On a page, pending shows the
+  // bare background so there is no flash of content or of a notice.
+  return page ? <View style={[styles.page, { backgroundColor: c.background }]} /> : null;
+}
+
+/**
+ * Renders a link/button that leads to a feature, unless that feature is
+ * hidden (or its state is still loading, so a hidden entry never flashes).
+ * Locked and disabled features keep their entry: the destination explains why.
+ */
+export function FeatureEntryNative({ feature, children }: { feature: FeatureKey; children: ReactNode }) {
+  const { access } = useFeature(feature);
+  if (access === "hidden" || access === "pending") return null;
+  return <>{children}</>;
 }
 
 const styles = StyleSheet.create({
+  page: { flex: 1, padding: 16 },
   box: { gap: 8, padding: 16, borderRadius: 10, borderWidth: 1 },
   title: { fontSize: 16, fontWeight: "700" },
   body: { fontSize: 13, opacity: 0.75 },

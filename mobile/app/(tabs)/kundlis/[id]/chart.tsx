@@ -25,7 +25,7 @@ import {
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { FeatureKey } from "@/lib/feature-flags";
-import { useFeature } from "@/lib/feature-flags-context";
+import { useFeatureAccess } from "@/lib/feature-flags-context";
 import {
   DEFAULT_LAGNA_HOUSE,
   natalAscSignIndex,
@@ -66,17 +66,22 @@ type ChartView =
   | "kp"
   | "3d";
 
-/** A view with `feature` set is governed by that runtime flag (TASK-039). */
-const CHART_VIEWS: { id: ChartView; label: string; feature?: FeatureKey }[] = [
-  { id: "north", label: "North" },
-  { id: "south", label: "South" },
-  { id: "divisional", label: "Var" },
-  { id: "transit", label: "Transit" },
-  { id: "timeline", label: "Timeline" },
-  { id: "dasha", label: "Dasha" },
-  { id: "navatara", label: "Navatara", feature: "navatara_report" },
-  { id: "kp", label: "KP" },
-  { id: "3d", label: "3D" },
+/**
+ * A view with `feature` set is governed by that runtime flag (TASK-039):
+ * hidden/pending drops its tab, locked/disabled replaces its content with a
+ * notice. `title` names the view in those notices. (No "Moon Transit" view
+ * exists on mobile, so `moon_transit` has no entry here.)
+ */
+const CHART_VIEWS: { id: ChartView; label: string; title: string; feature?: FeatureKey }[] = [
+  { id: "north", label: "North", title: "North Indian chart" },
+  { id: "south", label: "South", title: "South Indian chart" },
+  { id: "divisional", label: "Var", title: "Divisional charts", feature: "divisional_charts" },
+  { id: "transit", label: "Transit", title: "The transit chart", feature: "transit_chart" },
+  { id: "timeline", label: "Timeline", title: "The transit timeline", feature: "transit_timeline" },
+  { id: "dasha", label: "Dasha", title: "Dasha" },
+  { id: "navatara", label: "Navatara", title: "Navatara Chakra", feature: "navatara_report" },
+  { id: "kp", label: "KP", title: "The KP table", feature: "kp_table" },
+  { id: "3d", label: "3D", title: "The 3D celestial chart", feature: "three_d_chart" },
 ];
 
 /** Today's date as YYYY-MM-DD in local time — the transit snapshot this view shows. */
@@ -157,13 +162,11 @@ export default function ChartScreen() {
   const [chart, setChart] = useState<ChartData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const navataraAccess = useFeature("navatara_report").access;
-  const featureAccessByKey: Record<FeatureKey, string> = { navatara_report: navataraAccess };
+  const featureAccess = useFeatureAccess();
   const visibleViews = CHART_VIEWS.filter(
     (view) =>
       !view.feature ||
-      (featureAccessByKey[view.feature] !== "hidden" &&
-        featureAccessByKey[view.feature] !== "pending"),
+      (featureAccess[view.feature] !== "hidden" && featureAccess[view.feature] !== "pending"),
   );
   const [selectedView, setActiveView] = useState<ChartView>("north");
   // If the selected view's flag flips to hidden while it is open, fall back
@@ -171,6 +174,15 @@ export default function ChartScreen() {
   const activeView: ChartView = visibleViews.some((view) => view.id === selectedView)
     ? selectedView
     : "north";
+  const activeDefinition = CHART_VIEWS.find((view) => view.id === activeView);
+  // A locked/disabled view keeps its tab but shows a notice instead of content.
+  const blockedFeature =
+    activeDefinition?.feature &&
+    (featureAccess[activeDefinition.feature] === "locked" ||
+      featureAccess[activeDefinition.feature] === "disabled")
+      ? activeDefinition.feature
+      : null;
+  const isView = (id: ChartView) => activeView === id && !blockedFeature;
   const [divisionalChart, setDivisionalChart] = useState("D9");
   const [selectedHouse, setSelectedHouse] = useState<number | null>(null);
   const [inspectedPlanet, setInspectedPlanet] = useState<ChartPlanet | null>(null);
@@ -482,7 +494,7 @@ export default function ChartScreen() {
             testID={`chart-tab-${view.id}`}
           >
             <Text style={[styles.tabText, activeView === view.id && styles.tabTextActive]}>
-              {view.feature && featureAccessByKey[view.feature] === "locked"
+              {view.feature && featureAccess[view.feature] === "locked"
                 ? `${view.label} 🔒`
                 : view.label}
             </Text>
@@ -519,7 +531,12 @@ export default function ChartScreen() {
 
       {chart && !loading && !error && (
         <View style={styles.content}>
-          {(activeView === "north" || activeView === "south") && (
+          {blockedFeature && activeDefinition && (
+            <FeatureGateNative feature={blockedFeature} title={activeDefinition.title}>
+              {null}
+            </FeatureGateNative>
+          )}
+          {(isView("north") || isView("south")) && (
             <>
               <LagnaHouseSelectorNative
                 value={lagnaHouse}
@@ -527,7 +544,7 @@ export default function ChartScreen() {
                 onChange={handleLagnaHouseChange}
               />
               <View style={styles.chartBox}>
-                {activeView === "north" ? (
+                {isView("north") ? (
                   <NorthIndianChartNative
                     planets={viewPlanets}
                     onSelectHouse={setSelectedHouse}
@@ -686,7 +703,7 @@ export default function ChartScreen() {
               )}
             </>
           )}
-          {activeView === "transit" && (
+          {isView("transit") && (
             <View style={styles.content}>
               {transitLoading && (
                 <ActivityIndicator style={styles.spinner} color={c.primary} />
@@ -763,7 +780,7 @@ export default function ChartScreen() {
               )}
             </View>
           )}
-          {activeView === "divisional" && (
+          {isView("divisional") && (
             <View style={styles.content}>
               <View style={styles.varRow}>
                 {DIVISIONAL_CHART_NAMES.map(({ id, label }) => (
@@ -807,7 +824,7 @@ export default function ChartScreen() {
               })()}
             </View>
           )}
-          {activeView === "timeline" && (
+          {isView("timeline") && (
             <View style={styles.content}>
               {timelineAccessLoading && (
                 <ActivityIndicator style={styles.spinner} color={c.primary} />
@@ -931,21 +948,19 @@ export default function ChartScreen() {
               )}
             </View>
           )}
-          {activeView === "dasha" && <DashaListNative dashas={chart.dashas} />}
-          {activeView === "navatara" && (
-            <FeatureGateNative feature="navatara_report" title="Navatara Chakra">
-              <NavataraReportNative
-                chart={chart}
-                transitChart={transitChart}
-                transitLoading={transitLoading}
-                transitError={transitError}
-                kundliName={kundliName}
-              />
-            </FeatureGateNative>
+          {isView("dasha") && <DashaListNative dashas={chart.dashas} />}
+          {isView("navatara") && (
+            <NavataraReportNative
+              chart={chart}
+              transitChart={transitChart}
+              transitLoading={transitLoading}
+              transitError={transitError}
+              kundliName={kundliName}
+            />
           )}
-          {activeView === "kp" && <KPTableNative cusps={chart.kp_cusps} />}
+          {isView("kp") && <KPTableNative cusps={chart.kp_cusps} />}
 
-          {activeView === "3d" && (
+          {isView("3d") && (
             <View style={styles.threeDBox}>
               {accessLoading && <ActivityIndicator style={styles.spinner} color={c.primary} />}
               {accessError && <Text style={styles.error}>{accessError}</Text>}

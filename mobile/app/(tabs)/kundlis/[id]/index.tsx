@@ -13,6 +13,8 @@ import {
 import { ExportDossierModalNative } from "@/components/chrome/ExportDossierModalNative";
 import { deleteKundli, getKundli, type Kundli } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import type { FeatureKey } from "@/lib/feature-flags";
+import { useFeatureAccess } from "@/lib/feature-flags-context";
 import { useTheme } from "@/lib/theme";
 
 /**
@@ -27,6 +29,7 @@ export default function KundliDetailScreen() {
   const { token } = useAuth();
   const { theme } = useTheme();
   const router = useRouter();
+  const featureAccess = useFeatureAccess();
 
   const c = theme.colors;
 
@@ -98,7 +101,7 @@ export default function KundliDetailScreen() {
     );
   }
 
-  const links: { label: string; route: Href; testID: string }[] = [
+  const links: { label: string; route: Href; testID: string; feature?: FeatureKey }[] = [
     {
       label: "View Birth Chart",
       route: `/(tabs)/kundlis/${kundli.id}/chart`,
@@ -108,31 +111,37 @@ export default function KundliDetailScreen() {
       label: "Run Rules",
       route: `/(tabs)/kundlis/${kundli.id}/run-rules`,
       testID: "run-rules-link",
+      feature: "rule_engine",
     },
     {
       label: "Daily Brew",
       route: `/(tabs)/kundlis/${kundli.id}/daily-brew`,
       testID: "daily-brew-link",
+      feature: "daily_brew",
     },
     {
       label: "Synastry",
       route: `/(tabs)/kundlis/${kundli.id}/synastry`,
       testID: "synastry-link",
+      feature: "synastry",
     },
     {
       label: "Predictions",
       route: `/(tabs)/kundlis/${kundli.id}/predictions`,
       testID: "predictions-link",
+      feature: "predictions",
     },
     {
       label: "Ask AI Assistant",
       route: `/(tabs)/kundlis/${kundli.id}/ai-chat`,
       testID: "ai-chat-link",
+      feature: "ai_assistant",
     },
     {
       label: "Coffee Cup Reader",
       route: `/(tabs)/kundlis/${kundli.id}/coffee-reader`,
       testID: "coffee-reader-link",
+      feature: "coffee_reader",
     },
   ];
 
@@ -155,7 +164,11 @@ export default function KundliDetailScreen() {
           </View>
         </View>
 
-        {links.map(({ label, route, testID }) => (
+        {/* TASK-039: entries for hidden (or still-loading) features are dropped;
+            locked/disabled ones stay so the destination can explain why. */}
+        {links
+          .filter(({ feature }) => !feature || (featureAccess[feature] !== "hidden" && featureAccess[feature] !== "pending"))
+          .map(({ label, route, testID }) => (
           <TouchableOpacity
             key={testID}
             style={styles.button}

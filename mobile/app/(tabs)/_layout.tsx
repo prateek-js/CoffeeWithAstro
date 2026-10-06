@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 
+import { useFeature } from "@/lib/feature-flags-context";
 import { useTheme } from "@/lib/theme";
 
 /**
@@ -12,6 +13,10 @@ import { useTheme } from "@/lib/theme";
 export default function TabsLayout() {
   const { theme } = useTheme();
   const c = theme.colors;
+  // TASK-039: the Assistant tab follows the ai_assistant flag. `href: null`
+  // removes the tab button; hidden/pending are both treated as "don't show".
+  const assistantAccess = useFeature("ai_assistant").access;
+  const showAssistantTab = assistantAccess !== "hidden" && assistantAccess !== "pending";
 
   return (
     <Tabs
@@ -35,6 +40,7 @@ export default function TabsLayout() {
         options={{
           title: "Assistant",
           headerShown: false,
+          href: showAssistantTab ? undefined : null,
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="chatbubble-ellipses-outline" size={size} color={color} />
           ),

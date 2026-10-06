@@ -1,3 +1,4 @@
+import { FeatureGateNative } from "@/components/feature-flags/FeatureGateNative";
 import { Stack, useRouter } from "expo-router";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -15,7 +16,7 @@ import { useTheme } from "@/lib/theme";
  * kundli list header, and quota exhaustion is surfaced through the
  * DreamInterpreterNative's `onQuotaExhausted` callback.
  */
-export default function DreamScreen() {
+function DreamScreenContent() {
   const { token } = useAuth();
   const { theme } = useTheme();
   const router = useRouter();
@@ -69,3 +70,11 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
 });
+
+export default function DreamScreen() {
+  return (
+    <FeatureGateNative feature="dream_oracle" title="Dream Interpreter" whenHidden="notice">
+      <DreamScreenContent />
+    </FeatureGateNative>
+  );
+}

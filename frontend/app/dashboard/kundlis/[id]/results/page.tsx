@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { auth } from "@/auth";
+import { FeatureGate } from "@/components/feature-flags/FeatureGate";
 import { ResultsView } from "@/components/rules/ResultsView";
 import { prisma } from "@/lib/prisma";
 import { SectionHeading } from "@/components/ui/SectionHeading";
@@ -52,7 +53,9 @@ export default async function ResultsPage({ params }: ResultsPageProps) {
         }
       />
 
-      <ResultsView kundliId={kundli.id} />
+      <FeatureGate feature="rule_engine" title="The rules engine" whenHidden="notice">
+        <ResultsView kundliId={kundli.id} />
+      </FeatureGate>
     </div>
   );
 }

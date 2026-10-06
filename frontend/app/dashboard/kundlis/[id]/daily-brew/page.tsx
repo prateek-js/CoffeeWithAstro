@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { auth } from "@/auth";
+import { FeatureGate } from "@/components/feature-flags/FeatureGate";
 import { DailyBrewView } from "@/components/daily-brew/DailyBrewView";
 import { prisma } from "@/lib/prisma";
 import { SectionHeading } from "@/components/ui/SectionHeading";
@@ -46,7 +47,9 @@ export default async function DailyBrewPage({ params }: DailyBrewPageProps) {
         }
       />
 
-      <DailyBrewView kundliId={kundli.id} />
+      <FeatureGate feature="daily_brew" title="Daily Brew" whenHidden="notice">
+        <DailyBrewView kundliId={kundli.id} />
+      </FeatureGate>
     </div>
   );
 }

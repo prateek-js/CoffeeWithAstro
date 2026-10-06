@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
+import { FeatureEntry } from "@/components/feature-flags/FeatureGate";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { CoffeeCupArt } from "@/components/ui/CoffeeCupArt";
 import { MoonCycleCard } from "@/components/dashboard/MoonCycleCard";
@@ -137,12 +138,14 @@ export default async function DashboardPage({
 
               {/* Action Buttons */}
               <div className="mt-4 flex flex-wrap items-center gap-3">
-                <Link
-                  href={`/dashboard/kundlis/${kundli.id}/daily-brew`}
-                  className="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-md shadow-primary/25 transition-all hover:bg-primary/90"
-                >
-                  View Full Daily Brew →
-                </Link>
+                <FeatureEntry feature="daily_brew">
+                  <Link
+                    href={`/dashboard/kundlis/${kundli.id}/daily-brew`}
+                    className="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-md shadow-primary/25 transition-all hover:bg-primary/90"
+                  >
+                    View Full Daily Brew →
+                  </Link>
+                </FeatureEntry>
                 <Link
                   href="/dashboard/chart"
                   className="rounded-xl border border-border bg-surface px-4 py-2.5 text-sm font-medium text-foreground/80 hover:bg-surface-muted hover:text-foreground transition-all"
@@ -206,55 +209,61 @@ export default async function DashboardPage({
           </Link>
 
           {/* Tile 2: Coffee Reader */}
-          <Link
-            href={kundli ? `/dashboard/kundlis/${kundli.id}/coffee-reader` : "/dashboard/kundlis"}
-            className="group rounded-2xl border border-border/70 bg-surface/70 p-5 shadow-sm backdrop-blur-xl transition-all hover:-translate-y-1 hover:border-accent/50 hover:bg-surface"
-          >
-            <span className="text-2xl mb-3 block">☕</span>
-            <h4 className="font-serif text-base font-semibold text-foreground group-hover:text-accent transition-colors">
-              Coffee Reader AI
-            </h4>
-            <p className="text-xs text-foreground/70 mt-1 leading-relaxed">
-              Photograph your finished coffee cup grounds to reveal prophetic tasseography symbols.
-            </p>
-            <span className="mt-3 inline-flex items-center text-xs font-semibold text-accent">
-              Upload Grounds →
-            </span>
-          </Link>
+          <FeatureEntry feature="coffee_reader">
+            <Link
+              href={kundli ? `/dashboard/kundlis/${kundli.id}/coffee-reader` : "/dashboard/kundlis"}
+              className="group rounded-2xl border border-border/70 bg-surface/70 p-5 shadow-sm backdrop-blur-xl transition-all hover:-translate-y-1 hover:border-accent/50 hover:bg-surface"
+            >
+              <span className="text-2xl mb-3 block">☕</span>
+              <h4 className="font-serif text-base font-semibold text-foreground group-hover:text-accent transition-colors">
+                Coffee Reader AI
+              </h4>
+              <p className="text-xs text-foreground/70 mt-1 leading-relaxed">
+                Photograph your finished coffee cup grounds to reveal prophetic tasseography symbols.
+              </p>
+              <span className="mt-3 inline-flex items-center text-xs font-semibold text-accent">
+                Upload Grounds →
+              </span>
+            </Link>
+          </FeatureEntry>
 
           {/* Tile 3: Dream Oracle */}
-          <Link
-            href="/dashboard/dream"
-            className="group rounded-2xl border border-border/70 bg-surface/70 p-5 shadow-sm backdrop-blur-xl transition-all hover:-translate-y-1 hover:border-primary/50 hover:bg-surface"
-          >
-            <span className="text-2xl mb-3 block">🌙</span>
-            <h4 className="font-serif text-base font-semibold text-foreground group-hover:text-primary transition-colors">
-              Dream Oracle
-            </h4>
-            <p className="text-xs text-foreground/70 mt-1 leading-relaxed">
-              Record nighttime dreams to decipher their cosmic message and Nakshatra correlation.
-            </p>
-            <span className="mt-3 inline-flex items-center text-xs font-semibold text-primary">
-              Consult Oracle →
-            </span>
-          </Link>
+          <FeatureEntry feature="dream_oracle">
+            <Link
+              href="/dashboard/dream"
+              className="group rounded-2xl border border-border/70 bg-surface/70 p-5 shadow-sm backdrop-blur-xl transition-all hover:-translate-y-1 hover:border-primary/50 hover:bg-surface"
+            >
+              <span className="text-2xl mb-3 block">🌙</span>
+              <h4 className="font-serif text-base font-semibold text-foreground group-hover:text-primary transition-colors">
+                Dream Oracle
+              </h4>
+              <p className="text-xs text-foreground/70 mt-1 leading-relaxed">
+                Record nighttime dreams to decipher their cosmic message and Nakshatra correlation.
+              </p>
+              <span className="mt-3 inline-flex items-center text-xs font-semibold text-primary">
+                Consult Oracle →
+              </span>
+            </Link>
+          </FeatureEntry>
 
           {/* Tile 4: Synastry */}
-          <Link
-            href={kundli ? `/dashboard/kundlis/${kundli.id}/synastry` : "/dashboard/kundlis"}
-            className="group rounded-2xl border border-border/70 bg-surface/70 p-5 shadow-sm backdrop-blur-xl transition-all hover:-translate-y-1 hover:border-accent/50 hover:bg-surface"
-          >
-            <span className="text-2xl mb-3 block">☕🤝</span>
-            <h4 className="font-serif text-base font-semibold text-foreground group-hover:text-accent transition-colors">
-              Dual Blend Synastry
-            </h4>
-            <p className="text-xs text-foreground/70 mt-1 leading-relaxed">
-              Compare your astrological profile with a partner to measure harmonic compatibility.
-            </p>
-            <span className="mt-3 inline-flex items-center text-xs font-semibold text-accent">
-              Compare Charts →
-            </span>
-          </Link>
+          <FeatureEntry feature="synastry">
+            <Link
+              href={kundli ? `/dashboard/kundlis/${kundli.id}/synastry` : "/dashboard/kundlis"}
+              className="group rounded-2xl border border-border/70 bg-surface/70 p-5 shadow-sm backdrop-blur-xl transition-all hover:-translate-y-1 hover:border-accent/50 hover:bg-surface"
+            >
+              <span className="text-2xl mb-3 block">☕🤝</span>
+              <h4 className="font-serif text-base font-semibold text-foreground group-hover:text-accent transition-colors">
+                Dual Blend Synastry
+              </h4>
+              <p className="text-xs text-foreground/70 mt-1 leading-relaxed">
+                Compare your astrological profile with a partner to measure harmonic compatibility.
+              </p>
+              <span className="mt-3 inline-flex items-center text-xs font-semibold text-accent">
+                Compare Charts →
+              </span>
+            </Link>
+          </FeatureEntry>
         </div>
       </div>
 

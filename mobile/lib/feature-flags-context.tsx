@@ -27,6 +27,7 @@ import { getFeatureFlags, getSubscription } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import {
   FEATURE_FLAG_POLL_MS,
+  FEATURE_KEYS,
   anyPremiumFeature,
   defaultFeatureModes,
   featureAccess,
@@ -115,4 +116,12 @@ export function useFeature(key: FeatureKey): { access: FeatureAccess; mode: Feat
     access: featureAccess(key, modes, isPremium),
     mode: modes ? modes[key] : null,
   };
+}
+
+/** Access for every flag at once, for components (tab bars, link lists) that filter a whole list. */
+export function useFeatureAccess(): Record<FeatureKey, FeatureAccess> {
+  const { modes, isPremium } = useContext(FeatureFlagsContext);
+  const access = {} as Record<FeatureKey, FeatureAccess>;
+  for (const key of FEATURE_KEYS) access[key] = featureAccess(key, modes, isPremium);
+  return access;
 }

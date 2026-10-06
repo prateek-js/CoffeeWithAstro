@@ -94,7 +94,7 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 ### TASK-039 — Runtime feature flags (admin-controlled, web + mobile)
 
-**Added:** 2026-10-06 · **Completed:** 2026-10-06 · **Priority:** medium · **Scope:** frontend (`frontend/lib/`, `frontend/app/api/`, `frontend/app/admin/`, `frontend/prisma/`) + mobile (`mobile/lib/`, `mobile/components/feature-flags/`) · **Motivation:** make Navatara (and future features) switchable between free / paid / hidden / disabled live, without a deploy.
+**Added:** 2026-10-06 · **Completed:** 2026-10-06 (infrastructure `50d072d`; major-feature rollout below) · **Priority:** medium · **Scope:** frontend (`frontend/lib/`, `frontend/app/api/`, `frontend/app/admin/`, `frontend/prisma/`) + mobile (`mobile/lib/`, `mobile/components/feature-flags/`) · **Motivation:** make Navatara (and future features) switchable between free / paid / hidden / disabled live, without a deploy.
 
 **Modes:** `FREE` (everyone) · `PREMIUM` (Premium tier; others get an upgrade prompt) · `DISABLED` (visible, "temporarily unavailable" - a kill switch) · `HIDDEN` (not shown anywhere).
 
@@ -112,11 +112,24 @@ already shipped in TASK-031d is sufficient signal on its own.
 **Limits to know (read before relying on this):**
 - **This gates the UI, not the data.** Navatara is computed client-side from chart data the user is already allowed to fetch, so there is nothing server-side to protect for it. For features backed by their own API routes, enforce the flag there too via `loadFeatureModes()` - **not done in this task** (no other feature is flagged yet).
 - Changes reach open apps within ~60s (immediately on next focus / foreground), not instantly. Admin role users resolve as Premium, but HIDDEN / DISABLED apply to them as well.
-- Features that already have their own purchase gates (3D chart, transit timeline) are deliberately not flagged; PREMIUM mode there would conflict with their access-grant model.
+- 3D chart and transit timeline are flagged but limited to Free/Disabled/Hidden; see the rollout section.
 
 **Verification:** web jest 848 tests (only the 2 pre-existing unrelated `app/api/subscription/*` suites fail), mobile jest 170 tests / 14 suites, both `tsc` clean, mobile eslint clean on new files. **Migration verified** by applying 0001-0012 to a throwaway local Postgres (`prisma dev`, Node 22) with no `feature_flags` drift from the schema; the real Next server + Prisma + table was exercised end to end (every mode, invalid stored mode -> default, row deleted -> default), and the web client was watched switching available -> disabled -> locked -> hidden with no reload. **Not verified:** the admin routes behind a real admin login (unit-tested with mocked guards; the admin page UI was checked with a stubbed API), and anything on a mobile device / simulator. **Deploying runs migration 0012 on prod** via the build-script auto-deploy step.
 
-**Open follow-ups:** flag more features (e.g. Dream Oracle, Coffee Reader, Synastry) and enforce server-side where they have API routes; optional per-flag "reason" text shown in the disabled notice; audit trail (who changed what) if more than one admin is editing.
+**Major-feature rollout (2026-10-06, follow-up to the infrastructure commit):** 14 flags across two admin groups, **all defaulting to Free so nothing changes until an admin acts**:
+- *Chart views:* `navatara_report`, `kp_table`, `divisional_charts`, `transit_chart`, `moon_transit` (web only), `transit_timeline`, `three_d_chart`. North/South/Dasha are core and deliberately unflagged.
+- *Features:* `daily_brew`, `synastry`, `predictions`, `rule_engine` (Run Rules + Results), `coffee_reader`, `dream_oracle`, `ai_assistant` (mobile only: Assistant tab + per-chart Ask AI).
+- **Per-flag allowed modes.** `transit_timeline` and `three_d_chart` sell their own standalone access, so Premium-only is not offered for them (it would lock out people who bought it); the resolver ignores a stored disallowed mode and the admin API 422s it. "Free" on those means "existing access rules unchanged".
+- **Entry points hidden, destinations gated.** Links/tiles/tabs to a hidden feature are removed (`FeatureEntry` / `FeatureEntryNative`, dashboard nav tab, kundli-detail links, chart-page buttons, dashboard launchpad tiles, mobile Assistant tab + Dream link). Every destination page/screen is wrapped in `FeatureGate(Native) whenHidden="notice"`, so a bookmark, deep link or stale app screen shows "isn't available right now" instead of the feature. Gated screens never mount their content, so a disabled feature makes no API calls from the app. Locked/disabled features keep their entry so the destination can explain.
+- Chart tabs are now driven by one generic mechanism in `ChartTabs.tsx` / mobile `chart.tsx` (`CHART_VIEWS[].feature`): hidden/pending drops the tab, locked/disabled swaps the content for a notice, and an open tab that becomes hidden falls back to North.
+- Admin page groups flags, badges single-platform ones, shows per-flag notes, and offers only allowed modes.
+- **Adding another flag:** one registry entry in `frontend/lib/feature-flags.ts` (+ the verbatim copy in `mobile/lib/`), then wrap its entry points in `FeatureEntry` and its page/block in `FeatureGate`.
+
+**Verification (rollout):** web jest 886 tests (only the 2 pre-existing `app/api/subscription/*` suites fail), mobile jest 245 / 15 suites, both `tsc` clean, mobile eslint clean on new/changed files. New mobile screen-level tests cover all nine gated screens (notice per state, no API calls while blocked) and the kundli-link filtering. The 14-flag admin page was inspected in a browser (stubbed API). **Not verified:** the chart/dashboard/page wiring behind a real sign-in, and anything on a device or simulator.
+
+**IMPORTANT limit, unchanged and now more consequential:** flags gate the UI, not the server. Older app builds that predate the flags, and any direct call to an API, still work when a feature is Hidden/Disabled. A kill switch that must also stop the backend needs enforcement in the routes (`loadFeatureModes()` exists for that); several mobile calls go to FastAPI directly, so the real fix for those belongs in FastAPI. Not done.
+
+**Open follow-ups:** server-side enforcement (Next routes via `loadFeatureModes()`, and FastAPI for the endpoints mobile calls directly); optional per-flag "reason" text shown in the disabled notice; audit trail (who changed what) if more than one admin is editing.
 
 ---
 

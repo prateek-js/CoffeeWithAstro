@@ -1,3 +1,4 @@
+import { FeatureGateNative } from "@/components/feature-flags/FeatureGateNative";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
 import {
@@ -39,7 +40,7 @@ const ZONE_LABELS: Record<(typeof ZONES)[number], string> = {
  * Quota/ownership handling mirrors the Predictions screen: 402
  * `quota_exhausted` → `UpgradePrompt`; 403/404 → friendly error text.
  */
-export default function CoffeeReaderScreen() {
+function CoffeeReaderScreenContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { token } = useAuth();
   const { theme } = useTheme();
@@ -203,3 +204,11 @@ const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
     body: { fontSize: 14, lineHeight: 20 },
     quotaNote: { fontSize: 12, opacity: 0.6, marginTop: 4 },
   });
+
+export default function CoffeeReaderScreen() {
+  return (
+    <FeatureGateNative feature="coffee_reader" title="Coffee Cup Reader" whenHidden="notice">
+      <CoffeeReaderScreenContent />
+    </FeatureGateNative>
+  );
+}

@@ -19,6 +19,10 @@ interface AdminFlag {
   key: string;
   label: string;
   description: string;
+  group: string;
+  platforms: ("web" | "mobile")[];
+  note: string | null;
+  allowedModes: FeatureMode[];
   defaultMode: FeatureMode;
   mode: FeatureMode;
   overridden: boolean;
@@ -34,6 +38,7 @@ const MODE_OPTIONS: { value: FeatureMode; label: string; help: string }[] = [
 
 export default function AdminFeatureFlagsPage() {
   const [flags, setFlags] = useState<AdminFlag[]>([]);
+  const [groups, setGroups] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [savingKey, setSavingKey] = useState<string | null>(null);
@@ -50,8 +55,11 @@ export default function AdminFeatureFlagsPage() {
           if (!cancelled) setError("Failed to load feature flags.");
           return;
         }
-        const data = (await response.json()) as { flags: AdminFlag[] };
-        if (!cancelled) setFlags(data.flags);
+        const data = (await response.json()) as { flags: AdminFlag[]; groups: string[] };
+        if (!cancelled) {
+          setFlags(data.flags);
+          setGroups(data.groups);
+        }
       } catch {
         if (!cancelled) setError("Failed to load feature flags.");
       } finally {
@@ -91,8 +99,9 @@ export default function AdminFeatureFlagsPage() {
         return;
       }
 
-      const data = (await response.json()) as { flags: AdminFlag[] };
+      const data = (await response.json()) as { flags: AdminFlag[]; groups: string[] };
       setFlags(data.flags);
+      setGroups(data.groups);
       setSavedKey(key);
     } catch {
       setRowErrors((previous) => ({ ...previous, [key]: "Failed to save." }));
@@ -115,70 +124,88 @@ export default function AdminFeatureFlagsPage() {
         <p className="text-sm text-foreground/60">No feature flags are registered.</p>
       )}
 
-      {!isLoading && !error && (
-        <ul className="flex max-w-3xl flex-col gap-4">
-          {flags.map((flag) => {
-            const selected = MODE_OPTIONS.find((option) => option.value === flag.mode);
-            const isSaving = savingKey === flag.key;
-            return (
-              <li
-                key={flag.key}
-                data-testid={`feature-flag-${flag.key}`}
-                className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4"
-              >
-                <div>
-                  <h3 className="text-base font-semibold text-foreground">{flag.label}</h3>
-                  <code className="text-xs text-foreground/60">{flag.key}</code>
-                  <p className="mt-1 text-sm text-foreground/70">{flag.description}</p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3">
-                  <label className="sr-only" htmlFor={`mode-${flag.key}`}>
-                    Mode for {flag.label}
-                  </label>
-                  <select
-                    id={`mode-${flag.key}`}
-                    data-testid={`feature-flag-mode-${flag.key}`}
-                    value={flag.mode}
-                    disabled={isSaving}
-                    onChange={(event) => update(flag.key, event.target.value as FeatureMode)}
-                    className="rounded border border-border bg-background px-2 py-1 text-sm"
-                  >
-                    {MODE_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                        {option.value === flag.defaultMode ? " (default)" : ""}
-                      </option>
-                    ))}
-                  </select>
-
-                  {flag.overridden && (
-                    <button
-                      type="button"
-                      data-testid={`feature-flag-reset-${flag.key}`}
-                      disabled={isSaving}
-                      onClick={() => update(flag.key, null)}
-                      className="text-sm underline underline-offset-4 disabled:opacity-50"
+      {!isLoading &&
+        !error &&
+        groups.map((group) => (
+          <section key={group} className="flex max-w-3xl flex-col gap-3" aria-label={group}>
+            <h2 className="text-xs font-bold uppercase tracking-wider text-foreground/60">{group}</h2>
+            <ul className="flex flex-col gap-4">
+              {flags
+                .filter((flag) => flag.group === group)
+                .map((flag) => {
+                  const selected = MODE_OPTIONS.find((option) => option.value === flag.mode);
+                  const isSaving = savingKey === flag.key;
+                  return (
+                    <li
+                      key={flag.key}
+                      data-testid={`feature-flag-${flag.key}`}
+                      className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4"
                     >
-                      Reset to default
-                    </button>
-                  )}
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-base font-semibold text-foreground">{flag.label}</h3>
+                          {flag.platforms.length < 2 && (
+                            <span
+                              data-testid={`feature-flag-platform-${flag.key}`}
+                              className="rounded-full border border-border bg-surface-muted px-2 py-0.5 text-xs text-foreground/70"
+                            >
+                              {flag.platforms[0] === "web" ? "Web only" : "Mobile only"}
+                            </span>
+                          )}
+                        </div>
+                        <code className="text-xs text-foreground/60">{flag.key}</code>
+                        <p className="mt-1 text-sm text-foreground/70">{flag.description}</p>
+                        {flag.note && <p className="mt-1 text-xs text-foreground/60">{flag.note}</p>}
+                      </div>
 
-                  {isSaving && <span className="text-xs text-foreground/60">Saving...</span>}
-                  {savedKey === flag.key && !isSaving && (
-                    <span className="text-xs text-success" data-testid={`feature-flag-saved-${flag.key}`}>
-                      Saved.
-                    </span>
-                  )}
-                </div>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <label className="sr-only" htmlFor={`mode-${flag.key}`}>
+                          Mode for {flag.label}
+                        </label>
+                        <select
+                          id={`mode-${flag.key}`}
+                          data-testid={`feature-flag-mode-${flag.key}`}
+                          value={flag.mode}
+                          disabled={isSaving}
+                          onChange={(event) => update(flag.key, event.target.value as FeatureMode)}
+                          className="rounded border border-border bg-background px-2 py-1 text-sm"
+                        >
+                          {MODE_OPTIONS.filter((option) => flag.allowedModes.includes(option.value)).map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                              {option.value === flag.defaultMode ? " (default)" : ""}
+                            </option>
+                          ))}
+                        </select>
 
-                {selected && <p className="text-xs text-foreground/60">{selected.help}</p>}
-                {rowErrors[flag.key] && <p className="text-sm text-danger">{rowErrors[flag.key]}</p>}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                        {flag.overridden && (
+                          <button
+                            type="button"
+                            data-testid={`feature-flag-reset-${flag.key}`}
+                            disabled={isSaving}
+                            onClick={() => update(flag.key, null)}
+                            className="text-sm underline underline-offset-4 disabled:opacity-50"
+                          >
+                            Reset to default
+                          </button>
+                        )}
+
+                        {isSaving && <span className="text-xs text-foreground/60">Saving...</span>}
+                        {savedKey === flag.key && !isSaving && (
+                          <span className="text-xs text-success" data-testid={`feature-flag-saved-${flag.key}`}>
+                            Saved.
+                          </span>
+                        )}
+                      </div>
+
+                      {selected && <p className="text-xs text-foreground/60">{selected.help}</p>}
+                      {rowErrors[flag.key] && <p className="text-sm text-danger">{rowErrors[flag.key]}</p>}
+                    </li>
+                  );
+                })}
+            </ul>
+          </section>
+        ))}
     </div>
   );
 }

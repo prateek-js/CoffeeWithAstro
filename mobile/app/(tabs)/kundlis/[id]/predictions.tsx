@@ -1,3 +1,4 @@
+import { FeatureGateNative } from "@/components/feature-flags/FeatureGateNative";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
 import {
@@ -28,7 +29,7 @@ import { TransitTimelineNative } from "@/components/predictions/TransitTimelineN
  * mobile counterpart of web's `TokenPurchaseModal`) instead of surfacing a
  * generic error — matching the web quota-handling pattern.
  */
-export default function PredictionsScreen() {
+function PredictionsScreenContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { token } = useAuth();
   const { theme } = useTheme();
@@ -360,3 +361,11 @@ const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
     highlight: { fontSize: 13 },
     quotaText: { fontSize: 12, opacity: 0.6, marginTop: 4 },
   });
+
+export default function PredictionsScreen() {
+  return (
+    <FeatureGateNative feature="predictions" title="Predictions" whenHidden="notice">
+      <PredictionsScreenContent />
+    </FeatureGateNative>
+  );
+}

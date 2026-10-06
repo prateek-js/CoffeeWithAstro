@@ -19,6 +19,7 @@ import { NextRequest } from "next/server";
 import { auth } from "@/auth";
 import { getAdminUiSessionCookie, isAdminUiSessionValid } from "@/lib/admin-auth";
 import { getBackendToken } from "@/lib/backend-token";
+import { FEATURE_KEYS } from "@/lib/feature-flags";
 import { prisma } from "@/lib/prisma";
 
 import { GET, PATCH } from "./route";
@@ -75,39 +76,60 @@ describe("/api/admin/feature-flags", () => {
   });
 
   describe("GET", () => {
+    type AdminFlagJson = Record<string, unknown> & { key: string };
+    const flagOf = (body: { flags: AdminFlagJson[] }, key: string) => body.flags.find((f) => f.key === key)!;
+
     it("lists every registered flag at its default when nothing is overridden", async () => {
       const response = await GET();
       const body = await response.json();
 
       expect(response.status).toBe(200);
-      expect(body.modes).toEqual(["FREE", "PREMIUM", "DISABLED", "HIDDEN"]);
-      expect(body.flags).toEqual([
-        expect.objectContaining({
-          key: "navatara_report",
-          label: "Navatara Chakra report",
-          defaultMode: "FREE",
-          mode: "FREE",
-          overridden: false,
-          updatedAt: null,
-        }),
-      ]);
+      expect(body.groups).toEqual(["Chart views", "Features"]);
+      expect(body.flags).toHaveLength(FEATURE_KEYS.length);
+      for (const flag of body.flags) {
+        expect(flag).toMatchObject({ defaultMode: "FREE", mode: "FREE", overridden: false, updatedAt: null });
+      }
+      expect(flagOf(body, "navatara_report")).toMatchObject({
+        label: "Navatara Chakra report",
+        group: "Chart views",
+        platforms: ["web", "mobile"],
+        note: null,
+        allowedModes: ["FREE", "PREMIUM", "DISABLED", "HIDDEN"],
+      });
+    });
+
+    it("exposes platform limits, notes and restricted modes", async () => {
+      const body = await (await GET()).json();
+      expect(flagOf(body, "moon_transit").platforms).toEqual(["web"]);
+      expect(flagOf(body, "ai_assistant").platforms).toEqual(["mobile"]);
+      expect(flagOf(body, "three_d_chart").allowedModes).toEqual(["FREE", "DISABLED", "HIDDEN"]);
+      expect(flagOf(body, "three_d_chart").note).toContain("purchase");
     });
 
     it("reports a stored override with its timestamp", async () => {
       findMany.mockResolvedValue([
         { key: "navatara_report", mode: "PREMIUM", updatedAt: new Date("2026-10-06T00:00:00Z") },
       ]);
-      const [flag] = (await (await GET()).json()).flags;
-      expect(flag).toMatchObject({ mode: "PREMIUM", overridden: true, updatedAt: "2026-10-06T00:00:00.000Z" });
+      const body = await (await GET()).json();
+      expect(flagOf(body, "navatara_report")).toMatchObject({
+        mode: "PREMIUM",
+        overridden: true,
+        updatedAt: "2026-10-06T00:00:00.000Z",
+      });
+      expect(flagOf(body, "kp_table")).toMatchObject({ mode: "FREE", overridden: false });
     });
 
     it("does not count an override equal to the default, or an invalid stored mode, as overridden", async () => {
       findMany.mockResolvedValue([{ key: "navatara_report", mode: "FREE", updatedAt: new Date() }]);
-      expect((await (await GET()).json()).flags[0].overridden).toBe(false);
+      expect(flagOf(await (await GET()).json(), "navatara_report").overridden).toBe(false);
 
       findMany.mockResolvedValue([{ key: "navatara_report", mode: "junk", updatedAt: new Date() }]);
-      const [flag] = (await (await GET()).json()).flags;
-      expect(flag).toMatchObject({ mode: "FREE", overridden: false });
+      expect(flagOf(await (await GET()).json(), "navatara_report")).toMatchObject({ mode: "FREE", overridden: false });
+    });
+
+    it("ignores a stored mode the flag does not allow", async () => {
+      findMany.mockResolvedValue([{ key: "three_d_chart", mode: "PREMIUM", updatedAt: new Date() }]);
+      expect(flagOf(await (await GET()).json(), "three_d_chart")).toMatchObject({ mode: "FREE", overridden: false });
     });
   });
 
@@ -127,7 +149,11 @@ describe("/api/admin/feature-flags", () => {
     it("returns the refreshed list after a change", async () => {
       findMany.mockResolvedValue([{ key: "navatara_report", mode: "HIDDEN", updatedAt: new Date() }]);
       const body = await (await PATCH(patchRequest({ key: "navatara_report", mode: "HIDDEN" }))).json();
-      expect(body.flags[0]).toMatchObject({ key: "navatara_report", mode: "HIDDEN", overridden: true });
+      expect(body.groups).toEqual(["Chart views", "Features"]);
+      expect(body.flags.find((f: { key: string }) => f.key === "navatara_report")).toMatchObject({
+        mode: "HIDDEN",
+        overridden: true,
+      });
     });
 
     it("resets to the default by deleting the override when mode is null", async () => {
@@ -135,6 +161,21 @@ describe("/api/admin/feature-flags", () => {
 
       expect(response.status).toBe(200);
       expect(deleteMany).toHaveBeenCalledWith({ where: { key: "navatara_report" } });
+      expect(upsert).not.toHaveBeenCalled();
+    });
+
+    it.each(["FREE", "DISABLED", "HIDDEN"])("accepts %s for a flag with restricted modes", async (mode) => {
+      const response = await PATCH(patchRequest({ key: "three_d_chart", mode }));
+      expect(response.status).toBe(200);
+      expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ update: { mode } }));
+    });
+
+    it("422s on Premium for a flag that sells its own access, naming the allowed modes", async () => {
+      for (const key of ["three_d_chart", "transit_timeline"]) {
+        const response = await PATCH(patchRequest({ key, mode: "PREMIUM" }));
+        expect(response.status).toBe(422);
+        expect((await response.json()).fields.mode).toContain("FREE, DISABLED, HIDDEN");
+      }
       expect(upsert).not.toHaveBeenCalled();
     });
 

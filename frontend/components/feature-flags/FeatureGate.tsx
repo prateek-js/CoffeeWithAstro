@@ -11,6 +11,12 @@ export interface FeatureGateProps {
   feature: FeatureKey;
   /** Shown in the locked / unavailable notices, e.g. "Navatara Chakra". */
   title: string;
+  /**
+   * What a HIDDEN feature renders. "nothing" suits a block inside a page
+   * whose nav entry is removed elsewhere; "notice" suits a whole page a user
+   * can still reach by URL, bookmark or stale link.
+   */
+  whenHidden?: "nothing" | "notice";
   children: ReactNode;
 }
 
@@ -20,7 +26,7 @@ export interface FeatureGateProps {
  * unavailable" notice (DISABLED). Hidden/pending features render nothing -
  * callers should also drop the feature's nav entry via `useFeature`.
  */
-export function FeatureGate({ feature, title, children }: FeatureGateProps) {
+export function FeatureGate({ feature, title, whenHidden = "nothing", children }: FeatureGateProps) {
   const { access } = useFeature(feature);
 
   if (access === "available") return <>{children}</>;
@@ -52,5 +58,28 @@ export function FeatureGate({ feature, title, children }: FeatureGateProps) {
     );
   }
 
+  if (access === "hidden" && whenHidden === "notice") {
+    return (
+      <div
+        className="rounded-xl border border-border bg-surface-muted p-5"
+        data-testid={`feature-hidden-${feature}`}
+      >
+        <h3 className="font-serif text-lg font-bold text-foreground">This page isn&apos;t available right now</h3>
+        <p className="mt-1 text-sm text-foreground/70">{title} has been turned off. Please check back later.</p>
+      </div>
+    );
+  }
+
   return null;
+}
+
+/**
+ * Renders a link/button/tile that leads to a feature, unless that feature is
+ * hidden (or its state is still loading, so a hidden entry never flashes).
+ * Locked and disabled features keep their entry: the destination explains why.
+ */
+export function FeatureEntry({ feature, children }: { feature: FeatureKey; children: ReactNode }) {
+  const { access } = useFeature(feature);
+  if (access === "hidden" || access === "pending") return null;
+  return <>{children}</>;
 }

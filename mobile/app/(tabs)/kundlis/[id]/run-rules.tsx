@@ -1,3 +1,4 @@
+import { FeatureGateNative } from "@/components/feature-flags/FeatureGateNative";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
@@ -46,7 +47,7 @@ const DIVISIONAL_CHARTS: { value: string; label: string }[] = [
  * `mobile/lib/evaluate-store.ts` before navigating to the results screen —
  * the RN analogue of `RunRulesForm.tsx`'s `sessionStorage` bridge (Task 16).
  */
-export default function RunRulesScreen() {
+function RunRulesScreenContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { token } = useAuth();
   const router = useRouter();
@@ -143,3 +144,11 @@ const styles = StyleSheet.create({
   runButtonDisabled: { opacity: 0.6 },
   runButtonText: { color: "#fff", fontWeight: "600", fontSize: 15 },
 });
+
+export default function RunRulesScreen() {
+  return (
+    <FeatureGateNative feature="rule_engine" title="The rules engine" whenHidden="notice">
+      <RunRulesScreenContent />
+    </FeatureGateNative>
+  );
+}

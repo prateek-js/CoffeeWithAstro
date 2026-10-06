@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
+import { FeatureGate } from "@/components/feature-flags/FeatureGate";
 import { DreamInterpreter } from "@/components/dream/DreamInterpreter";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { SectionHeading } from "@/components/ui/SectionHeading";
@@ -31,9 +32,11 @@ export default async function DreamPage() {
         </p>
       </div>
 
-      <GlassCard>
-        <DreamInterpreter />
-      </GlassCard>
+      <FeatureGate feature="dream_oracle" title="Dream Oracle" whenHidden="notice">
+        <GlassCard>
+          <DreamInterpreter />
+        </GlassCard>
+      </FeatureGate>
     </div>
   );
 }

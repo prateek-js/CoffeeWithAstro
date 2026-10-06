@@ -2,6 +2,7 @@ jest.mock("@/lib/prisma", () => ({
   prisma: { featureFlag: { findMany: jest.fn() } },
 }));
 
+import { defaultFeatureModes } from "@/lib/feature-flags";
 import { prisma } from "@/lib/prisma";
 
 import { GET } from "./route";
@@ -18,7 +19,7 @@ describe("GET /api/feature-flags", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
-    expect(await response.json()).toEqual({ flags: { navatara_report: "HIDDEN" } });
+    expect(await response.json()).toEqual({ flags: { ...defaultFeatureModes(), navatara_report: "HIDDEN" } });
   });
 
   it("serves defaults rather than an error when the database fails", async () => {
@@ -27,6 +28,6 @@ describe("GET /api/feature-flags", () => {
     const response = await GET();
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ flags: { navatara_report: "FREE" } });
+    expect(await response.json()).toEqual({ flags: defaultFeatureModes() });
   });
 });

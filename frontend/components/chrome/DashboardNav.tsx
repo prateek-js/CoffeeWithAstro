@@ -4,6 +4,7 @@ import { useState } from "react";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
 
+import { useFeatureAccess } from "@/components/feature-flags/FeatureFlagsProvider";
 import { DAILY_BREW_STAY_HREF, DASHBOARD_TABS } from "@/lib/dashboard-tabs";
 import { Tabs } from "@/components/ui/Tabs";
 
@@ -29,11 +30,17 @@ import { Tabs } from "@/components/ui/Tabs";
 export function DashboardNav() {
   const pathname = usePathname();
   const { status } = useSession();
+  const featureAccess = useFeatureAccess();
+  // Tabs behind a hidden (or still-loading) feature flag are dropped; the
+  // full DASHBOARD_TABS list still backs the default-tab validation.
+  const visibleTabs = DASHBOARD_TABS.filter(
+    (tab) => !tab.feature || (featureAccess[tab.feature] !== "hidden" && featureAccess[tab.feature] !== "pending"),
+  );
   const [defaultTab, setDefaultTab] = useState<string | null>(null);
   const [pendingTab, setPendingTab] = useState<string | null>(null);
 
   const activeHref =
-    DASHBOARD_TABS.find((tab) =>
+    visibleTabs.find((tab) =>
       tab.href === "/dashboard" ? pathname === tab.href : pathname.startsWith(tab.href),
     )?.href ?? DASHBOARD_TABS[0].href;
 
@@ -72,7 +79,7 @@ export function DashboardNav() {
     <nav className="w-full border-b border-border bg-surface/30 backdrop-blur-md">
       <div className="flex items-center gap-3 overflow-x-auto px-8 py-3">
         <Tabs
-          items={DASHBOARD_TABS.map((tab) => ({
+          items={visibleTabs.map((tab) => ({
             id: tab.href,
             label: tab.name,
             href: navHref(tab.href),

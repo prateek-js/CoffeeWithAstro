@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { auth } from "@/auth";
+import { FeatureGate } from "@/components/feature-flags/FeatureGate";
 import { SynastryView } from "@/components/synastry/SynastryView";
 import { prisma } from "@/lib/prisma";
 import { SectionHeading } from "@/components/ui/SectionHeading";
@@ -47,7 +48,9 @@ export default async function SynastryPage({ params }: SynastryPageProps) {
         }
       />
 
-      <SynastryView kundliId={kundli.id} />
+      <FeatureGate feature="synastry" title="Synastry" whenHidden="notice">
+        <SynastryView kundliId={kundli.id} />
+      </FeatureGate>
     </div>
   );
 }

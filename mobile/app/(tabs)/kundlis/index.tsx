@@ -1,3 +1,4 @@
+import { FeatureEntryNative } from "@/components/feature-flags/FeatureGateNative";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -114,13 +115,15 @@ export default function KundliListScreen() {
           <Text style={styles.chromeLinkText}>Design System</Text>
         </TouchableOpacity>
         {/* TASK-010: Dream Interpreter — no kundli required. */}
-        <TouchableOpacity
-          style={styles.chromeLink}
-          onPress={() => router.push("/dream")}
-          testID="dream-link"
-        >
-          <Text style={styles.chromeLinkText}>Dream Interpreter</Text>
-        </TouchableOpacity>
+        <FeatureEntryNative feature="dream_oracle">
+          <TouchableOpacity
+            style={styles.chromeLink}
+            onPress={() => router.push("/dream")}
+            testID="dream-link"
+          >
+            <Text style={styles.chromeLinkText}>Dream Interpreter</Text>
+          </TouchableOpacity>
+        </FeatureEntryNative>
       </View>
 
       {/* TASK-030: proactive free-tier chart-limit counter, refetches on

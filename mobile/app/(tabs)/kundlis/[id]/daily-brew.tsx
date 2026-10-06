@@ -1,3 +1,4 @@
+import { FeatureGateNative } from "@/components/feature-flags/FeatureGateNative";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -27,7 +28,7 @@ import { BrewRitualCardNative } from "@/components/daily-brew/BrewRitualCardNati
  * the real route). The deterministic profile consumes no quota, so there
  * is no 402 handling here (unlike Predictions).
  */
-export default function DailyBrewScreen() {
+function DailyBrewScreenContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { token } = useAuth();
   const { theme } = useTheme();
@@ -177,3 +178,11 @@ const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
     factLabel: { opacity: 0.6 },
     factValue: { fontWeight: "500" },
   });
+
+export default function DailyBrewScreen() {
+  return (
+    <FeatureGateNative feature="daily_brew" title="Daily Brew" whenHidden="notice">
+      <DailyBrewScreenContent />
+    </FeatureGateNative>
+  );
+}

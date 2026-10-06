@@ -8,16 +8,20 @@
  * route pathnames (no query/hash) so `defaultDashboardTab` can be fed
  * straight to `signIn`'s `redirectTo`.
  */
+import type { FeatureKey } from "@/lib/feature-flags";
+
 export interface DashboardTab {
   name: string;
   href: string;
+  /** When set, the tab is governed by that runtime feature flag (TASK-039). */
+  feature?: FeatureKey;
 }
 
 export const DASHBOARD_TABS: DashboardTab[] = [
   { name: "Daily Brew", href: "/dashboard" },
   { name: "Birth Chart", href: "/dashboard/chart" },
   { name: "Saved Charts", href: "/dashboard/kundlis" },
-  { name: "Dream Oracle", href: "/dashboard/dream" },
+  { name: "Dream Oracle", href: "/dashboard/dream", feature: "dream_oracle" },
   { name: "Upgrade & Credits", href: "/dashboard/upgrade" },
 ];
 

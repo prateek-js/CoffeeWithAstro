@@ -7,7 +7,7 @@
  * The REGISTRY below is the source of truth for which flags exist and what
  * each defaults to. The database (`feature_flags` table) only stores admin
  * OVERRIDES: a flag with no row, or a row with an unrecognised mode, simply
- * uses its registry default. That keeps "add a flag" a code-only change (one
+ * uses its registry default (as does a mode the flag does not allow). That keeps "add a flag" a code-only change (one
  * registry entry) and makes every DB failure degrade to known defaults.
  *
  * Modes:
@@ -20,18 +20,121 @@
 export const FEATURE_MODES = ["FREE", "PREMIUM", "DISABLED", "HIDDEN"] as const;
 export type FeatureMode = (typeof FEATURE_MODES)[number];
 
+export type FeaturePlatform = "web" | "mobile";
+
+/** Admin-page grouping, in display order. */
+export const FEATURE_GROUPS = ["Chart views", "Features"] as const;
+export type FeatureGroup = (typeof FEATURE_GROUPS)[number];
+
 export interface FeatureFlagDefinition {
   label: string;
   description: string;
+  group: FeatureGroup;
   defaultMode: FeatureMode;
+  /** Modes an admin may choose. Omitted = all four. */
+  modes?: readonly FeatureMode[];
+  /** Where the feature exists. Omitted = both. Informational (shown in admin). */
+  platforms?: readonly FeaturePlatform[];
+  /** Extra admin-facing caveat. */
+  note?: string;
 }
+
+/** Modes for features that sell their own standalone access: Premium-only would lock out paying buyers. */
+const NO_PREMIUM_MODE = ["FREE", "DISABLED", "HIDDEN"] as const;
+const OWN_ACCESS_NOTE =
+  'Has its own purchase / Premium access rules. "Free" leaves those unchanged; Premium-only is not offered because it would lock out people who bought access.';
 
 export const FEATURE_FLAGS = {
   navatara_report: {
     label: "Navatara Chakra report",
     description:
-      "The Navatara tab on a birth chart: Tara analysis of Dasha lords and transits, warnings, and PDF export (web and mobile).",
+      "The Navatara tab on a birth chart: Tara analysis of Dasha lords and transits, warnings, and PDF export.",
+    group: "Chart views",
     defaultMode: "FREE",
+  },
+  kp_table: {
+    label: "KP table",
+    description: "The KP (Krishnamurti Paddhati) cusp and sub-lord table tab on a birth chart.",
+    group: "Chart views",
+    defaultMode: "FREE",
+  },
+  divisional_charts: {
+    label: "Divisional (varga) charts",
+    description: "The divisional chart tab (D9 Navamsa and the other vargas).",
+    group: "Chart views",
+    defaultMode: "FREE",
+  },
+  transit_chart: {
+    label: "Transit chart (today)",
+    description: "The tab that overlays today's planetary transits on the natal chart.",
+    group: "Chart views",
+    defaultMode: "FREE",
+  },
+  moon_transit: {
+    label: "Moon transit chart",
+    description: "The Moon Transit tab (nakshatra, pada and sign ingresses).",
+    group: "Chart views",
+    defaultMode: "FREE",
+    platforms: ["web"],
+  },
+  transit_timeline: {
+    label: "Transit timeline",
+    description: "The date-scrubbing transit timeline tab.",
+    group: "Chart views",
+    defaultMode: "FREE",
+    modes: NO_PREMIUM_MODE,
+    note: OWN_ACCESS_NOTE,
+  },
+  three_d_chart: {
+    label: "3D celestial chart",
+    description: "The 3D astrolabe tab.",
+    group: "Chart views",
+    defaultMode: "FREE",
+    modes: NO_PREMIUM_MODE,
+    note: OWN_ACCESS_NOTE,
+  },
+  daily_brew: {
+    label: "Daily Brew",
+    description: "The per-chart Daily Brew page (roast profile, panchang, energy barometers) and its links.",
+    group: "Features",
+    defaultMode: "FREE",
+  },
+  synastry: {
+    label: "Synastry (compatibility)",
+    description: "Compare two charts for compatibility.",
+    group: "Features",
+    defaultMode: "FREE",
+  },
+  predictions: {
+    label: "Predictions",
+    description: "The per-chart predictions page.",
+    group: "Features",
+    defaultMode: "FREE",
+  },
+  rule_engine: {
+    label: "Rules engine (Run Rules & Results)",
+    description: "Running the astrological rule set against a chart and viewing the matched results.",
+    group: "Features",
+    defaultMode: "FREE",
+  },
+  coffee_reader: {
+    label: "Coffee Cup Reader",
+    description: "Upload a coffee-cup photo for an AI tasseography reading.",
+    group: "Features",
+    defaultMode: "FREE",
+  },
+  dream_oracle: {
+    label: "Dream Oracle",
+    description: "The AI dream interpreter (Swapna Prasna).",
+    group: "Features",
+    defaultMode: "FREE",
+  },
+  ai_assistant: {
+    label: "AI Assistant",
+    description: "The AI chat assistant: the Assistant tab and the per-chart Ask AI screen.",
+    group: "Features",
+    defaultMode: "FREE",
+    platforms: ["mobile"],
   },
 } as const satisfies Record<string, FeatureFlagDefinition>;
 
@@ -47,6 +150,15 @@ export function isFeatureKey(value: unknown): value is FeatureKey {
 
 export function isFeatureMode(value: unknown): value is FeatureMode {
   return typeof value === "string" && (FEATURE_MODES as readonly string[]).includes(value);
+}
+
+/** Modes an admin may set for this flag. */
+export function allowedModes(key: FeatureKey): readonly FeatureMode[] {
+  return (FEATURE_FLAGS[key] as FeatureFlagDefinition).modes ?? FEATURE_MODES;
+}
+
+export function isModeAllowed(key: FeatureKey, mode: FeatureMode): boolean {
+  return allowedModes(key).includes(mode);
 }
 
 /** Every flag at its registry default. */
@@ -65,7 +177,7 @@ export function resolveFeatureModes(overrides: unknown): FeatureModes {
   const modes = defaultFeatureModes();
   if (overrides === null || typeof overrides !== "object") return modes;
   for (const [key, mode] of Object.entries(overrides as Record<string, unknown>)) {
-    if (isFeatureKey(key) && isFeatureMode(mode)) modes[key] = mode;
+    if (isFeatureKey(key) && isFeatureMode(mode) && isModeAllowed(key, mode)) modes[key] = mode;
   }
   return modes;
 }

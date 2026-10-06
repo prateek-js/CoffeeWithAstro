@@ -1,3 +1,4 @@
+import { FeatureGateNative } from "@/components/feature-flags/FeatureGateNative";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
@@ -15,7 +16,7 @@ import type { StoredEvaluateResult } from "@/types/evaluate";
  * defensively here, mirroring `frontend/components/rules/ResultsView.tsx`'s
  * (Task 16) identical defensive re-sort.
  */
-export default function ResultsScreen() {
+function ResultsScreenContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
 
@@ -92,3 +93,11 @@ const styles = StyleSheet.create({
   },
   actionButtonText: { color: "#fff", fontWeight: "600", fontSize: 14 },
 });
+
+export default function ResultsScreen() {
+  return (
+    <FeatureGateNative feature="rule_engine" title="The rules engine" whenHidden="notice">
+      <ResultsScreenContent />
+    </FeatureGateNative>
+  );
+}

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { auth } from "@/auth";
+import { FeatureGate } from "@/components/feature-flags/FeatureGate";
 import { RunRulesForm } from "@/components/rules/RunRulesForm";
 import { prisma } from "@/lib/prisma";
 import { SectionHeading } from "@/components/ui/SectionHeading";
@@ -45,7 +46,9 @@ export default async function RunRulesPage({ params }: RunRulesPageProps) {
         }
       />
 
-      <RunRulesForm kundliId={kundli.id} />
+      <FeatureGate feature="rule_engine" title="The rules engine" whenHidden="notice">
+        <RunRulesForm kundliId={kundli.id} />
+      </FeatureGate>
     </div>
   );
 }

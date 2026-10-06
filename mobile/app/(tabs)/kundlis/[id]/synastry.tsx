@@ -1,3 +1,4 @@
+import { FeatureGateNative } from "@/components/feature-flags/FeatureGateNative";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -28,7 +29,7 @@ import { GunaBreakdownNative } from "@/components/synastry/GunaBreakdownNative";
  * the subject kundli itself excluded, since a chart can't be compared
  * with itself.
  */
-export default function SynastryScreen() {
+function SynastryScreenContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { token } = useAuth();
   const { theme } = useTheme();
@@ -192,3 +193,11 @@ const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
     content: { gap: 12 },
     pairLine: { fontSize: 13, opacity: 0.7, textAlign: "center" },
   });
+
+export default function SynastryScreen() {
+  return (
+    <FeatureGateNative feature="synastry" title="Synastry" whenHidden="notice">
+      <SynastryScreenContent />
+    </FeatureGateNative>
+  );
+}

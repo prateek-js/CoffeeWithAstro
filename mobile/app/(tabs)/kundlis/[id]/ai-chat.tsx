@@ -1,3 +1,4 @@
+import { FeatureGateNative } from "@/components/feature-flags/FeatureGateNative";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -37,7 +38,7 @@ import { useTheme } from "@/lib/theme";
  *    defensively — a stale subscription read could still trigger the
  *    backend's 403 `thinking_upgrade_required`.
  */
-export default function AiChatScreen() {
+function AiChatScreenContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { token } = useAuth();
   const { theme } = useTheme();
@@ -327,3 +328,11 @@ const styles = StyleSheet.create({
   modeButtonText: { fontSize: 12, fontWeight: "600" },
   gateContainer: { flex: 1, justifyContent: "center", padding: 16 },
 });
+
+export default function AiChatScreen() {
+  return (
+    <FeatureGateNative feature="ai_assistant" title="The AI Assistant" whenHidden="notice">
+      <AiChatScreenContent />
+    </FeatureGateNative>
+  );
+}

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { auth } from "@/auth";
+import { FeatureGate } from "@/components/feature-flags/FeatureGate";
 import { CoffeeReaderView } from "@/components/coffee/CoffeeReaderView";
 import { prisma } from "@/lib/prisma";
 import { SectionHeading } from "@/components/ui/SectionHeading";
@@ -48,7 +49,9 @@ export default async function CoffeeReaderPage({
         }
       />
 
-      <CoffeeReaderView kundliId={kundli.id} />
+      <FeatureGate feature="coffee_reader" title="Coffee Cup Reader" whenHidden="notice">
+        <CoffeeReaderView kundliId={kundli.id} />
+      </FeatureGate>
     </div>
   );
 }

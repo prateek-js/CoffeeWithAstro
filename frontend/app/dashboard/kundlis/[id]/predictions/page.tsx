@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { auth } from "@/auth";
+import { FeatureGate } from "@/components/feature-flags/FeatureGate";
 import { PredictionView } from "@/components/predictions/PredictionView";
 import { prisma } from "@/lib/prisma";
 import { SectionHeading } from "@/components/ui/SectionHeading";
@@ -46,7 +47,9 @@ export default async function PredictionsPage({ params }: PredictionsPageProps) 
         }
       />
 
-      <PredictionView kundliId={kundli.id} />
+      <FeatureGate feature="predictions" title="Predictions" whenHidden="notice">
+        <PredictionView kundliId={kundli.id} />
+      </FeatureGate>
     </div>
   );
 }

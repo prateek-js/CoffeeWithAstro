@@ -1,3 +1,4 @@
+import { FeatureGateNative } from "@/components/feature-flags/FeatureGateNative";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -39,7 +40,7 @@ import { useTheme } from "@/lib/theme";
  * product framing for this tab — the underlying `ChatMode` values and
  * backend gates are unchanged from the per-kundli chat.
  */
-export default function AssistantScreen() {
+function AssistantScreenContent() {
   const { token } = useAuth();
   const { theme } = useTheme();
   const c = theme.colors;
@@ -433,3 +434,11 @@ const styles = StyleSheet.create({
   sheetClose: { alignItems: "center", paddingVertical: 6 },
   sheetCloseText: { fontSize: 14, fontWeight: "600" },
 });
+
+export default function AssistantScreen() {
+  return (
+    <FeatureGateNative feature="ai_assistant" title="The AI Assistant" whenHidden="notice">
+      <AssistantScreenContent />
+    </FeatureGateNative>
+  );
+}

@@ -5,8 +5,8 @@
 import { act, render, screen, waitFor } from "@testing-library/react-native";
 import { AppState, Text } from "react-native";
 
-import { FeatureFlagsProvider, useFeature } from "../feature-flags-context";
-import { FEATURE_FLAG_POLL_MS } from "../feature-flags";
+import { FeatureFlagsProvider, useFeature, useFeatureAccess } from "../feature-flags-context";
+import { FEATURE_FLAG_POLL_MS, FEATURE_KEYS } from "../feature-flags";
 import * as api from "../api";
 
 let mockToken: string | null = "test-token";
@@ -179,5 +179,44 @@ describe("useFeature without a provider", () => {
   it("resolves against the registry defaults", () => {
     render(<Probe />);
     expect(screen.getByTestId("probe")).toHaveTextContent("available:FREE");
+  });
+});
+
+describe("useFeatureAccess (mobile)", () => {
+  function AccessProbe() {
+    const access = useFeatureAccess();
+    return <Text testID="map">{JSON.stringify(access)}</Text>;
+  }
+  const mapOf = () => JSON.parse(String(screen.getByTestId("map").props.children)) as Record<string, string>;
+
+  it("covers every registered flag (defaults without a provider)", () => {
+    render(<AccessProbe />);
+    expect(Object.keys(mapOf()).sort()).toEqual([...FEATURE_KEYS].sort());
+    expect(Object.values(mapOf()).every((access) => access === "available")).toBe(true);
+  });
+
+  it("resolves each flag independently", async () => {
+    getFeatureFlags.mockResolvedValue({
+      flags: { ai_assistant: "HIDDEN", three_d_chart: "DISABLED", dream_oracle: "PREMIUM" },
+    });
+    getSubscription.mockResolvedValue({ tier: "FREE" });
+    render(
+      <FeatureFlagsProvider>
+        <AccessProbe />
+      </FeatureFlagsProvider>,
+    );
+    await waitFor(() => expect(mapOf().ai_assistant).toBe("hidden"));
+    await waitFor(() => expect(mapOf().dream_oracle).toBe("locked"));
+    expect(mapOf()).toMatchObject({ three_d_chart: "disabled", navatara_report: "available", daily_brew: "available" });
+  });
+
+  it("is all pending until flags load", () => {
+    getFeatureFlags.mockReturnValue(new Promise(() => {}));
+    render(
+      <FeatureFlagsProvider>
+        <AccessProbe />
+      </FeatureFlagsProvider>,
+    );
+    expect(Object.values(mapOf()).every((access) => access === "pending")).toBe(true);
   });
 });

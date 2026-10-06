@@ -102,15 +102,19 @@ jest.mock("@/components/chart/ThreeDChartViewer", () => ({
   ThreeDChartViewer: () => <div data-testid="mock-three-d-viewer">3D Celestial Viewer</div>,
 }));
 
-// TASK-039: the Navatara tab is governed by a runtime feature flag.
-let mockNavataraAccess = "available";
+// TASK-039: chart views are governed by runtime feature flags. Default: every
+// flag available; tests override per key via `mockAccess`.
+let mockAccess: Record<string, string> = {};
+const accessOf = (key: string) => mockAccess[key] ?? "available";
 jest.mock("@/components/feature-flags/FeatureFlagsProvider", () => ({
-  useFeature: () => ({ access: mockNavataraAccess, mode: null }),
+  useFeature: (key: string) => ({ access: accessOf(key), mode: null }),
+  useFeatureAccess: () =>
+    new Proxy({}, { get: (_target, key: string) => accessOf(key) }),
 }));
 
 describe("ChartTabs", () => {
   beforeEach(() => {
-    mockNavataraAccess = "available";
+    mockAccess = {};
   });
 
   it("renders all chart tabs including 3D Celestial (TASK-016)", () => {
@@ -221,7 +225,7 @@ describe("ChartTabs", () => {
     expect(screen.getAllByTestId("south-lagna-marker")).toHaveLength(1);
   });
 
-  describe("Navatara feature flag (TASK-039)", () => {
+  describe("feature flags (TASK-039)", () => {
     it("shows the Navatara tab and its report when available", () => {
       render(<ChartTabs kundliId="k-1" />);
       expect(screen.getByTestId("chart-tab-navatara")).toHaveTextContent("Navatara");
@@ -230,30 +234,74 @@ describe("ChartTabs", () => {
       fireEvent.click(screen.getByTestId("chart-tab-navatara"));
       expect(screen.queryByTestId("feature-locked-navatara_report")).not.toBeInTheDocument();
       expect(screen.queryByTestId("feature-disabled-navatara_report")).not.toBeInTheDocument();
+      expect(screen.getByTestId("navatara-unavailable")).toBeInTheDocument(); // the report itself rendered
     });
 
-    it.each(["hidden", "pending"])("drops the Navatara tab when access is %s", (access) => {
-      mockNavataraAccess = access;
+    // every flag-governed tab, by view id -> flag key
+    const FLAGGED_TABS: [string, string][] = [
+      ["divisional", "divisional_charts"],
+      ["transit", "transit_chart"],
+      ["moonTransit", "moon_transit"],
+      ["timeline", "transit_timeline"],
+      ["navatara", "navatara_report"],
+      ["kp", "kp_table"],
+      ["threeD", "three_d_chart"],
+    ];
+
+    it.each(FLAGGED_TABS)("drops the %s tab when %s is hidden or pending", (view, key) => {
+      for (const access of ["hidden", "pending"]) {
+        mockAccess = { [key]: access };
+        const { unmount } = render(<ChartTabs kundliId="k-1" />);
+        expect(screen.queryByTestId(`chart-tab-${view}`)).not.toBeInTheDocument();
+        expect(screen.getByTestId("chart-tab-north")).toBeInTheDocument();
+        unmount();
+      }
+    });
+
+    it("leaves the core views (North, South, Dasha) ungoverned", () => {
+      mockAccess = Object.fromEntries(FLAGGED_TABS.map(([, key]) => [key, "hidden"]));
       render(<ChartTabs kundliId="k-1" />);
-      expect(screen.queryByTestId("chart-tab-navatara")).not.toBeInTheDocument();
+      expect(screen.getByTestId("chart-tab-north")).toBeInTheDocument();
+      expect(screen.getByTestId("chart-tab-south")).toBeInTheDocument();
       expect(screen.getByTestId("chart-tab-dasha")).toBeInTheDocument();
+      for (const [view] of FLAGGED_TABS) expect(screen.queryByTestId(`chart-tab-${view}`)).not.toBeInTheDocument();
     });
 
-    it("marks the tab locked and shows an upgrade prompt for non-premium users", () => {
-      mockNavataraAccess = "locked";
+    it("marks a locked tab and shows an upgrade prompt instead of its content", () => {
+      mockAccess = { kp_table: "locked" };
       render(<ChartTabs kundliId="k-1" />);
-      expect(screen.getByTestId("chart-tab-navatara")).toHaveTextContent("Navatara 🔒");
+      expect(screen.getByTestId("chart-tab-kp")).toHaveTextContent("KP 🔒");
 
-      fireEvent.click(screen.getByTestId("chart-tab-navatara"));
-      expect(screen.getByTestId("feature-locked-navatara_report")).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId("chart-tab-kp"));
+      expect(screen.getByTestId("feature-locked-kp_table")).toHaveTextContent("The KP table is a Premium feature");
       expect(screen.getByRole("link", { name: "See Premium plans" })).toHaveAttribute("href", "/dashboard/upgrade");
     });
 
-    it("keeps the tab but shows an unavailable notice when disabled", () => {
-      mockNavataraAccess = "disabled";
+    it("keeps a disabled tab but swaps its content for an unavailable notice", () => {
+      mockAccess = { three_d_chart: "disabled" };
       render(<ChartTabs kundliId="k-1" />);
-      fireEvent.click(screen.getByTestId("chart-tab-navatara"));
-      expect(screen.getByTestId("feature-disabled-navatara_report")).toHaveTextContent("temporarily unavailable");
+      fireEvent.click(screen.getByTestId("chart-tab-threeD"));
+
+      expect(screen.getByTestId("feature-disabled-three_d_chart")).toHaveTextContent("temporarily unavailable");
+      expect(screen.queryByTestId("mock-three-d-viewer")).not.toBeInTheDocument();
+    });
+
+    it("does not render a blocked view's content (transit)", () => {
+      mockAccess = { transit_chart: "disabled" };
+      render(<ChartTabs kundliId="k-1" />);
+      fireEvent.click(screen.getByTestId("chart-tab-transit"));
+
+      expect(screen.getByTestId("feature-disabled-transit_chart")).toBeInTheDocument();
+      expect(screen.queryByTestId("transit-planet-Saturn")).not.toBeInTheDocument();
+    });
+
+    it("only blocks the governed view, not the others", () => {
+      mockAccess = { three_d_chart: "disabled" };
+      render(<ChartTabs kundliId="k-1" />);
+      fireEvent.click(screen.getByTestId("chart-tab-threeD"));
+      fireEvent.click(screen.getByTestId("chart-tab-dasha"));
+
+      expect(screen.queryByTestId("feature-disabled-three_d_chart")).not.toBeInTheDocument();
     });
 
     it("falls back to the North chart if the open tab gets hidden", () => {
@@ -261,7 +309,7 @@ describe("ChartTabs", () => {
       fireEvent.click(screen.getByTestId("chart-tab-navatara"));
       expect(screen.queryByTestId("north-house-1")).not.toBeInTheDocument();
 
-      mockNavataraAccess = "hidden";
+      mockAccess = { navatara_report: "hidden" };
       rerender(<ChartTabs kundliId="k-1" />);
       expect(screen.queryByTestId("chart-tab-navatara")).not.toBeInTheDocument();
       expect(screen.getByTestId("north-house-1")).toBeInTheDocument();

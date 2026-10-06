@@ -1,13 +1,17 @@
 import {
   FEATURE_FLAGS,
+  FEATURE_GROUPS,
   FEATURE_KEYS,
   FEATURE_MODES,
+  allowedModes,
   anyPremiumFeature,
   defaultFeatureModes,
   featureAccess,
   isFeatureKey,
   isFeatureMode,
+  isModeAllowed,
   resolveFeatureModes,
+  type FeatureFlagDefinition,
   type FeatureModes,
 } from "../feature-flags";
 
@@ -17,18 +21,70 @@ const withNavatara = (mode: FeatureModes["navatara_report"]): FeatureModes => ({
 });
 
 describe("registry", () => {
-  it("defaults Navatara to FREE and exposes all keys", () => {
-    expect(FEATURE_FLAGS.navatara_report.defaultMode).toBe("FREE");
-    expect(FEATURE_KEYS).toContain("navatara_report");
-    expect(defaultFeatureModes()).toEqual({ navatara_report: "FREE" });
+  it("registers the major features and chart views", () => {
+    expect([...FEATURE_KEYS].sort()).toEqual(
+      [
+        "ai_assistant",
+        "coffee_reader",
+        "daily_brew",
+        "divisional_charts",
+        "dream_oracle",
+        "kp_table",
+        "moon_transit",
+        "navatara_report",
+        "predictions",
+        "rule_engine",
+        "synastry",
+        "three_d_chart",
+        "transit_chart",
+        "transit_timeline",
+      ].sort(),
+    );
   });
 
-  it("gives every flag a label, description and valid default", () => {
+  it("defaults every flag to FREE, so nothing changes until an admin acts", () => {
+    for (const key of FEATURE_KEYS) expect(FEATURE_FLAGS[key].defaultMode).toBe("FREE");
+    expect(Object.values(defaultFeatureModes()).every((mode) => mode === "FREE")).toBe(true);
+  });
+
+  it("gives every flag a label, description, known group and an allowed default", () => {
     for (const key of FEATURE_KEYS) {
-      expect(FEATURE_FLAGS[key].label).not.toBe("");
-      expect(FEATURE_FLAGS[key].description).not.toBe("");
-      expect(FEATURE_MODES).toContain(FEATURE_FLAGS[key].defaultMode);
+      const definition: FeatureFlagDefinition = FEATURE_FLAGS[key];
+      expect(definition.label).not.toBe("");
+      expect(definition.description).not.toBe("");
+      expect(FEATURE_GROUPS).toContain(definition.group);
+      expect(FEATURE_MODES).toContain(definition.defaultMode);
+      expect(isModeAllowed(key, definition.defaultMode)).toBe(true);
     }
+  });
+
+  it("marks single-platform features", () => {
+    const platforms = (key: keyof typeof FEATURE_FLAGS): readonly string[] | undefined =>
+      (FEATURE_FLAGS[key] as FeatureFlagDefinition).platforms;
+    expect(platforms("moon_transit")).toEqual(["web"]);
+    expect(platforms("ai_assistant")).toEqual(["mobile"]);
+    expect(platforms("navatara_report")).toBeUndefined();
+  });
+});
+
+describe("allowed modes", () => {
+  it("allows every mode by default", () => {
+    expect(allowedModes("navatara_report")).toEqual(FEATURE_MODES);
+    expect(isModeAllowed("navatara_report", "PREMIUM")).toBe(true);
+  });
+
+  it.each(["three_d_chart", "transit_timeline"] as const)(
+    "does not offer Premium-only for %s (it sells its own access)",
+    (key) => {
+      expect(allowedModes(key)).toEqual(["FREE", "DISABLED", "HIDDEN"]);
+      expect(isModeAllowed(key, "PREMIUM")).toBe(false);
+      expect(isModeAllowed(key, "HIDDEN")).toBe(true);
+    },
+  );
+
+  it("ignores a stored mode the flag does not allow", () => {
+    expect(resolveFeatureModes({ three_d_chart: "PREMIUM" }).three_d_chart).toBe("FREE");
+    expect(resolveFeatureModes({ three_d_chart: "HIDDEN" }).three_d_chart).toBe("HIDDEN");
   });
 });
 
@@ -51,13 +107,16 @@ describe("guards", () => {
 
 describe("resolveFeatureModes", () => {
   it("applies valid overrides", () => {
-    expect(resolveFeatureModes({ navatara_report: "PREMIUM" })).toEqual({ navatara_report: "PREMIUM" });
-    expect(resolveFeatureModes({ navatara_report: "HIDDEN" })).toEqual({ navatara_report: "HIDDEN" });
+    expect(resolveFeatureModes({ navatara_report: "PREMIUM" })).toEqual(withNavatara("PREMIUM"));
+    expect(resolveFeatureModes({ navatara_report: "HIDDEN", kp_table: "DISABLED" })).toEqual({
+      ...withNavatara("HIDDEN"),
+      kp_table: "DISABLED",
+    });
   });
 
   it("ignores unknown keys and invalid modes", () => {
-    expect(resolveFeatureModes({ navatara_report: "BANANA", other: "HIDDEN" })).toEqual({ navatara_report: "FREE" });
-    expect(resolveFeatureModes({ navatara_report: null })).toEqual({ navatara_report: "FREE" });
+    expect(resolveFeatureModes({ navatara_report: "BANANA", other: "HIDDEN" })).toEqual(defaultFeatureModes());
+    expect(resolveFeatureModes({ navatara_report: null })).toEqual(defaultFeatureModes());
   });
 
   it.each([null, undefined, "x", 5, true])("falls back to defaults for non-object input %p", (input) => {
