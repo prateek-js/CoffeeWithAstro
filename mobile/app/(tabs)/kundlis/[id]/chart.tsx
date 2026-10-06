@@ -13,6 +13,7 @@ import {
   ApiError,
   fetchChart,
   fetchTransitChart,
+  getKundli,
   getPaymentStatus,
   getThreeDChartAccess,
   getTransitTimelineAccess,
@@ -33,6 +34,7 @@ import { useTheme } from "@/lib/theme";
 import { DashaListNative } from "@/components/chart/DashaListNative";
 import { GrahaInspectorSheetNative } from "@/components/chart/GrahaInspectorSheetNative";
 import { LagnaHouseSelectorNative } from "@/components/chart/LagnaHouseSelectorNative";
+import { NavataraReportNative } from "@/components/chart/NavataraReportNative";
 import { KPTableNative } from "@/components/chart/KPTableNative";
 import { NorthIndianChartNative } from "@/components/chart/NorthIndianChartNative";
 import { SouthIndianChartNative } from "@/components/chart/SouthIndianChartNative";
@@ -50,7 +52,16 @@ import {
   transitChartPlanets,
 } from "@/types/chart";
 
-type ChartView = "north" | "south" | "divisional" | "transit" | "timeline" | "dasha" | "kp" | "3d";
+type ChartView =
+  | "north"
+  | "south"
+  | "divisional"
+  | "transit"
+  | "timeline"
+  | "dasha"
+  | "navatara"
+  | "kp"
+  | "3d";
 
 const CHART_VIEWS: { id: ChartView; label: string }[] = [
   { id: "north", label: "North" },
@@ -59,6 +70,7 @@ const CHART_VIEWS: { id: ChartView; label: string }[] = [
   { id: "transit", label: "Transit" },
   { id: "timeline", label: "Timeline" },
   { id: "dasha", label: "Dasha" },
+  { id: "navatara", label: "Navatara" },
   { id: "kp", label: "KP" },
   { id: "3d", label: "3D" },
 ];
@@ -225,6 +237,24 @@ export default function ChartScreen() {
       await loadTransit();
     })();
   }, [loadTransit]);
+
+  // Optional label for the Navatara PDF header; a failed fetch just omits it.
+  const [kundliName, setKundliName] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    if (!token || !id) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const kundli = await getKundli(token, id);
+        if (!cancelled) setKundliName(kundli.name);
+      } catch {
+        // name is cosmetic
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [token, id]);
 
   useEffect(() => {
     // Wrapped in an inner async IIFE (rather than calling `load()` directly)
@@ -883,6 +913,15 @@ export default function ChartScreen() {
             </View>
           )}
           {activeView === "dasha" && <DashaListNative dashas={chart.dashas} />}
+          {activeView === "navatara" && (
+            <NavataraReportNative
+              chart={chart}
+              transitChart={transitChart}
+              transitLoading={transitLoading}
+              transitError={transitError}
+              kundliName={kundliName}
+            />
+          )}
           {activeView === "kp" && <KPTableNative cusps={chart.kp_cusps} />}
 
           {activeView === "3d" && (
@@ -996,7 +1035,7 @@ export default function ChartScreen() {
 const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
   StyleSheet.create({
     container: { padding: 16, gap: 16 },
-    tabRow: { flexDirection: "row", gap: 8 },
+    tabRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
     tab: {
       paddingVertical: 8,
       paddingHorizontal: 12,
