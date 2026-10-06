@@ -90,6 +90,54 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 ---
 
+### TASK-040 — Feature flags: keep last-known-good values on DB failure, and replace polling with pub-sub
+
+**Added:** 2026-10-06 · **Priority:** medium · **Scope:** frontend (`frontend/lib/feature-flags-server.ts`, `frontend/app/api/feature-flags/`, `frontend/app/api/admin/feature-flags/`, `frontend/components/feature-flags/`) + mobile (`mobile/lib/feature-flags-context.tsx`) · **Depends on:** TASK-039 (runtime feature flags) · **Status:** NOT STARTED - task only, by request; no implementation yet.
+
+**Why:** two gaps in TASK-039's current behavior.
+1. **A database outage silently un-hides features.** `loadFeatureModes()` catches a DB error and returns the registry *defaults*, and the public `GET /api/feature-flags` returns that as a normal `200`. Clients can't tell "no overrides" from "DB is down", so they apply the defaults as if authoritative: a feature an admin had Hidden/Disabled reappears for everyone until the DB recovers. (Clients already keep their previous values when the request itself *fails*; the problem is the `200`-with-defaults.)
+2. **Every open app polls.** Each web tab and mobile app re-fetches every 60s plus on focus/foreground - constant load for a value that changes rarely, and up to a minute of lag on a kill switch.
+
+**Part A - last-known-good fallback (independent of Part B; can ship first):**
+- The server must distinguish "DB unreachable" from "no overrides". On a failed read the public route should signal it (e.g. `503`, or a `degraded` marker) instead of returning defaults as truth.
+- Clients keep the last values they successfully received and never overwrite them with a degraded/failed response. The snapshot is taken from the **first successful fetch after login**, so it is the per-session fallback.
+- If there is no snapshot (the very first fetch fails) the behavior is unchanged: registry defaults.
+- Consider also keeping a server-side last-known-good so a brand-new client during an outage gets real values, not defaults. Note Vercel instances are ephemeral, so an in-process variable isn't enough - it needs a shared store (e.g. the Vercel Runtime Cache) or it isn't worth doing.
+
+**Part B - pub-sub instead of polling:**
+- Flag changes are **pushed** to connected clients when an admin saves (`PATCH /api/admin/feature-flags`). Remove the 60s interval and the per-focus/foreground re-fetch.
+- Clients still need **one fetch** at login/app start, and a **resync fetch when the push channel (re)connects** (otherwise a client that missed a message during a dropped connection never learns of a kill switch). That is a call on connect, not periodic polling - this needs explicit sign-off (see decisions).
+- The initial values can reach the client without a separate call: on web, the dashboard layout is a server component and can load the flags and hand them to the provider as initial state; on mobile they could ride on the login / `mobile-refresh` response.
+
+**Transport options (pick one before building):**
+| Option | For | Against |
+|---|---|---|
+| Managed realtime service (Ably / Pusher / similar, via the Vercel Marketplace) | Least infra; works in React Native; handles fan-out, reconnect and auth tokens | New vendor, cost, extra secret; publish call added to the admin PATCH |
+| Hub in FastAPI on Railway (WebSocket/SSE; long-lived process) | No new vendor; a persistent server suits open connections better than serverless | Multi-instance needs Redis pub/sub or single instance; admin PATCH (Next.js) must notify FastAPI; new auth path |
+| SSE / WebSocket from Next.js on Vercel | No new service | A function instance held open per user (cost, 300s limit so constant reconnects), cross-instance fan-out still needs shared pub-sub (Postgres LISTEN/NOTIFY or Redis), React Native has no native `EventSource` |
+| Mobile push (Expo push data message) | Reaches backgrounded apps | Mobile only; the device token is fetched on-device but **not stored server-side** (same gap as TASK-032), delivery of silent pushes isn't guaranteed (iOS), and the web still needs its own channel |
+
+**Decisions needed:**
+1. Transport (table above). Likely a single channel for both platforms rather than push for mobile plus something else for web.
+2. **"First call" vs "last known good".** With pub-sub, newer pushed values exist after the first call; falling back to the *first* call's values would resurrect stale state. Proposed: fall back to the most recent values successfully received (which equals the first call's until an update arrives).
+3. Persist the snapshot across restarts (web `sessionStorage`; mobile secure/async storage) so an offline cold start isn't back on defaults? Trade-off: a persisted hidden-feature state is safer, but a stale persisted "available" could outlive a later kill switch.
+4. Is a resync fetch on reconnect / app resume acceptable given "no subsequent calls"? Without any fallback, a silently dropped connection means a kill switch isn't seen until the next launch.
+5. Target latency from admin save to client (suggest a few seconds) and behavior for backgrounded mobile apps.
+6. Should the flags endpoint become authenticated (it is public today) now that the first fetch is post-login?
+
+**Acceptance Criteria (provisional, finalize after the decisions):**
+- [ ] With the DB unreachable, a client that already has flags keeps them unchanged, including a Hidden/Disabled feature staying hidden/disabled; the public route does not report defaults as success.
+- [ ] A client with no prior snapshot during an outage gets registry defaults (documented), and recovers to real values once the DB is back without a reload.
+- [ ] After login, flags are obtained once; no periodic re-fetch happens in either app (verify no recurring requests over several minutes).
+- [ ] An admin change reaches all connected web and mobile clients within the agreed latency without any client request.
+- [ ] A client that reconnects after a dropped connection converges on the current values (resync), and backs off on repeated connect failures.
+- [ ] The push channel is authenticated / scoped so it can't be used to read anything but flag state, and a failure of the channel never breaks the app (features keep their last-known-good state).
+- [ ] Tests cover the degraded response handling in both providers, snapshot persistence (if chosen), publish-on-PATCH, and reconnect resync.
+
+**Done when:** Part A ships and is verified against a simulated DB outage; Part B ships on the chosen transport with the no-polling criterion verified in a browser network trace and on a device.
+
+---
+
 ## Completed
 
 ### TASK-039 — Runtime feature flags (admin-controlled, web + mobile)
