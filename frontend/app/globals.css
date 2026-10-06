@@ -390,6 +390,43 @@ body {
 }
 
 /*
+ * Navatara Chakra PDF export (NavataraReport.tsx).
+ *
+ * The printable copy is portaled to a direct child of <body> and also
+ * carries `.print-dossier` (so the visibility rules above reveal it).
+ * While the print dialog is open `body.printing-navatara` is set, which
+ * removes every other body child from layout entirely - unlike
+ * `visibility: hidden`, that avoids trailing blank pages from the hidden
+ * dashboard. The report is built from theme tokens, so inside the print
+ * root they are re-pointed at light, high-contrast values (the dark themes
+ * would otherwise print pale text on white).
+ */
+@media print {
+  body.printing-navatara > *:not(.navatara-print-root) {
+    display: none !important;
+  }
+
+  .navatara-print-root {
+    position: static;
+    inset: auto;
+    padding: 0;
+    --background: #fff;
+    --foreground: #111827;
+    --surface: #fff;
+    --surface-muted: #f3f4f6;
+    --border: #d1d5db;
+    --primary: #92400e;
+    --primary-foreground: #fff;
+    --accent: #b45309;
+    --success: #166534;
+    --warning: #b45309;
+    --danger: #b91c1c;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
+/*
  * Fidelity mode treatment (plan.md Task 37).
  *
  * `FidelityProvider` (lib/fidelity-provider.tsx) sets `data-fidelity` on

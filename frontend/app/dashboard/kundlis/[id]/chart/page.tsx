@@ -46,7 +46,7 @@ export default async function ChartPage({ params }: ChartPageProps) {
         }
       />
 
-      <ChartTabs kundliId={kundli.id} />
+      <ChartTabs kundliId={kundli.id} kundliName={kundli.name} />
     </div>
   );
 }

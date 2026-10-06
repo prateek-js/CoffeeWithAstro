@@ -10,6 +10,7 @@ import { SouthIndianChart } from "@/components/chart/SouthIndianChart";
 import { ThreeDChartViewer } from "@/components/chart/ThreeDChartViewer";
 import { TransitTimeline } from "@/components/chart/TransitTimeline";
 import { MoonTransitChart } from "@/components/chart/MoonTransitChart";
+import { NavataraReport } from "@/components/chart/NavataraReport";
 import { ChartExpandModal } from "@/components/chart/ChartExpandModal";
 import { CosmicBrewLoader } from "@/components/ui/CosmicBrewLoader";
 import { GlassCard } from "@/components/ui/GlassCard";
@@ -47,6 +48,7 @@ type ChartView =
   | "moonTransit"
   | "timeline"
   | "dasha"
+  | "navatara"
   | "kp"
   | "threeD";
 
@@ -58,6 +60,7 @@ const CHART_VIEWS: { id: ChartView; label: string }[] = [
   { id: "moonTransit", label: "🌙 Moon Transit" },
   { id: "timeline", label: "Timeline" },
   { id: "dasha", label: "Dasha" },
+  { id: "navatara", label: "Navatara" },
   { id: "kp", label: "KP" },
   { id: "threeD", label: "3D Celestial" },
 ];
@@ -79,9 +82,10 @@ const HOUSE_KARAKAS: Record<number, { title: string; karaka: string; significati
 
 export interface ChartTabsProps {
   kundliId: string;
+  kundliName?: string;
 }
 
-export function ChartTabs({ kundliId }: ChartTabsProps) {
+export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
   const { chart, loading, error, houseSystem, setHouseSystem } =
     useChart(kundliId);
   // TASK-034: fetched lazily-but-unconditionally (hooks can't be
@@ -637,6 +641,18 @@ export function ChartTabs({ kundliId }: ChartTabsProps) {
             </GlassCard>
           )}
           
+          {activeView === "navatara" && (
+            <GlassCard className="p-6">
+              <NavataraReport
+                chart={chart}
+                transitChart={transit.chart}
+                transitLoading={transit.loading}
+                transitError={transit.error}
+                kundliName={kundliName}
+              />
+            </GlassCard>
+          )}
+
           {activeView === "kp" && (
             <GlassCard className="p-6">
               <KPTable cusps={chart.kp_cusps} />

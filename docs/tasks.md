@@ -92,6 +92,38 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 ## Completed
 
+### TASK-038 — Navatara Chakra report & Dasha/transit risk engine (web + mobile)
+
+**Added:** 2026-10-06 · **Completed:** 2026-10-06 · **Priority:** medium · **Scope:** frontend (`frontend/lib/`, `frontend/components/chart/`) · **Mobile port:** done 2026-10-06 (see below) · **Source:** product spec "Personalized Navatara Chakra & Transit/Dasha Warning Engine" (Google Doc).
+
+**What was built:**
+1. `frontend/lib/navatara.ts` — standalone, import-free engine: 27-nakshatra table, `TARA_DEFINITIONS`, `computeTara` (distance / Tara / Paryaya), `taraOfLord`, `buildNavataraMatrix` (9x3 with Dasha/transit chips), `evaluateNavataraRisks(userChart, activeDasha?, currentTransits?)` → `AlertReport`, plus `describeEnergyRating` / `buildRecommendations`. Missing Dasha and/or transits degrade to an empty SAFE report.
+2. `frontend/lib/navatara-chart.ts` — adapter from `ChartData` (converts the backend's **0-based** `nakshatra_index` to the spec's 1-27, reuses `selectCurrentDasha`, keeps only the nine grahas from `transit_planets`).
+3. `frontend/components/chart/NavataraReport.tsx` + new **Navatara** tab in `ChartTabs` (reuses the existing `useTransitChart` snapshot; no new API or backend change — the `AlertReport` is computed client-side from data the chart page already has). Header card, severity-coded warning banners (Naidhana = danger, Vipat/Pratyak = warning token), favorable windows, 27-nakshatra matrix with planet/MD/AD chips, Go-ahead / Hold-off lists.
+4. **PDF export:** "Export PDF" uses the dependency-free `window.print()` approach (NFR #7), via a print-only copy portaled under `<body>` and `body.printing-navatara` + token overrides in `app/globals.css`.
+
+**Mobile port (2026-10-06):**
+- `mobile/lib/navatara.ts` + `navatara-chart.ts` are verbatim copies of the web libs (keep in sync); the same 68 engine tests run in `mobile/lib/__tests__/` at 100% coverage.
+- `mobile/components/chart/NavataraReportNative.tsx` + a **Navatara** tab in `app/(tabs)/kundlis/[id]/chart.tsx` (reuses the screen's existing today-transit fetch; fetches the kundli name via `getKundli` purely as a PDF header label). The 9x3 matrix is one card per Tara with a row per cycle (three nakshatra columns don't fit a phone). Shared labels/tones live in `lib/navatara-present.ts`.
+- **PDF export:** `lib/navatara-html.ts` builds an HTML document -> `expo-print` `printToFileAsync` -> `expo-sharing` share sheet. **New dependencies `expo-print` and `expo-sharing`** (the latter adds a config plugin to `app.json`) - a deliberate departure from the dossier export's no-PDF-library stance (NFR #7), since PDF was an explicit requirement. **Dev-client/EAS builds need a native rebuild** for `expo-sharing`'s plugin; Expo Go is unaffected.
+- The chart screen's tab row gained `flexWrap: "wrap"` so a 9th tab can't be clipped off-screen.
+- Verification: mobile jest 11 suites / 135 tests, `tsc` and eslint clean. The PDF HTML was rendered through the real builder and inspected in a browser. **Not run on a device or simulator**: on-screen layout, `expo-print`'s PDF output and the share sheet are untested.
+
+**Access:** free for now, deliberately ungated. The single seam to add a premium gate later is the `activeView === "navatara"` branch in `ChartTabs.tsx` (web) / `chart.tsx` (mobile) (mirror `TransitTimeline`'s dual-gate pattern, TASK-035).
+
+**Spec decisions / deviations (review these):**
+- "Dhanishtha" spelling (backend/app convention) instead of the spec's "Dhanishta".
+- Spec gap: transiting Moon alone in Tara 7 (no Dasha trigger) is treated as HIGH, consistent with Moon in Tara 3/5. Moon in Tara 7 while a Dasha lord is in Tara 3/5 is CRITICAL per spec.
+- `CAUTION` level + `cautions[]` added (not in the spec's schema) so Tara 1 (Janma, `MILD_CAUTION`) for a Dasha lord or the transiting Moon has somewhere to surface. `warnings[].source` / `.severity` and `favorableHighlights[].isPeak` are also additive.
+- A Dasha lord rules one star in every cycle, so `cycle` is not meaningful for DASHA warnings and is not displayed.
+- Spec "orange" maps to the theme's `warning` token (no hardcoded colors).
+
+**Verification:** `lib/navatara*.test.ts` (68 tests, 100% statement/branch/function/line coverage of both lib files; spec acceptance cases for a Pushya Moon and a Mars Dasha included) + `NavataraReport.test.tsx` (11). `tsc --noEmit` clean. Browser-verified via a temporary fixture page (screen layout and print-media layout, including that only the report remains in print layout); not verified end-to-end against a real signed-in kundli or an actual print dialog. Two pre-existing unrelated failures in `app/api/subscription/{plans,credit-packs}/route.test.ts` (route now falls back to defaults on upstream failure; tests expect a passthrough 503).
+
+**Open follow-ups:** premium gate (web + mobile); device verification of the mobile tab and PDF; optional Ketu/Rahu-specific guidance copy.
+
+---
+
 ### TASK-019 — Mobile 3D Celestial Astrolabe WebView Bridge
 
 **Added:** 2026-09-21 · **Completed:** 2026-10-01 · **Priority:** medium · **Scope:** mobile (`mobile/`) · **Source:** Consolidated from `docs/3D_CHART_PLAN.md` (Tasks 2.2, 3.2, 5.2). **Commits:** `5186230` (031a), `fd48023` (031b), `c1ce284` (031c), `8442cd2` (031d), 2026-10-01 browser re-verification below.
