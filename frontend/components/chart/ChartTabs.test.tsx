@@ -102,7 +102,17 @@ jest.mock("@/components/chart/ThreeDChartViewer", () => ({
   ThreeDChartViewer: () => <div data-testid="mock-three-d-viewer">3D Celestial Viewer</div>,
 }));
 
+// TASK-039: the Navatara tab is governed by a runtime feature flag.
+let mockNavataraAccess = "available";
+jest.mock("@/components/feature-flags/FeatureFlagsProvider", () => ({
+  useFeature: () => ({ access: mockNavataraAccess, mode: null }),
+}));
+
 describe("ChartTabs", () => {
+  beforeEach(() => {
+    mockNavataraAccess = "available";
+  });
+
   it("renders all chart tabs including 3D Celestial (TASK-016)", () => {
     render(<ChartTabs kundliId="k-1" />);
 
@@ -209,5 +219,52 @@ describe("ChartTabs", () => {
     // Scorpio (sign 7) is now house 1 and carries the lagna marker.
     expect(screen.getByTestId("south-house-label-7")).toHaveTextContent("1");
     expect(screen.getAllByTestId("south-lagna-marker")).toHaveLength(1);
+  });
+
+  describe("Navatara feature flag (TASK-039)", () => {
+    it("shows the Navatara tab and its report when available", () => {
+      render(<ChartTabs kundliId="k-1" />);
+      expect(screen.getByTestId("chart-tab-navatara")).toHaveTextContent("Navatara");
+      expect(screen.getByTestId("chart-tab-navatara")).not.toHaveTextContent("🔒");
+
+      fireEvent.click(screen.getByTestId("chart-tab-navatara"));
+      expect(screen.queryByTestId("feature-locked-navatara_report")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("feature-disabled-navatara_report")).not.toBeInTheDocument();
+    });
+
+    it.each(["hidden", "pending"])("drops the Navatara tab when access is %s", (access) => {
+      mockNavataraAccess = access;
+      render(<ChartTabs kundliId="k-1" />);
+      expect(screen.queryByTestId("chart-tab-navatara")).not.toBeInTheDocument();
+      expect(screen.getByTestId("chart-tab-dasha")).toBeInTheDocument();
+    });
+
+    it("marks the tab locked and shows an upgrade prompt for non-premium users", () => {
+      mockNavataraAccess = "locked";
+      render(<ChartTabs kundliId="k-1" />);
+      expect(screen.getByTestId("chart-tab-navatara")).toHaveTextContent("Navatara 🔒");
+
+      fireEvent.click(screen.getByTestId("chart-tab-navatara"));
+      expect(screen.getByTestId("feature-locked-navatara_report")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "See Premium plans" })).toHaveAttribute("href", "/dashboard/upgrade");
+    });
+
+    it("keeps the tab but shows an unavailable notice when disabled", () => {
+      mockNavataraAccess = "disabled";
+      render(<ChartTabs kundliId="k-1" />);
+      fireEvent.click(screen.getByTestId("chart-tab-navatara"));
+      expect(screen.getByTestId("feature-disabled-navatara_report")).toHaveTextContent("temporarily unavailable");
+    });
+
+    it("falls back to the North chart if the open tab gets hidden", () => {
+      const { rerender } = render(<ChartTabs kundliId="k-1" />);
+      fireEvent.click(screen.getByTestId("chart-tab-navatara"));
+      expect(screen.queryByTestId("north-house-1")).not.toBeInTheDocument();
+
+      mockNavataraAccess = "hidden";
+      rerender(<ChartTabs kundliId="k-1" />);
+      expect(screen.queryByTestId("chart-tab-navatara")).not.toBeInTheDocument();
+      expect(screen.getByTestId("north-house-1")).toBeInTheDocument();
+    });
   });
 });

@@ -24,6 +24,8 @@ import {
   type TransitTimelineAccessData,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import type { FeatureKey } from "@/lib/feature-flags";
+import { useFeature } from "@/lib/feature-flags-context";
 import {
   DEFAULT_LAGNA_HOUSE,
   natalAscSignIndex,
@@ -35,6 +37,7 @@ import { DashaListNative } from "@/components/chart/DashaListNative";
 import { GrahaInspectorSheetNative } from "@/components/chart/GrahaInspectorSheetNative";
 import { LagnaHouseSelectorNative } from "@/components/chart/LagnaHouseSelectorNative";
 import { NavataraReportNative } from "@/components/chart/NavataraReportNative";
+import { FeatureGateNative } from "@/components/feature-flags/FeatureGateNative";
 import { KPTableNative } from "@/components/chart/KPTableNative";
 import { NorthIndianChartNative } from "@/components/chart/NorthIndianChartNative";
 import { SouthIndianChartNative } from "@/components/chart/SouthIndianChartNative";
@@ -63,14 +66,15 @@ type ChartView =
   | "kp"
   | "3d";
 
-const CHART_VIEWS: { id: ChartView; label: string }[] = [
+/** A view with `feature` set is governed by that runtime flag (TASK-039). */
+const CHART_VIEWS: { id: ChartView; label: string; feature?: FeatureKey }[] = [
   { id: "north", label: "North" },
   { id: "south", label: "South" },
   { id: "divisional", label: "Var" },
   { id: "transit", label: "Transit" },
   { id: "timeline", label: "Timeline" },
   { id: "dasha", label: "Dasha" },
-  { id: "navatara", label: "Navatara" },
+  { id: "navatara", label: "Navatara", feature: "navatara_report" },
   { id: "kp", label: "KP" },
   { id: "3d", label: "3D" },
 ];
@@ -153,7 +157,20 @@ export default function ChartScreen() {
   const [chart, setChart] = useState<ChartData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeView, setActiveView] = useState<ChartView>("north");
+  const navataraAccess = useFeature("navatara_report").access;
+  const featureAccessByKey: Record<FeatureKey, string> = { navatara_report: navataraAccess };
+  const visibleViews = CHART_VIEWS.filter(
+    (view) =>
+      !view.feature ||
+      (featureAccessByKey[view.feature] !== "hidden" &&
+        featureAccessByKey[view.feature] !== "pending"),
+  );
+  const [selectedView, setActiveView] = useState<ChartView>("north");
+  // If the selected view's flag flips to hidden while it is open, fall back
+  // to the default view rather than rendering a tab that no longer exists.
+  const activeView: ChartView = visibleViews.some((view) => view.id === selectedView)
+    ? selectedView
+    : "north";
   const [divisionalChart, setDivisionalChart] = useState("D9");
   const [selectedHouse, setSelectedHouse] = useState<number | null>(null);
   const [inspectedPlanet, setInspectedPlanet] = useState<ChartPlanet | null>(null);
@@ -457,7 +474,7 @@ export default function ChartScreen() {
       style={{ backgroundColor: c.background }}
     >
       <View style={styles.tabRow}>
-        {CHART_VIEWS.map((view) => (
+        {visibleViews.map((view) => (
           <TouchableOpacity
             key={view.id}
             onPress={() => setActiveView(view.id)}
@@ -465,7 +482,9 @@ export default function ChartScreen() {
             testID={`chart-tab-${view.id}`}
           >
             <Text style={[styles.tabText, activeView === view.id && styles.tabTextActive]}>
-              {view.label}
+              {view.feature && featureAccessByKey[view.feature] === "locked"
+                ? `${view.label} 🔒`
+                : view.label}
             </Text>
           </TouchableOpacity>
         ))}
@@ -914,13 +933,15 @@ export default function ChartScreen() {
           )}
           {activeView === "dasha" && <DashaListNative dashas={chart.dashas} />}
           {activeView === "navatara" && (
-            <NavataraReportNative
-              chart={chart}
-              transitChart={transitChart}
-              transitLoading={transitLoading}
-              transitError={transitError}
-              kundliName={kundliName}
-            />
+            <FeatureGateNative feature="navatara_report" title="Navatara Chakra">
+              <NavataraReportNative
+                chart={chart}
+                transitChart={transitChart}
+                transitLoading={transitLoading}
+                transitError={transitError}
+                kundliName={kundliName}
+              />
+            </FeatureGateNative>
           )}
           {activeView === "kp" && <KPTableNative cusps={chart.kp_cusps} />}
 

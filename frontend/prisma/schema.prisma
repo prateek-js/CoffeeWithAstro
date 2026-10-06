@@ -392,6 +392,21 @@ model AppSettings {
 }
 
 // ---------------------------------------------------------------------------
+// Feature flags (TASK-039)
+// Admin OVERRIDES only. The flag registry (lib/feature-flags.ts) owns which
+// flags exist and their defaults; a flag with no row uses its default. `mode`
+// is plain TEXT validated app-side (FREE | PREMIUM | DISABLED | HIDDEN), like
+// themePreference, so the mode set can change without a migration.
+// ---------------------------------------------------------------------------
+model FeatureFlag {
+  key       String   @id
+  mode      String
+  updatedAt DateTime @updatedAt
+
+  @@map("feature_flags")
+}
+
+// ---------------------------------------------------------------------------
 // Credit Packs (Task G)
 // Admin-configurable catalog of purchasable token packs. The `id` doubles
 // as the payment `reference_id`, so the 3 seeded rows keep their legacy

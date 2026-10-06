@@ -11,12 +11,15 @@ import { ThreeDChartViewer } from "@/components/chart/ThreeDChartViewer";
 import { TransitTimeline } from "@/components/chart/TransitTimeline";
 import { MoonTransitChart } from "@/components/chart/MoonTransitChart";
 import { NavataraReport } from "@/components/chart/NavataraReport";
+import { FeatureGate } from "@/components/feature-flags/FeatureGate";
+import { useFeature } from "@/components/feature-flags/FeatureFlagsProvider";
 import { ChartExpandModal } from "@/components/chart/ChartExpandModal";
 import { CosmicBrewLoader } from "@/components/ui/CosmicBrewLoader";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Tabs } from "@/components/ui/Tabs";
 import { useChart } from "@/hooks/useChart";
 import { useTransitChart } from "@/hooks/useTransitChart";
+import type { FeatureKey } from "@/lib/feature-flags";
 import {
   aspectSourceHouseCounts,
   aspectSourceHouseNatures,
@@ -52,7 +55,8 @@ type ChartView =
   | "kp"
   | "threeD";
 
-const CHART_VIEWS: { id: ChartView; label: string }[] = [
+/** A view with `feature` set is governed by that runtime flag (TASK-039). */
+const CHART_VIEWS: { id: ChartView; label: string; feature?: FeatureKey }[] = [
   { id: "north", label: "North Indian" },
   { id: "south", label: "South Indian" },
   { id: "divisional", label: "Divisional" },
@@ -60,7 +64,7 @@ const CHART_VIEWS: { id: ChartView; label: string }[] = [
   { id: "moonTransit", label: "🌙 Moon Transit" },
   { id: "timeline", label: "Timeline" },
   { id: "dasha", label: "Dasha" },
-  { id: "navatara", label: "Navatara" },
+  { id: "navatara", label: "Navatara", feature: "navatara_report" },
   { id: "kp", label: "KP" },
   { id: "threeD", label: "3D Celestial" },
 ];
@@ -97,7 +101,20 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
   const transitOverlayPlanets = chart && transit.chart
     ? transitChartPlanets(transit.chart)
     : null;
-  const [activeView, setActiveView] = useState<ChartView>("north");
+  const navataraAccess = useFeature("navatara_report").access;
+  const featureAccessByKey: Record<FeatureKey, string> = { navatara_report: navataraAccess };
+  const visibleViews = CHART_VIEWS.filter(
+    (view) =>
+      !view.feature ||
+      (featureAccessByKey[view.feature] !== "hidden" &&
+        featureAccessByKey[view.feature] !== "pending"),
+  );
+  const [selectedView, setActiveView] = useState<ChartView>("north");
+  // If the selected view's flag flips to hidden while it is open, fall back
+  // to the default view rather than rendering a tab that no longer exists.
+  const activeView: ChartView = visibleViews.some((view) => view.id === selectedView)
+    ? selectedView
+    : "north";
   const [selectedHouse, setSelectedHouse] = useState<number | null>(null);
   const [divisionalChart, setDivisionalChart] = useState("D9");
   const [isExpanded, setIsExpanded] = useState(false);
@@ -425,9 +442,12 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between gap-4 border-b border-border pb-4">
         <Tabs
-          items={CHART_VIEWS.map((view) => ({
+          items={visibleViews.map((view) => ({
             id: view.id,
-            label: view.label,
+            label:
+              view.feature && featureAccessByKey[view.feature] === "locked"
+                ? `${view.label} 🔒`
+                : view.label,
             testId: `chart-tab-${view.id}`,
           }))}
           active={activeView}
@@ -643,13 +663,15 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
           
           {activeView === "navatara" && (
             <GlassCard className="p-6">
-              <NavataraReport
-                chart={chart}
-                transitChart={transit.chart}
-                transitLoading={transit.loading}
-                transitError={transit.error}
-                kundliName={kundliName}
-              />
+              <FeatureGate feature="navatara_report" title="Navatara Chakra">
+                <NavataraReport
+                  chart={chart}
+                  transitChart={transit.chart}
+                  transitLoading={transit.loading}
+                  transitError={transit.error}
+                  kundliName={kundliName}
+                />
+              </FeatureGate>
             </GlassCard>
           )}
 

@@ -5,6 +5,7 @@ import { View } from "react-native";
 import { BiometricUnlockGate } from "@/components/auth/BiometricUnlockGate";
 import { AnimatedSolarSystemSplash } from "@/components/chrome/AnimatedSolarSystemSplash";
 import { AuthProvider, useAuth } from "@/lib/auth";
+import { FeatureFlagsProvider } from "@/lib/feature-flags-context";
 import { useNotifications } from "@/lib/notifications";
 import { ThemeProvider, useTheme } from "@/lib/theme";
 
@@ -86,9 +87,11 @@ export default function RootLayout() {
   return (
     <ThemeProvider>
       <AuthProvider>
-        <NotificationBootstrap />
-        <ThemedStatusBar />
-        <RootNavigator />
+        <FeatureFlagsProvider>
+          <NotificationBootstrap />
+          <ThemedStatusBar />
+          <RootNavigator />
+        </FeatureFlagsProvider>
       </AuthProvider>
     </ThemeProvider>
   );

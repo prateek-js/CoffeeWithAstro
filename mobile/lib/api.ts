@@ -717,6 +717,24 @@ export function getAppSettings(): Promise<AppSettingsData> {
   });
 }
 
+/**
+ * GET /api/feature-flags — TASK-039: the resolved mode of every runtime
+ * feature flag, from the web app's unauthenticated route
+ * (`frontend/app/api/feature-flags/route.ts`). `flags` is validated against
+ * the local registry by `resolveFeatureModes` before use, so it is typed
+ * `unknown` here.
+ */
+export function getFeatureFlags(): Promise<{ flags: unknown }> {
+  return fetch(`${WEB_API_URL}/api/feature-flags`, {
+    headers: { "Cache-Control": "no-cache" },
+  }).then((response) => {
+    if (!response.ok) {
+      throw new ApiError(response.status, null);
+    }
+    return response.json() as Promise<{ flags: unknown }>;
+  });
+}
+
 // ---------------------------------------------------------------------------
 // 3D Celestial Chart Viewer access + purchase (TASK-031c)
 // ---------------------------------------------------------------------------

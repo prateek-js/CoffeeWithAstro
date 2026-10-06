@@ -1,0 +1,166 @@
+/**
+ * Unit tests for the admin feature-flags route (TASK-039). Same guard mocking
+ * conventions as `app/api/admin/settings/route.test.ts`.
+ */
+jest.mock("@/auth", () => ({ auth: jest.fn() }));
+jest.mock("@/lib/admin-auth", () => ({
+  getAdminUiSessionCookie: jest.fn(),
+  isAdminUiSessionValid: jest.fn(),
+}));
+jest.mock("@/lib/backend-token", () => ({ getBackendToken: jest.fn() }));
+jest.mock("@/lib/prisma", () => ({
+  prisma: {
+    featureFlag: { findMany: jest.fn(), upsert: jest.fn(), deleteMany: jest.fn() },
+  },
+}));
+
+import { NextRequest } from "next/server";
+
+import { auth } from "@/auth";
+import { getAdminUiSessionCookie, isAdminUiSessionValid } from "@/lib/admin-auth";
+import { getBackendToken } from "@/lib/backend-token";
+import { prisma } from "@/lib/prisma";
+
+import { GET, PATCH } from "./route";
+
+const mockedAuth = auth as unknown as jest.Mock;
+const findMany = prisma.featureFlag.findMany as jest.Mock;
+const upsert = prisma.featureFlag.upsert as jest.Mock;
+const deleteMany = prisma.featureFlag.deleteMany as jest.Mock;
+
+function fakeSession(userId: string, role: "USER" | "ADMIN") {
+  return { user: { id: userId, role }, expires: new Date(Date.now() + 3_600_000).toISOString() } as never;
+}
+
+function patchRequest(body: unknown) {
+  return new NextRequest("http://localhost/api/admin/feature-flags", {
+    method: "PATCH",
+    body: typeof body === "string" ? body : JSON.stringify(body),
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+describe("/api/admin/feature-flags", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (getAdminUiSessionCookie as jest.Mock).mockResolvedValue("admin-ui-token");
+    (isAdminUiSessionValid as jest.Mock).mockResolvedValue(true);
+    mockedAuth.mockResolvedValue(fakeSession("admin-1", "ADMIN"));
+    (getBackendToken as jest.Mock).mockResolvedValue("minted");
+    findMany.mockResolvedValue([]);
+    upsert.mockResolvedValue({});
+    deleteMany.mockResolvedValue({ count: 1 });
+  });
+
+  describe("auth", () => {
+    it("rejects unauthenticated requests with 401", async () => {
+      mockedAuth.mockResolvedValue(null);
+      expect((await GET()).status).toBe(401);
+      expect((await PATCH(patchRequest({ key: "navatara_report", mode: "HIDDEN" }))).status).toBe(401);
+      expect(upsert).not.toHaveBeenCalled();
+    });
+
+    it("rejects non-admins with 403", async () => {
+      mockedAuth.mockResolvedValue(fakeSession("user-1", "USER"));
+      expect((await GET()).status).toBe(403);
+      expect((await PATCH(patchRequest({ key: "navatara_report", mode: "HIDDEN" }))).status).toBe(403);
+      expect(upsert).not.toHaveBeenCalled();
+    });
+
+    it("rejects a missing admin-UI password session with 401", async () => {
+      (isAdminUiSessionValid as jest.Mock).mockResolvedValue(false);
+      expect((await GET()).status).toBe(401);
+      expect(upsert).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("GET", () => {
+    it("lists every registered flag at its default when nothing is overridden", async () => {
+      const response = await GET();
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(body.modes).toEqual(["FREE", "PREMIUM", "DISABLED", "HIDDEN"]);
+      expect(body.flags).toEqual([
+        expect.objectContaining({
+          key: "navatara_report",
+          label: "Navatara Chakra report",
+          defaultMode: "FREE",
+          mode: "FREE",
+          overridden: false,
+          updatedAt: null,
+        }),
+      ]);
+    });
+
+    it("reports a stored override with its timestamp", async () => {
+      findMany.mockResolvedValue([
+        { key: "navatara_report", mode: "PREMIUM", updatedAt: new Date("2026-10-06T00:00:00Z") },
+      ]);
+      const [flag] = (await (await GET()).json()).flags;
+      expect(flag).toMatchObject({ mode: "PREMIUM", overridden: true, updatedAt: "2026-10-06T00:00:00.000Z" });
+    });
+
+    it("does not count an override equal to the default, or an invalid stored mode, as overridden", async () => {
+      findMany.mockResolvedValue([{ key: "navatara_report", mode: "FREE", updatedAt: new Date() }]);
+      expect((await (await GET()).json()).flags[0].overridden).toBe(false);
+
+      findMany.mockResolvedValue([{ key: "navatara_report", mode: "junk", updatedAt: new Date() }]);
+      const [flag] = (await (await GET()).json()).flags;
+      expect(flag).toMatchObject({ mode: "FREE", overridden: false });
+    });
+  });
+
+  describe("PATCH", () => {
+    it.each(["FREE", "PREMIUM", "DISABLED", "HIDDEN"])("stores mode %s", async (mode) => {
+      const response = await PATCH(patchRequest({ key: "navatara_report", mode }));
+
+      expect(response.status).toBe(200);
+      expect(upsert).toHaveBeenCalledWith({
+        where: { key: "navatara_report" },
+        update: { mode },
+        create: { key: "navatara_report", mode },
+      });
+      expect(deleteMany).not.toHaveBeenCalled();
+    });
+
+    it("returns the refreshed list after a change", async () => {
+      findMany.mockResolvedValue([{ key: "navatara_report", mode: "HIDDEN", updatedAt: new Date() }]);
+      const body = await (await PATCH(patchRequest({ key: "navatara_report", mode: "HIDDEN" }))).json();
+      expect(body.flags[0]).toMatchObject({ key: "navatara_report", mode: "HIDDEN", overridden: true });
+    });
+
+    it("resets to the default by deleting the override when mode is null", async () => {
+      const response = await PATCH(patchRequest({ key: "navatara_report", mode: null }));
+
+      expect(response.status).toBe(200);
+      expect(deleteMany).toHaveBeenCalledWith({ where: { key: "navatara_report" } });
+      expect(upsert).not.toHaveBeenCalled();
+    });
+
+    it("422s on an unknown flag key", async () => {
+      const response = await PATCH(patchRequest({ key: "made_up", mode: "HIDDEN" }));
+      expect(response.status).toBe(422);
+      expect((await response.json()).fields.key).toBeDefined();
+      expect(upsert).not.toHaveBeenCalled();
+    });
+
+    it.each(["free", "", 5, undefined])("422s on invalid mode %p", async (mode) => {
+      const response = await PATCH(patchRequest({ key: "navatara_report", mode }));
+      expect(response.status).toBe(422);
+      expect((await response.json()).fields.mode).toContain("FREE, PREMIUM, DISABLED, HIDDEN");
+      expect(upsert).not.toHaveBeenCalled();
+      expect(deleteMany).not.toHaveBeenCalled();
+    });
+
+    it("400s on malformed JSON and 422s on a non-object body", async () => {
+      expect((await PATCH(patchRequest("{not json"))).status).toBe(400);
+      expect((await PATCH(patchRequest("null"))).status).toBe(422);
+    });
+
+    it("rejects prototype-key tricks", async () => {
+      expect((await PATCH(patchRequest({ key: "__proto__", mode: "HIDDEN" }))).status).toBe(422);
+      expect((await PATCH(patchRequest({ key: "constructor", mode: "HIDDEN" }))).status).toBe(422);
+    });
+  });
+});

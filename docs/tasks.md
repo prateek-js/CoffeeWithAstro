@@ -92,6 +92,34 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 ## Completed
 
+### TASK-039 — Runtime feature flags (admin-controlled, web + mobile)
+
+**Added:** 2026-10-06 · **Completed:** 2026-10-06 · **Priority:** medium · **Scope:** frontend (`frontend/lib/`, `frontend/app/api/`, `frontend/app/admin/`, `frontend/prisma/`) + mobile (`mobile/lib/`, `mobile/components/feature-flags/`) · **Motivation:** make Navatara (and future features) switchable between free / paid / hidden / disabled live, without a deploy.
+
+**Modes:** `FREE` (everyone) · `PREMIUM` (Premium tier; others get an upgrade prompt) · `DISABLED` (visible, "temporarily unavailable" - a kill switch) · `HIDDEN` (not shown anywhere).
+
+**What was built:**
+1. **Registry + pure logic** - `frontend/lib/feature-flags.ts` (verbatim copy in `mobile/lib/feature-flags.ts`, keep in sync): the flag registry (label, description, default mode), `resolveFeatureModes` (validates untrusted input, ignores unknown keys / bad modes) and `featureAccess` -> `available | locked | disabled | hidden | pending`. **Adding a flag is a code-only change: one registry entry + a `useFeature` / `FeatureGate` at the call site.**
+2. **Storage** - `feature_flags` table (migration `0012_feature_flags`, `FeatureFlag` model): admin OVERRIDES only, `mode` plain TEXT validated app-side. No seed row: no row = registry default, so an empty table or any DB failure degrades to known defaults.
+3. **API** - public `GET /api/feature-flags` (unauthenticated, `no-store`, fail-safe to defaults; used by web and mobile) and admin `GET`/`PATCH /api/admin/feature-flags` (Prisma-direct, `requireAdminBackendToken`; `mode: null` resets to default). Server helper `loadFeatureModes()` for routes that need to enforce a flag.
+4. **Admin UI** - `/admin/feature-flags` ("Feature Flags" in the admin nav): per-flag mode selector that saves immediately, "Reset to default".
+5. **Web client** - `FeatureFlagsProvider` (mounted in `app/providers.tsx`) + `useFeature` + `FeatureGate`. Polls every 60s and refreshes on tab focus/visibility. The user's tier (`/api/subscription`) is fetched only when some flag is PREMIUM, and re-fetched each refresh so an upgrade unlocks live.
+6. **Mobile client** - `lib/feature-flags-context.tsx` (same behavior; refreshes on app foreground + 60s poll), `FeatureGateNative`, mounted in `app/_layout.tsx` inside `AuthProvider`.
+7. **First consumer: `navatara_report`** (default FREE) in `ChartTabs.tsx` / `chart.tsx`: hidden -> tab removed; locked -> tab marked with a lock and shows the upgrade prompt; disabled -> tab stays, content replaced by the unavailable notice. If the open tab becomes hidden the view falls back to North.
+
+**Failure posture:** flag fetch fails -> registry defaults (last good values kept on later failures); tier fetch fails or signed out -> non-premium (PREMIUM features lock). While flags/tier are still loading the feature is `pending` (rendered as nothing) so a hidden/disabled/premium feature never flashes as available.
+
+**Limits to know (read before relying on this):**
+- **This gates the UI, not the data.** Navatara is computed client-side from chart data the user is already allowed to fetch, so there is nothing server-side to protect for it. For features backed by their own API routes, enforce the flag there too via `loadFeatureModes()` - **not done in this task** (no other feature is flagged yet).
+- Changes reach open apps within ~60s (immediately on next focus / foreground), not instantly. Admin role users resolve as Premium, but HIDDEN / DISABLED apply to them as well.
+- Features that already have their own purchase gates (3D chart, transit timeline) are deliberately not flagged; PREMIUM mode there would conflict with their access-grant model.
+
+**Verification:** web jest 848 tests (only the 2 pre-existing unrelated `app/api/subscription/*` suites fail), mobile jest 170 tests / 14 suites, both `tsc` clean, mobile eslint clean on new files. **Migration verified** by applying 0001-0012 to a throwaway local Postgres (`prisma dev`, Node 22) with no `feature_flags` drift from the schema; the real Next server + Prisma + table was exercised end to end (every mode, invalid stored mode -> default, row deleted -> default), and the web client was watched switching available -> disabled -> locked -> hidden with no reload. **Not verified:** the admin routes behind a real admin login (unit-tested with mocked guards; the admin page UI was checked with a stubbed API), and anything on a mobile device / simulator. **Deploying runs migration 0012 on prod** via the build-script auto-deploy step.
+
+**Open follow-ups:** flag more features (e.g. Dream Oracle, Coffee Reader, Synastry) and enforce server-side where they have API routes; optional per-flag "reason" text shown in the disabled notice; audit trail (who changed what) if more than one admin is editing.
+
+---
+
 ### TASK-038 — Navatara Chakra report & Dasha/transit risk engine (web + mobile)
 
 **Added:** 2026-10-06 · **Completed:** 2026-10-06 · **Priority:** medium · **Scope:** frontend (`frontend/lib/`, `frontend/components/chart/`) · **Mobile port:** done 2026-10-06 (see below) · **Source:** product spec "Personalized Navatara Chakra & Transit/Dasha Warning Engine" (Google Doc).
@@ -109,7 +137,7 @@ already shipped in TASK-031d is sufficient signal on its own.
 - The chart screen's tab row gained `flexWrap: "wrap"` so a 9th tab can't be clipped off-screen.
 - Verification: mobile jest 11 suites / 135 tests, `tsc` and eslint clean. The PDF HTML was rendered through the real builder and inspected in a browser. **Not run on a device or simulator**: on-screen layout, `expo-print`'s PDF output and the share sheet are untested.
 
-**Access:** free for now, deliberately ungated. The single seam to add a premium gate later is the `activeView === "navatara"` branch in `ChartTabs.tsx` (web) / `chart.tsx` (mobile) (mirror `TransitTimeline`'s dual-gate pattern, TASK-035).
+**Access:** free by default, and now controlled at runtime by the `navatara_report` feature flag (TASK-039) - admins can make it Premium, disable or hide it from `/admin/feature-flags` with no deploy. (Originally this entry noted the gating seam in `ChartTabs.tsx` / `chart.tsx`; that seam is what TASK-039 wired up.) (mirror `TransitTimeline`'s dual-gate pattern, TASK-035).
 
 **Spec decisions / deviations (review these):**
 - "Dhanishtha" spelling (backend/app convention) instead of the spec's "Dhanishta".
