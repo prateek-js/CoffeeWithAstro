@@ -138,6 +138,58 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 ---
 
+### TASK-041 — Observability & telemetry for web, mobile and backend (DESIGN ONLY - not started)
+
+**Added:** 2026-10-06 · **Priority:** medium · **Scope:** all three surfaces (`frontend/`, `mobile/`, `backend/`) · **Status:** design recorded 2026-10-06, no implementation, and implementation should NOT start until the open decisions below are answered.
+
+**Current state (verified in the repo, 2026-10-06):**
+- No error tracker, analytics, tracing or metrics anywhere; nothing in any dependency list.
+- Backend has ~39 plain `logging` calls; no structured output, no request IDs, no middleware. `main.py` registers only CORS.
+- Web has 6 non-test `console.*` calls, mobile 4 - nothing collected.
+- **AI failures are invisible by design:** `ai_provider.py` catches Gemini errors and returns canned fallback text, so an AI outage or rate limit looks like a normal (odd) reading to users and never surfaces as an error.
+- Mobile calls BOTH the Next.js proxy and FastAPI directly, so correlation must survive two hops and two base URLs.
+- No device ID / anonymous-id concept exists on either client.
+- PII surface is significant and must shape the design: `dateOfBirth`/`timeOfBirth`/`placeOfBirth`, kundli names, chat/dream/coffee content, payment records. Users are India-based (₹ pricing) → DPDP Act applies.
+
+**Design (as discussed):**
+
+1. **Signals** — four kinds: (a) errors/crashes on all three surfaces; (b) performance traces (API latency, AI calls, chart computation); (c) product events ("what do users do": signup → first chart → feature used → upgrade); (d) structured logs from backend + Next.js server.
+
+2. **Correlation & identity** — a request-ID / trace header sent by both clients on every API call, forwarded by Next.js to FastAPI (FastAPI echoes `X-Request-Id` in the response), so a tap → Next.js route → FastAPI handler → Gemini call is one linked chain across two base URLs. Users are identified by opaque user ID only (never email/name); an anonymous device ID joins at login. Every event carries platform, app version, tier, and the CURRENT feature-flag modes (so an error spike can be lined up with a flag change - closes TASK-039's audit-trail gap).
+
+3. **Event contract** — one typed, shared catalogue of ~20 events (`kundli_created`, `chart_tab_viewed`, `ai_reading_requested`, `purchase_started`, ...), copied to mobile verbatim like `lib/feature-flags.ts`. Unknown events/properties rejected. Business-critical truth events (payment succeeded, quota exhausted) emitted BACKEND-side; client events are hints (offline/blocked clients).
+
+4. **Privacy (the binding constraint)** — never sent: birth data, names, emails, chat/dream/coffee content, chart payloads, tokens. Categories/counts/IDs only. Property allow-list per event; scrubbing before error send; no request/response body capture. DPDP Act: privacy notice, analytics opt-out, retention limit, deletion keyed to the opaque user ID.
+
+5. **Per surface** — web: client wrapper mounted beside existing providers + server-side capture in route handlers. Mobile: batched + offline-persisted events flushed on background; crash symbolication needs a native rebuild (like `expo-sharing`). Backend: JSON logs, per-route latency/error metrics, and first-class Gemini metrics (latency, tokens, failure→fallback rate, cost/day).
+
+6. **Tooling options (decide before building):**
+| Option | For | Against |
+|---|---|---|
+| Sentry (errors+traces) + PostHog (product analytics) | fastest coverage of all 3 platforms; best DX | two vendors, cost, data leaves own infra |
+| OpenTelemetry → one backend (Grafana/Honeycomb) | vendor-neutral, one pipeline | more setup; weaker mobile-crash + product analytics |
+| own events table in Postgres | full data control, cheapest small | build funnels/dashboards/symbolication yourself |
+
+   Recommended starting point: Option 1, but keep standard trace headers so vendors stay swappable; do NOT adopt PostHog's feature flags (TASK-039 owns flags).
+
+7. **First dashboards & alerts** — API 5xx rate + p95 per route; AI failure/fallback rate + tokens/day; payment failure rate; mobile crash-free sessions; signup → first-chart funnel; feature-flag change audit log.
+
+8. **Rollout (each phase shippable alone, in order):** (1) request IDs + structured logs [no vendor needed] → (2) error/crash tracking all platforms → (3) AI + payment metrics → (4) product events + consent → (5) dashboards + alerts.
+
+**Decisions needed before implementation:**
+1. Tooling option (table above).
+2. Analytics consent stance: opt-in vs opt-out; what the opt-out must actually disable.
+3. Priority order of questions to answer first: reliability (errors/latency) vs product behavior (funnels).
+4. Where alerts land (Slack channel? email? both?).
+5. Retention and monthly cost budget.
+6. Whether the request-ID middleware goes in FastAPI only, or FastAPI + Next.js.
+
+**Acceptance criteria:** none yet — to be written when the decisions above land and the task is split into per-phase implementation items.
+
+**Done when:** n/a until re-scoped into implementation tasks.
+
+---
+
 ## Completed
 
 ### TASK-039 — Runtime feature flags (admin-controlled, web + mobile)
