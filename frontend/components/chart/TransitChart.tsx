@@ -6,24 +6,44 @@ import {
   calculateMoonIngressSchedule,
   calculateTransitingPlanets,
   HouseIngressEvent,
-  MoonTransitDetails,
   MOON_GOCHAR_RULES,
-  NAKSHATRAS,
-  PlanetaryPosition,
   ZODIAC_SIGNS,
   ZODIAC_SYMBOLS,
 } from "@/lib/moon-transit-engine";
-import type { ChartData } from "@/types/chart";
+import {
+  computeTransitAnalytics,
+  extractNatalBaselines,
+  planetKey,
+  type TransitLens,
+  type TransitPlanetKey,
+} from "@/lib/transit-lenses";
+import { applySnapshotToPositions, snapshotTimestamp } from "@/lib/transit-snapshot";
+import { useTransitSnapshot } from "@/hooks/useTransitSnapshot";
 import { ChartExpandModal } from "@/components/chart/ChartExpandModal";
+import { TransitCircularWheel } from "@/components/chart/transit/TransitCircularWheel";
+import { TransitFeed } from "@/components/chart/transit/TransitFeed";
+import { TransitNorthChart } from "@/components/chart/transit/TransitNorthChart";
+import { TransitSouthChart } from "@/components/chart/transit/TransitSouthChart";
+import {
+  anchorSignIndex,
+  houseInLens,
+  type TransitRenderProps,
+} from "@/components/chart/transit/geometry";
+import type { ChartData, HouseSystem } from "@/types/chart";
 
-export interface MoonTransitChartProps {
+export interface TransitChartProps {
   natalChart?: ChartData | null;
-  kundliId?: string;
+  kundliId: string;
+  houseSystem?: HouseSystem;
 }
 
 type MotionMode = "continuous" | "houseJump";
 type ChartViewType = "allThree" | "circular" | "north" | "south";
-type ReferenceFrame = "moon" | "lagna" | "natural";
+
+const LENS_OPTIONS: { id: TransitLens; label: string; hint: string }[] = [
+  { id: "lagna", label: "Outer Reality (Lagna)", hint: "Physical, external effects: House 1 is your Ascendant sign" },
+  { id: "moon", label: "Inner Mindscape (Moon)", hint: "Emotional, internal effects: House 1 is your natal Moon sign" },
+];
 
 const PRESET_RANGES = [
   { label: "7 Days", days: 7 },
@@ -42,94 +62,13 @@ const SPEED_OPTIONS = [
   { label: "25x", value: 25 },
 ];
 
-// North Indian diamond geometry (300 x 300 SVG)
-const NORTH_HOUSE_COORDS: Record<
-  number,
-  { labelX: number; labelY: number; points: string }
-> = {
-  1: { labelX: 150, labelY: 75, points: "150,0 225,75 150,150 75,75" },
-  2: { labelX: 75, labelY: 38, points: "0,0 150,0 75,75" },
-  3: { labelX: 38, labelY: 75, points: "0,150 0,0 75,75" },
-  4: { labelX: 75, labelY: 150, points: "0,150 75,75 150,150 75,225" },
-  5: { labelX: 38, labelY: 225, points: "0,300 0,150 75,225" },
-  6: { labelX: 75, labelY: 262, points: "150,300 0,300 75,225" },
-  7: { labelX: 150, labelY: 225, points: "150,300 225,225 150,150 75,225" },
-  8: { labelX: 225, labelY: 262, points: "300,300 150,300 225,225" },
-  9: { labelX: 262, labelY: 225, points: "300,150 300,300 225,225" },
-  10: { labelX: 225, labelY: 150, points: "300,150 225,225 150,150 225,75" },
-  11: { labelX: 262, labelY: 75, points: "300,0 300,150 225,75" },
-  12: { labelX: 225, labelY: 38, points: "150,0 300,0 225,75" },
-};
+export function TransitChart({ natalChart, kundliId, houseSystem = "P" }: TransitChartProps) {
+  const baselines = useMemo(() => extractNatalBaselines(natalChart), [natalChart]);
 
-// South Indian fixed sign grid (400 x 400 SVG)
-const SOUTH_SIGN_GRID = [
-  { signIndex: 11, col: 0, row: 0 }, // Pisces
-  { signIndex: 0, col: 1, row: 0 },  // Aries
-  { signIndex: 1, col: 2, row: 0 },  // Taurus
-  { signIndex: 2, col: 3, row: 0 },  // Gemini
-  { signIndex: 3, col: 3, row: 1 },  // Cancer
-  { signIndex: 4, col: 3, row: 2 },  // Leo
-  { signIndex: 5, col: 3, row: 3 },  // Virgo
-  { signIndex: 6, col: 2, row: 3 },  // Libra
-  { signIndex: 7, col: 1, row: 3 },  // Scorpio
-  { signIndex: 8, col: 0, row: 3 },  // Sagittarius
-  { signIndex: 9, col: 0, row: 2 },  // Capricorn
-  { signIndex: 10, col: 0, row: 1 }, // Aquarius
-];
-
-/** Polar coordinate helper for circular wheel */
-function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
-  const rad = ((angleDeg - 90) * Math.PI) / 180.0;
-  return {
-    x: cx + r * Math.cos(rad),
-    y: cy + r * Math.sin(rad),
-  };
-}
-
-/** SVG Arc path generator for annular sectors */
-function describeArc(
-  cx: number,
-  cy: number,
-  rInner: number,
-  rOuter: number,
-  startAngle: number,
-  endAngle: number,
-) {
-  const p1 = polarToCartesian(cx, cy, rOuter, startAngle);
-  const p2 = polarToCartesian(cx, cy, rOuter, endAngle);
-  const p3 = polarToCartesian(cx, cy, rInner, endAngle);
-  const p4 = polarToCartesian(cx, cy, rInner, startAngle);
-  const largeArc = endAngle - startAngle <= 180 ? "0" : "1";
-
-  return [
-    `M ${p1.x} ${p1.y}`,
-    `A ${rOuter} ${rOuter} 0 ${largeArc} 1 ${p2.x} ${p2.y}`,
-    `L ${p3.x} ${p3.y}`,
-    `A ${rInner} ${rInner} 0 ${largeArc} 0 ${p4.x} ${p4.y}`,
-    "Z",
-  ].join(" ");
-}
-
-export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
-  // Extract natal Moon and Ascendant from natal chart
-  const natalMoonSignIndex = useMemo(() => {
-    if (!natalChart) return 1; // Default Taurus
-    const moon = natalChart.planets.find((p) => p.name === "Moon");
-    return moon ? moon.sign_index : 1;
-  }, [natalChart]);
-
-  const natalAscendantSignIndex = useMemo(() => {
-    if (!natalChart) return 0; // Default Aries
-    const asc = natalChart.planets.find((p) => p.name === "Ascendant");
-    if (asc) return asc.sign_index;
-    return natalChart.house_cusps?.ascendant
-      ? Math.floor(natalChart.house_cusps.ascendant / 30)
-      : 0;
-  }, [natalChart]);
-
-  // View States
+  // View states. Everything below `viewMode` lives here, in the parent, so a
+  // lens or chart-style change never touches the simulation clock.
   const [chartView, setChartView] = useState<ChartViewType>("allThree");
-  const [referenceFrame, setReferenceFrame] = useState<ReferenceFrame>("moon");
+  const [viewMode, setViewMode] = useState<TransitLens>("moon");
   const [motionMode, setMotionMode] = useState<MotionMode>("continuous");
   const [selectedHouse, setSelectedHouse] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<"jumpTable" | "ephemeris" | "rules">("jumpTable");
@@ -146,34 +85,72 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
     return new Date(startDate.getTime() + rangeDays * 24 * 3600 * 1000);
   }, [startDate, rangeDays]);
 
-  // Reference sign index
-  const activeReferenceSignIndex = useMemo(() => {
-    if (referenceFrame === "moon") return natalMoonSignIndex;
-    if (referenceFrame === "lagna") return natalAscendantSignIndex;
-    return 0; // Natural sky (Aries = House 1)
-  }, [referenceFrame, natalMoonSignIndex, natalAscendantSignIndex]);
+  // House 1 anchors to the lens' natal sign
+  const activeReferenceSignIndex = anchorSignIndex(viewMode, baselines);
 
   // Ingress schedule across date range
   const ingressSchedule = useMemo(() => {
     return calculateMoonIngressSchedule(startDate, endDate, activeReferenceSignIndex);
   }, [startDate, endDate, activeReferenceSignIndex]);
 
-  // Real-time planetary positions for simulatedTime
-  const { planets: currentPlanets, moon: currentMoon } = useMemo(() => {
+  // Client-engine positions for simulatedTime: drives every animation frame.
+  const { planets: enginePlanets, moon: engineMoon } = useMemo(() => {
     return calculateTransitingPlanets(simulatedTime, activeReferenceSignIndex);
   }, [simulatedTime, activeReferenceSignIndex]);
 
-  // Group planets by house for charts
-  const planetsByHouse = useMemo(() => {
-    const map = new Map<number, PlanetaryPosition[]>();
-    for (let h = 1; h <= 12; h++) map.set(h, []);
-    for (const p of currentPlanets) {
-      const list = map.get(p.houseNumber) ?? [];
-      list.push(p);
-      map.set(p.houseNumber, list);
-    }
-    return map;
-  }, [currentPlanets]);
+  // Snap to the backend's Swiss Ephemeris values once the clock stops moving.
+  const { snapshot, status: snapshotStatus } = useTransitSnapshot({
+    kundliId,
+    timestamp: snapshotTimestamp(simulatedTime),
+    houseSystem,
+    enabled: !isPlaying,
+  });
+
+  const positions = useMemo(
+    () =>
+      snapshot
+        ? applySnapshotToPositions(enginePlanets, snapshot, activeReferenceSignIndex)
+        : enginePlanets,
+    [snapshot, enginePlanets, activeReferenceSignIndex],
+  );
+
+  const currentMoon = useMemo(() => {
+    const exactMoon = positions.find((p) => p.name === "Moon");
+    return exactMoon ? { ...engineMoon, ...exactMoon } : engineMoon;
+  }, [positions, engineMoon]);
+
+  // Both lenses for every graha, recomputed live from the (possibly snapped) positions.
+  const analytics = useMemo(
+    () => computeTransitAnalytics(positions, natalChart, simulatedTime),
+    [positions, natalChart, simulatedTime],
+  );
+
+  const moonHouse = houseInLens(analytics.transits.moon, viewMode);
+  const isChandrashtama = analytics.transits.moon.houseFromMoon === 8;
+
+  const ephemerisSource = snapshot
+    ? { label: "Swiss Ephemeris", tone: "text-emerald-400" }
+    : snapshotStatus === "error"
+    ? { label: "Approximate · ephemeris unavailable", tone: "text-amber-400" }
+    : { label: isPlaying ? "Approximate · live preview" : "Approximate · refining", tone: "text-foreground/60" };
+
+  const renderProps = (compact: boolean): TransitRenderProps => ({
+    viewMode,
+    baselines,
+    planets: positions,
+    moon: currentMoon,
+    analytics: analytics.transits,
+    inspectedHouse: inspectedHouseNumber,
+    onSelectHouse: setSelectedHouse,
+    compact,
+  });
+
+  const handleLensChange = (lens: TransitLens) => {
+    if (lens === viewMode) return;
+    setViewMode(lens);
+    // A selected house number only means something within one lens.
+    setSelectedHouse(null);
+  };
 
   // Animation frame loop
   const animRef = useRef<number | null>(null);
@@ -271,8 +248,7 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
       hour12: true,
     });
   };
-
-  const inspectedHouseNumber = selectedHouse ?? currentMoon.houseNumber;
+  const inspectedHouseNumber = selectedHouse ?? moonHouse;
   const inspectedHouseRule = MOON_GOCHAR_RULES[inspectedHouseNumber] || {
     quality: "neutral" as const,
     title: `House ${inspectedHouseNumber}`,
@@ -280,407 +256,69 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
     coffeeRecommendation: "Signature House Blend.",
   };
 
-  // --- RENDERERS FOR THE THREE CHARTS ---
-
-  // 1. Circular Zodiac Wheel Chart (400x400)
-  const renderCircularWheel = (isCompact = false) => {
-    const cx = 200;
-    const cy = 200;
-    const rOuter = isCompact ? 180 : 190;
-    const rSignsInner = isCompact ? 148 : 155;
-    const rNakshatraInner = isCompact ? 122 : 126;
-    const rHousesInner = isCompact ? 76 : 80;
-
-    return (
-      <svg
-        viewBox="0 0 400 400"
-        className={`w-full ${isCompact ? "max-w-[460px]" : "max-w-[620px]"} aspect-square text-foreground select-none mx-auto`}
+  const renderLensToggle = (testIdPrefix: string, compact = false) => (
+    <div
+      className={`flex flex-col ${compact ? "gap-2" : "gap-3"} ${
+        compact ? "" : "p-4 rounded-2xl border border-primary/40 bg-surface/70 backdrop-blur-xl shadow-lg shadow-primary/10"
+      }`}
+      data-testid={`${testIdPrefix}-container`}
+    >
+      <div
+        role="radiogroup"
+        aria-label="Dual lens"
+        className="grid grid-cols-1 sm:grid-cols-2 rounded-2xl border border-border bg-surface-muted/60 p-1.5 gap-1.5"
       >
-        {/* Background cosmic sphere */}
-        <circle cx={cx} cy={cy} r={rOuter} className="fill-surface/40 stroke-border stroke-1" />
-
-        {/* 12 Signs Outer Ring */}
-        {ZODIAC_SIGNS.map((sign, idx) => {
-          // In circular wheel: 0° Aries starts at 0° or relative to reference
-          const startAngle = idx * 30;
-          const endAngle = (idx + 1) * 30;
-          const midAngle = idx * 30 + 15;
-          const signSymbol = ZODIAC_SYMBOLS[idx];
-
-          // House index
-          const houseNum = ((idx - activeReferenceSignIndex + 12) % 12) + 1;
-          const isCurrentMoonSign = currentMoon.signIndex === idx;
-          const isChandrashtamaSign = houseNum === 8;
-          const isFavorableSign = [1, 3, 6, 7, 10, 11].includes(houseNum);
-
-          let signFill = "transparent";
-          if (isCurrentMoonSign) {
-            signFill = isChandrashtamaSign
-              ? "rgba(245, 158, 11, 0.28)"
-              : "rgba(217, 119, 6, 0.22)";
-          } else if (isChandrashtamaSign) {
-            signFill = "rgba(239, 68, 68, 0.12)";
-          } else if (isFavorableSign) {
-            signFill = "rgba(16, 185, 129, 0.08)";
-          }
-
-          const labelPos = polarToCartesian(cx, cy, (rOuter + rSignsInner) / 2, midAngle);
-
+        {LENS_OPTIONS.map((option) => {
+          const selected = viewMode === option.id;
           return (
-            <g key={`circ-sign-${idx}`} onClick={() => setSelectedHouse(houseNum)} className="cursor-pointer">
-              <path
-                d={describeArc(cx, cy, rSignsInner, rOuter, startAngle, endAngle)}
-                fill={signFill}
-                stroke="currentColor"
-                strokeWidth={0.7}
-                className="stroke-border"
-              />
-              <text
-                x={labelPos.x}
-                y={labelPos.y + 3.5}
-                textAnchor="middle"
-                className="text-[11.5px] font-bold fill-foreground"
-              >
-                {signSymbol} <tspan className="text-[8px] font-mono font-bold">{sign.slice(0, 3)}</tspan>
-              </text>
-            </g>
-          );
-        })}
-
-        {/* 27 Nakshatra Inner Ring */}
-        {NAKSHATRAS.map((nak, idx) => {
-          const nakSpan = 360 / 27; // 13.333 deg
-          const startAngle = idx * nakSpan;
-          const endAngle = (idx + 1) * nakSpan;
-          const midAngle = idx * nakSpan + nakSpan / 2;
-          const isCurrentMoonNak = currentMoon.nakshatraIndex === idx;
-
-          const labelPos = polarToCartesian(cx, cy, (rSignsInner + rNakshatraInner) / 2, midAngle);
-
-          return (
-            <g key={`circ-nak-${idx}`}>
-              <path
-                d={describeArc(cx, cy, rNakshatraInner, rSignsInner, startAngle, endAngle)}
-                fill={isCurrentMoonNak ? "rgba(245, 158, 11, 0.25)" : "transparent"}
-                stroke="currentColor"
-                strokeWidth={0.5}
-                className="stroke-border/70"
-              />
-              <text
-                x={labelPos.x}
-                y={labelPos.y + 2.5}
-                textAnchor="middle"
-                className={`text-[7px] font-bold font-mono select-none ${
-                  isCurrentMoonNak ? "fill-amber-300" : "fill-foreground/70"
-                }`}
-              >
-                {nak.name.slice(0, 3)}
-              </text>
-            </g>
-          );
-        })}
-
-        {/* 12 House Sectors */}
-        {Array.from({ length: 12 }, (_, hIdx) => {
-          const houseNum = hIdx + 1;
-          const signIdx = (activeReferenceSignIndex + hIdx) % 12;
-          const startAngle = signIdx * 30;
-          const endAngle = (signIdx + 1) * 30;
-          const midAngle = signIdx * 30 + 15;
-          const isCurrentMoonHouse = currentMoon.houseNumber === houseNum;
-          const isChandrashtamaHouse = houseNum === 8;
-          const isFavorableHouse = [1, 3, 6, 7, 10, 11].includes(houseNum);
-
-          let houseFill = "transparent";
-          if (isCurrentMoonHouse) {
-            houseFill = isChandrashtamaHouse
-              ? "rgba(245, 158, 11, 0.3)"
-              : "rgba(217, 119, 6, 0.25)";
-          } else if (isChandrashtamaHouse) {
-            houseFill = "rgba(239, 68, 68, 0.12)";
-          } else if (isFavorableHouse) {
-            houseFill = "rgba(16, 185, 129, 0.08)";
-          }
-
-          const labelPos = polarToCartesian(cx, cy, (rNakshatraInner + rHousesInner) / 2, midAngle);
-
-          return (
-            <g key={`circ-house-${houseNum}`} onClick={() => setSelectedHouse(houseNum)} className="cursor-pointer">
-              <path
-                d={describeArc(cx, cy, rHousesInner, rNakshatraInner, startAngle, endAngle)}
-                fill={houseFill}
-                stroke="currentColor"
-                strokeWidth={0.5}
-                className="stroke-border/60"
-              />
-              <text
-                x={labelPos.x}
-                y={labelPos.y + 3}
-                textAnchor="middle"
-                className={`text-[9.5px] font-mono font-extrabold select-none ${
-                  isChandrashtamaHouse
-                    ? "fill-amber-400"
-                    : isFavorableHouse
-                    ? "fill-emerald-400"
-                    : "fill-foreground/75"
-                }`}
-              >
-                H{houseNum}
-              </text>
-            </g>
-          );
-        })}
-
-        {/* Center Disc with Cosmic Symbol */}
-        <circle cx={cx} cy={cy} r={rHousesInner} className="fill-surface stroke-border stroke-1" />
-        <circle cx={cx} cy={cy} r={rHousesInner - 15} className="fill-surface-muted/40 stroke-primary/30 stroke-1 stroke-dasharray-2" />
-        <text x={cx} y={cy - 6} textAnchor="middle" className="text-[10px] font-serif font-bold fill-foreground/80">
-          Chandra
-        </text>
-        <text x={cx} y={cy + 8} textAnchor="middle" className="text-[7px] font-mono fill-accent font-semibold">
-          {currentMoon.degreeFormatted}
-        </text>
-
-        {/* Plot Transiting Planets along continuous orbit */}
-        {currentPlanets.map((planet, pIdx) => {
-          const isMoon = planet.name === "Moon";
-          // Angle in degrees on 360 circle
-          const planetAngle = planet.longitude;
-          const orbitR = isMoon ? rNakshatraInner - 8 : rHousesInner + 18 + (pIdx % 3) * 12;
-          const pos = polarToCartesian(cx, cy, orbitR, planetAngle);
-
-          if (isMoon) {
-            return (
-              <g key={`circ-planet-${planet.name}`}>
-                {/* Radial pointer to exact degree */}
-                <line
-                  x1={cx}
-                  y1={cy}
-                  x2={polarToCartesian(cx, cy, rOuter, planetAngle).x}
-                  y2={polarToCartesian(cx, cy, rOuter, planetAngle).y}
-                  stroke="#f59e0b"
-                  strokeWidth={1}
-                  strokeDasharray="2,2"
-                  opacity={0.6}
-                />
-                <circle cx={pos.x} cy={pos.y} r={10} className="fill-amber-500/30 animate-pulse stroke-accent stroke-1" />
-                <circle cx={pos.x} cy={pos.y} r={6} className="fill-amber-400" />
-                <text x={pos.x} y={pos.y + 2.5} textAnchor="middle" className="text-[7px] font-bold fill-black">
-                  ☽
-                </text>
-              </g>
-            );
-          }
-
-          return (
-            <g key={`circ-planet-${planet.name}`}>
-              <circle cx={pos.x} cy={pos.y} r={4.5} className="fill-surface stroke-border stroke-1" />
-              <text x={pos.x} y={pos.y + 2.5} textAnchor="middle" className="text-[6.5px] font-mono fill-foreground/90 font-medium">
-                {planet.name.slice(0, 2)}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
-    );
-  };
-
-  // 2. North Indian Diamond Chart (300x300)
-  const renderNorthIndian = (isCompact = false) => {
-    return (
-      <svg
-        viewBox="0 0 300 300"
-        className={`w-full ${isCompact ? "max-w-[360px]" : "max-w-[620px]"} aspect-square text-foreground select-none mx-auto`}
-      >
-        <rect x={0} y={0} width={300} height={300} fill="none" stroke="currentColor" strokeWidth={1.2} className="stroke-border" />
-        <polygon points="150,0 300,150 150,300 0,150" fill="none" stroke="currentColor" strokeWidth={1} className="stroke-border" />
-        <line x1={0} y1={0} x2={300} y2={300} stroke="currentColor" strokeWidth={0.8} className="stroke-border" />
-        <line x1={300} y1={0} x2={0} y2={300} stroke="currentColor" strokeWidth={0.8} className="stroke-border" />
-
-        {Array.from({ length: 12 }, (_, i) => i + 1).map((houseNum) => {
-          const coords = NORTH_HOUSE_COORDS[houseNum];
-          const signIdx = (activeReferenceSignIndex + houseNum - 1) % 12;
-          const signSymbol = ZODIAC_SYMBOLS[signIdx];
-          const isCurrentMoonHouse = currentMoon.houseNumber === houseNum;
-          const isInspected = inspectedHouseNumber === houseNum;
-          const isChandrashtamaHouse = houseNum === 8;
-          const isFavorableHouse = [1, 3, 6, 7, 10, 11].includes(houseNum);
-          const planetsInHouse = planetsByHouse.get(houseNum) ?? [];
-
-          let houseFill = "transparent";
-          if (isCurrentMoonHouse) {
-            houseFill = isChandrashtamaHouse ? "rgba(245, 158, 11, 0.28)" : "rgba(217, 119, 6, 0.22)";
-          } else if (isChandrashtamaHouse) {
-            houseFill = "rgba(239, 68, 68, 0.12)";
-          } else if (isFavorableHouse) {
-            houseFill = "rgba(16, 185, 129, 0.08)";
-          }
-
-          if (isInspected) houseFill = "rgba(245, 158, 11, 0.35)";
-
-          return (
-            <g
-              key={`north-house-${houseNum}`}
-              onClick={() => setSelectedHouse(houseNum)}
-              className="cursor-pointer transition-all duration-200"
+            <button
+              key={option.id}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              data-testid={`${testIdPrefix}-${option.id}`}
+              onClick={() => handleLensChange(option.id)}
+              className={`rounded-xl px-4 ${compact ? "py-2" : "py-3"} text-sm font-semibold transition-all ${
+                selected
+                  ? "bg-primary text-white shadow-md shadow-primary/30"
+                  : "text-foreground/70 hover:text-foreground hover:bg-surface"
+              }`}
             >
-              <polygon
-                points={coords.points}
-                fill={houseFill}
-                stroke={isCurrentMoonHouse ? "#f59e0b" : "none"}
-                strokeWidth={isCurrentMoonHouse ? 1.5 : 0}
-              />
-              <text x={coords.labelX} y={coords.labelY - 14} textAnchor="middle" className="text-[10px] font-bold font-mono fill-foreground/75 select-none">
-                {signSymbol} {signIdx + 1}
-              </text>
-              <text
-                x={coords.labelX}
-                y={coords.labelY - 24}
-                textAnchor="middle"
-                className={`text-[8.5px] font-bold uppercase select-none ${
-                  isChandrashtamaHouse ? "fill-amber-400 font-extrabold" : isFavorableHouse ? "fill-emerald-400 font-bold" : "fill-foreground/50"
-                }`}
-              >
-                H{houseNum} {isChandrashtamaHouse ? "⚠️" : ""}
-              </text>
-
-              {planetsInHouse.map((planet, pIdx) => {
-                const isMoon = planet.name === "Moon";
-                return (
-                  <g key={planet.name} transform={`translate(${coords.labelX}, ${coords.labelY + pIdx * 12})`}>
-                    {isMoon ? (
-                      <g>
-                        <circle cx={0} cy={-3} r={9} className="fill-accent/30 animate-pulse stroke-accent stroke-1" />
-                        <text x={0} y={0} textAnchor="middle" className="text-[9.5px] font-bold fill-amber-300">
-                          ☽ Mo
-                        </text>
-                      </g>
-                    ) : (
-                      <text x={0} y={0} textAnchor="middle" className="text-[8.5px] font-mono font-semibold fill-foreground/90">
-                        {planet.symbol} {planet.name.slice(0, 2)}
-                      </text>
-                    )}
-                  </g>
-                );
-              })}
-            </g>
+              {option.label}
+            </button>
           );
         })}
-      </svg>
-    );
-  };
-
-  // 3. South Indian Fixed Grid Chart (400x400)
-  const renderSouthIndian = (isCompact = false) => {
-    return (
-      <svg
-        viewBox="0 0 400 400"
-        className={`w-full ${isCompact ? "max-w-[360px]" : "max-w-[620px]"} aspect-square text-foreground select-none mx-auto`}
-      >
-        <rect x={0} y={0} width={400} height={400} fill="none" stroke="currentColor" strokeWidth={1.2} className="stroke-border" />
-
-        {SOUTH_SIGN_GRID.map(({ signIndex, col, row }) => {
-          const x = col * 100;
-          const y = row * 100;
-          const signName = ZODIAC_SIGNS[signIndex];
-          const signSymbol = ZODIAC_SYMBOLS[signIndex];
-          const houseNum = ((signIndex - activeReferenceSignIndex + 12) % 12) + 1;
-          const isCurrentMoonHouse = currentMoon.houseNumber === houseNum;
-          const isInspected = inspectedHouseNumber === houseNum;
-          const isChandrashtamaHouse = houseNum === 8;
-          const isFavorableHouse = [1, 3, 6, 7, 10, 11].includes(houseNum);
-          const planetsInHouse = planetsByHouse.get(houseNum) ?? [];
-
-          let cellFill = "transparent";
-          if (isCurrentMoonHouse) {
-            cellFill = isChandrashtamaHouse ? "rgba(245, 158, 11, 0.28)" : "rgba(217, 119, 6, 0.22)";
-          } else if (isChandrashtamaHouse) {
-            cellFill = "rgba(239, 68, 68, 0.12)";
-          } else if (isFavorableHouse) {
-            cellFill = "rgba(16, 185, 129, 0.08)";
-          }
-
-          if (isInspected) cellFill = "rgba(245, 158, 11, 0.35)";
-
-          return (
-            <g key={`south-sign-${signIndex}`} onClick={() => setSelectedHouse(houseNum)} className="cursor-pointer">
-              <rect
-                x={x}
-                y={y}
-                width={100}
-                height={100}
-                fill={cellFill}
-                stroke="currentColor"
-                strokeWidth={0.8}
-                className={isCurrentMoonHouse ? "stroke-accent stroke-2" : "stroke-border"}
-              />
-              <text x={x + 6} y={y + 14} className="text-[10px] font-bold font-mono fill-foreground/80">
-                {signSymbol} {signName.slice(0, 3)}
-              </text>
-              <text
-                x={x + 94}
-                y={y + 14}
-                textAnchor="end"
-                className={`text-[8.5px] font-mono font-bold ${
-                  isChandrashtamaHouse ? "fill-amber-400 font-extrabold" : isFavorableHouse ? "fill-emerald-400 font-bold" : "fill-foreground/50"
-                }`}
-              >
-                H{houseNum} {isChandrashtamaHouse ? "⚠️" : ""}
-              </text>
-
-              <g transform={`translate(${x + 50}, ${y + 35})`}>
-                {planetsInHouse.map((planet, pIdx) => {
-                  const isMoon = planet.name === "Moon";
-                  return (
-                    <g key={planet.name} transform={`translate(0, ${pIdx * 13})`}>
-                      {isMoon ? (
-                        <g>
-                          <circle cx={0} cy={-3} r={9} className="fill-accent/30 animate-pulse stroke-accent stroke-1" />
-                          <text x={0} y={0} textAnchor="middle" className="text-[9.5px] font-bold fill-amber-300">
-                            ☽ Mo
-                          </text>
-                        </g>
-                      ) : (
-                        <text x={0} y={0} textAnchor="middle" className="text-[8.5px] font-mono font-semibold fill-foreground/85">
-                          {planet.symbol} {planet.name.slice(0, 2)}
-                        </text>
-                      )}
-                    </g>
-                  );
-                })}
-              </g>
-            </g>
-          );
-        })}
-
-        {/* Central Hollow Area */}
-        <rect x={100} y={100} width={200} height={200} fill="rgba(0,0,0,0.15)" stroke="currentColor" strokeWidth={0.8} className="stroke-border" />
-        <text x={200} y={190} textAnchor="middle" className="text-xs font-serif font-bold fill-foreground/80 tracking-wide">
-          CoffeeWithAstro
-        </text>
-        <text x={200} y={210} textAnchor="middle" className="text-[10px] font-mono fill-accent font-semibold">
-          Chandra Gochar
-        </text>
-      </svg>
-    );
-  };
+      </div>
+      {!compact && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-foreground/70">
+          <span data-testid={`${testIdPrefix}-hint`}>
+            {LENS_OPTIONS.find((o) => o.id === viewMode)?.hint} (
+            {ZODIAC_SYMBOLS[activeReferenceSignIndex]} {ZODIAC_SIGNS[activeReferenceSignIndex]})
+          </span>
+          <span className={`font-mono font-semibold ${ephemerisSource.tone}`} data-testid="ephemeris-source">
+            {ephemerisSource.label}
+          </span>
+        </div>
+      )}
+    </div>
+  );
 
   return (
-    <div className="flex flex-col gap-6" data-testid="moon-transit-chart">
+    <div className="flex flex-col gap-6" data-testid="transit-chart">
       {/* Top Banner & Control Ribbon */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-5 rounded-2xl border border-border/70 bg-surface/60 backdrop-blur-xl">
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-2">
-            <span className="text-xl">🌙</span>
+            <span className="text-xl">🪐</span>
             <h2 className="font-serif text-2xl font-bold tracking-tight text-foreground">
-              Vedic Moon Transit Explorer
+              Vedic Transit Explorer
             </h2>
             <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded border border-primary/30 bg-primary/10 text-primary">
-              All 3 Chart Views
+              Dual Lens · 3 Chart Views
             </span>
           </div>
           <p className="text-xs text-foreground/70 max-w-xl">
-            Simulate and track Moon's motion across Circular Wheel, North Indian Diamond, and South Indian Grid simultaneously.
+            Simulate the nine grahas through time across Circular Wheel, North Indian Diamond and South Indian Grid, seen from your Lagna or your Moon.
           </p>
         </div>
 
@@ -731,46 +369,6 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
               }`}
             >
               South Indian
-            </button>
-          </div>
-
-          {/* Reference Frame Selector */}
-          <div className="flex items-center rounded-xl border border-border bg-surface p-1 text-xs font-medium">
-            <button
-              type="button"
-              onClick={() => setReferenceFrame("moon")}
-              title="From Natal Moon Sign (Classical Gochar standard)"
-              className={`px-3 py-1.5 rounded-lg transition-all ${
-                referenceFrame === "moon"
-                  ? "bg-accent/20 text-accent font-semibold border border-accent/40"
-                  : "text-foreground/70 hover:text-foreground"
-              }`}
-            >
-              From Moon (Chandra)
-            </button>
-            <button
-              type="button"
-              onClick={() => setReferenceFrame("lagna")}
-              title="From Natal Ascendant (Lagna)"
-              className={`px-3 py-1.5 rounded-lg transition-all ${
-                referenceFrame === "lagna"
-                  ? "bg-accent/20 text-accent font-semibold border border-accent/40"
-                  : "text-foreground/70 hover:text-foreground"
-              }`}
-            >
-              From Lagna
-            </button>
-            <button
-              type="button"
-              onClick={() => setReferenceFrame("natural")}
-              title="Natural Zodiac (Aries = House 1)"
-              className={`px-3 py-1.5 rounded-lg transition-all ${
-                referenceFrame === "natural"
-                  ? "bg-accent/20 text-accent font-semibold border border-accent/40"
-                  : "text-foreground/70 hover:text-foreground"
-              }`}
-            >
-              Natural Sky
             </button>
           </div>
 
@@ -944,13 +542,18 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
               <span className="text-[10px] uppercase font-bold text-foreground/50">
                 Simulated Moment
               </span>
-              <span className="font-mono text-xs font-bold text-foreground tabular-nums">
+              <span
+                className="font-mono text-xs font-bold text-foreground tabular-nums"
+                data-testid="simulated-moment"
+              >
                 {formatDateTime(simulatedTime)}
               </span>
             </div>
           </div>
         </div>
       </div>
+
+      {renderLensToggle("dual-lens")}
 
       {/* Main Charts Arena: All Three Together OR Spotlight Single View */}
       {chartView === "allThree" ? (
@@ -974,7 +577,7 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
                   </button>
                 </div>
               </div>
-              <div className="py-2">{renderCircularWheel(true)}</div>
+              <div className="py-2"><TransitCircularWheel {...renderProps(true)} /></div>
             </div>
 
             {/* Chart 2: North Indian Diamond */}
@@ -995,7 +598,7 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
                   </button>
                 </div>
               </div>
-              <div className="py-2">{renderNorthIndian(true)}</div>
+              <div className="py-2"><TransitNorthChart {...renderProps(true)} /></div>
             </div>
 
             {/* Chart 3: South Indian Grid */}
@@ -1016,7 +619,7 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
                   </button>
                 </div>
               </div>
-              <div className="py-2">{renderSouthIndian(true)}</div>
+              <div className="py-2"><TransitSouthChart {...renderProps(true)} /></div>
             </div>
           </div>
         </div>
@@ -1039,7 +642,7 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
                   </span>
                   <span className="flex items-center gap-1">
                     <span className="h-2.5 w-2.5 rounded bg-amber-500/30 border border-amber-500" />
-                    <span>Chandrashtama</span>
+                    <span>{viewMode === "moon" ? "Chandrashtama" : "8th house"}</span>
                   </span>
                 </div>
 
@@ -1048,8 +651,8 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
                   onClick={() => setIsExpanded(true)}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1 text-xs font-semibold text-foreground/80 hover:text-foreground hover:border-primary/50 transition-all shadow-sm"
                   title="Fullscreen View"
-                  aria-label="Expand Moon Transit Chart"
-                  data-testid="expand-moon-chart-button"
+                  aria-label="Expand Transit Chart"
+                  data-testid="expand-transit-chart-button"
                 >
                   <svg className="w-3.5 h-3.5 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15" />
@@ -1060,9 +663,9 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
             </div>
 
             <div className="py-2">
-              {chartView === "circular" && renderCircularWheel(false)}
-              {chartView === "north" && renderNorthIndian(false)}
-              {chartView === "south" && renderSouthIndian(false)}
+              {chartView === "circular" && <TransitCircularWheel {...renderProps(false)} />}
+              {chartView === "north" && <TransitNorthChart {...renderProps(false)} />}
+              {chartView === "south" && <TransitSouthChart {...renderProps(false)} />}
             </div>
           </div>
 
@@ -1082,7 +685,7 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
                   </div>
                 </div>
 
-                {currentMoon.isChandrashtama ? (
+                {isChandrashtama ? (
                   <span className="rounded-full border border-amber-500 bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-400 animate-pulse flex items-center gap-1">
                     <span>⚠️</span> Chandrashtama
                   </span>
@@ -1133,7 +736,7 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
                 </span>
                 <span className="text-xs font-mono font-bold text-foreground">
                   House {inspectedHouseNumber} from{" "}
-                  {referenceFrame === "moon" ? "Natal Moon" : referenceFrame === "lagna" ? "Ascendant" : "Aries"}
+                  {viewMode === "moon" ? "Natal Moon" : "Ascendant"}
                 </span>
               </div>
 
@@ -1179,9 +782,9 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
           <div className="flex flex-col">
             <span className="text-[10px] uppercase font-bold text-foreground/50">House & Gochar</span>
             <span className="text-sm font-bold text-foreground">
-              House {currentMoon.houseNumber} from {referenceFrame === "moon" ? "Moon" : "Lagna"}
+              House {moonHouse} from {viewMode === "moon" ? "Moon" : "Lagna"}
             </span>
-            {currentMoon.isChandrashtama ? (
+            {isChandrashtama ? (
               <span className="text-xs font-bold text-amber-400">⚠️ Chandrashtama Active</span>
             ) : (
               <span className="text-xs font-semibold text-emerald-400">✓ Shubha Gochar Transit</span>
@@ -1206,6 +809,8 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
           </div>
         </div>
       )}
+
+      <TransitFeed viewMode={viewMode} planets={positions} analytics={analytics} />
 
       {/* Bottom Exploration Tabs: Ingress Schedule / Ephemeris / Classical Rules */}
       <div className="flex flex-col gap-4 p-5 rounded-2xl border border-border/70 bg-surface/50 backdrop-blur-md">
@@ -1347,10 +952,13 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
                     <th className="py-2.5 px-4">Nakshatra & Pada</th>
                     <th className="py-2.5 px-4">Daily Speed</th>
                     <th className="py-2.5 px-4">Motion</th>
+                    <th className="py-2.5 px-4">H · Lagna</th>
+                    <th className="py-2.5 px-4">H · Moon</th>
+                    <th className="py-2.5 px-4">BAV</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/40 font-mono">
-                  {currentPlanets.map((planet) => {
+                  {positions.map((planet) => {
                     const isMoon = planet.name === "Moon";
                     return (
                       <tr
@@ -1386,6 +994,15 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
                           ) : (
                             <span className="text-success font-semibold">Direct</span>
                           )}
+                        </td>
+                        <td className="py-2.5 px-4 tabular-nums text-foreground">
+                          {analytics.transits[planetKey(planet.name) as TransitPlanetKey].houseFromLagna}
+                        </td>
+                        <td className="py-2.5 px-4 tabular-nums text-foreground">
+                          {analytics.transits[planetKey(planet.name) as TransitPlanetKey].houseFromMoon}
+                        </td>
+                        <td className="py-2.5 px-4 tabular-nums text-accent font-bold">
+                          {analytics.transits[planetKey(planet.name) as TransitPlanetKey].bavScore ?? "—"}
                         </td>
                       </tr>
                     );
@@ -1456,10 +1073,12 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
             ? "Expanded North Indian Diamond Chart"
             : chartView === "south"
             ? "Expanded South Indian Grid Chart"
-            : "Expanded Moon Transit Simulator"
+            : "Expanded Transit Simulator"
         }
-        subtitle={`Simulated for ${formatDateTime(simulatedTime)} • Speed: ${playSpeed}x`}
+        subtitle={`Simulated for ${formatDateTime(simulatedTime)} • Speed: ${playSpeed}x • ${viewMode === "lagna" ? "Outer Reality (Lagna)" : "Inner Mindscape (Moon)"}`}
         controls={
+          <div className="flex flex-wrap items-center gap-3">
+          {renderLensToggle("modal-dual-lens", true)}
           <div className="flex items-center rounded-xl border border-border bg-surface p-1 text-xs font-medium">
             <button
               type="button"
@@ -1495,6 +1114,7 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
               South
             </button>
           </div>
+          </div>
         }
         inspector={
           <div className="flex flex-col gap-4">
@@ -1512,7 +1132,7 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
                   </div>
                 </div>
 
-                {currentMoon.isChandrashtama ? (
+                {isChandrashtama ? (
                   <span className="rounded-full border border-amber-500 bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-400 animate-pulse flex items-center gap-1">
                     <span>⚠️</span> Chandrashtama
                   </span>
@@ -1529,8 +1149,8 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
                   <p className="font-bold text-foreground text-sm">{currentMoon.signName} ({currentMoon.degreeInSign.toFixed(2)}°)</p>
                 </div>
                 <div>
-                  <span className="text-[10px] uppercase font-bold text-foreground/50">House from {referenceFrame === "moon" ? "Moon" : "Lagna"}</span>
-                  <p className="font-bold text-accent text-sm">House {currentMoon.houseNumber}</p>
+                  <span className="text-[10px] uppercase font-bold text-foreground/50">House from {viewMode === "moon" ? "Moon" : "Lagna"}</span>
+                  <p className="font-bold text-accent text-sm">House {moonHouse}</p>
                 </div>
                 <div>
                   <span className="text-[10px] uppercase font-bold text-foreground/50">Nakshatra</span>
@@ -1587,11 +1207,13 @@ export function MoonTransitChart({ natalChart }: MoonTransitChartProps) {
           </div>
         }
       >
-        {chartView === "north"
-          ? renderNorthIndian(false)
-          : chartView === "south"
-          ? renderSouthIndian(false)
-          : renderCircularWheel(false)}
+        {chartView === "north" ? (
+          <TransitNorthChart {...renderProps(false)} />
+        ) : chartView === "south" ? (
+          <TransitSouthChart {...renderProps(false)} />
+        ) : (
+          <TransitCircularWheel {...renderProps(false)} />
+        )}
       </ChartExpandModal>
     </div>
   );

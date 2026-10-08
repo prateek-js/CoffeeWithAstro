@@ -98,6 +98,14 @@ jest.mock("@/hooks/useTransitChart", () => ({
   }),
 }));
 
+jest.mock("@/components/chart/TransitChart", () => ({
+  TransitChart: ({ kundliId, natalChart }: { kundliId: string; natalChart?: { kundli_id: string } | null }) => (
+    <div data-testid="mock-transit-chart" data-kundli-id={kundliId} data-natal-kundli={natalChart?.kundli_id}>
+      Merged Transit Chart
+    </div>
+  ),
+}));
+
 jest.mock("@/components/chart/ThreeDChartViewer", () => ({
   ThreeDChartViewer: () => <div data-testid="mock-three-d-viewer">3D Celestial Viewer</div>,
 }));
@@ -124,8 +132,10 @@ describe("ChartTabs", () => {
     expect(screen.getByTestId("chart-tab-south")).toBeInTheDocument();
     expect(screen.getByTestId("chart-tab-divisional")).toBeInTheDocument();
     expect(screen.getByTestId("chart-tab-transit")).toBeInTheDocument();
-    expect(screen.getByTestId("chart-tab-moonTransit")).toBeInTheDocument();
-    expect(screen.getByTestId("chart-tab-moonTransit")).toHaveTextContent("Moon Transit");
+    expect(screen.getByTestId("chart-tab-transit")).toHaveTextContent("Transit");
+    // Moon Transit and Timeline were merged into the single Transit tab.
+    expect(screen.queryByTestId("chart-tab-moonTransit")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("chart-tab-timeline")).not.toBeInTheDocument();
     expect(screen.getByTestId("chart-tab-dasha")).toBeInTheDocument();
     expect(screen.getByTestId("chart-tab-kp")).toBeInTheDocument();
     expect(screen.getByTestId("chart-tab-threeD")).toBeInTheDocument();
@@ -146,24 +156,18 @@ describe("ChartTabs", () => {
     expect(screen.queryByRole("dialog", { name: "North Indian Birth Chart" })).not.toBeInTheDocument();
   });
 
-  it("switches to the Transit tab and shows today's transit positions with date + legend (TASK-034)", () => {
+  it("renders the merged Transit chart with the natal chart and kundli id when the Transit tab is clicked", () => {
     render(<ChartTabs kundliId="k-1" />);
+
+    expect(screen.queryByTestId("mock-transit-chart")).not.toBeInTheDocument();
 
     const transitTab = screen.getByTestId("chart-tab-transit");
     fireEvent.click(transitTab);
     expect(transitTab).toHaveAttribute("aria-selected", "true");
 
-    // Header shows the fetched snapshot date.
-    expect(screen.getByText("2026-09-30")).toBeInTheDocument();
-    // Legend distinguishes natal vs transit markers.
-    expect(screen.getByTestId("transit-legend-swatch")).toBeInTheDocument();
-    // The side panel lists each transit planet with natal-house placement.
-    expect(screen.getByTestId("transit-planet-Saturn")).toHaveTextContent(
-      "House 1",
-    );
-    expect(screen.getByTestId("transit-planet-Saturn")).toHaveTextContent(
-      "Retrograde",
-    );
+    const merged = screen.getByTestId("mock-transit-chart");
+    expect(merged).toHaveAttribute("data-kundli-id", "k-1");
+    expect(merged).toHaveAttribute("data-natal-kundli", "k-1");
   });
 
   it("switches to 3D Celestial view and renders ThreeDChartViewer when tab is clicked", () => {
@@ -241,8 +245,6 @@ describe("ChartTabs", () => {
     const FLAGGED_TABS: [string, string][] = [
       ["divisional", "divisional_charts"],
       ["transit", "transit_chart"],
-      ["moonTransit", "moon_transit"],
-      ["timeline", "transit_timeline"],
       ["navatara", "navatara_report"],
       ["kp", "kp_table"],
       ["threeD", "three_d_chart"],
@@ -292,7 +294,7 @@ describe("ChartTabs", () => {
       fireEvent.click(screen.getByTestId("chart-tab-transit"));
 
       expect(screen.getByTestId("feature-disabled-transit_chart")).toBeInTheDocument();
-      expect(screen.queryByTestId("transit-planet-Saturn")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("mock-transit-chart")).not.toBeInTheDocument();
     });
 
     it("only blocks the governed view, not the others", () => {

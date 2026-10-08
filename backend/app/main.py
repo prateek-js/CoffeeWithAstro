@@ -27,6 +27,7 @@ from app.routers.subscription_plans import router as subscription_plans_router
 from app.routers.synastry import router as synastry_router
 from app.routers.three_d_chart import router as three_d_chart_router
 from app.routers.transit_timeline import router as transit_timeline_router
+from app.routers.transit_snapshot import router as transit_snapshot_router
 
 logger = logging.getLogger(__name__)
 
@@ -115,6 +116,7 @@ def create_app() -> FastAPI:
     app.include_router(credit_packs_router)
     app.include_router(three_d_chart_router)
     app.include_router(transit_timeline_router)
+    app.include_router(transit_snapshot_router)
 
     return app
 

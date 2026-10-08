@@ -72,7 +72,7 @@ describe("AdminFeatureFlagsPage", () => {
     fetchMock.mockReturnValue(
       json(
         list(
-          flag({ key: "moon_transit", label: "Moon transit chart", platforms: ["web"] }),
+          flag({ key: "kp_table", label: "KP table", platforms: ["web"] }),
           flag({ key: "ai_assistant", label: "AI Assistant", group: "Features", platforms: ["mobile"] }),
           flag({ key: "three_d_chart", label: "3D celestial chart", note: "Has its own purchase rules." }),
         ),
@@ -80,7 +80,7 @@ describe("AdminFeatureFlagsPage", () => {
     );
     render(<AdminFeatureFlagsPage />);
 
-    expect(await screen.findByTestId("feature-flag-platform-moon_transit")).toHaveTextContent("Web only");
+    expect(await screen.findByTestId("feature-flag-platform-kp_table")).toHaveTextContent("Web only");
     expect(screen.getByTestId("feature-flag-platform-ai_assistant")).toHaveTextContent("Mobile only");
     expect(screen.getByText("Has its own purchase rules.")).toBeInTheDocument();
   });

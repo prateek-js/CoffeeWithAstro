@@ -53,6 +53,10 @@ class ChartResponse(BaseModel):
     # None when the timezone lookup failed and LMT fallback was used.
     birth_timezone: Optional[str] = None
 
+    # Natal Lagna + Moon sign (1-12) and degree-in-sign, cached with the chart
+    # so the transit snapshot never recomputes them.
+    natal_baselines: Optional[Dict[str, Any]] = None
+
     # Planetary positions (13 bodies: Sun → Ascendant)
     planets: List[Dict[str, Any]]
 

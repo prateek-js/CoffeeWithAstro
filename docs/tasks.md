@@ -192,6 +192,25 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 ## Completed
 
+### TASK-042 — Merge Transit / Moon Transit / Timeline into one dual-lens Transit tab
+
+**Added:** 2026-10-08 · **Completed:** 2026-10-08 (uncommitted at time of writing) · **Priority:** medium · **Scope:** web (`frontend/`) + backend (`backend/`); mobile only had its feature-flag copy updated.
+
+**What was built:**
+1. **One tab** - `ChartTabs.tsx` now has a single "Transit" view (`TransitChart.tsx`, from the old Moon Transit component) under the existing `transit_chart` flag (default Free, all four modes, so admin can switch it to Premium later). `moon_transit` and `transit_timeline` flags removed from the registry (web + mobile copy). The old `MoonTransitChart.tsx`, `TransitTimeline.tsx` and its test were deleted. The Navatara tab still uses `useTransitChart`.
+2. **Dual lens** - segmented toggle "Outer Reality (Lagna)" / "Inner Mindscape (Moon)"; the Circular, North and South renderers (`components/chart/transit/`) take `viewMode: 'lagna' | 'moon'` and anchor House 1 to the lagna or natal Moon sign. Toggle state lives in the parent, so simulated time, play state, speed and range survive a toggle. The old Aries-first "natural" frame was dropped.
+3. **Analytics** - Ashtakavarga BAV score (0-8, none for Rahu/Ketu), Vedha blocked flag (from the natal Moon), Maha/Antar Dasha lord tag + glow, Lagna-vs-Moon conflict line ("Bittersweet" / "Resilience"), per-planet text from `frontend/lib/transit-content.json` ([planet][house][lens], 9x12x2). Pure logic in `frontend/lib/transit-lenses.ts` and `backend/app/astro/transit_lenses.py` (same tables, both tested: BAV totals 48/49/39/54/56/52/39).
+4. **Backend** - `GET /transit-snapshot/{kundli_id}?timestamp=&house_system=` (encrypted like `/chart`, 404-before-403) returns baselines, dasha lords and per-planet house-from-lagna/moon, retrograde, BAV, vedha, dasha role, interpretation codes using Swiss Ephemeris. Natal lagna/moon sign+degree cached as `natal_baselines` in the natal chart (`CALC_VERSION` 4 -> 5, so cached charts recompute once).
+5. **Client/server split** - the slider and playback run on the client engine (no network per tick); on pause / slider release `useTransitSnapshot` fetches the backend snapshot and overrides longitude, sign and retrograde (the client engine hardcodes retrograde false). Failure falls back to client values with an "Approximate" indicator.
+
+**Left dormant on purpose:** the paid timeline (`/api/transit-timeline/*` routes, backend access/grant/payment code, admin transit-timeline-config page) has no UI entry point any more. Existing grants no longer unlock anything.
+
+**Assumptions to review:** the same Gochara favorable-house sets are applied to both lenses; Rahu/Ketu favorable sets are a convention; Rahu/Ketu count as Vedha blockers (classical texts usually exclude them); a planet that is both Maha and Antar lord is tagged "maha".
+
+**Verification:** backend pytest 917 (was 859); web `tsc` clean, jest 936 pass with only the 2 pre-existing `app/api/subscription/*` suites failing; mobile jest 245 pass. **Not verified:** the merged tab in a real browser (needs auth + backend + DB), and the snapshot endpoint against a live server.
+
+---
+
 ### TASK-039 — Runtime feature flags (admin-controlled, web + mobile)
 
 **Added:** 2026-10-06 · **Completed:** 2026-10-06 (infrastructure `50d072d`; major-feature rollout below) · **Priority:** medium · **Scope:** frontend (`frontend/lib/`, `frontend/app/api/`, `frontend/app/admin/`, `frontend/prisma/`) + mobile (`mobile/lib/`, `mobile/components/feature-flags/`) · **Motivation:** make Navatara (and future features) switchable between free / paid / hidden / disabled live, without a deploy.

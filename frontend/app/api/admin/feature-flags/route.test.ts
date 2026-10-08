@@ -100,7 +100,8 @@ describe("/api/admin/feature-flags", () => {
 
     it("exposes platform limits, notes and restricted modes", async () => {
       const body = await (await GET()).json();
-      expect(flagOf(body, "moon_transit").platforms).toEqual(["web"]);
+      expect(flagOf(body, "transit_chart").platforms).toEqual(["web", "mobile"]);
+      expect(flagOf(body, "transit_chart").allowedModes).toEqual(["FREE", "PREMIUM", "DISABLED", "HIDDEN"]);
       expect(flagOf(body, "ai_assistant").platforms).toEqual(["mobile"]);
       expect(flagOf(body, "three_d_chart").allowedModes).toEqual(["FREE", "DISABLED", "HIDDEN"]);
       expect(flagOf(body, "three_d_chart").note).toContain("purchase");
@@ -171,7 +172,7 @@ describe("/api/admin/feature-flags", () => {
     });
 
     it("422s on Premium for a flag that sells its own access, naming the allowed modes", async () => {
-      for (const key of ["three_d_chart", "transit_timeline"]) {
+      for (const key of ["three_d_chart"]) {
         const response = await PATCH(patchRequest({ key, mode: "PREMIUM" }));
         expect(response.status).toBe(422);
         expect((await response.json()).fields.mode).toContain("FREE, DISABLED, HIDDEN");

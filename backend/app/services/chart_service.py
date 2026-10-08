@@ -46,7 +46,8 @@ logger = logging.getLogger(__name__)
 # instead of served.  v2: classical varga rules.  v3: civil-time (IST-style)
 # interpretation of birth time via IANA timezone lookup — replaces v2's LMT.
 # v4: adds chara_karaka (Atmakaraka/Amatyakaraka) to the D-1 planets list.
-CALC_VERSION = 4
+# v5: adds natal_baselines (lagna + moon sign/degree) for the transit snapshot.
+CALC_VERSION = 5
 
 # ---------------------------------------------------------------------------
 # Chart cache lookup: (kundli_id, house_system, cache_date, calc_version)
@@ -394,11 +395,22 @@ async def generate_chart(
     sun_planet = next((p for p in planets_lahiri if p.name == "Sun"), None)
     sun_lon = sun_planet.longitude if sun_planet else None
 
+    # The Ascendant entry is already sidereal (Lahiri); its sign is the same
+    # under Placidus and Whole Sign, so one baseline serves both house systems.
+    ascendant_planet = next(p for p in planets_lahiri if p.name == "Ascendant")
+    natal_baselines = {
+        "lagna_sign_id": ascendant_planet.sign_index + 1,
+        "lagna_degree": ascendant_planet.degree_in_sign,
+        "moon_sign_id": moon_planet.sign_index + 1,
+        "moon_degree": moon_planet.degree_in_sign,
+    }
+
     chart_data: Dict[str, Any] = {
         "kundli_id": kundli_id,
         "house_system": house_cusp_data.house_system,
         "calc_version": CALC_VERSION,
         "birth_timezone": birth_tz,
+        "natal_baselines": natal_baselines,
         "planets": [_planet_data_to_dict(p, chara_karakas, sun_lon) for p in planets_lahiri],
         "house_cusps": _house_cusp_data_to_dict(house_cusp_data),
         "divisional_charts": _divisional_charts_to_dict(divisional),

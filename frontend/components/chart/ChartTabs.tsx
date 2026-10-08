@@ -8,8 +8,7 @@ import { NorthIndianChart } from "@/components/chart/NorthIndianChart";
 import { PlanetTable } from "@/components/chart/PlanetTable";
 import { SouthIndianChart } from "@/components/chart/SouthIndianChart";
 import { ThreeDChartViewer } from "@/components/chart/ThreeDChartViewer";
-import { TransitTimeline } from "@/components/chart/TransitTimeline";
-import { MoonTransitChart } from "@/components/chart/MoonTransitChart";
+import { TransitChart } from "@/components/chart/TransitChart";
 import { NavataraReport } from "@/components/chart/NavataraReport";
 import { FeatureGate } from "@/components/feature-flags/FeatureGate";
 import { useFeatureAccess } from "@/components/feature-flags/FeatureFlagsProvider";
@@ -34,12 +33,10 @@ import {
   rotateChart,
   signIndexOfHouse,
 } from "@/lib/chart-rotation";
-import { isPlanetRetrograde } from "@/lib/planet-status";
 import {
   DIVISIONAL_CHART_NAMES,
   SIGN_NAMES,
   divisionalChartPlanets,
-  transitChartPlanets,
   type HouseSystem,
 } from "@/types/chart";
 
@@ -48,8 +45,6 @@ type ChartView =
   | "south"
   | "divisional"
   | "transit"
-  | "moonTransit"
-  | "timeline"
   | "dasha"
   | "navatara"
   | "kp"
@@ -65,8 +60,6 @@ const CHART_VIEWS: { id: ChartView; label: string; title: string; feature?: Feat
   { id: "south", label: "South Indian", title: "South Indian chart" },
   { id: "divisional", label: "Divisional", title: "Divisional charts", feature: "divisional_charts" },
   { id: "transit", label: "Transit", title: "The transit chart", feature: "transit_chart" },
-  { id: "moonTransit", label: "🌙 Moon Transit", title: "The Moon transit chart", feature: "moon_transit" },
-  { id: "timeline", label: "Timeline", title: "The transit timeline", feature: "transit_timeline" },
   { id: "dasha", label: "Dasha", title: "Dasha" },
   { id: "navatara", label: "Navatara", title: "Navatara Chakra", feature: "navatara_report" },
   { id: "kp", label: "KP", title: "The KP table", feature: "kp_table" },
@@ -96,15 +89,9 @@ export interface ChartTabsProps {
 export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
   const { chart, loading, error, houseSystem, setHouseSystem } =
     useChart(kundliId);
-  // TASK-034: fetched lazily-but-unconditionally (hooks can't be
-  // conditional); the fetch only fires once, on mount, and the Transit tab
-  // is the sole renderer of the result. Skipped for the 3D tab's internals
-  // — see useTransitChart's doc comment for why this isn't part of useChart.
+  // Today's transit chart, consumed by the Navatara report (the merged
+  // Transit tab runs its own simulator and does not use this fetch).
   const transit = useTransitChart(kundliId, houseSystem);
-  const transitPlanets = chart ? transitChartPlanets(chart) : null;
-  const transitOverlayPlanets = chart && transit.chart
-    ? transitChartPlanets(transit.chart)
-    : null;
   const featureAccess = useFeatureAccess();
   const visibleViews = CHART_VIEWS.filter(
     (view) =>
@@ -377,78 +364,6 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
     );
   }
 
-  function renderTransitDetailsContent() {
-    return (
-      <GlassCard className="flex flex-col gap-4 p-6 bg-surface/40 min-h-[580px] lg:min-h-[620px] max-h-[620px] overflow-y-auto">
-        <div>
-          <p className="text-xs uppercase tracking-widest text-primary font-bold">
-            Gochara (Transits)
-          </p>
-          <h3 className="text-2xl font-serif font-medium mt-1">
-            {transit.transitDate}
-          </h3>
-          <p className="text-sm text-foreground/70 mt-2 leading-relaxed">
-            Today&apos;s real planetary positions plotted against
-            your natal houses. Marked glyphs are transits; icons
-            in the same cell show the natal placement for
-            comparison.
-          </p>
-        </div>
-
-        {/* Legend */}
-        <div className="flex items-center gap-4 text-xs text-foreground/70">
-          <span className="flex items-center gap-1.5">
-            <span className="inline-block h-2.5 w-2.5 rounded-full bg-foreground/70" />
-            Natal
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span
-              className="inline-block h-2.5 w-2.5 rounded-full border border-dashed border-accent"
-              data-testid="transit-legend-swatch"
-            />
-            Transit (today)
-          </span>
-        </div>
-
-        <div className="text-sm border-t border-border/50 pt-4">
-          <p className="text-xs uppercase tracking-wider text-foreground/50 mb-3">
-            Transit Positions
-          </p>
-          {transitOverlayPlanets && transitOverlayPlanets.length > 0 ? (
-            <div className="flex flex-col gap-3">
-              {transitOverlayPlanets.map((p) => (
-                <div
-                  key={p.name}
-                  className="flex justify-between items-center bg-surface/30 p-3 rounded-lg border border-border/30"
-                  data-testid={`transit-planet-${p.name}`}
-                >
-                  <div className="flex flex-col">
-                    <span className="font-serif font-medium text-base text-accent">
-                      {p.name}
-                      {isPlanetRetrograde(p) && (
-                        <span className="ml-1 text-[10px] uppercase tracking-wider text-foreground/60">
-                          Retrograde
-                        </span>
-                      )}
-                    </span>
-                    <span className="text-xs text-foreground/60">
-                      House {p.house_number} · {p.sign_name} (
-                      {p.degree_in_sign.toFixed(2)}°)
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-foreground/40 italic text-sm">
-              Transit positions unavailable.
-            </p>
-          )}
-        </div>
-      </GlassCard>
-    );
-  }
-
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between gap-4 border-b border-border pb-4">
@@ -621,55 +536,7 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
           )}
           
           {isView("transit") && (
-            <div className="flex flex-col gap-6">
-              {transit.loading && (
-                <GlassCard className="p-8 my-4 flex items-center justify-center">
-                  <CosmicBrewLoader
-                    title="Brewing Today's Transits..."
-                    subtitle="Calculating current planetary positions"
-                  />
-                </GlassCard>
-              )}
-
-              {transit.error && (
-                <GlassCard className="border-danger/20 bg-danger/5">
-                  <p className="text-sm text-danger">{transit.error}</p>
-                </GlassCard>
-              )}
-
-              {transit.chart && !transit.loading && !transit.error && (
-                <div className="grid gap-6 lg:grid-cols-[1.35fr_1fr] items-start">
-                  <GlassCard className="flex flex-col items-center justify-center p-6 md:p-8 bg-background/40 min-h-[580px] lg:min-h-[620px] relative group">
-                    <button
-                      type="button"
-                      onClick={() => setIsExpanded(true)}
-                      className="absolute top-4 right-4 z-10 inline-flex items-center gap-1.5 rounded-xl border border-border/80 bg-surface/90 px-3 py-1.5 text-xs font-semibold text-foreground/80 backdrop-blur-md transition-all hover:bg-surface hover:text-foreground hover:border-primary/60 shadow-sm"
-                      title="Expand Chart (Fullscreen)"
-                      aria-label="Expand Transit Chart"
-                      data-testid="expand-transit-chart-button"
-                    >
-                      <svg className="w-4 h-4 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15" />
-                      </svg>
-                      <span>Expand</span>
-                    </button>
-
-                    <div className="w-full max-w-[540px] aspect-square flex items-center justify-center">
-                      <NorthIndianChart
-                        planets={transit.chart.planets}
-                        transitPlanets={transitOverlayPlanets ?? undefined}
-                      />
-                    </div>
-                  </GlassCard>
-
-                  {renderTransitDetailsContent()}
-                </div>
-              )}
-            </div>
-          )}
-
-          {isView("moonTransit") && (
-            <MoonTransitChart natalChart={chart} kundliId={kundliId} />
+            <TransitChart natalChart={chart} kundliId={kundliId} houseSystem={houseSystem} />
           )}
 
           {isView("dasha") && (
@@ -700,10 +567,6 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
             <ThreeDChartViewer chart={chart} kundliId={kundliId} />
           )}
 
-          {isView("timeline") && (
-            <TransitTimeline chart={chart} kundliId={kundliId} />
-          )}
-
           <PlanetTable planets={chart.planets} />
 
           {/* Fullscreen Expand Modal */}
@@ -715,9 +578,7 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
                 ? "North Indian Birth Chart"
                 : isView("south")
                 ? "South Indian Birth Chart"
-                : isView("divisional")
-                ? `Divisional Chart — ${DIVISIONAL_CHART_NAMES.find((c) => c.id === divisionalChart)?.label ?? divisionalChart}`
-                : "Current Transit Chart (Gochara)"
+                : `Divisional Chart — ${DIVISIONAL_CHART_NAMES.find((c) => c.id === divisionalChart)?.label ?? divisionalChart}`
             }
             subtitle={
               isRotated && (isView("north") || isView("south"))
@@ -745,8 +606,6 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
                       </p>
                     </div>
                   )
-                : isView("transit")
-                ? renderTransitDetailsContent()
                 : undefined
             }
           >
@@ -773,12 +632,6 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
             {isView("divisional") && (
               <NorthIndianChart
                 planets={divisionalChartPlanets(chart.divisional_charts[divisionalChart]) ?? chart.planets}
-              />
-            )}
-            {isView("transit") && transit.chart && (
-              <NorthIndianChart
-                planets={transit.chart.planets}
-                transitPlanets={transitOverlayPlanets ?? undefined}
               />
             )}
           </ChartExpandModal>

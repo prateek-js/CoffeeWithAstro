@@ -69,15 +69,16 @@ type ChartView =
 /**
  * A view with `feature` set is governed by that runtime flag (TASK-039):
  * hidden/pending drops its tab, locked/disabled replaces its content with a
- * notice. `title` names the view in those notices. (No "Moon Transit" view
- * exists on mobile, so `moon_transit` has no entry here.)
+ * notice. `title` names the view in those notices. (The web Transit tab merged
+ * Transit, Moon Transit and Timeline under `transit_chart`; mobile keeps its
+ * two native tabs and both follow that same flag.)
  */
 const CHART_VIEWS: { id: ChartView; label: string; title: string; feature?: FeatureKey }[] = [
   { id: "north", label: "North", title: "North Indian chart" },
   { id: "south", label: "South", title: "South Indian chart" },
   { id: "divisional", label: "Var", title: "Divisional charts", feature: "divisional_charts" },
   { id: "transit", label: "Transit", title: "The transit chart", feature: "transit_chart" },
-  { id: "timeline", label: "Timeline", title: "The transit timeline", feature: "transit_timeline" },
+  { id: "timeline", label: "Timeline", title: "The transit timeline", feature: "transit_chart" },
   { id: "dasha", label: "Dasha", title: "Dasha" },
   { id: "navatara", label: "Navatara", title: "Navatara Chakra", feature: "navatara_report" },
   { id: "kp", label: "KP", title: "The KP table", feature: "kp_table" },

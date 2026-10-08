@@ -300,6 +300,52 @@ function calculateTropicalSun(t: number): number {
 }
 
 /**
+ * Derives every sign/nakshatra/house field of a graha from its sidereal
+ * longitude. Exported so a higher-accuracy longitude (the backend snapshot)
+ * can be re-expressed in exactly the same shape as the client engine's own.
+ */
+export function buildPlanetPosition(
+  name: string,
+  symbol: string,
+  lon: number,
+  speed: number,
+  retro: boolean,
+  referenceSignIndex: number,
+): PlanetaryPosition {
+  const signIndex = Math.floor(lon / 30);
+  const degreeInSign = lon % 30;
+  const deg = Math.floor(degreeInSign);
+  const min = Math.floor((degreeInSign - deg) * 60);
+  const sec = Math.floor(((degreeInSign - deg) * 60 - min) * 60);
+
+  const nakIndex = Math.floor(lon / (360 / 27));
+  const pada = Math.floor((lon % (360 / 27)) / (360 / 108)) + 1;
+
+  // House calculation relative to reference sign (1-indexed)
+  const houseNumber = ((signIndex - referenceSignIndex + 12) % 12) + 1;
+
+  return {
+    name,
+    symbol,
+    longitude: lon,
+    signIndex,
+    signName: ZODIAC_SIGNS[signIndex],
+    signLord: SIGN_LORDS[signIndex],
+    degreeInSign,
+    degreeFormatted: `${deg.toString().padStart(2, "0")}° ${min
+      .toString()
+      .padStart(2, "0")}' ${sec.toString().padStart(2, "0")}"`,
+    nakshatraIndex: nakIndex,
+    nakshatraName: NAKSHATRAS[nakIndex].name,
+    nakshatraLord: NAKSHATRAS[nakIndex].lord,
+    pada,
+    speed,
+    isRetrograde: name === "Rahu" || name === "Ketu" ? false : retro,
+    houseNumber,
+  };
+}
+
+/**
  * Calculates all 9 classical Vedic Grahas for a given date in Sidereal Lahiri.
  */
 export function calculateTransitingPlanets(
@@ -352,56 +398,16 @@ export function calculateTransitingPlanets(
   const rahuSid = ((rahuMean - ayanamsha) % 360 + 360) % 360;
   const ketuSid = (rahuSid + 180) % 360;
 
-  function buildPlanet(
-    name: string,
-    symbol: string,
-    lon: number,
-    speed: number,
-    retro: boolean,
-  ): PlanetaryPosition {
-    const signIndex = Math.floor(lon / 30);
-    const degreeInSign = lon % 30;
-    const deg = Math.floor(degreeInSign);
-    const min = Math.floor((degreeInSign - deg) * 60);
-    const sec = Math.floor(((degreeInSign - deg) * 60 - min) * 60);
-
-    const nakIndex = Math.floor(lon / (360 / 27));
-    const pada = Math.floor((lon % (360 / 27)) / (360 / 108)) + 1;
-
-    // House calculation relative to reference sign (1-indexed)
-    const houseNumber = ((signIndex - referenceSignIndex + 12) % 12) + 1;
-
-    return {
-      name,
-      symbol,
-      longitude: lon,
-      signIndex,
-      signName: ZODIAC_SIGNS[signIndex],
-      signLord: SIGN_LORDS[signIndex],
-      degreeInSign,
-      degreeFormatted: `${deg.toString().padStart(2, "0")}° ${min
-        .toString()
-        .padStart(2, "0")}' ${sec.toString().padStart(2, "0")}"`,
-      nakshatraIndex: nakIndex,
-      nakshatraName: NAKSHATRAS[nakIndex].name,
-      nakshatraLord: NAKSHATRAS[nakIndex].lord,
-      pada,
-      speed,
-      isRetrograde: name === "Rahu" || name === "Ketu" ? false : retro,
-      houseNumber,
-    };
-  }
-
   const rawPlanets: PlanetaryPosition[] = [
-    buildPlanet("Sun", "☉", sunSid, 0.9856, false),
-    buildPlanet("Moon", "☽", moonSid, moonTrop.speed, false),
-    buildPlanet("Mars", "♂", marsSid, 0.524, false),
-    buildPlanet("Mercury", "☿", mercSid, 1.2, false),
-    buildPlanet("Jupiter", "♃", jupSid, 0.083, false),
-    buildPlanet("Venus", "♀", venSid, 1.15, false),
-    buildPlanet("Saturn", "♄", satSid, 0.033, false),
-    buildPlanet("Rahu", "☊", rahuSid, -0.053, false),
-    buildPlanet("Ketu", "☋", ketuSid, -0.053, false),
+    buildPlanetPosition("Sun", "☉", sunSid, 0.9856, false, referenceSignIndex),
+    buildPlanetPosition("Moon", "☽", moonSid, moonTrop.speed, false, referenceSignIndex),
+    buildPlanetPosition("Mars", "♂", marsSid, 0.524, false, referenceSignIndex),
+    buildPlanetPosition("Mercury", "☿", mercSid, 1.2, false, referenceSignIndex),
+    buildPlanetPosition("Jupiter", "♃", jupSid, 0.083, false, referenceSignIndex),
+    buildPlanetPosition("Venus", "♀", venSid, 1.15, false, referenceSignIndex),
+    buildPlanetPosition("Saturn", "♄", satSid, 0.033, false, referenceSignIndex),
+    buildPlanetPosition("Rahu", "☊", rahuSid, -0.053, false, referenceSignIndex),
+    buildPlanetPosition("Ketu", "☋", ketuSid, -0.053, false, referenceSignIndex),
   ];
 
   // Lunar Phase, Tithi & Illumination

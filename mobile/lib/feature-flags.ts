@@ -67,25 +67,11 @@ export const FEATURE_FLAGS = {
     defaultMode: "FREE",
   },
   transit_chart: {
-    label: "Transit chart (today)",
-    description: "The tab that overlays today's planetary transits on the natal chart.",
+    label: "Transit",
+    description:
+      "The Transit tab: today's transits on the natal chart, plus (web) the Lagna/Moon dual-lens simulator with Ashtakavarga, Vedha and Dasha overlays.",
     group: "Chart views",
     defaultMode: "FREE",
-  },
-  moon_transit: {
-    label: "Moon transit chart",
-    description: "The Moon Transit tab (nakshatra, pada and sign ingresses).",
-    group: "Chart views",
-    defaultMode: "FREE",
-    platforms: ["web"],
-  },
-  transit_timeline: {
-    label: "Transit timeline",
-    description: "The date-scrubbing transit timeline tab.",
-    group: "Chart views",
-    defaultMode: "FREE",
-    modes: NO_PREMIUM_MODE,
-    note: OWN_ACCESS_NOTE,
   },
   three_d_chart: {
     label: "3D celestial chart",

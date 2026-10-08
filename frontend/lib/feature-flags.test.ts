@@ -30,14 +30,12 @@ describe("registry", () => {
         "divisional_charts",
         "dream_oracle",
         "kp_table",
-        "moon_transit",
         "navatara_report",
         "predictions",
         "rule_engine",
         "synastry",
         "three_d_chart",
         "transit_chart",
-        "transit_timeline",
       ].sort(),
     );
   });
@@ -61,7 +59,7 @@ describe("registry", () => {
   it("marks single-platform features", () => {
     const platforms = (key: keyof typeof FEATURE_FLAGS): readonly string[] | undefined =>
       (FEATURE_FLAGS[key] as FeatureFlagDefinition).platforms;
-    expect(platforms("moon_transit")).toEqual(["web"]);
+    expect(platforms("transit_chart")).toBeUndefined();
     expect(platforms("ai_assistant")).toEqual(["mobile"]);
     expect(platforms("navatara_report")).toBeUndefined();
   });
@@ -73,7 +71,7 @@ describe("allowed modes", () => {
     expect(isModeAllowed("navatara_report", "PREMIUM")).toBe(true);
   });
 
-  it.each(["three_d_chart", "transit_timeline"] as const)(
+  it.each(["three_d_chart"] as const)(
     "does not offer Premium-only for %s (it sells its own access)",
     (key) => {
       expect(allowedModes(key)).toEqual(["FREE", "DISABLED", "HIDDEN"]);
@@ -81,6 +79,12 @@ describe("allowed modes", () => {
       expect(isModeAllowed(key, "HIDDEN")).toBe(true);
     },
   );
+
+  it("lets an admin move the merged Transit tab to Premium", () => {
+    expect(allowedModes("transit_chart")).toEqual(FEATURE_MODES);
+    expect(isModeAllowed("transit_chart", "PREMIUM")).toBe(true);
+    expect(resolveFeatureModes({ transit_chart: "PREMIUM" }).transit_chart).toBe("PREMIUM");
+  });
 
   it("ignores a stored mode the flag does not allow", () => {
     expect(resolveFeatureModes({ three_d_chart: "PREMIUM" }).three_d_chart).toBe("FREE");
