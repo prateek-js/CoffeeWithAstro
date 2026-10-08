@@ -12,7 +12,7 @@
 > - When adding an item, fill every field — the Repro and Done-when sections
 >   are mandatory. Include real file paths and line numbers.
 >
-> Last updated: 2026-09-09
+> Last updated: 2026-10-08
 
 ---
 
@@ -32,6 +32,106 @@
 ---
 
 ## Open
+
+### BUG-013 — Bhava inspector "Received" drishti arrows still point outward from the selected house
+
+**Reported:** 2026-10-08 (user: "when we click on a planet on birth chart it shows the aspects it throws, but then when we click on drishti received the arrow doesnt change to receiving end. it still points from that planet to the houses it is throwing, instead receiving it should point to its own house from different houses")
+
+**Priority:** medium · **Scope:** web (`frontend/components/chart/NorthIndianChart.tsx`, `SouthIndianChart.tsx`) + the same arrows in the mobile charts if the equivalent exists.
+
+**Symptom:** In the Bhava Inspector, toggling "Cast ↗" → "Received ↙" swaps the *list* of aspects correctly, but the arrows on the chart are unchanged: they still originate at the selected house and point at the houses it casts to. The user expects the arrowheads to flip — arrows should run FROM each aspecting house INTO the selected house.
+
+**Root cause (verified in code):** both chart components render the arrows unconditionally as `renderAspectArrow(selectedHouse, targetHouse, ...)` with no awareness of the inspector's aspect mode:
+- `frontend/components/chart/NorthIndianChart.tsx:295-299` (and the identical South Indian block at `SouthIndianChart.tsx:325-329`),
+- `renderAspectArrow` in each file calls `computeAspectArrow(source.x, source.y, target.x, target.y)` (`frontend/lib/chart-arrows.ts:40`), which draws the tail at the first point and the arrowhead at the second.
+
+In "received" mode the data already flips (`aspectTargetHouseNatures` keys the map by `aspect.fromHouse`, so `aspectedHouses` holds the *source* houses; `ChartTabs.tsx:189-197`) — only the drawing direction is wrong.
+
+**Fix hints:** pass an explicit direction (or the aspect mode) down from `ChartTabs` → the chart components (prop on `NorthIndianChart`/`SouthIndianChart`, mirroring how `aspectedHouses`/`aspectCounts` are passed). In "received" mode call `computeAspectArrow(aspectedHouseCenter, selectedHouseCenter, ...)` — i.e. swap the arguments per entry — keeping the same badge/nature coloring. Both chart files + `ChartTabs.test.tsx` (which asserts arrow test-ids) need updating; the test-ids `north-aspect-arrow-${selectedHouse}-${targetHouse}` will flip their segments.
+
+**Done when:** with a house selected, "Cast" shows arrows from the selected house to its aspected houses, and "Received" shows arrows from the aspecting houses pointing INTO the selected house; jest coverage asserts both directions.
+
+---
+
+### BUG-014 — Divisional chart tab: smaller chart and misplaced Expand button (look & feel diverges from the North Indian tab)
+
+**Reported:** 2026-10-08 (user: "divisional charts are not like main chart in size and expand button there comes inside chart. look and feel should be same like north indian chart")
+
+**Priority:** low (UX polish) · **Scope:** web (`frontend/components/chart/ChartTabs.tsx`, divisional branch ~lines 472-536).
+
+**Symptom:** The Divisional tab's chart renders smaller than the North/South tab's chart, and its "Expand" button sits floating on top of the chart area (overlapping it) instead of in the toolbar row above, where the North/South tab puts it next to the Lagna selector.
+
+**Root cause (verified in code):** the two branches build their toolbar differently:
+- North/South: the Expand button lives in a `flex w-full flex-wrap items-center justify-between gap-3 pb-4` header row beside `renderLagnaSelector(...)` (`ChartTabs.tsx:427-442`), and the chart is in `w-full max-w-[540px] shrink-0 aspect-square`.
+- Divisional: the button is `absolute top-4 right-4 z-10` inside the GlassCard (`ChartTabs.tsx:489-501`), so it overlaps the chart, and the card's `justify-center` + the absence of the shared header row produce the smaller/different layout.
+
+**Fix hints:** restructure the divisional card to use the same header row (Lagna-style controls row with the Expand button at the right, `pb-4`) and the same `max-w-[540px] aspect-square` chart container; drop the absolute positioning. The expanded-modal branch (lines 597-609) can stay. Keep the `data-testid="expand-divisional-chart-button"`.
+
+**Done when:** the Divisional tab's chart occupies the same footprint as North/South, the Expand button sits in the toolbar row (not on the chart), and the modal still opens.
+
+---
+
+### BUG-015 — Planetary Positions card grid is bulky/repetitive (redesign wanted)
+
+**Reported:** 2026-10-08 (user: "planetary position cards which we show at the bottom takes lot of real estate and looks repitative, some good way to design and show it")
+
+**Priority:** low (UX polish) · **Scope:** web (`frontend/components/chart/PlanetTable.tsx`) + mobile equivalent in `mobile/app/(tabs)/kundlis/[id]/chart.tsx` if the same card grid is ported there.
+
+**Symptom:** `PlanetTable` renders one large GlassCard per body (`grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4`), each with 4 labelled fields (Sign/Degree/Nakshatra/Pada) — up to 13 bodies incl. Ascendant/Uranus/Neptune/Pluto — dominating the bottom of the chart page and repeating the same fields 13 times.
+
+**Fix hints (directions to weigh, user to pick):** a compact table (one row per graha, columns Sign | Degree | Nakshatra-Pada | badges) — the densest option and consistent with the KP/ephemeris tables; a single card with 9 classical grahas at full detail and a collapsed "outer planets" row; or a toggle between chart-aligned card view and compact table. Design system: keep theme tokens, `GlassCard`, dignity/retrograde/combust/AK-AmK badges. Note the mobile ephemeris list already shows the compact-row pattern that could be mirrored.
+
+**Done when:** the chart page bottom section is visibly more compact (user-approved design), all current data (incl. badges) remains reachable, and jest + tsc stay green.
+
+---
+
+### BUG-016 — Daily Brew tab highlights "Saved Charts" in the nav and `/panchang` errors; nav needs a real Daily Brew destination
+
+**Reported:** 2026-10-08 (user: "when we click on daily brew it goes to saved charts and the /panchang api throws error")
+
+**Priority:** high · **Scope:** web (`frontend/lib/dashboard-tabs.ts`, `frontend/components/chrome/DashboardNav.tsx`, daily-brew page) + backend `/daily-brew/panchang` robustness (`backend/app/routers/daily_brew.py`).
+
+**Symptom 1 (nav):** the nav's "Daily Brew" tab links to `/dashboard?stay=1` (a redirect stub that only shows the generic welcome/launchpad page, or bounces to the user's default tab), while the actual Daily Brew view lives per-kundli at `/dashboard/kundlis/[id]/daily-brew`. From `/dashboard/kundlis/[id]/daily-brew`, `pathname.startsWith("/dashboard/kundlis")` makes the "Saved Charts" tab highlight (DashboardNav.tsx:42-45), so the user reads it as "I clicked Daily Brew and landed in Saved Charts". `dashboard-tabs.ts:21` even documents the Daily Brew tab as `/dashboard`.
+
+**Symptom 2 (API):** the panchang fetch errors on this flow. The chain: `usePanchang` → `GET /api/daily-brew/[id]/panchang` (proxy ok) → FastAPI `daily_brew.py:31`. Verified failure paths in the backend handler:
+- `daily_brew.py:103-107` raises **422 "Kundli birth location coordinates are missing"** whenever `kundli.latitude/longitude` is null — `Kundli.latitude` is nullable in Prisma (`schema.prisma:116`), and kundlis created before BUG-001's autocomplete (or created without a picked suggestion, free-text fallback geocode failing) can have null coordinates. `current_hora` genuinely needs coordinates, but the whole response 422s even though tithi/nakshatra/yoga (pure Sun/Moon) were already computed.
+- Any non-ok upstream is turned into the generic "Failed to load cosmic panchang" by `usePanchang.ts:59`; the DailyBrewView hides the whole brew until both fetches succeed (`brewError || panchangError` gates render, `DailyBrewView.tsx:40,47`), so one 422 blanks the entire Daily Brew page.
+
+**Fix hints:** (a) either point the nav tab at the active kundli's daily-brew route (needs an active-kundli lookup client-side, like the dashboard page does server-side) or rename the tab so it stops masquerading as Daily Brew; (b) make the active-tab matcher exact rather than `startsWith` for `/dashboard/kundlis` so a per-kundli subpage doesn't light up "Saved Charts"; (c) backend: degrade gracefully when coordinates are null — return panchang with a null/absent current_hora (and a note) instead of 422, or fall back to a timezone-free hora; (d) frontend: render brew content when the brew fetch succeeds even if panchang fails, showing the panchang section's error inline.
+
+**Done when:** clicking the Daily Brew tab lands on a page whose nav highlight reads "Daily Brew" (or the tab is renamed honestly); a kundli with null coordinates still gets tithi/nakshatra/yoga; the brew page renders partial content when only panchang fails.
+
+---
+
+### BUG-017 — Coffee Reader: "Buy tokens" repeated under the header's credits pill; needs an inline insufficient-tokens message on request instead
+
+**Reported:** 2026-10-08 (user: "for coffee reader as well it moves to saved charts tab as highlighted and there it shows buy tokens, repitative way of showing buy tokens as we are already showing premium and buy tokens above in header. in case of token based features if tokens are less while executing that page request we can tell user that you dont have sufficient tokens")
+
+**Priority:** low · **Scope:** web (`frontend/components/coffee/CoffeeReaderView.tsx`; same pattern likely in the AI-chat views) — plus the nav-highlight issue shared with BUG-016's fix.
+
+**Symptom:** The header already shows tier + credits ("Buy credits" when empty, `UserSubscriptionStatus.tsx:101-104,149`), yet Coffee Reader repeats its own "Buy tokens" link (`CoffeeReaderView.tsx:47-53`) and, on a 402 `quota_exhausted`, auto-opens the full `TokenPurchaseModal` (`CoffeeReaderView.tsx:34-37`). User wants: drop the redundant per-page buy affordance, and when a token-funded request fails for lack of tokens, show an inline "you don't have sufficient tokens" message (modal optional). (The "moves to saved charts as highlighted" part is the same nav-active issue as BUG-016 — fix once there.)
+
+**Fix hints:** remove the always-visible "Buy tokens" link; keep `QuotaCounter` (it's informational). In `useCoffeeReading`/`handleSubmit`, on 402 render an inline insufficient-tokens notice with a small CTA instead of force-opening the modal. Check `dream`/chat views for the identical pattern while in there.
+
+**Done when:** no per-page buy-tokens control on the Coffee Reader page; submitting with an empty balance shows an inline insufficient-tokens message; header credits pill unchanged.
+
+---
+
+### BUG-018 — Personalised "Cosmic Alerts" for the active birth chart (feature-shaped bug: dashboard radar is hardcoded, no per-user transit alerts)
+
+**Reported:** 2026-10-08 (user: "cosmic alerts should be shown for selected or default birth chart as well based on transits happening in a short way like moon transited to taurus in 2nd house. to give feel of personalised alerts as well")
+
+**Priority:** medium · **Scope:** web first (`frontend/app/dashboard/page.tsx` + a new alerts component), mobile port later.
+
+**Symptom / gap:** two hardcoded layers hide real transits from the user:
+1. The dashboard's "Planetary Radar & Cosmic Weather" cards are literal static strings — "Sun in Leo (Simha)", "Moon in Taurus (Vrishabha)", "Jupiter in Taurus", "Saturn in Aquarius" (`dashboard/page.tsx:292,303,314,325`) — regardless of the actual sky.
+2. There is no personalised, at-a-glance alert anywhere ("Moon transited to Taurus — your 2nd house") for the selected/default kundli, even though the exact ingredients already exist in the codebase: the dual-lens transit analytics (`frontend/lib/transit-lenses.ts` — `getHouseFromMoon`, `FAVORABLE_HOUSES`, `checkVedha`), Moon ingress events (`calculateMoonIngressSchedule`), and the backend `GET /transit-snapshot/{kundli_id}` route shipped with TASK-042.
+
+**Fix hints (direction to weigh):** a compact "Cosmic Alerts" strip on the dashboard for the active kundli: current Moon sign + house-from-Moon (and/or from Lagna), one line per classical gochara highlight (Chandrashtama ⚠️, favorable Shubha ingresses, Vedha-blocked favorable transit), and recent/next Moon ingress ("transited to Taurus in 2nd house · in your 2nd house from Moon"). Data: reuse `GET /api/transit-snapshot/[id]` (already encrypted + ownership-checked) rather than adding an endpoint; replace the four hardcoded radar strings with real ephemeris values (the same snapshot can feed them). Keep it short — 3-5 lines max, links into the Transit tab. DPDP-safe (no birth data in any new telemetry if TASK-041 lands later).
+
+**Done when:** the dashboard shows real current positions (no hardcoded signs), and the active kundli sees at least a personalised Moon-sign/house alert line that updates with the sky.
+
+---
 
 ### BUG-001 — Location autocomplete (SOLVED, needs verification on prod)
 
@@ -92,6 +192,22 @@ refresh-token rotation at the bottom of file).
 
 **Status:** **Resolved 2026-09-09** (see RESOLVED-2026-09-09 — shared
 DB-backed admin lockout at the bottom of file).
+
+---
+
+### BUG-019 — Transit tab shows "Chandrashtama" for house 8 in the Lagna lens, where it isn't Chandrashtama
+
+**Reported:** 2026-10-08 (found in code review of the TASK-042 dual-lens transit merge; not user-reported)
+
+**Priority:** low · **Scope:** web (`frontend/components/chart/TransitChart.tsx`, `frontend/components/chart/transit/TransitNorthChart.tsx`, `TransitCircularWheel.tsx`, `TransitSouthChart.tsx`) + mobile mirrors in `mobile/components/chart/transit/`.
+
+**Symptom:** Chandrashtama is *by definition* the Moon transiting the 8th house counted from the natal Moon. In the merged dual-lens Transit tab, the "8th house" highlighting/labels are applied regardless of the active lens: with the Lagna lens active, house 8 is still tinted red and labelled "⚠️ Chandrashtama" (TransitNorthChart.tsx:43 `houseNum === 8` uses the lens-relative house number, not the Moon-lens house), and the single-view legend says `viewMode === "moon" ? "Chandrashtama" : "8th house"` (TransitChart.tsx:645) while the moon-card HUD gates the "Chandrashtama Active" badge on `houseFromMoon === 8` (correct) — so the chart shading and the HUD can disagree in the Lagna lens.
+
+**Why it matters:** astrology-correctness bug in a flagship tab; a user reading the Lagna lens is told the Moon is in Chandrashtama whenever it merely sits in the 8th house from Lagna.
+
+**Fix hints:** in the chart components, key the Chandrashtama treatment off `analytics.transits.moon.houseFromMoon === 8` (already computed and passed down via `renderProps`) instead of the geometric `house === 8`, or pass `isChandrashtama` through `TransitRenderProps`. Keep the generic "8th house" tint for house 8 in the Lagna lens if a highlight is still wanted, but with neutral/amber styling and no Chandrashtama label.
+
+**Done when:** in the Lagna lens no "Chandrashtama" text/badge appears anywhere unless the Moon is simultaneously in the 8th from the natal Moon; the Moon lens is unchanged; both platform mirrors and their tests updated.
 
 ---
 
