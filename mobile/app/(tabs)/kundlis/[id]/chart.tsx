@@ -16,12 +16,9 @@ import {
   getKundli,
   getPaymentStatus,
   getThreeDChartAccess,
-  getTransitTimelineAccess,
   purchaseThreeDChartAccess,
-  purchaseTransitTimelineAccess,
   type PaymentStatusData,
   type ThreeDChartAccessData,
-  type TransitTimelineAccessData,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { FeatureKey } from "@/lib/feature-flags";
@@ -41,6 +38,7 @@ import { FeatureGateNative } from "@/components/feature-flags/FeatureGateNative"
 import { KPTableNative } from "@/components/chart/KPTableNative";
 import { NorthIndianChartNative } from "@/components/chart/NorthIndianChartNative";
 import { SouthIndianChartNative } from "@/components/chart/SouthIndianChartNative";
+import { TransitChartNative } from "@/components/chart/TransitChartNative";
 import { ThreeDChartWebView } from "@/components/chart/ThreeDChartWebView";
 import { ThreeDExpiryBannerNative } from "@/components/chart/ThreeDExpiryBannerNative";
 import { UpgradePrompt } from "@/components/subscription/UpgradePrompt";
@@ -52,7 +50,6 @@ import type {
 import {
   DIVISIONAL_CHART_NAMES,
   divisionalChartPlanets,
-  transitChartPlanets,
 } from "@/types/chart";
 
 type ChartView =
@@ -60,7 +57,6 @@ type ChartView =
   | "south"
   | "divisional"
   | "transit"
-  | "timeline"
   | "dasha"
   | "navatara"
   | "kp"
@@ -69,16 +65,14 @@ type ChartView =
 /**
  * A view with `feature` set is governed by that runtime flag (TASK-039):
  * hidden/pending drops its tab, locked/disabled replaces its content with a
- * notice. `title` names the view in those notices. (The web Transit tab merged
- * Transit, Moon Transit and Timeline under `transit_chart`; mobile keeps its
- * two native tabs and both follow that same flag.)
+ * notice. `title` names the view in those notices. (Transit, Moon Transit and
+ * Timeline are one dual-lens Transit tab on both platforms, under `transit_chart`.)
  */
 const CHART_VIEWS: { id: ChartView; label: string; title: string; feature?: FeatureKey }[] = [
   { id: "north", label: "North", title: "North Indian chart" },
   { id: "south", label: "South", title: "South Indian chart" },
   { id: "divisional", label: "Var", title: "Divisional charts", feature: "divisional_charts" },
   { id: "transit", label: "Transit", title: "The transit chart", feature: "transit_chart" },
-  { id: "timeline", label: "Timeline", title: "The transit timeline", feature: "transit_chart" },
   { id: "dasha", label: "Dasha", title: "Dasha" },
   { id: "navatara", label: "Navatara", title: "Navatara Chakra", feature: "navatara_report" },
   { id: "kp", label: "KP", title: "The KP table", feature: "kp_table" },
@@ -242,8 +236,8 @@ export default function ChartScreen() {
 
   // TASK-034: today's transit chart, fetched once on mount (plus on house-
   // system change). Kept separate from `load` — it lands in its own backend
-  // cache slot and is only rendered by the Transit tab. No date picker here;
-  // the scrubbing timeline is TASK-035's premium feature.
+  // cache slot. Only the Navatara tab reads it; the Transit tab simulates and
+  // fetches its own snapshots.
   const [transitDate] = useState(() => todayIsoDate());
   const [transitChart, setTransitChart] = useState<ChartData | null>(null);
   const [transitLoading, setTransitLoading] = useState(false);
@@ -374,112 +368,6 @@ export default function ChartScreen() {
       }
     }
   }, [token, id, purchasing, loadAccess, pollPaymentStatus]);
-
-  // ------------------------------------------------------------------
-  // TASK-035: premium timeline transit chart — dual-gated exactly like
-  // the 3D chart above (Premium tier OR a time-boxed purchased grant).
-  // ------------------------------------------------------------------
-  const [timelineAccess, setTimelineAccess] = useState<TransitTimelineAccessData | null>(null);
-  const [timelineAccessLoading, setTimelineAccessLoading] = useState(true);
-  const [timelineAccessError, setTimelineAccessError] = useState<string | null>(null);
-  const [timelinePurchasing, setTimelinePurchasing] = useState(false);
-  const [timelinePurchaseError, setTimelinePurchaseError] = useState<string | null>(null);
-
-  // Discrete step model (not a continuous drag): the task explicitly calls
-  // for confirming react-native-svg performance before committing to an
-  // interaction model, and discrete day-stepping keeps each render to one
-  // cached chart lookup — the same per-date fetch path as the static
-  // Transit tab.
-  const [timelineOffset, setTimelineOffset] = useState(0);
-  const [timelineChartCache, setTimelineChartCache] = useState<Map<string, ChartData>>(
-    () => new Map(),
-  );
-
-  const loadTimelineAccess = useCallback(async () => {
-    if (!token || !id) return;
-    setTimelineAccessError(null);
-    try {
-      setTimelineAccess(await getTransitTimelineAccess(token, id));
-    } catch {
-      setTimelineAccessError("Failed to check timeline access. Please try again.");
-    }
-  }, [token, id]);
-
-  useEffect(() => {
-    (async () => {
-      setTimelineAccessLoading(true);
-      await loadTimelineAccess();
-      setTimelineAccessLoading(false);
-    })();
-  }, [loadTimelineAccess]);
-
-  const timelineDate = useMemo(() => {
-    const [y, m, d] = transitDate.split("-").map(Number);
-    const date = new Date(y, m - 1, d + timelineOffset);
-    const ny = date.getFullYear();
-    const nm = String(date.getMonth() + 1).padStart(2, "0");
-    const nd = String(date.getDate()).padStart(2, "0");
-    return `${ny}-${nm}-${nd}`;
-  }, [transitDate, timelineOffset]);
-
-  const loadTimelineDate = useCallback(async () => {
-    if (!token || !id) return;
-    if (timelineChartCache.has(timelineDate)) return;
-    try {
-      const fetched = await fetchTransitChart(token, id, timelineDate, houseSystem);
-      setTimelineChartCache((prev) => new Map(prev).set(timelineDate, fetched));
-    } catch {
-      // The date row simply stays unloaded; the view shows an error line.
-      setTimelineAccessError("Failed to load transit positions for that date.");
-    }
-  }, [token, id, timelineDate, timelineChartCache, houseSystem]);
-
-  useEffect(() => {
-    (async () => {
-      await loadTimelineDate();
-    })();
-  }, [loadTimelineDate]);
-
-  const handleTimelinePurchase = useCallback(async () => {
-    if (!token || !id || timelinePurchasing) return;
-    setTimelinePurchaseError(null);
-    setTimelinePurchasing(true);
-    try {
-      const initiated = await purchaseTransitTimelineAccess(token, id);
-      let status = initiated.status;
-      if (status === "PENDING") {
-        status = await pollPaymentStatus(initiated.payment_id);
-      }
-      if (!isMounted.current) return;
-      if (status === "FAILED") {
-        setTimelinePurchaseError("Payment failed. Please try again.");
-        return;
-      }
-      if (status !== "SUCCEEDED") {
-        setTimelinePurchaseError(
-          "Purchase is taking longer than expected — check access again shortly.",
-        );
-        return;
-      }
-      await loadTimelineAccess();
-    } catch (err) {
-      if (!isMounted.current) return;
-      if (err instanceof ApiError && err.status === 404) {
-        setTimelinePurchaseError("Couldn't find that payment — please try again.");
-      } else {
-        setTimelinePurchaseError("Purchase failed. Please try again.");
-      }
-    } finally {
-      if (isMounted.current) {
-        setTimelinePurchasing(false);
-      }
-    }
-  }, [token, id, timelinePurchasing, loadTimelineAccess, pollPaymentStatus]);
-
-  const timelineChartData = timelineChartCache.get(timelineDate) ?? null;
-  const timelineOverlay = timelineChartData
-    ? transitChartPlanets(timelineChartData)
-    : null;
 
   return (
     <ScrollView
@@ -706,79 +594,11 @@ export default function ChartScreen() {
           )}
           {isView("transit") && (
             <View style={styles.content}>
-              {transitLoading && (
-                <ActivityIndicator style={styles.spinner} color={c.primary} />
-              )}
-              {transitError && <Text style={styles.error}>{transitError}</Text>}
-              {transitChart && !transitLoading && !transitError && (
-                <>
-                  <View style={styles.transitHeader}>
-                    <Text style={[styles.transitTag, { color: c.primary }]}>
-                      GOCHARA (TRANSITS)
-                    </Text>
-                    <Text style={[styles.transitDate, { color: c.foreground }]}>
-                      {transitDate}
-                    </Text>
-                    <Text style={[styles.transitNote, { color: c.foreground }]}>
-                      Today&apos;s real planetary positions against your natal
-                      houses. Dashed accent rings mark transits.
-                    </Text>
-                    <View style={styles.transitLegend}>
-                      <View style={styles.transitLegendItem}>
-                        <View
-                          style={[
-                            styles.transitLegendSwatch,
-                            { backgroundColor: c.foreground },
-                          ]}
-                        />
-                        <Text style={[styles.transitLegendText, { color: c.foreground }]}>
-                          Natal
-                        </Text>
-                      </View>
-                      <View style={styles.transitLegendItem}>
-                        <View
-                          style={[
-                            styles.transitLegendSwatch,
-                            { backgroundColor: "transparent", borderColor: c.accent },
-                          ]}
-                        />
-                        <Text style={[styles.transitLegendText, { color: c.foreground }]}>
-                          Transit (today)
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-                  <View style={styles.chartBox}>
-                    <NorthIndianChartNative
-                      planets={transitChart.planets}
-                      transitPlanets={
-                        transitChartPlanets(transitChart) ?? undefined
-                      }
-                    />
-                  </View>
-                  <View style={[styles.transitList, { borderColor: c.border }]}>
-                    <Text style={[styles.inspectorHeading, { color: c.foreground }]}>
-                      Transit Positions:
-                    </Text>
-                    {(transitChartPlanets(transitChart) ?? []).map((p) => (
-                      <View
-                        key={p.name}
-                        style={styles.transitRow}
-                        testID={`transit-planet-${p.name}`}
-                      >
-                        <Text style={[styles.transitPlanetName, { color: c.accent }]}>
-                          {p.name}
-                          {p.retrograde ? " (R)" : ""}
-                        </Text>
-                        <Text style={[styles.transitPlanetMeta, { color: c.foreground }]}>
-                          House {p.house_number} · {p.sign_name} (
-                          {p.degree_in_sign.toFixed(2)}°)
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                </>
-              )}
+              <TransitChartNative
+                natalChart={chart}
+                kundliId={id}
+                houseSystem={houseSystem}
+              />
             </View>
           )}
           {isView("divisional") && (
@@ -823,130 +643,6 @@ export default function ChartScreen() {
                   </View>
                 );
               })()}
-            </View>
-          )}
-          {isView("timeline") && (
-            <View style={styles.content}>
-              {timelineAccessLoading && (
-                <ActivityIndicator style={styles.spinner} color={c.primary} />
-              )}
-              {timelineAccessError && <Text style={styles.error}>{timelineAccessError}</Text>}
-              {!timelineAccessLoading && !timelineAccessError && timelineAccess && !timelineAccess.hasAccess && (
-                <View style={styles.threeDGate} testID="timeline-locked-gate">
-                  <UpgradePrompt
-                    title="Unlock the Transit Timeline"
-                    message={`Scrub transits across ±15 days around today for ${timelineAccess.priceInRupees}₹ / ${timelineAccess.durationDays} days.`}
-                    ctaLabel={
-                      timelinePurchasing
-                        ? "Processing…"
-                        : `Unlock (₹${timelineAccess.priceInRupees})`
-                    }
-                    onCtaPress={handleTimelinePurchase}
-                    disabled={timelinePurchasing}
-                    testID="timeline-unlock-cta"
-                  />
-                  <UpgradePrompt
-                    title="Upgrade to Premium"
-                    message="Get unlimited timeline access plus every other premium feature."
-                    ctaLabel="View Premium Plans"
-                    onCtaPress={() => router.push("/upgrade")}
-                    testID="timeline-premium-cta"
-                  />
-                  {timelinePurchaseError && <Text style={styles.error}>{timelinePurchaseError}</Text>}
-                </View>
-              )}
-              {!timelineAccessLoading && !timelineAccessError && timelineAccess?.hasAccess && (
-                <>
-                  <ThreeDExpiryBannerNative
-                    expiresAt={timelineAccess.expiresAt}
-                    isPremium={timelineAccess.isPremium}
-                    priceInRupees={timelineAccess.priceInRupees}
-                    durationDays={timelineAccess.durationDays}
-                    onRenew={handleTimelinePurchase}
-                    renewing={timelinePurchasing}
-                  />
-                  <View style={styles.transitHeader}>
-                    <Text style={[styles.transitTag, { color: c.primary }]}>
-                      GOCHARA TIMELINE
-                    </Text>
-                    <Text style={[styles.transitDate, { color: c.foreground }]}>
-                      {timelineDate}
-                    </Text>
-                    <Text style={[styles.transitNote, { color: c.foreground }]}>
-                      Step day-by-day through the planets&apos; movement against
-                      your natal houses. Dashed accent rings mark transits.
-                    </Text>
-                  </View>
-                  <View style={styles.scrubberRow}>
-                    <TouchableOpacity
-                      style={[styles.scrubButton, { borderColor: c.border }]}
-                      onPress={() =>
-                        setTimelineOffset((prev) => Math.max(-15, prev - 1))
-                      }
-                      disabled={timelineOffset <= -15}
-                      testID="timeline-prev"
-                    >
-                      <Text style={[styles.scrubButtonText, { color: c.foreground }]}>
-                        ← Prev
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.scrubButton, { borderColor: c.border }]}
-                      onPress={() => setTimelineOffset(0)}
-                      disabled={timelineOffset === 0}
-                      testID="timeline-today"
-                    >
-                      <Text style={[styles.scrubButtonText, { color: c.foreground }]}>
-                        Today
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.scrubButton, { borderColor: c.border }]}
-                      onPress={() =>
-                        setTimelineOffset((prev) => Math.min(15, prev + 1))
-                      }
-                      disabled={timelineOffset >= 15}
-                      testID="timeline-next"
-                    >
-                      <Text style={[styles.scrubButtonText, { color: c.foreground }]}>
-                        Next →
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                  {timelinePurchaseError && <Text style={styles.error}>{timelinePurchaseError}</Text>}
-                  <View style={styles.chartBox}>
-                    {timelineChartData ? (
-                      <NorthIndianChartNative
-                        planets={timelineChartData.planets}
-                        transitPlanets={timelineOverlay ?? undefined}
-                      />
-                    ) : (
-                      <ActivityIndicator style={styles.spinner} color={c.primary} />
-                    )}
-                  </View>
-                  <View style={[styles.transitList, { borderColor: c.border }]}>
-                    <Text style={[styles.inspectorHeading, { color: c.foreground }]}>
-                      Transit Positions:
-                    </Text>
-                    {(timelineOverlay ?? []).map((p) => (
-                      <View
-                        key={p.name}
-                        style={styles.transitRow}
-                        testID={`transit-planet-${p.name}`}
-                      >
-                        <Text style={[styles.transitPlanetName, { color: c.accent }]}>
-                          {p.name}
-                          {p.retrograde ? " (R)" : ""}
-                        </Text>
-                        <Text style={[styles.transitPlanetMeta, { color: c.foreground }]}>
-                          House {p.house_number} · {p.sign_name} (
-                          {p.degree_in_sign.toFixed(2)}°)
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                </>
-              )}
             </View>
           )}
           {isView("dasha") && <DashaListNative dashas={chart.dashas} />}
@@ -1101,40 +797,6 @@ const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
     error: { color: c.danger },
     content: { gap: 20 },
     chartBox: { width: "100%", aspectRatio: 1, maxWidth: 420, alignSelf: "center" },
-    transitHeader: { gap: 4 },
-    transitTag: { fontSize: 10, fontWeight: "600", letterSpacing: 1 },
-    transitDate: { fontSize: 15, fontWeight: "600", marginTop: 2 },
-    transitNote: { fontSize: 12, opacity: 0.7, lineHeight: 17 },
-    transitLegend: { flexDirection: "row", gap: 16, marginTop: 6 },
-    transitLegendItem: { flexDirection: "row", alignItems: "center", gap: 6 },
-    transitLegendSwatch: {
-      width: 10,
-      height: 10,
-      borderRadius: 5,
-      borderWidth: 1,
-      borderStyle: "dashed",
-    },
-    transitLegendText: { fontSize: 11, opacity: 0.8 },
-    transitList: {
-      borderTopWidth: StyleSheet.hairlineWidth,
-      paddingTop: 10,
-      gap: 6,
-    },
-    transitRow: { gap: 1 },
-    transitPlanetName: { fontSize: 13, fontWeight: "600" },
-    transitPlanetMeta: { fontSize: 11, opacity: 0.6 },
-    scrubberRow: {
-      flexDirection: "row",
-      gap: 8,
-      justifyContent: "center",
-    },
-    scrubButton: {
-      borderWidth: 1,
-      borderRadius: 8,
-      paddingHorizontal: 14,
-      paddingVertical: 8,
-    },
-    scrubButtonText: { fontSize: 12, fontWeight: "600" },
     inspector: {
       borderRadius: 12,
       borderWidth: 1,

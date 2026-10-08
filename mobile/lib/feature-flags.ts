@@ -69,7 +69,7 @@ export const FEATURE_FLAGS = {
   transit_chart: {
     label: "Transit",
     description:
-      "The Transit tab: today's transits on the natal chart, plus (web) the Lagna/Moon dual-lens simulator with Ashtakavarga, Vedha and Dasha overlays.",
+      "The Transit tab (web and mobile): the Lagna/Moon dual-lens transit simulator with Ashtakavarga, Vedha and Dasha overlays.",
     group: "Chart views",
     defaultMode: "FREE",
   },

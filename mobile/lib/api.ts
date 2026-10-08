@@ -27,6 +27,11 @@
  *     same ownership enforcement as web callers.
  */
 import { decryptChartPayload } from "@/lib/chart-crypto";
+import {
+  parseTransitSnapshot,
+  type RawTransitSnapshot,
+  type TransitSnapshot,
+} from "@/lib/transit-snapshot";
 import { FASTAPI_URL, WEB_API_URL } from "@/lib/config";
 import { toChartData, type ChartData, type HouseSystem, type RawChartData } from "@/types/chart";
 import type { EvaluateResults } from "@/types/evaluate";
@@ -228,6 +233,39 @@ export async function fetchTransitChart(
   const buf = await response.arrayBuffer();
   const raw = await decryptChartPayload<RawChartData>(buf, kundliId);
   return toChartData(raw);
+}
+
+/**
+ * Backend Swiss Ephemeris snapshot for one simulated instant (the Transit
+ * tab's "snap to accurate values" call): `GET /transit-snapshot/{kundli_id}`
+ * on FastAPI directly, same encrypted-blob + 401 handling as `fetchChart`.
+ * `timestamp` is unix seconds. The decrypted snake_case / 1-based-sign
+ * payload is converted to the camelCase, 0-based `TransitSnapshot` here so
+ * callers never see the wire shape.
+ */
+export async function fetchTransitSnapshot(
+  token: string,
+  kundliId: string,
+  timestamp: number,
+  houseSystem: HouseSystem = "P",
+  signal?: AbortSignal,
+): Promise<TransitSnapshot> {
+  const response = await fetch(
+    `${FASTAPI_URL}/transit-snapshot/${kundliId}?timestamp=${timestamp}&house_system=${houseSystem}`,
+    { headers: { Authorization: `Bearer ${token}` }, signal },
+  );
+
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    if (response.status === 401) {
+      onUnauthorized?.();
+    }
+    throw new ApiError(response.status, body);
+  }
+
+  const buf = await response.arrayBuffer();
+  const raw = await decryptChartPayload<RawTransitSnapshot>(buf, kundliId);
+  return parseTransitSnapshot(raw);
 }
 
 // ---------------------------------------------------------------------------
@@ -813,52 +851,6 @@ export function getPaymentStatus(
   paymentId: string,
 ): Promise<PaymentStatusData> {
   return requestJson<PaymentStatusData>(`${FASTAPI_URL}/payments/${paymentId}/status`, token);
-}
-
-/**
- * GET /transit-timeline/access/{kundli_id} — TASK-035's transit timeline
- * access check, called directly against FastAPI (not the web proxy): the
- * endpoint self-enforces 404-before-403 kundli ownership server-side
- * (`backend/app/routers/transit_timeline.py`), mirroring the 3D chart's
- * access endpoint above. Response is camelCase —
- * `TransitTimelineAccessResponse` aliases every field and FastAPI
- * serializes by alias.
- */
-export interface TransitTimelineAccessData {
-  hasAccess: boolean;
-  expiresAt: string | null;
-  priceInRupees: number;
-  durationDays: number;
-  isPremium: boolean;
-}
-
-export function getTransitTimelineAccess(
-  token: string,
-  kundliId: string,
-): Promise<TransitTimelineAccessData> {
-  return requestJson<TransitTimelineAccessData>(
-    `${FASTAPI_URL}/transit-timeline/access/${kundliId}`,
-    token,
-  );
-}
-
-/**
- * POST /api/transit-timeline/purchase/{kundli_id} — routed through the web
- * proxy (`frontend/app/api/transit-timeline/purchase/[id]/route.ts`), NOT
- * FastAPI directly: the generic `/payments/initiate` endpoint it forwards to
- * does not verify caller ownership of `reference_id`, so the proxy's own
- * Prisma-level ownership check on `kundli_id` is what makes this call safe.
- * Same rationale as `purchaseThreeDChartAccess` above.
- */
-export function purchaseTransitTimelineAccess(
-  token: string,
-  kundliId: string,
-): Promise<InitiatePaymentResponseData> {
-  return requestJson<InitiatePaymentResponseData>(
-    `${WEB_API_URL}/api/transit-timeline/purchase/${kundliId}`,
-    token,
-    { method: "POST", body: JSON.stringify({}) },
-  );
 }
 
 /**

@@ -194,7 +194,7 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 ### TASK-042 — Merge Transit / Moon Transit / Timeline into one dual-lens Transit tab
 
-**Added:** 2026-10-08 · **Completed:** 2026-10-08 (uncommitted at time of writing) · **Priority:** medium · **Scope:** web (`frontend/`) + backend (`backend/`); mobile only had its feature-flag copy updated.
+**Added:** 2026-10-08 · **Completed:** 2026-10-08 (web + backend `3c722cf`; mobile port in the follow-up commit) · **Priority:** medium · **Scope:** web (`frontend/`) + backend (`backend/`) + mobile (`mobile/`).
 
 **What was built:**
 1. **One tab** - `ChartTabs.tsx` now has a single "Transit" view (`TransitChart.tsx`, from the old Moon Transit component) under the existing `transit_chart` flag (default Free, all four modes, so admin can switch it to Premium later). `moon_transit` and `transit_timeline` flags removed from the registry (web + mobile copy). The old `MoonTransitChart.tsx`, `TransitTimeline.tsx` and its test were deleted. The Navatara tab still uses `useTransitChart`.
@@ -203,11 +203,13 @@ already shipped in TASK-031d is sufficient signal on its own.
 4. **Backend** - `GET /transit-snapshot/{kundli_id}?timestamp=&house_system=` (encrypted like `/chart`, 404-before-403) returns baselines, dasha lords and per-planet house-from-lagna/moon, retrograde, BAV, vedha, dasha role, interpretation codes using Swiss Ephemeris. Natal lagna/moon sign+degree cached as `natal_baselines` in the natal chart (`CALC_VERSION` 4 -> 5, so cached charts recompute once).
 5. **Client/server split** - the slider and playback run on the client engine (no network per tick); on pause / slider release `useTransitSnapshot` fetches the backend snapshot and overrides longitude, sign and retrograde (the client engine hardcodes retrograde false). Failure falls back to client values with an "Approximate" indicator.
 
+6. **Mobile port** - single native "Transit" view in `mobile/app/(tabs)/kundlis/[id]/chart.tsx` (`TransitChartNative.tsx` + `components/chart/transit/`), same `transit_chart` flag. Logic files are verbatim copies in `mobile/lib/` (`transit-lenses`, `transit-interpretation` + `transit-content.json`, `moon-transit-engine`, `transit-snapshot`; keep in sync with `frontend/lib/`). Adapted for phones: one chart style at a time (Circular / North / South), PanResponder scrubber (no new native dependency), ~15 fps playback that pauses when backgrounded, "Sign" step buttons instead of the ingress jump table. Not ported: ephemeris/rules sub-tabs, fullscreen modal, continuous/house-jump mode. The mobile paid-timeline UI and its API helpers were removed. `fetchTransitSnapshot` + `lib/use-transit-snapshot.ts` mirror the web hook.
+
 **Left dormant on purpose:** the paid timeline (`/api/transit-timeline/*` routes, backend access/grant/payment code, admin transit-timeline-config page) has no UI entry point any more. Existing grants no longer unlock anything.
 
 **Assumptions to review:** the same Gochara favorable-house sets are applied to both lenses; Rahu/Ketu favorable sets are a convention; Rahu/Ketu count as Vedha blockers (classical texts usually exclude them); a planet that is both Maha and Antar lord is tagged "maha".
 
-**Verification:** backend pytest 917 (was 859); web `tsc` clean, jest 936 pass with only the 2 pre-existing `app/api/subscription/*` suites failing; mobile jest 245 pass. **Not verified:** the merged tab in a real browser (needs auth + backend + DB), and the snapshot endpoint against a live server.
+**Verification:** backend pytest 917 (was 859); web `tsc` clean, jest 936 pass with only the 2 pre-existing `app/api/subscription/*` suites failing; mobile jest 295 pass (50 new), mobile `tsc` clean, Metro compiles an iOS bundle. Mobile lint has 29 pre-existing errors in untouched files (`BrewRitualCardNative`, `AnimatedSolarSystemSplash`, `auth.tsx`, `dream.tsx`, `_layout.tsx`, duplicate `SynastryMoon` exports in `api.ts`). **Not verified:** the merged tab in a real browser, the mobile tab on a device or simulator, and the snapshot endpoint against a live server (mobile and web are tested against mocks only).
 
 ---
 

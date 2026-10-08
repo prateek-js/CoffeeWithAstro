@@ -1,0 +1,463 @@
+{
+  "schemaVersion": 1,
+  "lenses": {
+    "lagna": "Outer Reality: physical, external effects, counted from the Ascendant.",
+    "moon": "Inner Mindscape: emotional, internal effects, counted from the natal Moon."
+  },
+  "conflicts": {
+    "bittersweet": "Bittersweet: External success with internal pressure.",
+    "resilience": "Resilience: Material challenges with strong mental peace."
+  },
+  "planets": {
+    "sun": {
+      "1": {
+        "lagna": "Sun brings friction with authority and strain to your body, appearance and first impressions.",
+        "moon": "Sun stirs pride and restlessness around your sense of self and mood."
+      },
+      "2": {
+        "lagna": "Sun brings friction with authority and strain to income, savings and speech.",
+        "moon": "Sun stirs pride and restlessness around your sense of security and self-worth."
+      },
+      "3": {
+        "lagna": "Sun brings recognition and steady momentum to effort, short trips and communication.",
+        "moon": "Sun lifts confidence and clarity around your courage and initiative."
+      },
+      "4": {
+        "lagna": "Sun brings friction with authority and strain to home, property and vehicles.",
+        "moon": "Sun stirs pride and restlessness around your inner peace and sense of home."
+      },
+      "5": {
+        "lagna": "Sun brings friction with authority and strain to creative work, children and speculation.",
+        "moon": "Sun stirs pride and restlessness around creativity, romance and joy."
+      },
+      "6": {
+        "lagna": "Sun brings recognition and steady momentum to work routines, health and rivals.",
+        "moon": "Sun lifts confidence and clarity around daily stress and pressure."
+      },
+      "7": {
+        "lagna": "Sun brings friction with authority and strain to partnerships, contracts and public dealings.",
+        "moon": "Sun stirs pride and restlessness around closeness with others."
+      },
+      "8": {
+        "lagna": "Sun brings friction with authority and strain to shared money, sudden changes and hidden matters.",
+        "moon": "Sun stirs pride and restlessness around intensity, fears and letting go."
+      },
+      "9": {
+        "lagna": "Sun brings friction with authority and strain to travel, mentors and long-term plans.",
+        "moon": "Sun stirs pride and restlessness around your beliefs and outlook."
+      },
+      "10": {
+        "lagna": "Sun brings recognition and steady momentum to career, status and responsibilities.",
+        "moon": "Sun lifts confidence and clarity around your ambition and sense of purpose."
+      },
+      "11": {
+        "lagna": "Sun brings recognition and steady momentum to gains, networks and goals.",
+        "moon": "Sun lifts confidence and clarity around your hopes and your circle."
+      },
+      "12": {
+        "lagna": "Sun brings friction with authority and strain to expenses, retreat and foreign matters.",
+        "moon": "Sun stirs pride and restlessness around solitude, rest and the subconscious."
+      }
+    },
+    "moon": {
+      "1": {
+        "lagna": "Moon brings smooth, responsive flow to your body, appearance and first impressions.",
+        "moon": "Moon soothes and nourishes your sense of self and mood."
+      },
+      "2": {
+        "lagna": "Moon makes things changeable and draining for income, savings and speech.",
+        "moon": "Moon unsettles and overwhelms your sense of security and self-worth."
+      },
+      "3": {
+        "lagna": "Moon brings smooth, responsive flow to effort, short trips and communication.",
+        "moon": "Moon soothes and nourishes your courage and initiative."
+      },
+      "4": {
+        "lagna": "Moon makes things changeable and draining for home, property and vehicles.",
+        "moon": "Moon unsettles and overwhelms your inner peace and sense of home."
+      },
+      "5": {
+        "lagna": "Moon makes things changeable and draining for creative work, children and speculation.",
+        "moon": "Moon unsettles and overwhelms creativity, romance and joy."
+      },
+      "6": {
+        "lagna": "Moon brings smooth, responsive flow to work routines, health and rivals.",
+        "moon": "Moon soothes and nourishes daily stress and pressure."
+      },
+      "7": {
+        "lagna": "Moon brings smooth, responsive flow to partnerships, contracts and public dealings.",
+        "moon": "Moon soothes and nourishes closeness with others."
+      },
+      "8": {
+        "lagna": "Moon makes things changeable and draining for shared money, sudden changes and hidden matters.",
+        "moon": "Moon unsettles and overwhelms intensity, fears and letting go."
+      },
+      "9": {
+        "lagna": "Moon makes things changeable and draining for travel, mentors and long-term plans.",
+        "moon": "Moon unsettles and overwhelms your beliefs and outlook."
+      },
+      "10": {
+        "lagna": "Moon brings smooth, responsive flow to career, status and responsibilities.",
+        "moon": "Moon soothes and nourishes your ambition and sense of purpose."
+      },
+      "11": {
+        "lagna": "Moon brings smooth, responsive flow to gains, networks and goals.",
+        "moon": "Moon soothes and nourishes your hopes and your circle."
+      },
+      "12": {
+        "lagna": "Moon makes things changeable and draining for expenses, retreat and foreign matters.",
+        "moon": "Moon unsettles and overwhelms solitude, rest and the subconscious."
+      }
+    },
+    "mars": {
+      "1": {
+        "lagna": "Mars brings conflict, haste and risk to your body, appearance and first impressions.",
+        "moon": "Mars inflames irritability and impatience around your sense of self and mood."
+      },
+      "2": {
+        "lagna": "Mars brings conflict, haste and risk to income, savings and speech.",
+        "moon": "Mars inflames irritability and impatience around your sense of security and self-worth."
+      },
+      "3": {
+        "lagna": "Mars gives drive and decisive action to effort, short trips and communication.",
+        "moon": "Mars fuels courage and motivation around your courage and initiative."
+      },
+      "4": {
+        "lagna": "Mars brings conflict, haste and risk to home, property and vehicles.",
+        "moon": "Mars inflames irritability and impatience around your inner peace and sense of home."
+      },
+      "5": {
+        "lagna": "Mars brings conflict, haste and risk to creative work, children and speculation.",
+        "moon": "Mars inflames irritability and impatience around creativity, romance and joy."
+      },
+      "6": {
+        "lagna": "Mars gives drive and decisive action to work routines, health and rivals.",
+        "moon": "Mars fuels courage and motivation around daily stress and pressure."
+      },
+      "7": {
+        "lagna": "Mars brings conflict, haste and risk to partnerships, contracts and public dealings.",
+        "moon": "Mars inflames irritability and impatience around closeness with others."
+      },
+      "8": {
+        "lagna": "Mars brings conflict, haste and risk to shared money, sudden changes and hidden matters.",
+        "moon": "Mars inflames irritability and impatience around intensity, fears and letting go."
+      },
+      "9": {
+        "lagna": "Mars brings conflict, haste and risk to travel, mentors and long-term plans.",
+        "moon": "Mars inflames irritability and impatience around your beliefs and outlook."
+      },
+      "10": {
+        "lagna": "Mars brings conflict, haste and risk to career, status and responsibilities.",
+        "moon": "Mars inflames irritability and impatience around your ambition and sense of purpose."
+      },
+      "11": {
+        "lagna": "Mars gives drive and decisive action to gains, networks and goals.",
+        "moon": "Mars fuels courage and motivation around your hopes and your circle."
+      },
+      "12": {
+        "lagna": "Mars brings conflict, haste and risk to expenses, retreat and foreign matters.",
+        "moon": "Mars inflames irritability and impatience around solitude, rest and the subconscious."
+      }
+    },
+    "mercury": {
+      "1": {
+        "lagna": "Mercury scatters details and invites mix-ups in your body, appearance and first impressions.",
+        "moon": "Mercury feeds overthinking and nervous chatter about your sense of self and mood."
+      },
+      "2": {
+        "lagna": "Mercury sharpens deals, learning and talk in income, savings and speech.",
+        "moon": "Mercury keeps the mind curious and clear about your sense of security and self-worth."
+      },
+      "3": {
+        "lagna": "Mercury scatters details and invites mix-ups in effort, short trips and communication.",
+        "moon": "Mercury feeds overthinking and nervous chatter about your courage and initiative."
+      },
+      "4": {
+        "lagna": "Mercury sharpens deals, learning and talk in home, property and vehicles.",
+        "moon": "Mercury keeps the mind curious and clear about your inner peace and sense of home."
+      },
+      "5": {
+        "lagna": "Mercury scatters details and invites mix-ups in creative work, children and speculation.",
+        "moon": "Mercury feeds overthinking and nervous chatter about creativity, romance and joy."
+      },
+      "6": {
+        "lagna": "Mercury sharpens deals, learning and talk in work routines, health and rivals.",
+        "moon": "Mercury keeps the mind curious and clear about daily stress and pressure."
+      },
+      "7": {
+        "lagna": "Mercury scatters details and invites mix-ups in partnerships, contracts and public dealings.",
+        "moon": "Mercury feeds overthinking and nervous chatter about closeness with others."
+      },
+      "8": {
+        "lagna": "Mercury sharpens deals, learning and talk in shared money, sudden changes and hidden matters.",
+        "moon": "Mercury keeps the mind curious and clear about intensity, fears and letting go."
+      },
+      "9": {
+        "lagna": "Mercury scatters details and invites mix-ups in travel, mentors and long-term plans.",
+        "moon": "Mercury feeds overthinking and nervous chatter about your beliefs and outlook."
+      },
+      "10": {
+        "lagna": "Mercury sharpens deals, learning and talk in career, status and responsibilities.",
+        "moon": "Mercury keeps the mind curious and clear about your ambition and sense of purpose."
+      },
+      "11": {
+        "lagna": "Mercury sharpens deals, learning and talk in gains, networks and goals.",
+        "moon": "Mercury keeps the mind curious and clear about your hopes and your circle."
+      },
+      "12": {
+        "lagna": "Mercury scatters details and invites mix-ups in expenses, retreat and foreign matters.",
+        "moon": "Mercury feeds overthinking and nervous chatter about solitude, rest and the subconscious."
+      }
+    },
+    "jupiter": {
+      "1": {
+        "lagna": "Jupiter over-promises and spreads effort thin in your body, appearance and first impressions.",
+        "moon": "Jupiter inflates expectations and complacency around your sense of self and mood."
+      },
+      "2": {
+        "lagna": "Jupiter expands opportunity and goodwill in income, savings and speech.",
+        "moon": "Jupiter brings optimism and trust to your sense of security and self-worth."
+      },
+      "3": {
+        "lagna": "Jupiter over-promises and spreads effort thin in effort, short trips and communication.",
+        "moon": "Jupiter inflates expectations and complacency around your courage and initiative."
+      },
+      "4": {
+        "lagna": "Jupiter over-promises and spreads effort thin in home, property and vehicles.",
+        "moon": "Jupiter inflates expectations and complacency around your inner peace and sense of home."
+      },
+      "5": {
+        "lagna": "Jupiter expands opportunity and goodwill in creative work, children and speculation.",
+        "moon": "Jupiter brings optimism and trust to creativity, romance and joy."
+      },
+      "6": {
+        "lagna": "Jupiter over-promises and spreads effort thin in work routines, health and rivals.",
+        "moon": "Jupiter inflates expectations and complacency around daily stress and pressure."
+      },
+      "7": {
+        "lagna": "Jupiter expands opportunity and goodwill in partnerships, contracts and public dealings.",
+        "moon": "Jupiter brings optimism and trust to closeness with others."
+      },
+      "8": {
+        "lagna": "Jupiter over-promises and spreads effort thin in shared money, sudden changes and hidden matters.",
+        "moon": "Jupiter inflates expectations and complacency around intensity, fears and letting go."
+      },
+      "9": {
+        "lagna": "Jupiter expands opportunity and goodwill in travel, mentors and long-term plans.",
+        "moon": "Jupiter brings optimism and trust to your beliefs and outlook."
+      },
+      "10": {
+        "lagna": "Jupiter over-promises and spreads effort thin in career, status and responsibilities.",
+        "moon": "Jupiter inflates expectations and complacency around your ambition and sense of purpose."
+      },
+      "11": {
+        "lagna": "Jupiter expands opportunity and goodwill in gains, networks and goals.",
+        "moon": "Jupiter brings optimism and trust to your hopes and your circle."
+      },
+      "12": {
+        "lagna": "Jupiter over-promises and spreads effort thin in expenses, retreat and foreign matters.",
+        "moon": "Jupiter inflates expectations and complacency around solitude, rest and the subconscious."
+      }
+    },
+    "venus": {
+      "1": {
+        "lagna": "Venus brings comfort, charm and pleasant gains to your body, appearance and first impressions.",
+        "moon": "Venus warms the heart and softens your sense of self and mood."
+      },
+      "2": {
+        "lagna": "Venus brings comfort, charm and pleasant gains to income, savings and speech.",
+        "moon": "Venus warms the heart and softens your sense of security and self-worth."
+      },
+      "3": {
+        "lagna": "Venus brings comfort, charm and pleasant gains to effort, short trips and communication.",
+        "moon": "Venus warms the heart and softens your courage and initiative."
+      },
+      "4": {
+        "lagna": "Venus brings comfort, charm and pleasant gains to home, property and vehicles.",
+        "moon": "Venus warms the heart and softens your inner peace and sense of home."
+      },
+      "5": {
+        "lagna": "Venus brings comfort, charm and pleasant gains to creative work, children and speculation.",
+        "moon": "Venus warms the heart and softens creativity, romance and joy."
+      },
+      "6": {
+        "lagna": "Venus tempts overspending and indulgence in work routines, health and rivals.",
+        "moon": "Venus leaves you craving reassurance about daily stress and pressure."
+      },
+      "7": {
+        "lagna": "Venus tempts overspending and indulgence in partnerships, contracts and public dealings.",
+        "moon": "Venus leaves you craving reassurance about closeness with others."
+      },
+      "8": {
+        "lagna": "Venus brings comfort, charm and pleasant gains to shared money, sudden changes and hidden matters.",
+        "moon": "Venus warms the heart and softens intensity, fears and letting go."
+      },
+      "9": {
+        "lagna": "Venus brings comfort, charm and pleasant gains to travel, mentors and long-term plans.",
+        "moon": "Venus warms the heart and softens your beliefs and outlook."
+      },
+      "10": {
+        "lagna": "Venus tempts overspending and indulgence in career, status and responsibilities.",
+        "moon": "Venus leaves you craving reassurance about your ambition and sense of purpose."
+      },
+      "11": {
+        "lagna": "Venus brings comfort, charm and pleasant gains to gains, networks and goals.",
+        "moon": "Venus warms the heart and softens your hopes and your circle."
+      },
+      "12": {
+        "lagna": "Venus brings comfort, charm and pleasant gains to expenses, retreat and foreign matters.",
+        "moon": "Venus warms the heart and softens solitude, rest and the subconscious."
+      }
+    },
+    "saturn": {
+      "1": {
+        "lagna": "Saturn slows progress and adds heavy duty to your body, appearance and first impressions.",
+        "moon": "Saturn weighs on the mind with worry about your sense of self and mood."
+      },
+      "2": {
+        "lagna": "Saturn slows progress and adds heavy duty to income, savings and speech.",
+        "moon": "Saturn weighs on the mind with worry about your sense of security and self-worth."
+      },
+      "3": {
+        "lagna": "Saturn rewards patient, disciplined work in effort, short trips and communication.",
+        "moon": "Saturn builds calm endurance around your courage and initiative."
+      },
+      "4": {
+        "lagna": "Saturn slows progress and adds heavy duty to home, property and vehicles.",
+        "moon": "Saturn weighs on the mind with worry about your inner peace and sense of home."
+      },
+      "5": {
+        "lagna": "Saturn slows progress and adds heavy duty to creative work, children and speculation.",
+        "moon": "Saturn weighs on the mind with worry about creativity, romance and joy."
+      },
+      "6": {
+        "lagna": "Saturn rewards patient, disciplined work in work routines, health and rivals.",
+        "moon": "Saturn builds calm endurance around daily stress and pressure."
+      },
+      "7": {
+        "lagna": "Saturn slows progress and adds heavy duty to partnerships, contracts and public dealings.",
+        "moon": "Saturn weighs on the mind with worry about closeness with others."
+      },
+      "8": {
+        "lagna": "Saturn slows progress and adds heavy duty to shared money, sudden changes and hidden matters.",
+        "moon": "Saturn weighs on the mind with worry about intensity, fears and letting go."
+      },
+      "9": {
+        "lagna": "Saturn slows progress and adds heavy duty to travel, mentors and long-term plans.",
+        "moon": "Saturn weighs on the mind with worry about your beliefs and outlook."
+      },
+      "10": {
+        "lagna": "Saturn slows progress and adds heavy duty to career, status and responsibilities.",
+        "moon": "Saturn weighs on the mind with worry about your ambition and sense of purpose."
+      },
+      "11": {
+        "lagna": "Saturn rewards patient, disciplined work in gains, networks and goals.",
+        "moon": "Saturn builds calm endurance around your hopes and your circle."
+      },
+      "12": {
+        "lagna": "Saturn slows progress and adds heavy duty to expenses, retreat and foreign matters.",
+        "moon": "Saturn weighs on the mind with worry about solitude, rest and the subconscious."
+      }
+    },
+    "rahu": {
+      "1": {
+        "lagna": "Rahu tangles plans with confusion and shortcuts in your body, appearance and first impressions.",
+        "moon": "Rahu breeds obsession and unease around your sense of self and mood."
+      },
+      "2": {
+        "lagna": "Rahu tangles plans with confusion and shortcuts in income, savings and speech.",
+        "moon": "Rahu breeds obsession and unease around your sense of security and self-worth."
+      },
+      "3": {
+        "lagna": "Rahu opens unconventional doors in effort, short trips and communication.",
+        "moon": "Rahu sparks bold ambition around your courage and initiative."
+      },
+      "4": {
+        "lagna": "Rahu tangles plans with confusion and shortcuts in home, property and vehicles.",
+        "moon": "Rahu breeds obsession and unease around your inner peace and sense of home."
+      },
+      "5": {
+        "lagna": "Rahu tangles plans with confusion and shortcuts in creative work, children and speculation.",
+        "moon": "Rahu breeds obsession and unease around creativity, romance and joy."
+      },
+      "6": {
+        "lagna": "Rahu opens unconventional doors in work routines, health and rivals.",
+        "moon": "Rahu sparks bold ambition around daily stress and pressure."
+      },
+      "7": {
+        "lagna": "Rahu tangles plans with confusion and shortcuts in partnerships, contracts and public dealings.",
+        "moon": "Rahu breeds obsession and unease around closeness with others."
+      },
+      "8": {
+        "lagna": "Rahu tangles plans with confusion and shortcuts in shared money, sudden changes and hidden matters.",
+        "moon": "Rahu breeds obsession and unease around intensity, fears and letting go."
+      },
+      "9": {
+        "lagna": "Rahu tangles plans with confusion and shortcuts in travel, mentors and long-term plans.",
+        "moon": "Rahu breeds obsession and unease around your beliefs and outlook."
+      },
+      "10": {
+        "lagna": "Rahu opens unconventional doors in career, status and responsibilities.",
+        "moon": "Rahu sparks bold ambition around your ambition and sense of purpose."
+      },
+      "11": {
+        "lagna": "Rahu opens unconventional doors in gains, networks and goals.",
+        "moon": "Rahu sparks bold ambition around your hopes and your circle."
+      },
+      "12": {
+        "lagna": "Rahu tangles plans with confusion and shortcuts in expenses, retreat and foreign matters.",
+        "moon": "Rahu breeds obsession and unease around solitude, rest and the subconscious."
+      }
+    },
+    "ketu": {
+      "1": {
+        "lagna": "Ketu creates detachment and lost interest in your body, appearance and first impressions.",
+        "moon": "Ketu creates restless detachment from your sense of self and mood."
+      },
+      "2": {
+        "lagna": "Ketu creates detachment and lost interest in income, savings and speech.",
+        "moon": "Ketu creates restless detachment from your sense of security and self-worth."
+      },
+      "3": {
+        "lagna": "Ketu clears clutter and distraction from effort, short trips and communication.",
+        "moon": "Ketu brings quiet insight into your courage and initiative."
+      },
+      "4": {
+        "lagna": "Ketu creates detachment and lost interest in home, property and vehicles.",
+        "moon": "Ketu creates restless detachment from your inner peace and sense of home."
+      },
+      "5": {
+        "lagna": "Ketu creates detachment and lost interest in creative work, children and speculation.",
+        "moon": "Ketu creates restless detachment from creativity, romance and joy."
+      },
+      "6": {
+        "lagna": "Ketu clears clutter and distraction from work routines, health and rivals.",
+        "moon": "Ketu brings quiet insight into daily stress and pressure."
+      },
+      "7": {
+        "lagna": "Ketu creates detachment and lost interest in partnerships, contracts and public dealings.",
+        "moon": "Ketu creates restless detachment from closeness with others."
+      },
+      "8": {
+        "lagna": "Ketu creates detachment and lost interest in shared money, sudden changes and hidden matters.",
+        "moon": "Ketu creates restless detachment from intensity, fears and letting go."
+      },
+      "9": {
+        "lagna": "Ketu creates detachment and lost interest in travel, mentors and long-term plans.",
+        "moon": "Ketu creates restless detachment from your beliefs and outlook."
+      },
+      "10": {
+        "lagna": "Ketu creates detachment and lost interest in career, status and responsibilities.",
+        "moon": "Ketu creates restless detachment from your ambition and sense of purpose."
+      },
+      "11": {
+        "lagna": "Ketu clears clutter and distraction from gains, networks and goals.",
+        "moon": "Ketu brings quiet insight into your hopes and your circle."
+      },
+      "12": {
+        "lagna": "Ketu creates detachment and lost interest in expenses, retreat and foreign matters.",
+        "moon": "Ketu creates restless detachment from solitude, rest and the subconscious."
+      }
+    }
+  }
+}
