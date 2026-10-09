@@ -35,10 +35,11 @@ const PLACEHOLDER_CARDS = [
 
 /**
  * Dashboard "Planetary Radar & Cosmic Weather" card: real current positions
- * of the Sun, Moon, Jupiter and Saturn, plus short personalised alerts for
- * the active kundli. Positions come from the client engine immediately and
- * snap to the backend's Swiss Ephemeris snapshot once it arrives; the alerts
- * need that snapshot (house placement relative to the chart).
+ * of the Sun, Moon, Jupiter and Saturn with degree, nakshatra, dignity and
+ * retrograde, plus short personalised alerts for the active kundli. Positions
+ * come from the client engine immediately and snap to the backend's Swiss
+ * Ephemeris snapshot once it arrives; the alerts need that snapshot (house
+ * placement relative to the chart).
  */
 export function CosmicSky({ kundliId, kundliName }: CosmicSkySectionProps) {
   // Set after mount so server and client markup match.
@@ -56,10 +57,7 @@ export function CosmicSky({ kundliId, kundliName }: CosmicSkySectionProps) {
   const radar = useMemo(() => {
     if (!now) return null;
     const { planets } = calculateTransitingPlanets(now, 0);
-    return buildRadarCards(
-      snapshot ? applySnapshotToPositions(planets, snapshot, 0) : planets,
-      { exact: snapshot !== null },
-    );
+    return buildRadarCards(snapshot ? applySnapshotToPositions(planets, snapshot, 0) : planets);
   }, [now, snapshot]);
 
   const alerts = useMemo(

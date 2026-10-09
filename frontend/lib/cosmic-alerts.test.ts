@@ -53,7 +53,7 @@ describe("buildRadarCards (BUG-018)", () => {
       buildPlanetPosition("Jupiter", "♃", 40, 0.1, false, 0), // Taurus
       buildPlanetPosition("Saturn", "♄", 330, 0.05, true, 0), // Pisces, retrograde
     ];
-    const cards = buildRadarCards(positions, { exact: true });
+    const cards = buildRadarCards(positions);
 
     expect(cards.map((c) => c.title)).toEqual([
       "Sun in Leo (Simha)",
@@ -66,26 +66,8 @@ describe("buildRadarCards (BUG-018)", () => {
     expect(cards[2].detail).not.toContain("Retrograde");
   });
 
-  it("shows only the sign and its lord when positions are approximate", () => {
-    const cards = buildRadarCards(
-      [
-        buildPlanetPosition("Moon", "☽", 31, 13, false, 0),
-        buildPlanetPosition("Saturn", "♄", 330, 0.05, true, 0),
-      ],
-      { exact: false },
-    );
-    expect(cards.map((c) => c.title)).toEqual([
-      "Moon in Taurus (Vrishabha)",
-      "Saturn in Pisces (Meena)",
-    ]);
-    expect(cards[0].detail).toBe("Ruled by Venus");
-    expect(cards[1].detail).toBe("Ruled by Jupiter");
-  });
-
   it("skips bodies that are missing", () => {
-    expect(
-      buildRadarCards([buildPlanetPosition("Sun", "☉", 130, 1, false, 0)], { exact: true }),
-    ).toHaveLength(1);
+    expect(buildRadarCards([buildPlanetPosition("Sun", "☉", 130, 1, false, 0)])).toHaveLength(1);
   });
 });
 

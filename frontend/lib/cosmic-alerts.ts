@@ -57,29 +57,18 @@ const DIGNITY_LABELS = {
   neutral: null,
 } as const;
 
-/**
- * `exact` is true only for Swiss Ephemeris values (the backend snapshot). The
- * client engine is off by several degrees for some bodies (Jupiter) and never
- * reports retrograde, so approximate positions show just the sign and its
- * lord: no degree, nakshatra, dignity or retrograde claims.
- */
-export function buildRadarCards(
-  positions: readonly PlanetaryPosition[],
-  { exact }: { exact: boolean },
-): RadarCard[] {
+export function buildRadarCards(positions: readonly PlanetaryPosition[]): RadarCard[] {
   return RADAR_BODIES.flatMap((body) => {
     const p = positions.find((position) => position.name === body.name);
     if (!p) return [];
     const dignity = DIGNITY_LABELS[computeVedicDignity(p.name, p.signIndex, p.degreeInSign)];
-    const detail = exact
-      ? [
-          `${Math.floor(p.degreeInSign)}° ${p.nakshatraName} (pada ${p.pada})`,
-          dignity,
-          p.isRetrograde ? "Retrograde" : null,
-        ]
-          .filter(Boolean)
-          .join(" · ")
-      : `Ruled by ${p.signLord}`;
+    const detail = [
+      `${Math.floor(p.degreeInSign)}° ${p.nakshatraName} (pada ${p.pada})`,
+      dignity,
+      p.isRetrograde ? "Retrograde" : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
     return [
       {
         ...body,

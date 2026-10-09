@@ -53,11 +53,20 @@ describe("CosmicSky (BUG-018)", () => {
     expect(screen.queryByText("Moon in Taurus (Vrishabha)")).toBeNull();
   });
 
-  it("shows only sign and lord while positions are approximate (no degree/nakshatra claims)", () => {
-    render(<CosmicSky kundliId={null} />);
+  it("shows degree, nakshatra and retrograde immediately from the client engine, before any snapshot", () => {
+    // 2026-10-09: Jupiter 26.8 deg Cancer (Ashlesha), Saturn 16.8 deg Pisces, retrograde.
+    jest.useFakeTimers({ now: new Date("2026-10-09T06:00:00Z") });
+    try {
+      render(<CosmicSky kundliId="k1" />);
 
-    expect(screen.getByTestId("radar-jupiter")).toHaveTextContent(/Ruled by \w+/);
-    expect(screen.getByTestId("radar-jupiter")).not.toHaveTextContent(/pada|°/);
+      expect(screen.getByTestId("radar-jupiter")).toHaveTextContent("Jupiter in Cancer (Karka)");
+      expect(screen.getByTestId("radar-jupiter")).toHaveTextContent(/26° Ashlesha \(pada \d\)/);
+      expect(screen.getByTestId("radar-saturn")).toHaveTextContent("Saturn in Pisces (Meena)");
+      expect(screen.getByTestId("radar-saturn")).toHaveTextContent(/16° .* \(pada \d\).*Retrograde/);
+      expect(screen.getByTestId("ephemeris-status")).toHaveTextContent("Updating");
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("shows degree and nakshatra once the Swiss Ephemeris snapshot backs the positions", () => {
