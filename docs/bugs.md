@@ -65,22 +65,6 @@
 
 ---
 
-### BUG-018 — Personalised "Cosmic Alerts" for the active birth chart (feature-shaped bug: dashboard radar is hardcoded, no per-user transit alerts)
-
-**Reported:** 2026-10-08 (user: "cosmic alerts should be shown for selected or default birth chart as well based on transits happening in a short way like moon transited to taurus in 2nd house. to give feel of personalised alerts as well")
-
-**Priority:** medium · **Scope:** web first (`frontend/app/dashboard/page.tsx` + a new alerts component), mobile port later.
-
-**Symptom / gap:** two hardcoded layers hide real transits from the user:
-1. The dashboard's "Planetary Radar & Cosmic Weather" cards are literal static strings — "Sun in Leo (Simha)", "Moon in Taurus (Vrishabha)", "Jupiter in Taurus", "Saturn in Aquarius" (`dashboard/page.tsx:292,303,314,325`) — regardless of the actual sky.
-2. There is no personalised, at-a-glance alert anywhere ("Moon transited to Taurus — your 2nd house") for the selected/default kundli, even though the exact ingredients already exist in the codebase: the dual-lens transit analytics (`frontend/lib/transit-lenses.ts` — `getHouseFromMoon`, `FAVORABLE_HOUSES`, `checkVedha`), Moon ingress events (`calculateMoonIngressSchedule`), and the backend `GET /transit-snapshot/{kundli_id}` route shipped with TASK-042.
-
-**Fix hints (direction to weigh):** a compact "Cosmic Alerts" strip on the dashboard for the active kundli: current Moon sign + house-from-Moon (and/or from Lagna), one line per classical gochara highlight (Chandrashtama ⚠️, favorable Shubha ingresses, Vedha-blocked favorable transit), and recent/next Moon ingress ("transited to Taurus in 2nd house · in your 2nd house from Moon"). Data: reuse `GET /api/transit-snapshot/[id]` (already encrypted + ownership-checked) rather than adding an endpoint; replace the four hardcoded radar strings with real ephemeris values (the same snapshot can feed them). Keep it short — 3-5 lines max, links into the Transit tab. DPDP-safe (no birth data in any new telemetry if TASK-041 lands later).
-
-**Done when:** the dashboard shows real current positions (no hardcoded signs), and the active kundli sees at least a personalised Moon-sign/house alert line that updates with the sky.
-
----
-
 ### BUG-001 — Location autocomplete (SOLVED, needs verification on prod)
 
 **Reported:** 2026-09-04 (user: "for creating kundli when we enter location, need location dropdown for user to select the location so might be we need to implement some location fetching api")
@@ -159,6 +143,33 @@ DB-backed admin lockout at the bottom of file).
 
 ---
 
+### BUG-020 — Client transit engine (`moon-transit-engine.ts`) puts Mars, Mercury, Venus, Jupiter and Saturn tens of degrees off, and never reports retrograde
+
+**Reported:** 2026-10-09 (found while verifying BUG-018; not user-reported)
+
+**Priority:** medium · **Scope:** web (`frontend/lib/moon-transit-engine.ts`, used by `frontend/components/chart/TransitChart.tsx` and `frontend/components/dashboard/CosmicSky.tsx`) + the verbatim mobile copy `mobile/lib/moon-transit-engine.ts` (keep in sync).
+
+**Symptom:** `calculateTransitingPlanets` is only accurate for the Sun, Moon and (roughly) the nodes. Measured against Swiss Ephemeris (sidereal Lahiri, via `backend/app/astro/ephemeris.py`), engine minus true longitude, in degrees:
+
+| date | Mars | Mercury | Jupiter | Venus | Saturn | Rahu |
+|---|---|---|---|---|---|---|
+| 2025-01-15 | -0.5 | +22.5 | +7.1 | -86.4 | +4.1 | +1.3 |
+| 2026-04-01 | -13.5 | +32.9 | +10.6 | -64.6 | -1.0 | -1.4 |
+| 2026-10-09 | -36.7 | -42.4 | -9.1 | -60.3 | +0.1 | -1.8 |
+| 2027-06-15 | +37.3 | -6.6 | +9.1 | -30.9 | -5.7 | +1.4 |
+
+Sun and Moon are within 0.05 deg on all four dates. Retrograde is hardcoded `false` for every planet (`buildPlanetPosition(..., false, ...)` calls at `moon-transit-engine.ts:~403-411`) and speeds are constants, so a retrograde Saturn/Jupiter/Mars/Mercury/Venus is never shown as such. So Mars/Mercury/Venus are usually in the wrong sign.
+
+**Root cause (verified):** the five planets use hand-rolled mean-longitude formulas with a single sine "equation of centre" term (e.g. Jupiter `34.35 + 3034.906*t + 5.55*sin(M)`, `moon-transit-engine.ts:~381-394`); Mercury and Venus are modelled as the Sun plus a sine term, which cannot reproduce heliocentric-to-geocentric motion. The file header claims VSOP87 / Meeus precision; the code does not implement it.
+
+**Impact:** the Transit tab's play/scrub mode runs entirely on this engine; it only snaps to the backend snapshot (`useTransitSnapshot`) when paused, so animated positions, ingress dates for these planets and the first paint before the snapshot returns can be wrong. The dashboard radar (BUG-018) avoids the problem by showing only sign + lord until the snapshot arrives, and by showing just the Sun, Moon, Jupiter and Saturn.
+
+**Fix hints:** (a) replace the five formulas with a real ephemeris series, e.g. a truncated VSOP87 set or the MIT-licensed `astronomy-engine` package (dependency decision for the owner), keeping the Sun/Moon code which is accurate; (b) derive `isRetrograde` and `speed` numerically from the longitude change over +/-1 day instead of hardcoding; (c) alternatively fetch a batch of positions from the backend for the visible range and drop the client formulas. Update the mobile copy in the same change. Add a regression test with fixture longitudes generated from the backend (the table above is a starting set) asserting a tolerance (say 0.5 deg) over 2020-2035 and retrograde on a known retrograde date.
+
+**Done when:** engine longitudes for Mars-Saturn are within the stated tolerance of Swiss Ephemeris on the fixture dates, retrograde is reported for known retrograde periods, web and mobile engines are identical, and jest stays green.
+
+---
+
 ### BUG-008 — Biometric login flow verified only by code-trace (QUALITY)
 
 **Files:** `mobile/lib/auth.tsx`, `mobile/lib/secure-store.ts` (refresh token in `expo-secure-store`).
@@ -168,6 +179,12 @@ DB-backed admin lockout at the bottom of file).
 ---
 
 ## Resolved
+
+### RESOLVED-2026-10-09 — Dashboard radar was hardcoded and there were no personalised transit alerts (BUG-018)
+**Reported:** 2026-10-08 (user: "cosmic alerts should be shown for selected or default birth chart as well based on transits happening in a short way like moon transited to taurus in 2nd house...")
+**Root cause:** `app/dashboard/page.tsx` rendered four literal tiles ("Sun in Leo", "Moon in Taurus", "Jupiter in Taurus", "Saturn in Aquarius") regardless of the sky, and nothing surfaced per-chart transits on the dashboard.
+**Fix (commit `506e493`):** new client component `frontend/components/dashboard/CosmicSky.tsx` replaces the static card (same place, bottom of the dashboard). Radar tiles show the real current sign of the Sun/Moon/Jupiter/Saturn; until the backend Swiss Ephemeris snapshot for the active kundli arrives they show only sign + lord (the client engine is inaccurate, see BUG-020), then degree, nakshatra, dignity and retrograde. A "Your cosmic alerts" block lists up to five lines from the existing `GET /api/transit-snapshot/[id]` (no new endpoint): Moon sign + house from Lagna and from the natal Moon, Chandrashtama (8th from the natal Moon only), next Moon ingress with countdown (flags Chandrashtama start), Jupiter and Saturn gochara (favourable / blocked by Vedha / retrograde / Sade Sati phase). Pure logic in `frontend/lib/cosmic-alerts.ts`. The alerts block is gated on the `transit_chart` feature being available, so a Premium setting does not leak analysis to free users. Tests: `lib/cosmic-alerts.test.ts`, `components/dashboard/CosmicSky.test.tsx`.
+**Not done / caveats:** mobile port is not done (ledger scoped web first); the card was left at the bottom of the dashboard rather than moved under the hero; positions are computed once on page load (no live refresh); not verified in a browser.
 
 ### RESOLVED-2026-10-09 — Bhava inspector "Received" drishti arrows pointed outward from the selected house (BUG-013)
 **Reported:** 2026-10-08 (user: "...when we click on drishti received the arrow doesnt change to receiving end. it still points from that planet to the houses it is throwing, instead receiving it should point to its own house from different houses")
