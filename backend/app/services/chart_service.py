@@ -432,19 +432,29 @@ async def generate_chart(
     # ------------------------------------------------------------------
     # Step 13: Store in chart_cache
     # ------------------------------------------------------------------
+    # A stale row (older calc_version) still occupies the unique
+    # (kundli, house_system, cache_date) key, so refresh it in place; a plain
+    # INSERT would violate the constraint on every request and the stale row
+    # would never be replaced. The write runs in a SAVEPOINT so a failure
+    # (e.g. a concurrent request inserting the same key) does not roll back
+    # the whole session, which would expire the caller's ORM objects.
     try:
-        cache_entry = ChartCache(
-            id=str(uuid.uuid4()),
-            kundli_id=kundli_id,
-            house_system=house_system,
-            cache_date=cache_dt,
-            chart_data=chart_data,
-        )
-        db.add(cache_entry)
+        async with db.begin_nested():
+            if cached is not None:
+                cached.chart_data = chart_data
+            else:
+                db.add(
+                    ChartCache(
+                        id=str(uuid.uuid4()),
+                        kundli_id=kundli_id,
+                        house_system=house_system,
+                        cache_date=cache_dt,
+                        chart_data=chart_data,
+                    )
+                )
         await db.commit()
         logger.info("Cached chart for kundli %s / %s / %s", kundli_id, house_system, transit_key)
     except Exception as exc:
         logger.warning("Failed to cache chart result: %s", exc)
-        await db.rollback()
 
     return chart_data

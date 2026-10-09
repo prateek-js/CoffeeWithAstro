@@ -386,6 +386,43 @@ class TestGenerateChart:
         assert chart_data.get("calc_version") == CALC_VERSION
         assert "divisional_charts" in chart_data
 
+    @pytest.mark.asyncio
+    async def test_stale_cache_row_is_refreshed_in_place(self):
+        """A stale row holds the unique key, so it must be updated, not re-inserted."""
+        from app.services.chart_service import generate_chart, CALC_VERSION
+
+        kundli = _make_mock_kundli()
+        cached = MagicMock()
+        cached.chart_data = {"kundli_id": "test-kundli-id", "calc_version": 0}
+        db = make_fake_db(kundli, cached)
+        db.add = MagicMock()
+
+        chart_data = await generate_chart(
+            kundli_id="test-kundli-id", house_system="P", transit_date=None, db=db
+        )
+
+        assert cached.chart_data is chart_data
+        assert cached.chart_data["calc_version"] == CALC_VERSION
+        db.add.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_cache_write_failure_does_not_roll_back_the_session(self):
+        """A failed cache write must not full-rollback: that expires the
+        caller's ORM objects (the panchang route then 500s with MissingGreenlet
+        on ``kundli.latitude``)."""
+        from app.services.chart_service import generate_chart
+
+        kundli = _make_mock_kundli()
+        db = make_fake_db(kundli, None)
+        db.write_error = RuntimeError("duplicate key value violates unique constraint")
+
+        chart_data = await generate_chart(
+            kundli_id="test-kundli-id", house_system="P", transit_date=None, db=db
+        )
+
+        assert "planets" in chart_data
+        assert db.rollbacks == 0
+
 
 # ---------------------------------------------------------------------------
 # Tests for planet data serialisation helpers

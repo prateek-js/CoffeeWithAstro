@@ -69,6 +69,23 @@ class FakeResult:
         return list(self._value) if self._value is not None else []
 
 
+class _FakeSavepoint:
+    """``async with db.begin_nested()``: raises the scripted write error on
+    exit, like a flush hitting a constraint violation inside the SAVEPOINT."""
+
+    def __init__(self, db):
+        self._db = db
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        self._db.savepoints_used += 1
+        if exc_type is None and self._db.write_error is not None:
+            raise self._db.write_error
+        return False
+
+
 class FakeDB:
     """Minimal AsyncSession stand-in with a scripted return sequence.
 
@@ -82,6 +99,11 @@ class FakeDB:
         self._returns = list(returns)
         self._calls = 0
         self.statements: list = []
+        self.rollbacks = 0
+        self.savepoints_used = 0
+        # Scripted constraint violation: raised on SAVEPOINT exit when a
+        # savepoint wraps the write, otherwise by the bare ``commit()``.
+        self.write_error: Exception | None = None
 
     async def execute(self, stmt, *args, **kwargs):
         self.statements.append(stmt)
@@ -90,10 +112,14 @@ class FakeDB:
         return FakeResult(self._returns[idx])
 
     async def commit(self):
-        return None
+        if self.write_error is not None and self.savepoints_used == 0:
+            raise self.write_error
 
     async def rollback(self):
-        return None
+        self.rollbacks += 1
+
+    def begin_nested(self):
+        return _FakeSavepoint(self)
 
     def add(self, obj):
         return None
