@@ -33,20 +33,6 @@
 
 ## Open
 
-### BUG-015 — Planetary Positions card grid is bulky/repetitive (redesign wanted)
-
-**Reported:** 2026-10-08 (user: "planetary position cards which we show at the bottom takes lot of real estate and looks repitative, some good way to design and show it")
-
-**Priority:** low (UX polish) · **Scope:** web (`frontend/components/chart/PlanetTable.tsx`) + mobile equivalent in `mobile/app/(tabs)/kundlis/[id]/chart.tsx` if the same card grid is ported there.
-
-**Symptom:** `PlanetTable` renders one large GlassCard per body (`grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4`), each with 4 labelled fields (Sign/Degree/Nakshatra/Pada) — up to 13 bodies incl. Ascendant/Uranus/Neptune/Pluto — dominating the bottom of the chart page and repeating the same fields 13 times.
-
-**Fix hints (directions to weigh, user to pick):** a compact table (one row per graha, columns Sign | Degree | Nakshatra-Pada | badges) — the densest option and consistent with the KP/ephemeris tables; a single card with 9 classical grahas at full detail and a collapsed "outer planets" row; or a toggle between chart-aligned card view and compact table. Design system: keep theme tokens, `GlassCard`, dignity/retrograde/combust/AK-AmK badges. Note the mobile ephemeris list already shows the compact-row pattern that could be mirrored.
-
-**Done when:** the chart page bottom section is visibly more compact (user-approved design), all current data (incl. badges) remains reachable, and jest + tsc stay green.
-
----
-
 ### BUG-001 — Location autocomplete (SOLVED, needs verification on prod)
 
 **Reported:** 2026-09-04 (user: "for creating kundli when we enter location, need location dropdown for user to select the location so might be we need to implement some location fetching api")
@@ -118,6 +104,12 @@ DB-backed admin lockout at the bottom of file).
 ---
 
 ## Resolved
+
+### RESOLVED-2026-10-09 — Planetary Positions card grid was bulky and repetitive (BUG-015)
+**Reported:** 2026-10-08 (user: "planetary position cards which we show at the bottom takes lot of real estate and looks repitative, some good way to design and show it")
+**Decision (user, 2026-10-09):** a single card with the nine classical grahas and a collapsed outer-planets row, plus a toggle between that and the existing card grid. (Interpreted as compact card vs. the original cards; a compact-table-vs-cards reading was not chosen.)
+**Fix (commit `915fea6`):** `frontend/components/chart/PlanetTable.tsx` now defaults to one `GlassCard` table (Planet / Sign / Degree / Nakshatra + pada / Status): Ascendant first, then Sun-Ketu, with Uranus/Neptune/Pluto behind an "Outer planets (...)" toggle row (`aria-expanded`, hidden when the chart has none). The Retrograde, Combust, AK/AmK and dignity badges are shared between both layouts. A "Compact | Cards" `Tabs` switch next to the heading restores the original 13-card grid unchanged; the choice is component state only (not persisted). Tests: six new cases in `PlanetTable.test.tsx`; the four existing ones pass unchanged.
+**Not done / caveats:** mobile untouched (its ephemeris list in `chart.tsx` is already compact); the toggle choice is not remembered across page loads; not verified in a browser.
 
 ### RESOLVED-2026-10-09 — Divisional chart tab: smaller chart and Expand button floating over the chart (BUG-014)
 **Reported:** 2026-10-08 (user: "divisional charts are not like main chart in size and expand button there comes inside chart. look and feel should be same like north indian chart")
