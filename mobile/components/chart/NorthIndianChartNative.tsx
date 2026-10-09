@@ -119,7 +119,7 @@ function houseCenter(houseNumber: number): { x: number; y: number } {
   return position ? { x: position.labelX, y: position.labelY } : { x: 150, y: 150 };
 }
 
-/** Arrow from an aspecting house's center to the selected house's center, with an "×N" badge when several planets cast from the same source house. */
+/** Arrow from `sourceHouse`'s center to `targetHouse`'s center (arrowhead at the target), with an "×N" badge when several planets cast from the same source house. */
 function renderAspectArrow(
   sourceHouse: number,
   targetHouse: number,
@@ -254,12 +254,12 @@ export function NorthIndianChartNative({
 
       {selectedHouse !== null && selectedHouse !== undefined && aspectedHouses && aspectedHouses.size > 0 && (
         <G pointerEvents="none">
-          {Array.from(aspectedHouses.entries()).map(([targetHouse, nature]) =>
+          {Array.from(aspectedHouses.entries()).map(([aspectingHouse, nature]) =>
             renderAspectArrow(
+              aspectingHouse,
               selectedHouse,
-              targetHouse,
               nature === "positive" ? c.success : c.danger,
-              aspectCounts?.get(targetHouse) ?? 1,
+              aspectCounts?.get(aspectingHouse) ?? 1,
               c.surface,
             ),
           )}

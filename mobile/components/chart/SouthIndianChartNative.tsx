@@ -84,7 +84,7 @@ function centerForHouse(houseNumber: number, ascSignIndex: number): { x: number;
   return { x: cell.col * CELL_SIZE + CELL_SIZE / 2, y: cell.row * CELL_SIZE + CELL_SIZE / 2 };
 }
 
-/** Arrow from the selected house to an aspected target house, with an "×N" badge when several planets cast onto that house. */
+/** Arrow from `sourceHouse`'s center to `targetHouse`'s center (arrowhead at the target), with an "×N" badge when several planets cast from the same source house. */
 function renderAspectArrow(
   sourceHouse: number,
   targetHouse: number,
@@ -272,12 +272,12 @@ export function SouthIndianChartNative({
 
       {selectedHouse !== null && selectedHouse !== undefined && aspectedHouses && aspectedHouses.size > 0 && (
         <G pointerEvents="none">
-          {Array.from(aspectedHouses.entries()).map(([targetHouse, nature]) =>
+          {Array.from(aspectedHouses.entries()).map(([aspectingHouse, nature]) =>
             renderAspectArrow(
+              aspectingHouse,
               selectedHouse,
-              targetHouse,
               nature === "positive" ? c.success : c.danger,
-              aspectCounts?.get(targetHouse) ?? 1,
+              aspectCounts?.get(aspectingHouse) ?? 1,
               ascSignIndex,
               c.surface,
             ),

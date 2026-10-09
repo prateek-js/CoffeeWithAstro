@@ -191,6 +191,24 @@ describe("ChartTabs", () => {
     expect(aspectRow).toHaveTextContent("7th aspect on House 7");
     expect(aspectRow).toHaveTextContent("Natural malefic");
   });
+  it("flips the chart arrows with the Cast/Received toggle (BUG-013)", () => {
+    render(<ChartTabs kundliId="k-1" />);
+
+    // Sun in house 1 casts its 7th aspect onto house 7: arrow runs 1 -> 7.
+    fireEvent.click(screen.getByTestId("north-house-1"));
+    expect(screen.getByTestId("north-aspect-arrow-1-7")).toBeInTheDocument();
+
+    // Selecting house 7 (no occupants): nothing is cast...
+    fireEvent.click(screen.getByTestId("north-house-7"));
+    expect(screen.queryByTestId(/north-aspect-arrow-/)).not.toBeInTheDocument();
+
+    // ...but in Received mode the Sun's aspect arrives: arrow still runs 1 -> 7
+    // (into the selected house), not 7 -> 1.
+    fireEvent.click(screen.getByTestId("aspect-mode-incoming"));
+    expect(screen.getByTestId("north-aspect-arrow-1-7")).toBeInTheDocument();
+    expect(screen.queryByTestId("north-aspect-arrow-7-1")).not.toBeInTheDocument();
+  });
+
   it("rotates the North chart so a chosen house becomes the Lagna (Bhava chart)", () => {
     render(<ChartTabs kundliId="k-1" />);
 

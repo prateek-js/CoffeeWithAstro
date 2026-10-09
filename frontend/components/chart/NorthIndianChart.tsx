@@ -98,7 +98,7 @@ function houseCenter(houseNumber: number): { x: number; y: number } {
   return position ? { x: position.labelX, y: position.labelY } : { x: 150, y: 150 };
 }
 
-/** Arrow from the selected house's center to a target house that it aspects, with an "×N" badge when several aspects fall on the same target house. */
+/** Arrow from `sourceHouse`'s center to `targetHouse`'s center (arrowhead at the target), with an "×N" badge when several aspects share the other house. */
 function renderAspectArrow(sourceHouse: number, targetHouse: number, nature: AspectNature, count: number) {
   const source = houseCenter(sourceHouse);
   const target = houseCenter(targetHouse);
@@ -154,6 +154,8 @@ export interface NorthIndianChartProps {
   aspectedHouses?: Map<number, AspectNature>;
   /** Number of distinct planets casting from each source house in `aspectedHouses`, for the arrow's "×N" badge. */
   aspectCounts?: Map<number, number>;
+  /** "outgoing": arrows run selected house -> each `aspectedHouses` entry (Cast). "incoming": each entry -> selected house (Received). */
+  aspectDirection?: "outgoing" | "incoming";
   /** TASK-034: today's transit planets (natal-houses attached) rendered below the natal glyphs with the transit variant. */
   transitPlanets?: ChartPlanet[];
   /** Sign index (0 = Aries) of house 1; overrides the Ascendant planet's sign when the chart is rotated to another house. */
@@ -166,6 +168,7 @@ export function NorthIndianChart({
   selectedHouse,
   aspectedHouses,
   aspectCounts,
+  aspectDirection = "outgoing",
   transitPlanets,
   ascSignIndex: ascSignIndexOverride,
 }: NorthIndianChartProps) {
@@ -294,8 +297,10 @@ export function NorthIndianChart({
 
         {selectedHouse !== null && selectedHouse !== undefined && aspectedHouses && aspectedHouses.size > 0 && (
           <g pointerEvents="none">
-            {Array.from(aspectedHouses.entries()).map(([targetHouse, nature]) =>
-              renderAspectArrow(selectedHouse, targetHouse, nature, aspectCounts?.get(targetHouse) ?? 1),
+            {Array.from(aspectedHouses.entries()).map(([otherHouse, nature]) =>
+              aspectDirection === "incoming"
+                ? renderAspectArrow(otherHouse, selectedHouse, nature, aspectCounts?.get(otherHouse) ?? 1)
+                : renderAspectArrow(selectedHouse, otherHouse, nature, aspectCounts?.get(otherHouse) ?? 1),
             )}
           </g>
         )}

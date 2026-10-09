@@ -122,6 +122,27 @@ describe("SouthIndianChart", () => {
     expect(screen.queryByTestId("south-aspect-arrow-7-5")).not.toBeInTheDocument();
   });
 
+  it("draws arrows from each aspecting house into the selected house when aspectDirection is incoming", () => {
+    const aspectedHouses = new Map<number, "positive" | "negative">([
+      [3, "positive"],
+      [9, "negative"],
+    ]);
+
+    render(
+      <SouthIndianChart
+        planets={[]}
+        selectedHouse={7}
+        aspectedHouses={aspectedHouses}
+        aspectDirection="incoming"
+      />,
+    );
+
+    expect(screen.getByTestId("south-aspect-arrow-3-7")).toBeInTheDocument();
+    expect(screen.getByTestId("south-aspect-arrow-9-7")).toBeInTheDocument();
+    expect(screen.queryByTestId("south-aspect-arrow-7-3")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("south-aspect-arrow-7-9")).not.toBeInTheDocument();
+  });
+
   it("does not draw arrows when no house is selected", () => {
     const aspectedHouses = new Map<number, "positive" | "negative">([[3, "positive"]]);
 

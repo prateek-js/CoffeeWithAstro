@@ -61,7 +61,7 @@ function centerForHouse(houseNumber: number, ascSignIndex: number): { x: number;
   return { x: cell.col * CELL_SIZE + CELL_SIZE / 2, y: cell.row * CELL_SIZE + CELL_SIZE / 2 };
 }
 
-/** Arrow from the selected house's center to a target house that it aspects, with an "×N" badge when several aspects fall on the same target house. */
+/** Arrow from `sourceHouse`'s center to `targetHouse`'s center (arrowhead at the target), with an "×N" badge when several aspects share the other house. */
 function renderAspectArrow(
   sourceHouse: number,
   targetHouse: number,
@@ -123,6 +123,8 @@ export interface SouthIndianChartProps {
   aspectedHouses?: Map<number, AspectNature>;
   /** Number of distinct planets casting from each source house in `aspectedHouses`, for the arrow's "×N" badge. */
   aspectCounts?: Map<number, number>;
+  /** "outgoing": arrows run selected house -> each `aspectedHouses` entry (Cast). "incoming": each entry -> selected house (Received). */
+  aspectDirection?: "outgoing" | "incoming";
   /** TASK-034: today's transit planets (natal-houses attached) rendered below the natal glyphs with the transit variant. */
   transitPlanets?: ChartPlanet[];
   /** Sign index (0 = Aries) of house 1; overrides the Ascendant planet's sign when the chart is rotated to another house. */
@@ -135,6 +137,7 @@ export function SouthIndianChart({
   selectedHouse,
   aspectedHouses,
   aspectCounts,
+  aspectDirection = "outgoing",
   transitPlanets,
   ascSignIndex: ascSignIndexOverride,
 }: SouthIndianChartProps) {
@@ -324,8 +327,10 @@ export function SouthIndianChart({
 
         {selectedHouse !== null && selectedHouse !== undefined && aspectedHouses && aspectedHouses.size > 0 && (
           <g pointerEvents="none">
-            {Array.from(aspectedHouses.entries()).map(([targetHouse, nature]) =>
-              renderAspectArrow(selectedHouse, targetHouse, nature, aspectCounts?.get(targetHouse) ?? 1, ascSignIndex),
+            {Array.from(aspectedHouses.entries()).map(([otherHouse, nature]) =>
+              aspectDirection === "incoming"
+                ? renderAspectArrow(otherHouse, selectedHouse, nature, aspectCounts?.get(otherHouse) ?? 1, ascSignIndex)
+                : renderAspectArrow(selectedHouse, otherHouse, nature, aspectCounts?.get(otherHouse) ?? 1, ascSignIndex),
             )}
           </g>
         )}

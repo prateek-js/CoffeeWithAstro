@@ -450,6 +450,7 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
                       selectedHouse={selectedHouse}
                       aspectedHouses={aspectedHouses}
                       aspectCounts={aspectCounts}
+                      aspectDirection={aspectMode}
                     />
                   )}
                   {isView("south") && (
@@ -460,6 +461,7 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
                       selectedHouse={selectedHouse}
                       aspectedHouses={aspectedHouses}
                       aspectCounts={aspectCounts}
+                      aspectDirection={aspectMode}
                     />
                   )}
                 </div>
@@ -617,6 +619,7 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
                 selectedHouse={selectedHouse}
                 aspectedHouses={aspectedHouses}
                 aspectCounts={aspectCounts}
+                aspectDirection={aspectMode}
               />
             )}
             {isView("south") && (
@@ -627,6 +630,7 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
                 selectedHouse={selectedHouse}
                 aspectedHouses={aspectedHouses}
                 aspectCounts={aspectCounts}
+                aspectDirection={aspectMode}
               />
             )}
             {isView("divisional") && (
