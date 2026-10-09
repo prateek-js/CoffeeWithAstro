@@ -287,6 +287,146 @@ function calculateTropicalMoon(t: number): { longitude: number; speed: number } 
 }
 
 /**
+ * Keplerian elements at J2000 and their rates per Julian century, from JPL's
+ * "Keplerian Elements for Approximate Positions of the Major Planets"
+ * (E. M. Standish), Table 1, valid 1800-2050 AD. Published error: a few
+ * arcminutes for the inner planets, under ~0.2 degrees for Jupiter/Saturn.
+ * Angles are degrees, `a` is AU. Order: a, e, I, L, longitude of perihelion,
+ * longitude of ascending node (each as [value at J2000, rate per century]).
+ */
+type OrbitalElements = readonly [
+  a: readonly [number, number],
+  e: readonly [number, number],
+  inclination: readonly [number, number],
+  meanLongitude: readonly [number, number],
+  perihelion: readonly [number, number],
+  node: readonly [number, number],
+];
+
+const EARTH_ELEMENTS: OrbitalElements = [
+  [1.00000261, 0.00000562],
+  [0.01671123, -0.00004392],
+  [-0.00001531, -0.01294668],
+  [100.46457166, 35999.37244981],
+  [102.93768193, 0.32327364],
+  [0.0, 0.0],
+];
+
+const PLANET_ELEMENTS = {
+  Mercury: [
+    [0.38709927, 0.00000037],
+    [0.20563593, 0.00001906],
+    [7.00497902, -0.00594749],
+    [252.2503235, 149472.67411175],
+    [77.45779628, 0.16047689],
+    [48.33076593, -0.12534081],
+  ],
+  Venus: [
+    [0.72333566, 0.0000039],
+    [0.00677672, -0.00004107],
+    [3.39467605, -0.0007889],
+    [181.9790995, 58517.81538729],
+    [131.60246718, 0.00268329],
+    [76.67984255, -0.27769418],
+  ],
+  Mars: [
+    [1.52371034, 0.00001847],
+    [0.0933941, 0.00007882],
+    [1.84969142, -0.00813131],
+    [-4.55343205, 19140.30268499],
+    [-23.94362959, 0.44441088],
+    [49.55953891, -0.29257343],
+  ],
+  Jupiter: [
+    [5.202887, -0.00011607],
+    [0.04838624, -0.00013253],
+    [1.30439695, -0.00183714],
+    [34.39644051, 3034.74612775],
+    [14.72847983, 0.21252668],
+    [100.47390909, 0.20469106],
+  ],
+  Saturn: [
+    [9.53667594, -0.0012506],
+    [0.05386179, -0.00050991],
+    [2.48599187, 0.00193609],
+    [49.95424423, 1222.49362201],
+    [92.59887831, -0.41897216],
+    [113.66242448, -0.28867794],
+  ],
+} as const satisfies Record<string, OrbitalElements>;
+
+type ModelledPlanet = keyof typeof PLANET_ELEMENTS;
+
+/** Heliocentric ecliptic (J2000) rectangular coordinates in AU. */
+function heliocentricPosition(elements: OrbitalElements, t: number): [number, number, number] {
+  const toRad = Math.PI / 180;
+  const [a, e, inclination, meanLongitude, perihelion, node] = elements.map(
+    ([value, rate]) => value + rate * t,
+  );
+
+  const argPerihelion = (perihelion - node) * toRad;
+  const meanAnomaly = (((meanLongitude - perihelion) % 360) + 540) % 360 - 180;
+  const M = meanAnomaly * toRad;
+
+  // Kepler's equation E - e*sin(E) = M, by Newton iteration.
+  let E = M + e * Math.sin(M);
+  for (let i = 0; i < 12; i++) {
+    const dE = (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+    E -= dE;
+    if (Math.abs(dE) < 1e-10) break;
+  }
+
+  const xOrbital = a * (Math.cos(E) - e);
+  const yOrbital = a * Math.sqrt(1 - e * e) * Math.sin(E);
+
+  const cosW = Math.cos(argPerihelion);
+  const sinW = Math.sin(argPerihelion);
+  const cosN = Math.cos(node * toRad);
+  const sinN = Math.sin(node * toRad);
+  const cosI = Math.cos(inclination * toRad);
+  const sinI = Math.sin(inclination * toRad);
+
+  return [
+    (cosW * cosN - sinW * sinN * cosI) * xOrbital + (-sinW * cosN - cosW * sinN * cosI) * yOrbital,
+    (cosW * sinN + sinW * cosN * cosI) * xOrbital + (-sinW * sinN + cosW * cosN * cosI) * yOrbital,
+    sinW * sinI * xOrbital + cosW * sinI * yOrbital,
+  ];
+}
+
+/**
+ * Geocentric tropical longitude of date (degrees) of Mercury-Saturn at `t`
+ * Julian centuries from J2000. Light-time, aberration and nutation (all well
+ * under 0.05 degrees) are ignored.
+ */
+function calculateTropicalPlanet(planet: ModelledPlanet, t: number): number {
+  const [px, py] = heliocentricPosition(PLANET_ELEMENTS[planet], t);
+  const [ex, ey] = heliocentricPosition(EARTH_ELEMENTS, t);
+  const lonJ2000 = (Math.atan2(py - ey, px - ex) * 180) / Math.PI;
+  const precession = 1.396971 * t + 0.0003086 * t * t;
+  return (((lonJ2000 + precession) % 360) + 360) % 360;
+}
+
+/**
+ * Sidereal longitude plus daily motion (deg/day, negative when retrograde),
+ * the latter from a central difference one day either side.
+ */
+function calculateSiderealPlanet(
+  planet: ModelledPlanet,
+  t: number,
+  ayanamsha: number,
+): { longitude: number; speed: number } {
+  const day = 1 / 36525;
+  const normalize = (deg: number) => ((deg % 360) + 360) % 360;
+  const before = calculateTropicalPlanet(planet, t - day);
+  const after = calculateTropicalPlanet(planet, t + day);
+  const speed = (((after - before + 540) % 360) - 180) / 2;
+  return {
+    longitude: normalize(calculateTropicalPlanet(planet, t) - ayanamsha),
+    speed,
+  };
+}
+
+/**
  * Calculates tropical Sun longitude for phase & tithi calculations.
  */
 function calculateTropicalSun(t: number): number {
@@ -368,30 +508,11 @@ export function calculateTransitingPlanets(
   const moonTrop = calculateTropicalMoon(t);
   const moonSid = ((moonTrop.longitude - ayanamsha) % 360 + 360) % 360;
 
-  // Mars
-  const M_mars = 19.373 + 19140.299 * t;
-  const marsTrop = (355.433 + 19140.299 * t + 10.691 * Math.sin(M_mars * toRad)) % 360;
-  const marsSid = ((marsTrop - ayanamsha) % 360 + 360) % 360;
-
-  // Mercury
-  const M_merc = 174.794 + 149472.515 * t;
-  const mercTrop = (sunTrop + 23.44 * Math.sin(M_merc * toRad)) % 360;
-  const mercSid = ((mercTrop - ayanamsha) % 360 + 360) % 360;
-
-  // Jupiter
-  const M_jup = 20.02 + 3034.906 * t;
-  const jupTrop = (34.35 + 3034.906 * t + 5.55 * Math.sin(M_jup * toRad)) % 360;
-  const jupSid = ((jupTrop - ayanamsha) % 360 + 360) % 360;
-
-  // Venus
-  const M_ven = 50.115 + 58517.803 * t;
-  const venTrop = (sunTrop + 46.8 * Math.sin(M_ven * toRad)) % 360;
-  const venSid = ((venTrop - ayanamsha) % 360 + 360) % 360;
-
-  // Saturn
-  const M_sat = 317.02 + 1222.114 * t;
-  const satTrop = (50.07 + 1222.114 * t + 6.35 * Math.sin(M_sat * toRad)) % 360;
-  const satSid = ((satTrop - ayanamsha) % 360 + 360) % 360;
+  const mars = calculateSiderealPlanet("Mars", t, ayanamsha);
+  const mercury = calculateSiderealPlanet("Mercury", t, ayanamsha);
+  const jupiter = calculateSiderealPlanet("Jupiter", t, ayanamsha);
+  const venus = calculateSiderealPlanet("Venus", t, ayanamsha);
+  const saturn = calculateSiderealPlanet("Saturn", t, ayanamsha);
 
   // Rahu (Mean Lunar Node) & Ketu (opposite)
   const rahuMean = (125.04452 - 1934.136261 * t) % 360;
@@ -401,11 +522,11 @@ export function calculateTransitingPlanets(
   const rawPlanets: PlanetaryPosition[] = [
     buildPlanetPosition("Sun", "☉", sunSid, 0.9856, false, referenceSignIndex),
     buildPlanetPosition("Moon", "☽", moonSid, moonTrop.speed, false, referenceSignIndex),
-    buildPlanetPosition("Mars", "♂", marsSid, 0.524, false, referenceSignIndex),
-    buildPlanetPosition("Mercury", "☿", mercSid, 1.2, false, referenceSignIndex),
-    buildPlanetPosition("Jupiter", "♃", jupSid, 0.083, false, referenceSignIndex),
-    buildPlanetPosition("Venus", "♀", venSid, 1.15, false, referenceSignIndex),
-    buildPlanetPosition("Saturn", "♄", satSid, 0.033, false, referenceSignIndex),
+    buildPlanetPosition("Mars", "♂", mars.longitude, mars.speed, mars.speed < 0, referenceSignIndex),
+    buildPlanetPosition("Mercury", "☿", mercury.longitude, mercury.speed, mercury.speed < 0, referenceSignIndex),
+    buildPlanetPosition("Jupiter", "♃", jupiter.longitude, jupiter.speed, jupiter.speed < 0, referenceSignIndex),
+    buildPlanetPosition("Venus", "♀", venus.longitude, venus.speed, venus.speed < 0, referenceSignIndex),
+    buildPlanetPosition("Saturn", "♄", saturn.longitude, saturn.speed, saturn.speed < 0, referenceSignIndex),
     buildPlanetPosition("Rahu", "☊", rahuSid, -0.053, false, referenceSignIndex),
     buildPlanetPosition("Ketu", "☋", ketuSid, -0.053, false, referenceSignIndex),
   ];
