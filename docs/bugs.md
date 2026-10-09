@@ -81,20 +81,6 @@
 
 ---
 
-### BUG-005 — Mobile refresh-token rotation is stateless & non-atomic (SECURITY, residual)
-
-**Status:** **Resolved 2026-09-09** (see RESOLVED-2026-09-09 — DB-backed
-refresh-token rotation at the bottom of file).
-
----
-
-### BUG-006 — Admin-UI lockout is per-process in-memory (SECURITY, residual)
-
-**Status:** **Resolved 2026-09-09** (see RESOLVED-2026-09-09 — shared
-DB-backed admin lockout at the bottom of file).
-
----
-
 ### BUG-008 — Biometric login flow verified only by code-trace (QUALITY)
 
 **Files:** `mobile/lib/auth.tsx`, `mobile/lib/secure-store.ts` (refresh token in `expo-secure-store`).
