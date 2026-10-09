@@ -33,26 +33,6 @@
 
 ## Open
 
-### BUG-013 — Bhava inspector "Received" drishti arrows still point outward from the selected house
-
-**Reported:** 2026-10-08 (user: "when we click on a planet on birth chart it shows the aspects it throws, but then when we click on drishti received the arrow doesnt change to receiving end. it still points from that planet to the houses it is throwing, instead receiving it should point to its own house from different houses")
-
-**Priority:** medium · **Scope:** web (`frontend/components/chart/NorthIndianChart.tsx`, `SouthIndianChart.tsx`) + the same arrows in the mobile charts if the equivalent exists.
-
-**Symptom:** In the Bhava Inspector, toggling "Cast ↗" → "Received ↙" swaps the *list* of aspects correctly, but the arrows on the chart are unchanged: they still originate at the selected house and point at the houses it casts to. The user expects the arrowheads to flip — arrows should run FROM each aspecting house INTO the selected house.
-
-**Root cause (verified in code):** both chart components render the arrows unconditionally as `renderAspectArrow(selectedHouse, targetHouse, ...)` with no awareness of the inspector's aspect mode:
-- `frontend/components/chart/NorthIndianChart.tsx:295-299` (and the identical South Indian block at `SouthIndianChart.tsx:325-329`),
-- `renderAspectArrow` in each file calls `computeAspectArrow(source.x, source.y, target.x, target.y)` (`frontend/lib/chart-arrows.ts:40`), which draws the tail at the first point and the arrowhead at the second.
-
-In "received" mode the data already flips (`aspectTargetHouseNatures` keys the map by `aspect.fromHouse`, so `aspectedHouses` holds the *source* houses; `ChartTabs.tsx:189-197`) — only the drawing direction is wrong.
-
-**Fix hints:** pass an explicit direction (or the aspect mode) down from `ChartTabs` → the chart components (prop on `NorthIndianChart`/`SouthIndianChart`, mirroring how `aspectedHouses`/`aspectCounts` are passed). In "received" mode call `computeAspectArrow(aspectedHouseCenter, selectedHouseCenter, ...)` — i.e. swap the arguments per entry — keeping the same badge/nature coloring. Both chart files + `ChartTabs.test.tsx` (which asserts arrow test-ids) need updating; the test-ids `north-aspect-arrow-${selectedHouse}-${targetHouse}` will flip their segments.
-
-**Done when:** with a house selected, "Cast" shows arrows from the selected house to its aspected houses, and "Received" shows arrows from the aspecting houses pointing INTO the selected house; jest coverage asserts both directions.
-
----
-
 ### BUG-014 — Divisional chart tab: smaller chart and misplaced Expand button (look & feel diverges from the North Indian tab)
 
 **Reported:** 2026-10-08 (user: "divisional charts are not like main chart in size and expand button there comes inside chart. look and feel should be same like north indian chart")
@@ -188,6 +168,11 @@ DB-backed admin lockout at the bottom of file).
 ---
 
 ## Resolved
+
+### RESOLVED-2026-10-09 — Bhava inspector "Received" drishti arrows pointed outward from the selected house (BUG-013)
+**Reported:** 2026-10-08 (user: "...when we click on drishti received the arrow doesnt change to receiving end. it still points from that planet to the houses it is throwing, instead receiving it should point to its own house from different houses")
+**Root cause:** the aspect list/highlighted houses flipped with the Cast/Received toggle, but `NorthIndianChart` / `SouthIndianChart` always called `renderAspectArrow(selectedHouse, otherHouse, ...)`, so the tail was always the selected house. Mobile had the same defect: its inspector only shows aspects falling on a house, yet it drew selected house -> aspecting house.
+**Fix (commit `79f6714`):** web charts take an `aspectDirection` prop (`"outgoing"` default / `"incoming"`), passed from `ChartTabs`' `aspectMode` at all four chart call sites (incl. the expanded modal); incoming draws aspecting house -> selected house. Mobile `NorthIndianChartNative` / `SouthIndianChartNative` now always draw aspecting house -> selected house (no toggle exists there). Arrow test ids are `*-aspect-arrow-<tail>-<head>`, so received arrows read e.g. `north-aspect-arrow-3-7`. Tests: both web chart tests, `ChartTabs.test.tsx` (toggle flips direction), new `mobile/components/chart/__tests__/AspectArrowsNative.test.tsx`. Not verified in a browser or on a device.
 
 ### RESOLVED-2026-10-09 — Daily Brew tab landed on a launchpad and per-kundli pages highlighted "Saved Charts" (BUG-016)
 **Reported:** 2026-10-08 (user: "when we click on daily brew it goes to saved charts and the /panchang api throws error")
