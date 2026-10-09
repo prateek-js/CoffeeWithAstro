@@ -143,33 +143,6 @@ DB-backed admin lockout at the bottom of file).
 
 ---
 
-### BUG-020 — Client transit engine (`moon-transit-engine.ts`) puts Mars, Mercury, Venus, Jupiter and Saturn tens of degrees off, and never reports retrograde
-
-**Reported:** 2026-10-09 (found while verifying BUG-018; not user-reported)
-
-**Priority:** medium · **Scope:** web (`frontend/lib/moon-transit-engine.ts`, used by `frontend/components/chart/TransitChart.tsx` and `frontend/components/dashboard/CosmicSky.tsx`) + the verbatim mobile copy `mobile/lib/moon-transit-engine.ts` (keep in sync).
-
-**Symptom:** `calculateTransitingPlanets` is only accurate for the Sun, Moon and (roughly) the nodes. Measured against Swiss Ephemeris (sidereal Lahiri, via `backend/app/astro/ephemeris.py`), engine minus true longitude, in degrees:
-
-| date | Mars | Mercury | Jupiter | Venus | Saturn | Rahu |
-|---|---|---|---|---|---|---|
-| 2025-01-15 | -0.5 | +22.5 | +7.1 | -86.4 | +4.1 | +1.3 |
-| 2026-04-01 | -13.5 | +32.9 | +10.6 | -64.6 | -1.0 | -1.4 |
-| 2026-10-09 | -36.7 | -42.4 | -9.1 | -60.3 | +0.1 | -1.8 |
-| 2027-06-15 | +37.3 | -6.6 | +9.1 | -30.9 | -5.7 | +1.4 |
-
-Sun and Moon are within 0.05 deg on all four dates. Retrograde is hardcoded `false` for every planet (`buildPlanetPosition(..., false, ...)` calls at `moon-transit-engine.ts:~403-411`) and speeds are constants, so a retrograde Saturn/Jupiter/Mars/Mercury/Venus is never shown as such. So Mars/Mercury/Venus are usually in the wrong sign.
-
-**Root cause (verified):** the five planets use hand-rolled mean-longitude formulas with a single sine "equation of centre" term (e.g. Jupiter `34.35 + 3034.906*t + 5.55*sin(M)`, `moon-transit-engine.ts:~381-394`); Mercury and Venus are modelled as the Sun plus a sine term, which cannot reproduce heliocentric-to-geocentric motion. The file header claims VSOP87 / Meeus precision; the code does not implement it.
-
-**Impact:** the Transit tab's play/scrub mode runs entirely on this engine; it only snaps to the backend snapshot (`useTransitSnapshot`) when paused, so animated positions, ingress dates for these planets and the first paint before the snapshot returns can be wrong. The dashboard radar (BUG-018) avoids the problem by showing only sign + lord until the snapshot arrives, and by showing just the Sun, Moon, Jupiter and Saturn.
-
-**Fix hints:** (a) replace the five formulas with a real ephemeris series, e.g. a truncated VSOP87 set or the MIT-licensed `astronomy-engine` package (dependency decision for the owner), keeping the Sun/Moon code which is accurate; (b) derive `isRetrograde` and `speed` numerically from the longitude change over +/-1 day instead of hardcoding; (c) alternatively fetch a batch of positions from the backend for the visible range and drop the client formulas. Update the mobile copy in the same change. Add a regression test with fixture longitudes generated from the backend (the table above is a starting set) asserting a tolerance (say 0.5 deg) over 2020-2035 and retrograde on a known retrograde date.
-
-**Done when:** engine longitudes for Mars-Saturn are within the stated tolerance of Swiss Ephemeris on the fixture dates, retrograde is reported for known retrograde periods, web and mobile engines are identical, and jest stays green.
-
----
-
 ### BUG-008 — Biometric login flow verified only by code-trace (QUALITY)
 
 **Files:** `mobile/lib/auth.tsx`, `mobile/lib/secure-store.ts` (refresh token in `expo-secure-store`).
@@ -179,6 +152,13 @@ Sun and Moon are within 0.05 deg on all four dates. Retrograde is hardcoded `fal
 ---
 
 ## Resolved
+
+### RESOLVED-2026-10-09 — Client transit engine put Mars, Mercury, Venus, Jupiter and Saturn tens of degrees off and never reported retrograde (BUG-020)
+**Reported:** 2026-10-09 (found while verifying BUG-018; engine minus Swiss Ephemeris reached ~37 deg for Mars, ~42 deg Mercury, ~86 deg Venus, 5-11 deg Jupiter/Saturn).
+**Root cause:** `calculateTransitingPlanets` modelled the five planets with a mean longitude plus one sine term (Mercury and Venus as the Sun plus a sine), and hardcoded `isRetrograde` false with constant speeds.
+**Fix (commit `a5e184b`):** `frontend/lib/moon-transit-engine.ts` now uses JPL's approximate Keplerian elements (Standish, Table 1, valid 1800-2050 AD): solve Kepler's equation, rotate to the ecliptic, subtract Earth's heliocentric position, add general precession, subtract the existing Lahiri ayanamsha. Speed and `isRetrograde` come from a central difference of the longitude over +/-1 day. Sun, Moon and node code unchanged. The mobile copy `mobile/lib/moon-transit-engine.ts` was re-synced (header line kept). No new dependency.
+**Result:** max error vs Swiss Ephemeris over 311 dates (2018-2035): Mars 0.024, Mercury 0.021, Venus 0.025, Jupiter 0.087, Saturn 0.081 deg; retrograde flags matched wherever |speed| > 0.05 deg/day. Regression tests (9 fixture dates generated from the backend, tolerance 0.3 deg, a retrograde case per planet): `frontend/lib/moon-transit-engine.test.ts` and `mobile/lib/__tests__/moon-transit-engine.test.ts`; 9 of its 11 tests fail on the old engine.
+**Residual / not changed:** the Moon is still up to ~0.16 deg off; Rahu/Ketu use the mean node and differ from Swiss Ephemeris by ~1-2 deg; accuracy is only guaranteed for 1800-2050. The dashboard radar (BUG-018) still shows only sign + lord until the snapshot arrives; with this fix it could show degree/nakshatra/retrograde immediately.
 
 ### RESOLVED-2026-10-09 — Dashboard radar was hardcoded and there were no personalised transit alerts (BUG-018)
 **Reported:** 2026-10-08 (user: "cosmic alerts should be shown for selected or default birth chart as well based on transits happening in a short way like moon transited to taurus in 2nd house...")
