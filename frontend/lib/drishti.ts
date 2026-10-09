@@ -23,6 +23,8 @@
 export interface DrishtiSubject {
   name: string;
   house_number: number;
+  /** Sidereal zodiac sign index (0-11, 0 = Aries). If omitted, derived from house_number and ascSignIndex. */
+  sign_index?: number;
   /** Sidereal ecliptic longitude, 0-360. Needed only to classify Moon's paksha for `aspectNature`. */
   longitude?: number;
 }
@@ -183,6 +185,44 @@ export const FUNCTIONAL_CLASSIFICATIONS: Record<number, Record<string, Functiona
   },
 };
 
+/**
+ * Classical zodiac sign lords (0 = Aries to 11 = Pisces).
+ * Used to determine the dispositor of shadow planets (Rahu / Ketu).
+ */
+export const SIGN_LORDS: readonly string[] = [
+  "Mars",    // 0: Aries
+  "Venus",   // 1: Taurus
+  "Mercury", // 2: Gemini
+  "Moon",    // 3: Cancer
+  "Sun",     // 4: Leo
+  "Mercury", // 5: Virgo
+  "Venus",   // 6: Libra
+  "Mars",    // 7: Scorpio
+  "Jupiter", // 8: Sagittarius
+  "Saturn",  // 9: Capricorn
+  "Saturn",  // 10: Aquarius
+  "Jupiter", // 11: Pisces
+];
+
+/**
+ * Returns the dispositor (ruler of the sign/house occupied) for Rahu or Ketu.
+ */
+export function nodeDispositor(
+  planetName: string,
+  subjects: readonly DrishtiSubject[],
+  ascSignIndex: number,
+): { dispositor: string; houseNumber: number } | null {
+  const node = subjects.find((p) => p.name === planetName);
+  if (!node) return null;
+  const signIndex =
+    node.sign_index !== undefined
+      ? node.sign_index
+      : (((ascSignIndex + node.house_number - 1) % 12 + 12) % 12);
+  const dispositor = SIGN_LORDS[signIndex];
+  if (!dispositor) return null;
+  return { dispositor, houseNumber: node.house_number };
+}
+
 /** Naturally benefic/malefic Parashari classification, independent of the ascendant. */
 const NATURAL_BENEFICS = new Set(["Jupiter", "Venus"]);
 const NATURAL_MALEFICS = new Set(["Sun", "Mars", "Saturn", "Rahu", "Ketu"]);
@@ -204,8 +244,9 @@ function isMercuryAfflicted(subjects: readonly DrishtiSubject[], mercuryHouse: n
 /**
  * Benefic/malefic nature of `planetName`'s aspect.
  * When `ascSignIndex` is provided (0-11, 0 = Aries), computes full Functional (Lagna-based
- * Yogakaraka / Dusthana / Kendra) classification. Otherwise falls back to classical Natural
- * (Naisargika) classification.
+ * Yogakaraka / Dusthana / Kendra) classification. Rahu and Ketu adopt the functional nature
+ * of their dispositor (ruler of the sign/house occupied). Otherwise falls back to classical
+ * Natural (Naisargika) classification.
  */
 export function aspectNature(
   planetName: string,
@@ -216,6 +257,14 @@ export function aspectNature(
     const table = FUNCTIONAL_CLASSIFICATIONS[ascSignIndex];
     if (table && table[planetName]) {
       return table[planetName].nature;
+    }
+
+    // Rahu and Ketu adopt the functional nature of their dispositor
+    if (planetName === "Rahu" || planetName === "Ketu") {
+      const disp = nodeDispositor(planetName, subjects, ascSignIndex);
+      if (disp && table && table[disp.dispositor]) {
+        return table[disp.dispositor].nature;
+      }
     }
   }
 
@@ -241,6 +290,14 @@ export function aspectNatureReason(
     const table = FUNCTIONAL_CLASSIFICATIONS[ascSignIndex];
     if (table && table[planetName]) {
       return table[planetName].reason;
+    }
+
+    // Rahu and Ketu adopt the functional nature of their dispositor
+    if (planetName === "Rahu" || planetName === "Ketu") {
+      const disp = nodeDispositor(planetName, subjects, ascSignIndex);
+      if (disp && table && table[disp.dispositor]) {
+        return `Adopts nature of dispositor ${disp.dispositor} in house ${disp.houseNumber} (${table[disp.dispositor].reason})`;
+      }
     }
   }
 

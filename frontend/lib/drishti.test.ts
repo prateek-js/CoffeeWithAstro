@@ -365,6 +365,27 @@ describe("Functional Classification (Lagna-based Yogakaraka / Dusthana)", () => 
     const geminiResult = planetsAspectingHouse(planets, 7, 2);
     expect(geminiResult[0].nature).toBe("negative");
   });
+
+  test("Rahu and Ketu adopt the functional nature of their dispositor", () => {
+    // Taurus Lagna (ascSignIndex = 1):
+    // House 9 is Capricorn (ruled by Saturn -> Yogakaraka positive)
+    // House 3 is Cancer (ruled by Moon -> 3rd lord functional malefic negative)
+    const subjects = [
+      { name: "Rahu", house_number: 9 }, // Dispositor is Saturn
+      { name: "Ketu", house_number: 3 }, // Dispositor is Moon
+    ];
+
+    expect(aspectNature("Rahu", subjects, 1)).toBe("positive");
+    expect(aspectNatureReason("Rahu", subjects, 1)).toContain("Adopts nature of dispositor Saturn");
+    expect(aspectNatureReason("Rahu", subjects, 1)).toContain("Yogakaraka");
+
+    expect(aspectNature("Ketu", subjects, 1)).toBe("negative");
+    expect(aspectNatureReason("Ketu", subjects, 1)).toContain("Adopts nature of dispositor Moon");
+
+    // Natural fallback when ascSignIndex is omitted
+    expect(aspectNature("Rahu", subjects)).toBe("negative");
+    expect(aspectNature("Ketu", subjects)).toBe("negative");
+  });
 });
 
 describe("aspectTargetHouseCounts", () => {
