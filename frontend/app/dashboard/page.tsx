@@ -6,6 +6,7 @@ import { FeatureEntry } from "@/components/feature-flags/FeatureGate";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { CoffeeCupArt } from "@/components/ui/CoffeeCupArt";
 import { MoonCycleCard } from "@/components/dashboard/MoonCycleCard";
+import { CosmicSky } from "@/components/dashboard/CosmicSky";
 import { prisma } from "@/lib/prisma";
 import { getActiveKundliId } from "@/lib/active-kundli";
 import { isDashboardTabHref } from "@/lib/dashboard-tabs";
@@ -267,68 +268,8 @@ export default async function DashboardPage({
         </div>
       </div>
 
-      {/* Today's Universal Planetary Weather Radar */}
-      <GlassCard className="p-6">
-        <div className="flex items-center justify-between border-b border-border/50 pb-4 mb-4">
-          <div>
-            <h3 className="font-serif text-lg font-semibold text-foreground">
-              Today&rsquo;s Planetary Radar & Cosmic Weather
-            </h3>
-            <p className="text-xs text-foreground/70">
-              Live celestial snapshot calculated using Swiss Ephemeris data
-            </p>
-          </div>
-          <span className="rounded-full bg-surface-muted px-3 py-1 text-xs font-mono text-foreground/80">
-            Ephemeris: Live
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="rounded-xl border border-border bg-surface/60 p-3.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xl">☉</span>
-              <span className="text-[10px] font-mono text-primary font-bold uppercase">Solar Pulse</span>
-            </div>
-            <p className="text-xs font-semibold text-foreground mt-2">Sun in Leo (Simha)</p>
-            <p className="text-[11px] text-foreground/70 mt-1 leading-relaxed">
-              High vitality, radiant willpower, optimal for leadership decisions.
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-border bg-surface/60 p-3.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xl">☽</span>
-              <span className="text-[10px] font-mono text-accent font-bold uppercase">Lunar Flow</span>
-            </div>
-            <p className="text-xs font-semibold text-foreground mt-2">Moon in Taurus (Vrishabha)</p>
-            <p className="text-[11px] text-foreground/70 mt-1 leading-relaxed">
-              Exalted lunar position. Deep calmness, grounded senses, artistic bliss.
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-border bg-surface/60 p-3.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xl">♃</span>
-              <span className="text-[10px] font-mono text-primary font-bold uppercase">Expansion</span>
-            </div>
-            <p className="text-xs font-semibold text-foreground mt-2">Jupiter in Taurus</p>
-            <p className="text-[11px] text-foreground/70 mt-1 leading-relaxed">
-              Brings steady financial wisdom, generous alliances, and mindful growth.
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-border bg-surface/60 p-3.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xl">♄</span>
-              <span className="text-[10px] font-mono text-accent font-bold uppercase">Discipline</span>
-            </div>
-            <p className="text-xs font-semibold text-foreground mt-2">Saturn in Aquarius</p>
-            <p className="text-[11px] text-foreground/70 mt-1 leading-relaxed">
-              Moolatrikona strength. Excellent for long-term architecting and deep focus.
-            </p>
-          </div>
-        </div>
-      </GlassCard>
+      {/* Today's Planetary Radar & personalised cosmic alerts */}
+      <CosmicSky kundliId={kundli?.id ?? null} kundliName={kundli?.name ?? null} />
     </div>
   );
 }
