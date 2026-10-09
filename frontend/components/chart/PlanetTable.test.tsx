@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import "@testing-library/jest-dom";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 
 import type { ChartPlanet } from "@/types/chart";
 
@@ -68,5 +68,82 @@ describe("PlanetTable", () => {
     render(<PlanetTable planets={[sun, mercury, mars]} />);
 
     expect(screen.getByText("Combust")).toBeInTheDocument();
+  });
+});
+
+// BUG-015: a compact single card by default, with the outer planets collapsed
+// and a toggle back to the original card grid.
+describe("PlanetTable layouts (BUG-015)", () => {
+  const BODIES = [
+    "Ascendant", "Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn",
+    "Rahu", "Ketu", "Uranus", "Neptune", "Pluto",
+  ];
+  const planets = BODIES.map((name, i) =>
+    fakePlanet({ name, planet_id: i, sign_name: `Sign-${name}`, nakshatra_name: `Nak-${name}` }),
+  );
+  const rowNames = () =>
+    screen.getAllByTestId(/^planet-row-/).map((row) => row.getAttribute("data-testid")!.replace("planet-row-", ""));
+
+  it("defaults to one compact card: Ascendant first, then the nine grahas, outer planets collapsed", () => {
+    render(<PlanetTable planets={planets} />);
+
+    expect(screen.getByTestId("planet-compact-card")).toBeInTheDocument();
+    expect(rowNames()).toEqual(BODIES.slice(0, 10));
+    expect(screen.queryByTestId("planet-row-Uranus")).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Compact" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("keeps every column of the old cards in each compact row", () => {
+    render(<PlanetTable planets={[fakePlanet({ name: "Moon", sign_name: "Taurus", degree_in_sign: 8.75, nakshatra_name: "Rohini", pada: 3 })]} />);
+
+    const row = within(screen.getByTestId("planet-row-Moon"));
+    expect(row.getByText("Taurus")).toBeInTheDocument();
+    expect(row.getByText("8.75°")).toBeInTheDocument();
+    expect(row.getByText(/Rohini/)).toBeInTheDocument();
+    expect(row.getByText(/pada 3/)).toBeInTheDocument();
+  });
+
+  it("keeps the dignity, karaka, retrograde and combust badges in the compact rows", () => {
+    const sun = fakePlanet({ name: "Sun", longitude: 40 });
+    const mercury = fakePlanet({ name: "Mercury", longitude: 44, retrograde: true, dignity: "exalted", chara_karaka: "Atmakaraka" });
+    render(<PlanetTable planets={[sun, mercury]} />);
+
+    const row = within(screen.getByTestId("planet-row-Mercury"));
+    for (const text of ["Retrograde", "Combust", "exalted", "AK"]) {
+      expect(row.getByText(text)).toBeInTheDocument();
+    }
+  });
+
+  it("reveals and hides the outer planets with the collapsed row", () => {
+    render(<PlanetTable planets={planets} />);
+    const toggle = screen.getByTestId("planet-outer-toggle");
+
+    expect(toggle).toHaveTextContent("Outer planets (Uranus, Neptune, Pluto)");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(rowNames()).toEqual(BODIES);
+
+    fireEvent.click(toggle);
+    expect(screen.queryByTestId("planet-row-Pluto")).not.toBeInTheDocument();
+  });
+
+  it("omits the outer-planets row when the chart has none", () => {
+    render(<PlanetTable planets={planets.slice(0, 10)} />);
+    expect(screen.queryByTestId("planet-outer-toggle")).not.toBeInTheDocument();
+  });
+
+  it("toggles to the original card grid (every body as a card) and back", () => {
+    render(<PlanetTable planets={planets} />);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Cards" }));
+    expect(screen.queryByTestId("planet-compact-card")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Nakshatra")).toHaveLength(BODIES.length);
+    expect(screen.getByText("Pluto")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Cards" })).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Compact" }));
+    expect(screen.getByTestId("planet-compact-card")).toBeInTheDocument();
   });
 });
