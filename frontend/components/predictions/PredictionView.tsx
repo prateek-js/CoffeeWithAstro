@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { PredictionOutput } from "@/components/predictions/PredictionOutput";
+import { InsufficientTokensNotice } from "@/components/ai/InsufficientTokensNotice";
 import { TokenPurchaseModal } from "@/components/subscription/TokenPurchaseModal";
 import { usePrediction } from "@/hooks/usePrediction";
 import { Tabs } from "@/components/ui/Tabs";
@@ -10,9 +11,8 @@ import { Tabs } from "@/components/ui/Tabs";
 /**
  * Client-side orchestrator for the Prediction Engine page (plan.md Task 33):
  * owns the `usePrediction` state, the category/question form, and the result
- * rendering. A 402 `quota_exhausted` response opens Task 21's
- * `TokenPurchaseModal` instead of showing an error, mirroring the Barista
- * Chat page's quota handling (acceptance criterion 3).
+ * rendering. A 402 `quota_exhausted` response shows an inline
+ * insufficient-tokens notice whose CTA opens Task 21's `TokenPurchaseModal`.
  */
 
 export interface PredictionViewProps {
@@ -32,16 +32,17 @@ export function PredictionView({ kundliId }: PredictionViewProps) {
   const [category, setCategory] = useState<string>(PREDICTION_CATEGORIES[0]);
   const [question, setQuestion] = useState("");
   const [isPurchaseModalOpen, setIsPurchaseModalOpen] = useState(false);
+  const [insufficientTokens, setInsufficientTokens] = useState(false);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (loading) {
       return;
     }
+    setInsufficientTokens(false);
     const outcome = await getPrediction(category, question);
     if (outcome.kind === "quota_exhausted") {
-      // Quota is gone — open the upgrade flow instead of erroring.
-      setIsPurchaseModalOpen(true);
+      setInsufficientTokens(true);
     }
   }
 
@@ -87,6 +88,10 @@ export function PredictionView({ kundliId }: PredictionViewProps) {
           {loading ? "Consulting the stars…" : "Get prediction"}
         </button>
       </form>
+
+      {insufficientTokens && (
+        <InsufficientTokensNotice onGetTokens={() => setIsPurchaseModalOpen(true)} />
+      )}
 
       {error && <p className="text-sm text-danger">{error}</p>}
 

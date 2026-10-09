@@ -37,6 +37,40 @@ export const DEFAULT_DASHBOARD_HREF = "/dashboard";
  */
 export const DAILY_BREW_STAY_HREF = "/dashboard?stay=1";
 
+/**
+ * Where the "Daily Brew" tab actually links: a server route that resolves
+ * the active (or latest) kundli and redirects to its Daily Brew page. The
+ * tab's stored/validated href stays the bare `/dashboard`.
+ */
+export const DAILY_BREW_HREF = "/dashboard/daily-brew";
+
+// Per-kundli tool pages live under /dashboard/kundlis/[id]/<tool>, so a
+// plain prefix match would light up "Saved Charts" for all of them. These
+// are reached from the Birth Chart page (or are the Daily Brew itself).
+const KUNDLI_TOOL_TAB: Record<string, string> = {
+  "daily-brew": "/dashboard",
+  chart: "/dashboard/chart",
+  "coffee-reader": "/dashboard/chart",
+  synastry: "/dashboard/chart",
+  "run-rules": "/dashboard/chart",
+};
+
+export function resolveActiveTabHref(
+  pathname: string,
+  tabs: DashboardTab[],
+): string {
+  const tool = pathname.match(/^\/dashboard\/kundlis\/[^/]+\/([^/]+)/)?.[1];
+  const owner = tool ? KUNDLI_TOOL_TAB[tool] : undefined;
+  if (owner && tabs.some((tab) => tab.href === owner)) {
+    return owner;
+  }
+  return (
+    tabs.find((tab) =>
+      tab.href === "/dashboard" ? pathname === tab.href : pathname.startsWith(tab.href),
+    )?.href ?? DASHBOARD_TABS[0].href
+  );
+}
+
 export function isDashboardTabHref(value: unknown): value is string {
   return (
     typeof value === "string" && DASHBOARD_TABS.some((tab) => tab.href === value)

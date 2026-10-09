@@ -37,14 +37,13 @@ export function DailyBrewView({ kundliId }: DailyBrewViewProps) {
   const { panchang, loading: panchangLoading, error: panchangError } = usePanchang(kundliId);
 
   const loading = brewLoading || panchangLoading;
-  const error = brewError || panchangError;
 
   return (
     <div data-spec-id="daily-brew" data-spec-label="Daily Brew" className="flex flex-col gap-6">
       {loading && <p className="text-sm text-foreground/70">Brewing today&rsquo;s profile and cosmic panchang…</p>}
-      {error && <p className="text-sm text-danger">{error}</p>}
+      {brewError && <p className="text-sm text-danger">{brewError}</p>}
 
-      {!loading && !error && brew && panchang && (
+      {!loading && !brewError && brew && (
         <div className="flex flex-col gap-6">
           <RoastProfileCard
             sunSign={brew.sun_sign}
@@ -57,24 +56,37 @@ export function DailyBrewView({ kundliId }: DailyBrewViewProps) {
             antardashaLord={brew.antardasha_lord}
           />
 
-          <PanchangCard
-            tithi={panchang.tithi}
-            tithiNum={panchang.tithi_num}
-            nakshatra={panchang.nakshatra}
-            nakshatraNum={panchang.nakshatra_num}
-            yoga={panchang.yoga}
-            yogaNum={panchang.yoga_num}
-            currentHora={panchang.current_hora}
-            horaStart={panchang.hora_start}
-            horaEnd={panchang.hora_end}
-          />
+          {panchang ? (
+            <>
+              <PanchangCard
+                tithi={panchang.tithi}
+                tithiNum={panchang.tithi_num}
+                nakshatra={panchang.nakshatra}
+                nakshatraNum={panchang.nakshatra_num}
+                yoga={panchang.yoga}
+                yogaNum={panchang.yoga_num}
+                currentHora={panchang.current_hora}
+                horaStart={panchang.hora_start}
+                horaEnd={panchang.hora_end}
+              />
 
-          <EnergyBarometers
-            focus={panchang.energy_barometers.focus}
-            creativity={panchang.energy_barometers.creativity}
-            serenity={panchang.energy_barometers.serenity}
-            vitality={panchang.energy_barometers.vitality}
-          />
+              <EnergyBarometers
+                focus={panchang.energy_barometers.focus}
+                creativity={panchang.energy_barometers.creativity}
+                serenity={panchang.energy_barometers.serenity}
+                vitality={panchang.energy_barometers.vitality}
+              />
+            </>
+          ) : (
+            <Card data-testid="panchang-unavailable">
+              <h3 className="text-sm font-semibold text-foreground/70">
+                Today&rsquo;s Panchang
+              </h3>
+              <p className="mt-2 text-sm text-danger">
+                {panchangError ?? "Panchang is unavailable right now."}
+              </p>
+            </Card>
+          )}
 
           <BrewRitualCard />
 

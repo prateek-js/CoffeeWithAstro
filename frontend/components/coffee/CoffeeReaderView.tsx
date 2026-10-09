@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ImageUploader } from "@/components/coffee/ImageUploader";
 import { CoffeeReadingResult } from "@/components/coffee/CoffeeReadingResult";
 import { QuotaCounter } from "@/components/ai/QuotaCounter";
+import { InsufficientTokensNotice } from "@/components/ai/InsufficientTokensNotice";
 import { TokenPurchaseModal } from "@/components/subscription/TokenPurchaseModal";
 import { useCoffeeReading } from "@/hooks/useCoffeeReading";
 
@@ -12,9 +13,10 @@ import { useCoffeeReading } from "@/hooks/useCoffeeReading";
  * Client-side orchestrator for the Coffee Cup Reader page (plan.md Task 35):
  * owns the `useCoffeeReading` state, renders the ImageUploader, a preview of
  * the selected image (handled inside ImageUploader), the submit button, and
- * the structured result display. A 402 `quota_exhausted` response opens
- * Task 21's `TokenPurchaseModal` instead of showing an error — the same
- * convention as the Barista Chat page (Task 32).
+ * the structured result display. A 402 `quota_exhausted` response shows an
+ * inline insufficient-tokens notice whose CTA opens Task 21's
+ * `TokenPurchaseModal`; there is deliberately no always-visible buy link
+ * (the header's credits pill already covers that).
  */
 
 export interface CoffeeReaderViewProps {
@@ -25,15 +27,16 @@ export function CoffeeReaderView({ kundliId }: CoffeeReaderViewProps) {
   const { reading, quota, loading, error, readCup } = useCoffeeReading();
   const [image, setImage] = useState<File | null>(null);
   const [isPurchaseModalOpen, setIsPurchaseModalOpen] = useState(false);
+  const [insufficientTokens, setInsufficientTokens] = useState(false);
 
   async function handleSubmit() {
     if (!image || loading) {
       return;
     }
+    setInsufficientTokens(false);
     const outcome = await readCup(kundliId, image);
     if (outcome.kind === "quota_exhausted") {
-      // Quota is gone — open the upgrade flow instead of erroring.
-      setIsPurchaseModalOpen(true);
+      setInsufficientTokens(true);
     }
   }
 
@@ -44,13 +47,6 @@ export function CoffeeReaderView({ kundliId }: CoffeeReaderViewProps) {
           freeQuestionsRemaining={quota?.freeQuestionsRemaining ?? null}
           tokenBalance={quota?.tokenBalance ?? null}
         />
-        <button
-          type="button"
-          onClick={() => setIsPurchaseModalOpen(true)}
-          className="text-sm underline underline-offset-4"
-        >
-          Buy tokens
-        </button>
       </div>
 
       <ImageUploader
@@ -73,6 +69,10 @@ export function CoffeeReaderView({ kundliId }: CoffeeReaderViewProps) {
         <p role="status" className="text-sm text-foreground/60">
           The reader is swirling the grounds…
         </p>
+      )}
+
+      {insufficientTokens && (
+        <InsufficientTokensNotice onGetTokens={() => setIsPurchaseModalOpen(true)} />
       )}
 
       {error && <p className="text-sm text-danger">{error}</p>}

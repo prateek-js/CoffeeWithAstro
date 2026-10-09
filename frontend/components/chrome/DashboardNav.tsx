@@ -5,7 +5,11 @@ import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
 
 import { useFeatureAccess } from "@/components/feature-flags/FeatureFlagsProvider";
-import { DAILY_BREW_STAY_HREF, DASHBOARD_TABS } from "@/lib/dashboard-tabs";
+import {
+  DAILY_BREW_HREF,
+  DASHBOARD_TABS,
+  resolveActiveTabHref,
+} from "@/lib/dashboard-tabs";
 import { Tabs } from "@/components/ui/Tabs";
 
 /**
@@ -19,10 +23,10 @@ import { Tabs } from "@/components/ui/Tabs";
  * session expiry, 400, network) reverts and is logged so the UI never
  * claims a default that wasn't actually persisted.
  *
- * "Daily Brew" links to the `?stay=1` variant (`DAILY_BREW_STAY_HREF`)
- * because the bare `/dashboard` route redirects to the user's stored
- * default tab server-side — without the flag, picking the Daily Brew tab
- * while another tab is the default would bounce right back.
+ * "Daily Brew" links to `/dashboard/daily-brew` (`DAILY_BREW_HREF`), which
+ * redirects to the active kundli's Daily Brew page. It does not link to
+ * bare `/dashboard`, which redirects to the stored default tab and would
+ * bounce back; the stored/validated tab href is still `/dashboard`.
  *
  * Unauthenticated visitors never see the affordance (there is no user to
  * persist for — same convention as `ThemeSwitcher`'s session check).
@@ -39,13 +43,10 @@ export function DashboardNav() {
   const [defaultTab, setDefaultTab] = useState<string | null>(null);
   const [pendingTab, setPendingTab] = useState<string | null>(null);
 
-  const activeHref =
-    visibleTabs.find((tab) =>
-      tab.href === "/dashboard" ? pathname === tab.href : pathname.startsWith(tab.href),
-    )?.href ?? DASHBOARD_TABS[0].href;
+  const activeHref = resolveActiveTabHref(pathname, visibleTabs);
 
   function navHref(href: string): string {
-    return href === "/dashboard" ? DAILY_BREW_STAY_HREF : href;
+    return href === "/dashboard" ? DAILY_BREW_HREF : href;
   }
 
   async function handleSetDefault(href: string) {

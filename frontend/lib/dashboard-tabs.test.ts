@@ -7,7 +7,9 @@ import {
   DEFAULT_DASHBOARD_HREF,
   DAILY_BREW_STAY_HREF,
   DASHBOARD_TABS,
+  DAILY_BREW_HREF,
   isDashboardTabHref,
+  resolveActiveTabHref,
 } from "./dashboard-tabs";
 
 describe("dashboard-tabs (TASK-011 shared source of truth)", () => {
@@ -38,5 +40,35 @@ describe("dashboard-tabs (TASK-011 shared source of truth)", () => {
     const url = new URL(DAILY_BREW_STAY_HREF, "http://x");
     expect(url.pathname).toBe(DEFAULT_DASHBOARD_HREF);
     expect(url.searchParams.get("stay")).toBe("1");
+  });
+});
+
+describe("resolveActiveTabHref (BUG-016/017)", () => {
+  it.each([
+    ["/dashboard", "/dashboard"],
+    ["/dashboard/daily-brew", "/dashboard"],
+    ["/dashboard/chart", "/dashboard/chart"],
+    ["/dashboard/kundlis", "/dashboard/kundlis"],
+    ["/dashboard/kundlis/new", "/dashboard/kundlis"],
+    ["/dashboard/kundlis/k1", "/dashboard/kundlis"],
+    ["/dashboard/kundlis/k1/edit", "/dashboard/kundlis"],
+    ["/dashboard/kundlis/k1/daily-brew", "/dashboard"],
+    ["/dashboard/kundlis/k1/chart", "/dashboard/chart"],
+    ["/dashboard/kundlis/k1/coffee-reader", "/dashboard/chart"],
+    ["/dashboard/kundlis/k1/run-rules", "/dashboard/chart"],
+    ["/dashboard/dream", "/dashboard/dream"],
+  ])("%s -> %s", (pathname, expected) => {
+    expect(resolveActiveTabHref(pathname, DASHBOARD_TABS)).toBe(expected);
+  });
+
+  it("falls back to prefix matching when the owning tab is not visible", () => {
+    const withoutChart = DASHBOARD_TABS.filter((t) => t.href !== "/dashboard/chart");
+    expect(
+      resolveActiveTabHref("/dashboard/kundlis/k1/coffee-reader", withoutChart),
+    ).toBe("/dashboard/kundlis");
+  });
+
+  it("the Daily Brew nav target is not the bare dashboard route", () => {
+    expect(DAILY_BREW_HREF).toBe("/dashboard/daily-brew");
   });
 });

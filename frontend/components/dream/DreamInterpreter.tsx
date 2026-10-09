@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { DreamOutput } from "@/components/dream/DreamOutput";
 import { QuotaCounter } from "@/components/ai/QuotaCounter";
+import { InsufficientTokensNotice } from "@/components/ai/InsufficientTokensNotice";
 import { TokenPurchaseModal } from "@/components/subscription/TokenPurchaseModal";
 import { useDreamInterpret } from "@/hooks/useDreamInterpret";
 
@@ -11,9 +12,9 @@ import { useDreamInterpret } from "@/hooks/useDreamInterpret";
  * Client-side orchestrator for the Dream Interpreter page (TASK-010):
  * owns the `useDreamInterpret` state, the dream form (text, datetime,
  * location, context flags, dreamer role), and the result rendering.
- * A 402 `quota_exhausted` response opens Task 21's `TokenPurchaseModal`
- * instead of showing an error — the same convention as the Coffee Reader
- * and Barista Chat.
+ * A 402 `quota_exhausted` response shows an inline insufficient-tokens
+ * notice whose CTA opens Task 21's `TokenPurchaseModal` — the same
+ * convention as the Coffee Reader.
  */
 
 const DREAMER_ROLES: {
@@ -63,6 +64,7 @@ export function DreamInterpreter({ kundliId }: DreamInterpreterProps) {
     "ordinary" | "scholar_priest" | "ruler_leader"
   >("ordinary");
   const [isPurchaseModalOpen, setIsPurchaseModalOpen] = useState(false);
+  const [insufficientTokens, setInsufficientTokens] = useState(false);
 
   const textTooShort = dreamText.trim().length < 20;
 
@@ -71,6 +73,7 @@ export function DreamInterpreter({ kundliId }: DreamInterpreterProps) {
     if (loading || textTooShort || !location.trim()) {
       return;
     }
+    setInsufficientTokens(false);
     const outcome = await interpret({
       dreamText,
       dreamDatetime: new Date(dreamDatetime).toISOString(),
@@ -80,8 +83,7 @@ export function DreamInterpreter({ kundliId }: DreamInterpreterProps) {
       dreamerRole,
     });
     if (outcome.kind === "quota_exhausted") {
-      // Quota is gone — open the upgrade flow instead of erroring.
-      setIsPurchaseModalOpen(true);
+      setInsufficientTokens(true);
     }
   }
 
@@ -100,13 +102,6 @@ export function DreamInterpreter({ kundliId }: DreamInterpreterProps) {
           freeQuestionsRemaining={quota?.freeQuestionsRemaining ?? null}
           tokenBalance={quota?.tokenBalance ?? null}
         />
-        <button
-          type="button"
-          onClick={() => setIsPurchaseModalOpen(true)}
-          className="text-sm underline underline-offset-4"
-        >
-          Buy tokens
-        </button>
       </div>
 
       <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
@@ -218,6 +213,10 @@ export function DreamInterpreter({ kundliId }: DreamInterpreterProps) {
         <p role="status" className="text-sm text-foreground/60">
           Casting the Prasna chart for your dream moment…
         </p>
+      )}
+
+      {insufficientTokens && (
+        <InsufficientTokensNotice onGetTokens={() => setIsPurchaseModalOpen(true)} />
       )}
 
       {error && <p className="text-sm text-danger">{error}</p>}

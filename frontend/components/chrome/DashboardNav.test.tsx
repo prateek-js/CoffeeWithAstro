@@ -36,17 +36,34 @@ describe("DashboardNav (TASK-011 default-tab affordance)", () => {
     });
   });
 
-  it("renders all five tabs with the Daily Brew stay-href (bare /dashboard redirects server-side)", () => {
+  it("renders all five tabs with Daily Brew linking to the redirect route (bare /dashboard redirects to the default tab)", () => {
     useSessionMock.mockReturnValue({ status: "authenticated" });
     render(<DashboardNav />);
 
     // Tabs renders route-based items as <Link role="tab">.
     const dailyBrew = screen.getByRole("tab", { name: "Daily Brew" });
-    expect(dailyBrew).toHaveAttribute("href", "/dashboard?stay=1");
+    expect(dailyBrew).toHaveAttribute("href", "/dashboard/daily-brew");
     expect(screen.getByRole("tab", { name: "Dream Oracle" })).toHaveAttribute(
       "href",
       "/dashboard/dream",
     );
+  });
+
+  it.each([
+    ["/dashboard/kundlis/k1/daily-brew", "Daily Brew"],
+    ["/dashboard/kundlis/k1/coffee-reader", "Birth Chart"],
+    ["/dashboard/kundlis/k1/synastry", "Birth Chart"],
+    ["/dashboard/kundlis", "Saved Charts"],
+    ["/dashboard/kundlis/k1/edit", "Saved Charts"],
+  ])("highlights the right tab for %s", (path, tabName) => {
+    useSessionMock.mockReturnValue({ status: "authenticated" });
+    usePathnameMock.mockReturnValue(path);
+    render(<DashboardNav />);
+
+    const selected = screen
+      .getAllByRole("tab")
+      .filter((tab) => tab.getAttribute("aria-selected") === "true");
+    expect(selected.map((tab) => tab.textContent)).toEqual([tabName]);
   });
 
   it("hides the set-default affordance from unauthenticated visitors", () => {
