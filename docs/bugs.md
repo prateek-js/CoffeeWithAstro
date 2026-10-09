@@ -127,22 +127,6 @@ DB-backed admin lockout at the bottom of file).
 
 ---
 
-### BUG-019 — Transit tab shows "Chandrashtama" for house 8 in the Lagna lens, where it isn't Chandrashtama
-
-**Reported:** 2026-10-08 (found in code review of the TASK-042 dual-lens transit merge; not user-reported)
-
-**Priority:** low · **Scope:** web (`frontend/components/chart/TransitChart.tsx`, `frontend/components/chart/transit/TransitNorthChart.tsx`, `TransitCircularWheel.tsx`, `TransitSouthChart.tsx`) + mobile mirrors in `mobile/components/chart/transit/`.
-
-**Symptom:** Chandrashtama is *by definition* the Moon transiting the 8th house counted from the natal Moon. In the merged dual-lens Transit tab, the "8th house" highlighting/labels are applied regardless of the active lens: with the Lagna lens active, house 8 is still tinted red and labelled "⚠️ Chandrashtama" (TransitNorthChart.tsx:43 `houseNum === 8` uses the lens-relative house number, not the Moon-lens house), and the single-view legend says `viewMode === "moon" ? "Chandrashtama" : "8th house"` (TransitChart.tsx:645) while the moon-card HUD gates the "Chandrashtama Active" badge on `houseFromMoon === 8` (correct) — so the chart shading and the HUD can disagree in the Lagna lens.
-
-**Why it matters:** astrology-correctness bug in a flagship tab; a user reading the Lagna lens is told the Moon is in Chandrashtama whenever it merely sits in the 8th house from Lagna.
-
-**Fix hints:** in the chart components, key the Chandrashtama treatment off `analytics.transits.moon.houseFromMoon === 8` (already computed and passed down via `renderProps`) instead of the geometric `house === 8`, or pass `isChandrashtama` through `TransitRenderProps`. Keep the generic "8th house" tint for house 8 in the Lagna lens if a highlight is still wanted, but with neutral/amber styling and no Chandrashtama label.
-
-**Done when:** in the Lagna lens no "Chandrashtama" text/badge appears anywhere unless the Moon is simultaneously in the 8th from the natal Moon; the Moon lens is unchanged; both platform mirrors and their tests updated.
-
----
-
 ### BUG-008 — Biometric login flow verified only by code-trace (QUALITY)
 
 **Files:** `mobile/lib/auth.tsx`, `mobile/lib/secure-store.ts` (refresh token in `expo-secure-store`).
@@ -152,6 +136,12 @@ DB-backed admin lockout at the bottom of file).
 ---
 
 ## Resolved
+
+### RESOLVED-2026-10-09 — Transit tab showed "Chandrashtama" for the 8th house of the active lens, not the 8th from the natal Moon (BUG-019)
+**Reported:** 2026-10-08 (found in code review of the TASK-042 dual-lens merge; not user-reported).
+**Root cause:** Chandrashtama is the Moon in the 8th from the NATAL MOON, but four Transit-tab surfaces keyed it off the lens-relative house: chart shading and the `H8 ⚠️` label (`houseNum === 8` in the north/south/circular charts), the legend (`"8th house"` in the Lagna lens), the ingress table (`calculateMoonIngressSchedule` was anchored to the lens sign, so its `isChandrashtama`/`gocharQuality` came from the 8th from Lagna), and the "Classical Vedic Transit Interpretation" panel (looked up `MOON_GOCHAR_RULES[house]` with a house counted from the Ascendant). The bug text listed only the first two; the last two were found while writing tests.
+**Fix (commit `b13ff73`):** `chandrashtamaHouseFor(viewMode, moon)` in `transit/geometry.ts` (web and mobile) returns 8 in the Moon lens and, in the Lagna lens, the Moon's own Lagna house only while the Moon is 8th from the natal Moon (else null); it is passed to the charts as `chandrashtamaHouse`. The legend entry appears only when a house is marked. The ingress schedule is always anchored to the natal Moon (lens house shown per row, plus "· N from Moon" in the Lagna lens). The interpretation panel maps the inspected house to its house from the natal Moon before choosing the gochar rule and shows both numbers in the Lagna lens; mobile's house inspector got the same mapping. Tests: `transit/geometry.test.ts`, four new cases in `TransitChart.test.tsx` (fixture has the sky Moon 8th from Lagna but 3rd from the natal Moon), `mobile/.../ChandrashtamaNative.test.tsx` and an inspector case in `TransitChartNative.test.tsx`; the new web/mobile cases fail on the old code.
+**Not changed:** the green "Shubha" house shading still applies the Moon's favourable-house set in both lenses (the ledger's documented TASK-042 assumption); the mobile app has no ingress table. Not verified in a browser or on a device.
 
 ### RESOLVED-2026-10-09 — Client transit engine put Mars, Mercury, Venus, Jupiter and Saturn tens of degrees off and never reported retrograde (BUG-020)
 **Reported:** 2026-10-09 (found while verifying BUG-018; engine minus Swiss Ephemeris reached ~37 deg for Mars, ~42 deg Mercury, ~86 deg Venus, 5-11 deg Jupiter/Saturn).
