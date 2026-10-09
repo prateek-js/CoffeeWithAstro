@@ -336,3 +336,48 @@ describe("ChartTabs", () => {
     });
   });
 });
+
+// BUG-014: the Divisional tab must look and lay out like the North Indian tab.
+describe("ChartTabs divisional layout (BUG-014)", () => {
+  beforeEach(() => {
+    mockAccess = {};
+  });
+
+  const SIZE_CLASSES = ["w-full", "max-w-[540px]", "shrink-0", "aspect-square"];
+
+  it("puts the Expand button in a toolbar row above the chart, not on top of it", () => {
+    render(<ChartTabs kundliId="k-1" />);
+    fireEvent.click(screen.getByTestId("chart-tab-divisional"));
+
+    const button = screen.getByTestId("expand-divisional-chart-button");
+    const frame = screen.getByTestId("divisional-chart-frame");
+
+    expect(button).not.toHaveClass("absolute");
+    expect(frame).not.toContainElement(button);
+    expect(
+      button.compareDocumentPosition(frame) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // same toolbar row classes as the North/South tab
+    expect(button.parentElement).toHaveClass("flex", "w-full", "flex-wrap", "items-center", "justify-between", "pb-4");
+  });
+
+  it("gives the divisional chart the same footprint as the North Indian chart", () => {
+    const { container, unmount } = render(<ChartTabs kundliId="k-1" />);
+    const northFrame = container.querySelector(".max-w-\\[540px\\]") as HTMLElement;
+    for (const cls of SIZE_CLASSES) expect(northFrame).toHaveClass(cls);
+    unmount();
+
+    render(<ChartTabs kundliId="k-1" />);
+    fireEvent.click(screen.getByTestId("chart-tab-divisional"));
+    const frame = screen.getByTestId("divisional-chart-frame");
+    for (const cls of SIZE_CLASSES) expect(frame).toHaveClass(cls);
+  });
+
+  it("still opens the expanded modal from the toolbar button", () => {
+    render(<ChartTabs kundliId="k-1" />);
+    fireEvent.click(screen.getByTestId("chart-tab-divisional"));
+
+    fireEvent.click(screen.getByTestId("expand-divisional-chart-button"));
+    expect(screen.getByTestId("close-expanded-chart")).toBeInTheDocument();
+  });
+});
