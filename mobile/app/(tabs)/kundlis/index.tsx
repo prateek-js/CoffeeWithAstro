@@ -16,6 +16,7 @@ import { useAuth } from "@/lib/auth";
 import { BiometricSettingsToggle } from "@/components/auth/BiometricSettingsToggle";
 import { ThemeSwitcherNative } from "@/components/chrome/ThemeSwitcherNative";
 import { MoonCycleCardNative } from "@/components/dashboard/MoonCycleCardNative";
+import { CosmicAlertsCardNative } from "@/components/dashboard/CosmicAlertsCardNative";
 import { ChartLimitCounterNative } from "@/components/subscription/ChartLimitCounterNative";
 import { UserSubscriptionStatusNative } from "@/components/subscription/UserSubscriptionStatusNative";
 import { useTheme } from "@/lib/theme";
@@ -103,6 +104,10 @@ export default function KundliListScreen() {
           `MoonCycleCard.tsx` — global/kundli-independent, so it sits above
           the per-kundli chrome and list below. */}
       <MoonCycleCardNative />
+
+      {/* BUG-018 mobile port: personalised transit alerts for the most
+          recent kundli (self-fetching, transit_chart-gated). */}
+      <CosmicAlertsCardNative />
 
       {/* Task 40: native chrome-parity entry points, matching web's
           dashboard-nav placement of the Design System modal. */}
