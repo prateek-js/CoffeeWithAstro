@@ -1,4 +1,5 @@
 import {
+  aspectHousePairCounts,
   aspectNature,
   aspectNatureReason,
   aspectSourceHouseCounts,
@@ -217,12 +218,12 @@ describe("aspectSourceHouseNatures", () => {
     expect(result.get(9)).toBe("negative");
   });
 
-  test("negative wins when a house casts both a positive and negative aspect", () => {
+  test("returns mixed when a house casts both a positive and negative aspect", () => {
     const aspects: DrishtiAspect[] = [
       { name: "Jupiter", aspect: "5th aspect", fromHouse: 3, nature: "positive", natureReason: "Natural benefic" },
       { name: "Mars", aspect: "4th aspect", fromHouse: 3, nature: "negative", natureReason: "Natural malefic" },
     ];
-    expect(aspectSourceHouseNatures(aspects).get(3)).toBe("negative");
+    expect(aspectSourceHouseNatures(aspects).get(3)).toBe("mixed");
   });
 });
 
@@ -300,13 +301,69 @@ describe("aspectTargetHouseNatures", () => {
     expect(result.get(7)).toBe("negative");
   });
 
-  test("negative takes precedence when multiple aspects hit the same target house", () => {
+  test("returns mixed when multiple aspects hit the same target house with opposing natures", () => {
     const aspects: DrishtiAspect[] = [
       { name: "Jupiter", aspect: "7th aspect", fromHouse: 1, targetHouse: 7, nature: "positive", natureReason: "Natural benefic" },
       { name: "Sun", aspect: "7th aspect", fromHouse: 1, targetHouse: 7, nature: "negative", natureReason: "Natural malefic" },
     ];
     const result = aspectTargetHouseNatures(aspects);
-    expect(result.get(7)).toBe("negative");
+    expect(result.get(7)).toBe("mixed");
+  });
+});
+
+describe("aspectHousePairCounts", () => {
+  test("counts positive and negative aspects separately per house", () => {
+    const aspects: DrishtiAspect[] = [
+      { name: "Jupiter", aspect: "7th aspect", fromHouse: 1, targetHouse: 7, nature: "positive", natureReason: "Natural benefic" },
+      { name: "Venus", aspect: "7th aspect", fromHouse: 1, targetHouse: 7, nature: "positive", natureReason: "Natural benefic" },
+      { name: "Saturn", aspect: "7th aspect", fromHouse: 1, targetHouse: 7, nature: "negative", natureReason: "Natural malefic" },
+      { name: "Mars", aspect: "4th aspect", fromHouse: 1, targetHouse: 4, nature: "negative", natureReason: "Natural malefic" },
+    ];
+    const pairs = aspectHousePairCounts(aspects, "outgoing");
+    expect(pairs.get(7)).toEqual({ positiveCount: 2, negativeCount: 1 });
+    expect(pairs.get(4)).toEqual({ positiveCount: 0, negativeCount: 1 });
+  });
+});
+
+describe("Functional Classification (Lagna-based Yogakaraka / Dusthana)", () => {
+  test("Mars is functional Yogakaraka (positive) for Cancer Lagna (index 3)", () => {
+    expect(aspectNature("Mars", [], 3)).toBe("positive");
+    expect(aspectNatureReason("Mars", [], 3)).toContain("Yogakaraka");
+  });
+
+  test("Saturn is functional Yogakaraka (positive) for Taurus Lagna (index 1) and Libra Lagna (index 6)", () => {
+    expect(aspectNature("Saturn", [], 1)).toBe("positive");
+    expect(aspectNatureReason("Saturn", [], 1)).toContain("Yogakaraka");
+    expect(aspectNature("Saturn", [], 6)).toBe("positive");
+    expect(aspectNatureReason("Saturn", [], 6)).toContain("Yogakaraka");
+  });
+
+  test("Jupiter is functional malefic / Badhaka for Gemini Lagna (index 2)", () => {
+    expect(aspectNature("Jupiter", [], 2)).toBe("negative");
+    expect(aspectNatureReason("Jupiter", [], 2)).toContain("Kendradhipati Dosha");
+  });
+
+  test("Mercury is functional malefic for Aries Lagna (index 0)", () => {
+    expect(aspectNature("Mercury", [], 0)).toBe("negative");
+    expect(aspectNatureReason("Mercury", [], 0)).toContain("Dusthana");
+  });
+
+  test("planetsAspectingHouse respects ascSignIndex", () => {
+    const planets = [
+      { name: "Mars", house_number: 4 }, // 4th aspect onto H7
+    ];
+    // Cancer Lagna (ascSignIndex = 3) -> Mars is Yogakaraka
+    const cancerResult = planetsAspectingHouse(planets, 7, 3);
+    expect(cancerResult[0].nature).toBe("positive");
+    expect(cancerResult[0].natureReason).toContain("Yogakaraka");
+
+    // Aries Lagna (ascSignIndex = 0) -> Mars is Lagna lord (positive)
+    const ariesResult = planetsAspectingHouse(planets, 7, 0);
+    expect(ariesResult[0].nature).toBe("positive");
+
+    // Gemini Lagna (ascSignIndex = 2) -> Mars rules 6th & 11th (negative)
+    const geminiResult = planetsAspectingHouse(planets, 7, 2);
+    expect(geminiResult[0].nature).toBe("negative");
   });
 });
 

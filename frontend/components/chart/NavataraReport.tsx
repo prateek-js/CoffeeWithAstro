@@ -7,7 +7,9 @@ import { Badge, type BadgeVariant } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import {
   CYCLES,
+  NAKSHATRAS,
   buildRecommendations,
+  nakshatraIdsForLord,
   ordinal,
   type MatrixPlacement,
   type NavataraCaution,
@@ -200,10 +202,33 @@ function NavataraReportBody({ data, kundliName, transitStatus, print = false, ge
             <span className="font-normal text-foreground/60">({data.natalMoonNakshatraLord})</span>
           </Stat>
           <Stat label="Mahadasha / Antardasha" testId="navatara-dasha">
-            {activeDasha ? `${activeDasha.mahadashaLord} / ${activeDasha.antardashaLord}` : "Unavailable"}
+            <span>{activeDasha ? `${activeDasha.mahadashaLord} / ${activeDasha.antardashaLord}` : "Unavailable"}</span>
+            {activeDasha?.mahadashaYearRange && (
+              <span className="block mt-1 text-[11px] font-normal leading-tight text-foreground/75">
+                <span className="font-semibold text-primary">MD:</span> {activeDasha.mahadashaYearRange}
+                {activeDasha.antardashaDateRange && (
+                  <span className="block mt-0.5">
+                    <span className="font-semibold text-primary">AD:</span> {activeDasha.antardashaDateRange}
+                    {activeDasha.antardashaRemainingText && (
+                      <span className="ml-1 text-foreground/60 font-medium">
+                        ({activeDasha.antardashaRemainingText})
+                      </span>
+                    )}
+                  </span>
+                )}
+              </span>
+            )}
           </Stat>
           <Stat label="Transit Moon" testId="navatara-transit-moon">
-            {transitMoonText}
+            <span>{transitMoonText}</span>
+            {data.transitMoonTiming?.durationRemainingText && (
+              <span className="block mt-1 text-[11px] font-normal leading-tight text-foreground/75">
+                <span className="font-medium text-primary">
+                  {data.transitMoonTiming.durationRemainingText}
+                </span>
+                <span className="text-foreground/60"> · until {data.transitMoonTiming.exitDate}</span>
+              </span>
+            )}
           </Stat>
           <div className="flex flex-col gap-1" data-testid="navatara-energy">
             <span className="text-xs font-medium uppercase tracking-wider text-foreground/60">
@@ -304,16 +329,22 @@ function NavataraReportBody({ data, kundliName, transitStatus, print = false, ge
                         <span className="font-medium text-foreground">{cell.nakshatraName}</span>
                         <span className="block text-xs text-foreground/60">{cell.nakshatraLord}</span>
                         {active && (
-                          <span className="mt-1 flex flex-wrap gap-1">
+                          <span className="mt-1 flex flex-col gap-1">
                             {cell.placements.map((placement) => (
                               <span
                                 key={`${placement.kind}-${placement.label}`}
                                 data-testid="navatara-chip"
-                                className={`inline-flex items-center rounded-full border border-primary bg-primary/20 px-2 py-0.5 text-xs font-semibold text-foreground ${
+                                title={placement.changeDateText}
+                                className={`inline-flex flex-wrap items-center gap-1 rounded-full border border-primary bg-primary/20 px-2 py-0.5 text-xs font-semibold text-foreground ${
                                   print ? "" : "shadow-[0_0_8px_var(--primary)]"
                                 }`}
                               >
-                                {chipLabel(placement)}
+                                <span>{chipLabel(placement)}</span>
+                                {placement.timingBadge && (
+                                  <span className="text-[10px] font-normal text-foreground/70">
+                                    · {placement.timingBadge}
+                                  </span>
+                                )}
                               </span>
                             ))}
                           </span>
@@ -327,6 +358,126 @@ function NavataraReportBody({ data, kundliName, transitStatus, print = false, ge
           </table>
         </div>
       </section>
+
+      {(data.hasDasha || (data.allTransitTimings && data.allTransitTimings.length > 0)) && (
+        <section
+          className="rounded-xl border border-border bg-surface p-4 flex flex-col gap-4"
+          data-testid="navatara-nakshatra-timings"
+          aria-label="Active Nakshatra Timings"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 pb-2">
+            <div>
+              <h3 className="font-serif text-lg font-bold text-foreground">
+                Nakshatra Timings & Change Dates
+              </h3>
+              <p className="text-xs text-foreground/70">
+                Duration windows and changeover dates for active Dasha and transiting planets (Gochar)
+              </p>
+            </div>
+            <Badge variant="neutral">Active Nakshatra Windows</Badge>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            {/* Dasha Nakshatra Timings */}
+            {data.activeDasha && (
+              <div className="flex flex-col gap-2 rounded-lg border border-border/60 bg-surface-muted/50 p-3">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-primary">
+                  Vimshottari Dasha Nakshatra Periods
+                </h4>
+                <div className="flex flex-col gap-2 text-xs">
+                  <div className="flex flex-col gap-0.5 rounded bg-surface p-2 border border-border/40">
+                    <div className="flex items-center justify-between font-semibold text-foreground">
+                      <span>Mahadasha: {data.activeDasha.mahadashaLord}</span>
+                      <span className="text-primary font-mono">{data.activeDasha.mahadashaYearRange}</span>
+                    </div>
+                    <div className="text-[11px] text-foreground/70">
+                      Activates nakshatras ruled by {data.activeDasha.mahadashaLord}:{" "}
+                      <span className="font-medium text-foreground">
+                        {nakshatraIdsForLord(data.activeDasha.mahadashaLord)
+                          .map((id) => NAKSHATRAS[id - 1].name)
+                          .join(", ")}
+                      </span>
+                    </div>
+                    {data.activeDasha.mahadashaEndDate && (
+                      <div className="text-[10px] text-foreground/50">
+                        Remains active until {data.activeDasha.mahadashaEndDate}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-col gap-0.5 rounded bg-surface p-2 border border-border/40">
+                    <div className="flex items-center justify-between font-semibold text-foreground">
+                      <span>Antardasha: {data.activeDasha.antardashaLord}</span>
+                      <span className="text-primary font-mono">{data.activeDasha.antardashaDateRange}</span>
+                    </div>
+                    <div className="text-[11px] text-foreground/70">
+                      Activates nakshatras ruled by {data.activeDasha.antardashaLord}:{" "}
+                      <span className="font-medium text-foreground">
+                        {nakshatraIdsForLord(data.activeDasha.antardashaLord)
+                          .map((id) => NAKSHATRAS[id - 1].name)
+                          .join(", ")}
+                      </span>
+                    </div>
+                    {data.activeDasha.antardashaChangeDate && (
+                      <div className="text-[10px] text-foreground/60 flex items-center gap-1 flex-wrap">
+                        <span>Changes on {data.activeDasha.antardashaChangeDate}</span>
+                        {data.activeDasha.antardashaRemainingText && (
+                          <span className="font-semibold text-primary">
+                            ({data.activeDasha.antardashaRemainingText})
+                          </span>
+                        )}
+                        {data.activeDasha.nextAntardashaLord && (
+                          <span>· then {data.activeDasha.nextAntardashaLord}</span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Transit Nakshatra Timings (Gochar) */}
+            {data.allTransitTimings && data.allTransitTimings.length > 0 && (
+              <div className="flex flex-col gap-2 rounded-lg border border-border/60 bg-surface-muted/50 p-3">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-accent-foreground">
+                  Planetary Transit (Gochar) Nakshatra Timings
+                </h4>
+                <div className="flex flex-col gap-1.5 max-h-[220px] overflow-y-auto pr-1 text-xs">
+                  {data.allTransitTimings.map((t) => {
+                    const nak = NAKSHATRAS[t.nakshatraId - 1];
+                    return (
+                      <div
+                        key={t.planet}
+                        className="flex items-center justify-between rounded bg-surface p-2 border border-border/40"
+                      >
+                        <div className="flex flex-col">
+                          <span className="font-semibold text-foreground">
+                            {PLANET_GLYPHS[t.planet] ?? ""} {t.planet} in {nak.name}
+                            {t.isRetrograde && (
+                              <span className="ml-1 text-[10px] font-bold text-amber-500">(R)</span>
+                            )}
+                          </span>
+                          <span className="text-[10px] text-foreground/60">
+                            {t.dateRange}
+                          </span>
+                        </div>
+                        <div className="flex flex-col items-end">
+                          <span className="font-medium text-primary text-[11px]">
+                            {t.durationRemainingText}
+                          </span>
+                          <span className="text-[10px] text-foreground/50">
+                            until {t.exitDate}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
       <section className="grid gap-4 md:grid-cols-2" aria-label="Recommendations" data-testid="navatara-recommendations">
         <div className="break-inside-avoid rounded-xl border border-success/40 bg-success/10 p-4">

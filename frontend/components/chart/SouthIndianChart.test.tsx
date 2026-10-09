@@ -226,4 +226,24 @@ describe("SouthIndianChart", () => {
     fireEvent.mouseLeave(screen.getByTestId("planet-Mercury"));
     expect(screen.queryByTestId("planet-hover-card")).not.toBeInTheDocument();
   });
+
+  it("simultaneously renders both positive and negative arrows when houseAspectPairs has mixed aspects", () => {
+    const aspectedHouses = new Map<number, "mixed">([[7, "mixed"]]);
+    const houseAspectPairs = new Map([[7, { positiveCount: 1, negativeCount: 1 }]]);
+
+    render(
+      <SouthIndianChart
+        planets={[]}
+        selectedHouse={1}
+        aspectedHouses={aspectedHouses}
+        houseAspectPairs={houseAspectPairs}
+        aspectDirection="outgoing"
+      />,
+    );
+
+    const group = screen.getByTestId("south-aspect-arrow-1-7");
+    expect(group).toBeInTheDocument();
+    expect(screen.getByTestId("south-aspect-arrow-1-7-positive")).toBeInTheDocument();
+    expect(screen.getByTestId("south-aspect-arrow-1-7-negative")).toBeInTheDocument();
+  });
 });

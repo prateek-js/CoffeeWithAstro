@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { computeAspectArrow } from "@/lib/chart-arrows";
 import { SIGN_NAMES, type ChartPlanet } from "@/types/chart";
-import type { AspectNature } from "@/lib/drishti";
+import type { AspectNature, HouseAspectNature, HouseAspectCounts } from "@/lib/drishti";
 
 import { PlanetGlyph } from "./PlanetGlyph";
 import { PlanetHoverCard } from "./PlanetHoverCard";
@@ -68,16 +68,21 @@ function renderAspectArrow(
   nature: AspectNature,
   count: number,
   ascSignIndex: number,
+  parallelOffset = 0,
+  keySuffix?: string,
 ) {
   const source = centerForHouse(sourceHouse, ascSignIndex);
   const target = centerForHouse(targetHouse, ascSignIndex);
-  const arrow = computeAspectArrow(source.x, source.y, target.x, target.y);
+  const arrow = computeAspectArrow(source.x, source.y, target.x, target.y, { parallelOffset });
   const colorClass = nature === "positive" ? "text-success" : "text-danger";
+  const testId = keySuffix
+    ? `south-aspect-arrow-${sourceHouse}-${targetHouse}-${keySuffix}`
+    : `south-aspect-arrow-${sourceHouse}-${targetHouse}`;
 
   return (
     <g
-      key={`${sourceHouse}-${targetHouse}`}
-      data-testid={`south-aspect-arrow-${sourceHouse}-${targetHouse}`}
+      key={`${sourceHouse}-${targetHouse}${keySuffix ? `-${keySuffix}` : ""}`}
+      data-testid={testId}
       className={colorClass}
     >
       <line
@@ -119,10 +124,12 @@ export interface SouthIndianChartProps {
   planets: ChartPlanet[];
   onSelectHouse?: (houseNumber: number) => void;
   selectedHouse?: number | null;
-  /** Houses that cast a drishti aspect onto `selectedHouse`, keyed by house number, with the aspect's benefic/malefic nature. */
-  aspectedHouses?: Map<number, AspectNature>;
+  /** Houses that cast a drishti aspect onto `selectedHouse`, keyed by house number, with the aspect's benefic/malefic/mixed nature. */
+  aspectedHouses?: Map<number, HouseAspectNature>;
   /** Number of distinct planets casting from each source house in `aspectedHouses`, for the arrow's "×N" badge. */
   aspectCounts?: Map<number, number>;
+  /** Detailed breakdown of positive & negative aspect counts per house, allowing simultaneous rendering of both rays. */
+  houseAspectPairs?: Map<number, HouseAspectCounts>;
   /** "outgoing": arrows run selected house -> each `aspectedHouses` entry (Cast). "incoming": each entry -> selected house (Received). */
   aspectDirection?: "outgoing" | "incoming";
   /** TASK-034: today's transit planets (natal-houses attached) rendered below the natal glyphs with the transit variant. */
@@ -137,6 +144,7 @@ export function SouthIndianChart({
   selectedHouse,
   aspectedHouses,
   aspectCounts,
+  houseAspectPairs,
   aspectDirection = "outgoing",
   transitPlanets,
   ascSignIndex: ascSignIndexOverride,
@@ -261,7 +269,13 @@ export function SouthIndianChart({
                   y={cell.row * CELL_SIZE}
                   width={CELL_SIZE}
                   height={CELL_SIZE}
-                  className={aspectNature === "positive" ? "fill-success/30" : "fill-danger/30"}
+                  className={
+                    aspectNature === "mixed"
+                      ? "fill-amber-500/25"
+                      : aspectNature === "positive"
+                        ? "fill-success/30"
+                        : "fill-danger/30"
+                  }
                   pointerEvents="none"
                   data-testid={`south-sign-${cell.signIndex}-aspect-${aspectNature}`}
                 />
@@ -327,11 +341,32 @@ export function SouthIndianChart({
 
         {selectedHouse !== null && selectedHouse !== undefined && aspectedHouses && aspectedHouses.size > 0 && (
           <g pointerEvents="none">
-            {Array.from(aspectedHouses.entries()).map(([otherHouse, nature]) =>
-              aspectDirection === "incoming"
-                ? renderAspectArrow(otherHouse, selectedHouse, nature, aspectCounts?.get(otherHouse) ?? 1, ascSignIndex)
-                : renderAspectArrow(selectedHouse, otherHouse, nature, aspectCounts?.get(otherHouse) ?? 1, ascSignIndex),
-            )}
+            {Array.from(aspectedHouses.entries()).map(([otherHouse, nature]) => {
+              const sourceH = aspectDirection === "incoming" ? otherHouse : selectedHouse;
+              const targetH = aspectDirection === "incoming" ? selectedHouse : otherHouse;
+              const pair = houseAspectPairs?.get(otherHouse);
+
+              if (pair && pair.positiveCount > 0 && pair.negativeCount > 0) {
+                return (
+                  <g key={`${sourceH}-${targetH}`} data-testid={`south-aspect-arrow-${sourceH}-${targetH}`}>
+                    {renderAspectArrow(sourceH, targetH, "positive", pair.positiveCount, ascSignIndex, -4.5, "positive")}
+                    {renderAspectArrow(sourceH, targetH, "negative", pair.negativeCount, ascSignIndex, 4.5, "negative")}
+                  </g>
+                );
+              }
+
+              if (nature === "mixed") {
+                return (
+                  <g key={`${sourceH}-${targetH}`} data-testid={`south-aspect-arrow-${sourceH}-${targetH}`}>
+                    {renderAspectArrow(sourceH, targetH, "positive", 1, ascSignIndex, -4.5, "positive")}
+                    {renderAspectArrow(sourceH, targetH, "negative", 1, ascSignIndex, 4.5, "negative")}
+                  </g>
+                );
+              }
+
+              const count = pair ? (pair.positiveCount > 0 ? pair.positiveCount : pair.negativeCount) : (aspectCounts?.get(otherHouse) ?? 1);
+              return renderAspectArrow(sourceH, targetH, nature, count, ascSignIndex, 0);
+            })}
           </g>
         )}
       </svg>

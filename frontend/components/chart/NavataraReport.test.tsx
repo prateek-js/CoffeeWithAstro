@@ -198,4 +198,25 @@ describe("NavataraReport", () => {
       expect(document.body).not.toHaveClass("printing-navatara");
     });
   });
+
+  it("renders both Dasha and Transit Nakshatra timings with date ranges and change dates", () => {
+    render(<NavataraReport chart={chartWith({})} transitChart={transitChart} />);
+    const report = screenReport();
+
+    // Dasha timing in header
+    const dashaStat = report.getByTestId("navatara-dasha");
+    expect(dashaStat).toHaveTextContent("MD: 1990–2100");
+    expect(dashaStat).toHaveTextContent("AD:");
+
+    // Transit Moon timing in header
+    const transitMoonStat = report.getByTestId("navatara-transit-moon");
+    expect(transitMoonStat).toHaveTextContent("until");
+
+    // Dedicated Nakshatra timings section
+    const timingsSection = report.getByTestId("navatara-nakshatra-timings");
+    expect(timingsSection).toBeInTheDocument();
+    expect(timingsSection).toHaveTextContent("Vimshottari Dasha Nakshatra Periods");
+    expect(timingsSection).toHaveTextContent("Planetary Transit (Gochar) Nakshatra Timings");
+    expect(timingsSection).toHaveTextContent("Saturn in Chitra");
+  });
 });

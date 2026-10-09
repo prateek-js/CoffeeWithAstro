@@ -189,7 +189,7 @@ describe("ChartTabs", () => {
     const aspectRow = screen.getByTestId("drishti-1-Sun-7th");
     expect(aspectRow).toHaveTextContent("Sun");
     expect(aspectRow).toHaveTextContent("7th aspect on House 7");
-    expect(aspectRow).toHaveTextContent("Natural malefic");
+    expect(aspectRow).toHaveTextContent("rules 4th house (Kendra)");
   });
   it("flips the chart arrows with the Cast/Received toggle (BUG-013)", () => {
     render(<ChartTabs kundliId="k-1" />);

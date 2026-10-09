@@ -290,12 +290,30 @@ export function ordinal(n: number): string {
 export interface ActiveDasha {
   mahadashaLord: string;
   antardashaLord: string;
+  mahadashaStartDate?: string;
+  mahadashaEndDate?: string;
+  mahadashaYearRange?: string;
+  antardashaStartDate?: string;
+  antardashaEndDate?: string;
+  antardashaDateRange?: string;
+  antardashaChangeDate?: string;
+  antardashaRemainingText?: string;
+  nextAntardashaLord?: string;
 }
 
 export interface TransitPlacement {
   planet: string;
   /** 1-27. */
   nakshatraId: number;
+  degInNakshatra?: number;
+  degRemaining?: number;
+  daysRemaining?: number;
+  entryDate?: string;
+  exitDate?: string;
+  dateRange?: string;
+  durationRemainingText?: string;
+  isRetrograde?: boolean;
+  speed?: number;
 }
 
 export type PlacementKind = "transit" | "mahadasha" | "antardasha";
@@ -305,6 +323,10 @@ export interface MatrixPlacement {
   planet: string;
   /** "Saturn", "MD: Rahu" or "AD: Venus". */
   label: string;
+  /** Timing badge, e.g. "2018–2036", "leaves in 18 hrs", etc. */
+  timingBadge?: string;
+  /** Detailed transition text, e.g. "Changes 28 Dec 2025" or date range. */
+  changeDateText?: string;
 }
 
 export interface MatrixCell {
@@ -353,6 +375,8 @@ export function buildNavataraMatrix(
         kind: "mahadasha",
         planet: dasha.mahadashaLord,
         label: `MD: ${dasha.mahadashaLord}`,
+        timingBadge: dasha.mahadashaYearRange,
+        changeDateText: dasha.mahadashaEndDate ? `Remains until ${dasha.mahadashaEndDate}` : undefined,
       });
     }
     for (const id of nakshatraIdsForLord(dasha.antardashaLord)) {
@@ -360,6 +384,12 @@ export function buildNavataraMatrix(
         kind: "antardasha",
         planet: dasha.antardashaLord,
         label: `AD: ${dasha.antardashaLord}`,
+        timingBadge: dasha.antardashaDateRange
+          ? (dasha.antardashaChangeDate ? `until ${dasha.antardashaChangeDate}` : dasha.antardashaDateRange)
+          : undefined,
+        changeDateText: dasha.antardashaRemainingText
+          ? `${dasha.antardashaRemainingText}${dasha.nextAntardashaLord ? ` · then ${dasha.nextAntardashaLord}` : ""}`
+          : undefined,
       });
     }
   }
@@ -368,6 +398,10 @@ export function buildNavataraMatrix(
       kind: "transit",
       planet: transit.planet,
       label: transit.planet,
+      timingBadge: transit.durationRemainingText ?? (transit.exitDate ? `until ${transit.exitDate}` : undefined),
+      changeDateText: transit.dateRange
+        ? `${transit.dateRange}${transit.durationRemainingText ? ` (${transit.durationRemainingText})` : ""}`
+        : undefined,
     });
   }
 

@@ -35,6 +35,8 @@ export interface AspectArrowOptions {
   headWidth?: number;
   /** Fraction of the source-to-target distance where the count badge sits (0-1). */
   badgeFraction?: number;
+  /** Parallel offset in pixels perpendicular to the arrow direction (positive shifts right, negative shifts left). */
+  parallelOffset?: number;
 }
 
 export function computeAspectArrow(
@@ -48,6 +50,7 @@ export function computeAspectArrow(
     headLength = 9,
     headWidth = 7,
     badgeFraction = 0.32,
+    parallelOffset = 0,
   }: AspectArrowOptions = {},
 ): AspectArrowGeometry {
   const dx = targetX - sourceX;
@@ -58,11 +61,16 @@ export function computeAspectArrow(
   const perpX = -uy;
   const perpY = ux;
 
-  const x1 = sourceX + ux * startPad;
-  const y1 = sourceY + uy * startPad;
+  const sX = sourceX + perpX * parallelOffset;
+  const sY = sourceY + perpY * parallelOffset;
+  const tX = targetX + perpX * parallelOffset;
+  const tY = targetY + perpY * parallelOffset;
 
-  const tipX = targetX - ux * endPad;
-  const tipY = targetY - uy * endPad;
+  const x1 = sX + ux * startPad;
+  const y1 = sY + uy * startPad;
+
+  const tipX = tX - ux * endPad;
+  const tipY = tY - uy * endPad;
   const baseX = tipX - ux * headLength;
   const baseY = tipY - uy * headLength;
 
@@ -77,7 +85,7 @@ export function computeAspectArrow(
     x2: baseX,
     y2: baseY,
     arrowheadPoints: `${tipX},${tipY} ${baseLeftX},${baseLeftY} ${baseRightX},${baseRightY}`,
-    badgeX: sourceX + dx * badgeFraction,
-    badgeY: sourceY + dy * badgeFraction,
+    badgeX: sX + dx * badgeFraction,
+    badgeY: sY + dy * badgeFraction,
   };
 }

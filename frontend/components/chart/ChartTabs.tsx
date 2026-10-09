@@ -20,6 +20,7 @@ import { useChart } from "@/hooks/useChart";
 import { useTransitChart } from "@/hooks/useTransitChart";
 import type { FeatureKey } from "@/lib/feature-flags";
 import {
+  aspectHousePairCounts,
   aspectSourceHouseCounts,
   aspectSourceHouseNatures,
   aspectTargetHouseCounts,
@@ -169,11 +170,14 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
 
   const [aspectMode, setAspectMode] = useState<"outgoing" | "incoming">("outgoing");
 
+  const ascSignIdx = rotated?.ascSignIndex;
+
   const outgoingAspects =
     chart && selectedHouse !== null
       ? aspectsCastFromHouse(
           viewPlanets.filter((p) => p.name !== "Ascendant"),
           selectedHouse,
+          ascSignIdx,
         )
       : [];
   const incomingAspects =
@@ -181,10 +185,16 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
       ? planetsAspectingHouse(
           viewPlanets.filter((p) => p.name !== "Ascendant"),
           selectedHouse,
+          ascSignIdx,
         )
       : [];
 
   const houseAspects = aspectMode === "outgoing" ? outgoingAspects : incomingAspects;
+
+  const houseAspectPairs = useMemo(
+    () => aspectHousePairCounts(houseAspects, aspectMode),
+    [houseAspects, aspectMode],
+  );
 
   const aspectedHouses =
     aspectMode === "outgoing"
@@ -450,6 +460,7 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
                       selectedHouse={selectedHouse}
                       aspectedHouses={aspectedHouses}
                       aspectCounts={aspectCounts}
+                      houseAspectPairs={houseAspectPairs}
                       aspectDirection={aspectMode}
                     />
                   )}
@@ -461,6 +472,7 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
                       selectedHouse={selectedHouse}
                       aspectedHouses={aspectedHouses}
                       aspectCounts={aspectCounts}
+                      houseAspectPairs={houseAspectPairs}
                       aspectDirection={aspectMode}
                     />
                   )}
@@ -624,6 +636,7 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
                 selectedHouse={selectedHouse}
                 aspectedHouses={aspectedHouses}
                 aspectCounts={aspectCounts}
+                houseAspectPairs={houseAspectPairs}
                 aspectDirection={aspectMode}
               />
             )}
@@ -635,6 +648,7 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
                 selectedHouse={selectedHouse}
                 aspectedHouses={aspectedHouses}
                 aspectCounts={aspectCounts}
+                houseAspectPairs={houseAspectPairs}
                 aspectDirection={aspectMode}
               />
             )}
