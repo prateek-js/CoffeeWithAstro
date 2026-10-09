@@ -12,7 +12,7 @@
 > - When adding an item, fill every field — the Repro and Done-when sections
 >   are mandatory. Include real file paths and line numbers.
 >
-> Last updated: 2026-10-08
+> Last updated: 2026-10-09
 
 ---
 
@@ -82,38 +82,6 @@ In "received" mode the data already flips (`aspectTargetHouseNatures` keys the m
 **Fix hints (directions to weigh, user to pick):** a compact table (one row per graha, columns Sign | Degree | Nakshatra-Pada | badges) — the densest option and consistent with the KP/ephemeris tables; a single card with 9 classical grahas at full detail and a collapsed "outer planets" row; or a toggle between chart-aligned card view and compact table. Design system: keep theme tokens, `GlassCard`, dignity/retrograde/combust/AK-AmK badges. Note the mobile ephemeris list already shows the compact-row pattern that could be mirrored.
 
 **Done when:** the chart page bottom section is visibly more compact (user-approved design), all current data (incl. badges) remains reachable, and jest + tsc stay green.
-
----
-
-### BUG-016 — Daily Brew tab highlights "Saved Charts" in the nav and `/panchang` errors; nav needs a real Daily Brew destination
-
-**Reported:** 2026-10-08 (user: "when we click on daily brew it goes to saved charts and the /panchang api throws error")
-
-**Priority:** high · **Scope:** web (`frontend/lib/dashboard-tabs.ts`, `frontend/components/chrome/DashboardNav.tsx`, daily-brew page) + backend `/daily-brew/panchang` robustness (`backend/app/routers/daily_brew.py`).
-
-**Symptom 1 (nav):** the nav's "Daily Brew" tab links to `/dashboard?stay=1` (a redirect stub that only shows the generic welcome/launchpad page, or bounces to the user's default tab), while the actual Daily Brew view lives per-kundli at `/dashboard/kundlis/[id]/daily-brew`. From `/dashboard/kundlis/[id]/daily-brew`, `pathname.startsWith("/dashboard/kundlis")` makes the "Saved Charts" tab highlight (DashboardNav.tsx:42-45), so the user reads it as "I clicked Daily Brew and landed in Saved Charts". `dashboard-tabs.ts:21` even documents the Daily Brew tab as `/dashboard`.
-
-**Symptom 2 (API):** the panchang fetch errors on this flow. The chain: `usePanchang` → `GET /api/daily-brew/[id]/panchang` (proxy ok) → FastAPI `daily_brew.py:31`. Verified failure paths in the backend handler:
-- `daily_brew.py:103-107` raises **422 "Kundli birth location coordinates are missing"** whenever `kundli.latitude/longitude` is null — `Kundli.latitude` is nullable in Prisma (`schema.prisma:116`), and kundlis created before BUG-001's autocomplete (or created without a picked suggestion, free-text fallback geocode failing) can have null coordinates. `current_hora` genuinely needs coordinates, but the whole response 422s even though tithi/nakshatra/yoga (pure Sun/Moon) were already computed.
-- Any non-ok upstream is turned into the generic "Failed to load cosmic panchang" by `usePanchang.ts:59`; the DailyBrewView hides the whole brew until both fetches succeed (`brewError || panchangError` gates render, `DailyBrewView.tsx:40,47`), so one 422 blanks the entire Daily Brew page.
-
-**Fix hints:** (a) either point the nav tab at the active kundli's daily-brew route (needs an active-kundli lookup client-side, like the dashboard page does server-side) or rename the tab so it stops masquerading as Daily Brew; (b) make the active-tab matcher exact rather than `startsWith` for `/dashboard/kundlis` so a per-kundli subpage doesn't light up "Saved Charts"; (c) backend: degrade gracefully when coordinates are null — return panchang with a null/absent current_hora (and a note) instead of 422, or fall back to a timezone-free hora; (d) frontend: render brew content when the brew fetch succeeds even if panchang fails, showing the panchang section's error inline.
-
-**Done when:** clicking the Daily Brew tab lands on a page whose nav highlight reads "Daily Brew" (or the tab is renamed honestly); a kundli with null coordinates still gets tithi/nakshatra/yoga; the brew page renders partial content when only panchang fails.
-
----
-
-### BUG-017 — Coffee Reader: "Buy tokens" repeated under the header's credits pill; needs an inline insufficient-tokens message on request instead
-
-**Reported:** 2026-10-08 (user: "for coffee reader as well it moves to saved charts tab as highlighted and there it shows buy tokens, repitative way of showing buy tokens as we are already showing premium and buy tokens above in header. in case of token based features if tokens are less while executing that page request we can tell user that you dont have sufficient tokens")
-
-**Priority:** low · **Scope:** web (`frontend/components/coffee/CoffeeReaderView.tsx`; same pattern likely in the AI-chat views) — plus the nav-highlight issue shared with BUG-016's fix.
-
-**Symptom:** The header already shows tier + credits ("Buy credits" when empty, `UserSubscriptionStatus.tsx:101-104,149`), yet Coffee Reader repeats its own "Buy tokens" link (`CoffeeReaderView.tsx:47-53`) and, on a 402 `quota_exhausted`, auto-opens the full `TokenPurchaseModal` (`CoffeeReaderView.tsx:34-37`). User wants: drop the redundant per-page buy affordance, and when a token-funded request fails for lack of tokens, show an inline "you don't have sufficient tokens" message (modal optional). (The "moves to saved charts as highlighted" part is the same nav-active issue as BUG-016 — fix once there.)
-
-**Fix hints:** remove the always-visible "Buy tokens" link; keep `QuotaCounter` (it's informational). In `useCoffeeReading`/`handleSubmit`, on 402 render an inline insufficient-tokens notice with a small CTA instead of force-opening the modal. Check `dream`/chat views for the identical pattern while in there.
-
-**Done when:** no per-page buy-tokens control on the Coffee Reader page; submitting with an empty balance shows an inline insufficient-tokens message; header credits pill unchanged.
 
 ---
 
@@ -220,6 +188,17 @@ DB-backed admin lockout at the bottom of file).
 ---
 
 ## Resolved
+
+### RESOLVED-2026-10-09 — Daily Brew tab landed on a launchpad and per-kundli pages highlighted "Saved Charts" (BUG-016)
+**Reported:** 2026-10-08 (user: "when we click on daily brew it goes to saved charts and the /panchang api throws error")
+**Root cause (nav):** the "Daily Brew" tab linked to `/dashboard?stay=1` (the home/launchpad page, not Daily Brew), and `DashboardNav`'s active matcher used `pathname.startsWith("/dashboard/kundlis")`, so `/dashboard/kundlis/[id]/daily-brew` highlighted "Saved Charts".
+**Fix (commit `90413e5`):** new server route `frontend/app/dashboard/daily-brew/page.tsx` redirects to the active (else latest) kundli's Daily Brew page (no kundli -> `/dashboard?stay=1` onboarding); the tab links to it (`DAILY_BREW_HREF`) while its stored/validated href stays `/dashboard`. `resolveActiveTabHref` in `frontend/lib/dashboard-tabs.ts` maps per-kundli tool pages explicitly (daily-brew -> Daily Brew; chart/coffee-reader/synastry/run-rules -> Birth Chart; list/new/detail/edit stay Saved Charts). `DailyBrewView` now renders the brew when only the panchang fetch fails, with an inline panchang error. Tests: `dashboard-tabs.test.ts`, `DashboardNav.test.tsx`, `DailyBrewView.test.tsx`.
+**NOT fixed / corrected diagnosis:** the reported cause of the `/panchang` error (null kundli coordinates -> 422 at `daily_brew.py:103-107`) is effectively unreachable: `generate_chart` geocodes and persists coordinates before that check (and shares the same session object), or raises its own geocode error first. The actual `/panchang` failure was never reproduced (no live backend/logs). If it recurs, capture the response status + body from the browser network tab for `GET /api/daily-brew/[id]/panchang`. Not verified in a browser.
+
+### RESOLVED-2026-10-09 — Repeated "Buy tokens" on token-funded pages; no inline insufficient-tokens message (BUG-017)
+**Reported:** 2026-10-08 (user: "for coffee reader as well it moves to saved charts tab as highlighted and there it shows buy tokens, repitative way of showing buy tokens...")
+**Root cause:** `CoffeeReaderView` and `DreamInterpreter` each rendered an always-visible "Buy tokens" link duplicating the header credits pill, and all three token-funded views (Coffee Reader, Dream, Predictions) force-opened `TokenPurchaseModal` on a 402 `quota_exhausted`. The "highlights Saved Charts" part was the BUG-016 matcher.
+**Fix (commit `90413e5`):** removed the per-page link; on 402 these views show a shared inline `InsufficientTokensNotice` ("You don't have enough tokens for this request." + a "Get more tokens" link that opens the modal); the notice clears on the next submit. `QuotaCounter` and the header pill are unchanged. Test: `CoffeeReaderView.test.tsx`. Dream and Predictions share the component but have no dedicated tests.
 
 ### RESOLVED-2026-09-09 — DB-backed single-use refresh-token rotation (BUG-005)
 **Reported:** pre-production hardening residual (stateless 30-day refresh JWTs; no revocation, best-effort rotation).
