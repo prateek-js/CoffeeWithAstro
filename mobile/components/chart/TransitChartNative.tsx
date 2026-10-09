@@ -24,7 +24,12 @@ import { TransitFeedNative } from "./transit/TransitFeedNative";
 import { TransitNorthChartNative } from "./transit/TransitNorthChartNative";
 import { TransitScrubberNative } from "./transit/TransitScrubberNative";
 import { TransitSouthChartNative } from "./transit/TransitSouthChartNative";
-import { anchorSignIndex, houseInLens, type TransitRenderProps } from "./transit/geometry";
+import {
+  anchorSignIndex,
+  chandrashtamaHouseFor,
+  houseInLens,
+  type TransitRenderProps,
+} from "./transit/geometry";
 
 export interface TransitChartNativeProps {
   natalChart: ChartData | null;
@@ -142,9 +147,15 @@ export function TransitChartNative({ natalChart, kundliId, houseSystem = "P" }: 
 
   const moonHouse = houseInLens(analytics.transits.moon, viewMode);
   const inspectedHouse = selectedHouse ?? moonHouse;
-  const inspectedRule = MOON_GOCHAR_RULES[inspectedHouse] ?? {
+  // The classical Moon-gochar rules are counted from the natal Moon, so in the
+  // Lagna lens the inspected house is first mapped to its house from the Moon.
+  const inspectedHouseFromMoon =
+    viewMode === "moon"
+      ? inspectedHouse
+      : ((baselines.lagnaSignIndex + inspectedHouse - 1 - baselines.moonSignIndex + 24) % 12) + 1;
+  const inspectedRule = MOON_GOCHAR_RULES[inspectedHouseFromMoon] ?? {
     quality: "neutral" as const,
-    title: `House ${inspectedHouse}`,
+    title: `House ${inspectedHouseFromMoon}`,
     summary: "Balanced planetary transit.",
     coffeeRecommendation: "Signature House Blend.",
   };
@@ -248,6 +259,7 @@ export function TransitChartNative({ natalChart, kundliId, houseSystem = "P" }: 
     moon: currentMoon,
     analytics: analytics.transits,
     inspectedHouse,
+    chandrashtamaHouse: chandrashtamaHouseFor(viewMode, analytics.transits.moon),
     onSelectHouse: setSelectedHouse,
   };
 
@@ -418,7 +430,7 @@ export function TransitChartNative({ natalChart, kundliId, houseSystem = "P" }: 
       </View>
 
       <View style={[styles.card, { borderColor: c.border, backgroundColor: c.surface }]} testID="transit-house-inspector">
-        <Text style={[styles.tag, { color: c.accent }]}>{`HOUSE ${inspectedHouse} INSPECTOR`}</Text>
+        <Text style={[styles.tag, { color: c.accent }]}>{`HOUSE ${inspectedHouse} INSPECTOR${viewMode === "lagna" ? ` · ${inspectedHouseFromMoon} FROM MOON` : ""}`}</Text>
         <Text style={[styles.title, { color: c.foreground }]}>{inspectedRule.title}</Text>
         <Text style={[styles.note, { color: c.foreground }]}>{inspectedRule.summary}</Text>
       </View>

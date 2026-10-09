@@ -16,6 +16,7 @@ export function TransitCircularWheel({
   planets,
   moon,
   analytics,
+  chandrashtamaHouse,
   onSelectHouse,
   compact = false,
 }: TransitRenderProps) {
@@ -47,7 +48,7 @@ export function TransitCircularWheel({
 
         const houseNum = ((idx - anchor + 12) % 12) + 1;
         const isCurrentMoonSign = moon.signIndex === idx;
-        const isChandrashtamaSign = houseNum === 8;
+        const isChandrashtamaSign = houseNum === chandrashtamaHouse;
         const isFavorableSign = SHUBHA_HOUSES.includes(houseNum);
 
         let signFill = "transparent";
@@ -125,7 +126,7 @@ export function TransitCircularWheel({
         const endAngle = (signIdx + 1) * 30;
         const midAngle = signIdx * 30 + 15;
         const isCurrentMoonHouse = moonHouse === houseNum;
-        const isChandrashtamaHouse = houseNum === 8;
+        const isChandrashtamaHouse = houseNum === chandrashtamaHouse;
         const isFavorableHouse = SHUBHA_HOUSES.includes(houseNum);
 
         let houseFill = "transparent";

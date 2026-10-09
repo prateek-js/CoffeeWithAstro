@@ -16,6 +16,7 @@ export function TransitSouthChart({
   planets,
   analytics,
   inspectedHouse,
+  chandrashtamaHouse,
   onSelectHouse,
   compact = false,
 }: TransitRenderProps) {
@@ -39,7 +40,7 @@ export function TransitSouthChart({
         const houseNum = ((signIndex - anchor + 12) % 12) + 1;
         const isCurrentMoonHouse = moonHouse === houseNum;
         const isInspected = inspectedHouse === houseNum;
-        const isChandrashtamaHouse = houseNum === 8;
+        const isChandrashtamaHouse = houseNum === chandrashtamaHouse;
         const isFavorableHouse = SHUBHA_HOUSES.includes(houseNum);
         const planetsInHouse = planetsByHouse.get(houseNum) ?? [];
 

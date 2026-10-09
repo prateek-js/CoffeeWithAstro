@@ -28,6 +28,7 @@ import {
   anchorSignIndex,
   houseInLens,
   type TransitRenderProps,
+  chandrashtamaHouseFor,
 } from "@/components/chart/transit/geometry";
 import type { ChartData, HouseSystem } from "@/types/chart";
 
@@ -87,11 +88,15 @@ export function TransitChart({ natalChart, kundliId, houseSystem = "P" }: Transi
 
   // House 1 anchors to the lens' natal sign
   const activeReferenceSignIndex = anchorSignIndex(viewMode, baselines);
+  // House (1-12) a sign holds in the active lens.
+  const houseOfSign = (signIndex: number) => ((signIndex - activeReferenceSignIndex + 12) % 12) + 1;
 
-  // Ingress schedule across date range
+  // Ingress schedule across date range. Gochar quality and Chandrashtama are
+  // classical rules counted from the natal Moon, so the schedule is always
+  // anchored there; the lens house is derived per row for display.
   const ingressSchedule = useMemo(() => {
-    return calculateMoonIngressSchedule(startDate, endDate, activeReferenceSignIndex);
-  }, [startDate, endDate, activeReferenceSignIndex]);
+    return calculateMoonIngressSchedule(startDate, endDate, baselines.moonSignIndex);
+  }, [startDate, endDate, baselines.moonSignIndex]);
 
   // Client-engine positions for simulatedTime: drives every animation frame.
   const { planets: enginePlanets, moon: engineMoon } = useMemo(() => {
@@ -127,6 +132,7 @@ export function TransitChart({ natalChart, kundliId, houseSystem = "P" }: Transi
 
   const moonHouse = houseInLens(analytics.transits.moon, viewMode);
   const isChandrashtama = analytics.transits.moon.houseFromMoon === 8;
+  const chandrashtamaHouse = chandrashtamaHouseFor(viewMode, analytics.transits.moon);
 
   const ephemerisSource = snapshot
     ? { label: "Swiss Ephemeris", tone: "text-emerald-400" }
@@ -141,6 +147,7 @@ export function TransitChart({ natalChart, kundliId, houseSystem = "P" }: Transi
     moon: currentMoon,
     analytics: analytics.transits,
     inspectedHouse: inspectedHouseNumber,
+    chandrashtamaHouse,
     onSelectHouse: setSelectedHouse,
     compact,
   });
@@ -249,9 +256,15 @@ export function TransitChart({ natalChart, kundliId, houseSystem = "P" }: Transi
     });
   };
   const inspectedHouseNumber = selectedHouse ?? moonHouse;
-  const inspectedHouseRule = MOON_GOCHAR_RULES[inspectedHouseNumber] || {
+  // The classical Moon-gochar rules are counted from the natal Moon, so in the
+  // Lagna lens the inspected house is first mapped to its house from the Moon.
+  const inspectedHouseFromMoon =
+    viewMode === "moon"
+      ? inspectedHouseNumber
+      : ((baselines.lagnaSignIndex + inspectedHouseNumber - 1 - baselines.moonSignIndex + 24) % 12) + 1;
+  const inspectedHouseRule = MOON_GOCHAR_RULES[inspectedHouseFromMoon] || {
     quality: "neutral" as const,
-    title: `House ${inspectedHouseNumber}`,
+    title: `House ${inspectedHouseFromMoon}`,
     summary: "Balanced planetary transit.",
     coffeeRecommendation: "Signature House Blend.",
   };
@@ -640,10 +653,12 @@ export function TransitChart({ natalChart, kundliId, houseSystem = "P" }: Transi
                     <span className="h-2.5 w-2.5 rounded bg-emerald-500/30 border border-emerald-500" />
                     <span>Shubha</span>
                   </span>
-                  <span className="flex items-center gap-1">
-                    <span className="h-2.5 w-2.5 rounded bg-amber-500/30 border border-amber-500" />
-                    <span>{viewMode === "moon" ? "Chandrashtama" : "8th house"}</span>
-                  </span>
+                  {chandrashtamaHouse !== null && (
+                    <span className="flex items-center gap-1">
+                      <span className="h-2.5 w-2.5 rounded bg-amber-500/30 border border-amber-500" />
+                      <span>Chandrashtama</span>
+                    </span>
+                  )}
                 </div>
 
                 <button
@@ -737,6 +752,7 @@ export function TransitChart({ natalChart, kundliId, houseSystem = "P" }: Transi
                 <span className="text-xs font-mono font-bold text-foreground">
                   House {inspectedHouseNumber} from{" "}
                   {viewMode === "moon" ? "Natal Moon" : "Ascendant"}
+                  {viewMode === "lagna" && ` · ${inspectedHouseFromMoon} from Natal Moon`}
                 </span>
               </div>
 
@@ -896,8 +912,11 @@ export function TransitChart({ natalChart, kundliId, houseSystem = "P" }: Transi
                         </td>
                         <td className="py-3 px-4">
                           <span className="font-bold text-foreground">
-                            House {item.houseFromMoon}
+                            House {houseOfSign(item.signIndex)}
                           </span>
+                          {viewMode === "lagna" && (
+                            <span className="text-foreground/50"> · {item.houseFromMoon} from Moon</span>
+                          )}
                         </td>
                         <td className="py-3 px-4 text-foreground/70">
                           ~{item.durationHours} hrs

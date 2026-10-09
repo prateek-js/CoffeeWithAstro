@@ -21,6 +21,7 @@ export function TransitNorthChartNative({
   baselines,
   planets,
   analytics,
+  chandrashtamaHouse,
   inspectedHouse,
   onSelectHouse,
   colors,
@@ -40,7 +41,7 @@ export function TransitNorthChartNative({
         const coords = NORTH_HOUSE_COORDS[houseNum];
         const signIdx = (anchor + houseNum - 1) % 12;
         const isCurrentMoonHouse = moonHouse === houseNum;
-        const isChandrashtama = houseNum === 8;
+        const isChandrashtama = houseNum === chandrashtamaHouse;
         const isFavorable = SHUBHA_HOUSES.includes(houseNum);
 
         let fill = "transparent";

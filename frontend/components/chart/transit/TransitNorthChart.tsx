@@ -16,6 +16,7 @@ export function TransitNorthChart({
   planets,
   analytics,
   inspectedHouse,
+  chandrashtamaHouse,
   onSelectHouse,
   compact = false,
 }: TransitRenderProps) {
@@ -40,7 +41,7 @@ export function TransitNorthChart({
         const signSymbol = ZODIAC_SYMBOLS[signIdx];
         const isCurrentMoonHouse = moonHouse === houseNum;
         const isInspected = inspectedHouse === houseNum;
-        const isChandrashtamaHouse = houseNum === 8;
+        const isChandrashtamaHouse = houseNum === chandrashtamaHouse;
         const isFavorableHouse = SHUBHA_HOUSES.includes(houseNum);
         const planetsInHouse = planetsByHouse.get(houseNum) ?? [];
 

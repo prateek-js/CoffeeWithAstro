@@ -5,6 +5,7 @@ import "@testing-library/jest-dom";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 
 import { TransitChart } from "@/components/chart/TransitChart";
+import { calculateMoonIngressSchedule } from "@/lib/moon-transit-engine";
 import { getConflictText, getTransitInterpretation } from "@/lib/transit-interpretation";
 import { bavScore, extractNatalBaselines } from "@/lib/transit-lenses";
 import type { TransitSnapshot } from "@/lib/transit-snapshot";
@@ -76,7 +77,7 @@ jest.mock("@/lib/moon-transit-engine", () => {
         },
       };
     },
-    calculateMoonIngressSchedule: () => [],
+    calculateMoonIngressSchedule: jest.fn(() => []),
   };
 });
 
@@ -329,5 +330,73 @@ describe("TransitChart ephemeris source", () => {
     expect(screen.getByTestId("transit-feed-jupiter")).toHaveTextContent("Retrograde");
     expect(screen.getByTestId("transit-feed-jupiter")).toHaveTextContent("Virgo");
     expect(screen.queryByTestId("vedha-saturn")).not.toBeInTheDocument();
+  });
+});
+
+// BUG-019: Chandrashtama is the Moon in the 8th from the NATAL MOON, never the
+// 8th from Lagna. In the default fixture the sky Moon (Gemini) is the 8th from
+// the Scorpio Lagna but only the 3rd from the Aries natal Moon.
+function chartWith(lagnaSign: number, moonSign: number): ChartData {
+  return {
+    ...CHART,
+    planets: CHART.planets.map((p) =>
+      p.name === "Ascendant"
+        ? natalPlanet("Ascendant", lagnaSign)
+        : p.name === "Moon"
+          ? natalPlanet("Moon", moonSign)
+          : p,
+    ),
+  };
+}
+
+describe("TransitChart Chandrashtama is counted from the natal Moon (BUG-019)", () => {
+  beforeEach(() => {
+    mockSnapshot = { snapshot: null, status: "idle" };
+    (calculateMoonIngressSchedule as jest.Mock).mockClear();
+  });
+
+  it("Lagna lens: house 8 is not labelled Chandrashtama when the Moon is not 8th from the natal Moon", () => {
+    renderChart();
+    fireEvent.click(screen.getByRole("button", { name: "North Indian" }));
+    fireEvent.click(screen.getByRole("radio", { name: LAGNA }));
+
+    expect(screen.getByTestId("transit-north-house-8")).not.toHaveTextContent("⚠️");
+    expect(screen.queryByText(/Chandrashtama/)).not.toBeInTheDocument();
+    expect(screen.queryByText("8th house")).not.toBeInTheDocument();
+    expect(screen.getByText(/Shubha Transit/)).toBeInTheDocument();
+    // The interpretation panel applies the Moon-gochar rule for the house from the
+    // natal Moon (3rd), not the 8th-from-Lagna rule.
+    expect(screen.getByText(/House 8 from Ascendant · 3 from Natal Moon/)).toBeInTheDocument();
+  });
+
+  it("Moon lens is unchanged: house 8 stays marked as the Chandrashtama house", () => {
+    renderChart();
+    fireEvent.click(screen.getByRole("button", { name: "North Indian" }));
+
+    expect(screen.getByTestId("transit-north-house-8")).toHaveTextContent("⚠️");
+    expect(screen.getByText("Chandrashtama")).toBeInTheDocument();
+  });
+
+  it("Lagna lens, Moon really in Chandrashtama: marks the Moon's own Lagna house, not house 8", () => {
+    // natal Moon Scorpio (7) -> Gemini (2) is its 8th; Lagna Pisces (11) -> Gemini is house 4.
+    render(<TransitChart natalChart={chartWith(11, 7)} kundliId="k-1" />);
+    fireEvent.click(screen.getByRole("button", { name: "North Indian" }));
+    fireEvent.click(screen.getByRole("radio", { name: LAGNA }));
+
+    expect(screen.getByTestId("transit-north-house-4")).toHaveTextContent("⚠️");
+    expect(screen.getByTestId("transit-north-house-8")).not.toHaveTextContent("⚠️");
+    expect(screen.getAllByText(/Chandrashtama/).length).toBeGreaterThan(0);
+  });
+
+  it("anchors the ingress schedule to the natal Moon in both lenses", () => {
+    renderChart();
+    const lastReference = () => {
+      const calls = (calculateMoonIngressSchedule as jest.Mock).mock.calls;
+      return calls[calls.length - 1][2];
+    };
+    expect(lastReference()).toBe(0);
+
+    fireEvent.click(screen.getByRole("radio", { name: LAGNA }));
+    expect(lastReference()).toBe(0);
   });
 });

@@ -110,6 +110,15 @@ describe("TransitChartNative", () => {
     expect(screen.getByTestId("transit-chart-south")).toBeTruthy();
   });
 
+  it("labels the house inspector with its house from the natal Moon in the Lagna lens only (BUG-019)", () => {
+    renderChart();
+    expect(screen.getByText(/INSPECTOR$/)).toBeTruthy();
+    expect(screen.queryByText(/FROM MOON$/)).toBeNull();
+
+    fireEvent.press(screen.getByTestId("transit-lens-lagna"));
+    expect(screen.getByText(/INSPECTOR · \d+ FROM MOON$/)).toBeTruthy();
+  });
+
   it("moves time with the step controls", () => {
     renderChart();
     const before = time();

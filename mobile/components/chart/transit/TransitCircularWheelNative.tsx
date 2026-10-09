@@ -22,6 +22,7 @@ export function TransitCircularWheelNative({
   planets,
   moon,
   analytics,
+  chandrashtamaHouse,
   onSelectHouse,
   colors,
 }: NativeRenderProps) {
@@ -42,7 +43,7 @@ export function TransitCircularWheelNative({
       {ZODIAC_SIGNS.map((sign, idx) => {
         const houseNum = ((idx - anchor + 12) % 12) + 1;
         const isCurrentMoonSign = moon.signIndex === idx;
-        const isChandrashtama = houseNum === 8;
+        const isChandrashtama = houseNum === chandrashtamaHouse;
         const isFavorable = SHUBHA_HOUSES.includes(houseNum);
 
         let fill = "transparent";
@@ -97,7 +98,7 @@ export function TransitCircularWheelNative({
         const houseNum = hIdx + 1;
         const signIdx = (anchor + hIdx) % 12;
         const isCurrentMoonHouse = moonHouse === houseNum;
-        const isChandrashtama = houseNum === 8;
+        const isChandrashtama = houseNum === chandrashtamaHouse;
         const isFavorable = SHUBHA_HOUSES.includes(houseNum);
 
         let fill = "transparent";

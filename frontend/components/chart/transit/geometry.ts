@@ -91,6 +91,20 @@ export function houseInLens(analytics: TransitPlanetAnalytics, viewMode: Transit
   return viewMode === "lagna" ? analytics.houseFromLagna : analytics.houseFromMoon;
 }
 
+/**
+ * House (in the active lens) holding the Chandrashtama sign: the 8th counted
+ * from the natal Moon. In the Moon lens that is always house 8. In the Lagna
+ * lens house 8 is just the 8th from Lagna, so the Chandrashtama house is only
+ * marked while the Moon is actually transiting it.
+ */
+export function chandrashtamaHouseFor(
+  viewMode: TransitLens,
+  moon: TransitPlanetAnalytics,
+): number | null {
+  if (viewMode === "moon") return 8;
+  return moon.houseFromMoon === 8 ? moon.houseFromLagna : null;
+}
+
 export interface TransitRenderProps {
   viewMode: TransitLens;
   baselines: TransitSignBaselines;
@@ -98,6 +112,8 @@ export interface TransitRenderProps {
   moon: MoonTransitDetails;
   analytics: Record<TransitPlanetKey, TransitPlanetAnalytics>;
   inspectedHouse: number;
+  /** House to mark as Chandrashtama in the active lens, or null for none (see `chandrashtamaHouseFor`). */
+  chandrashtamaHouse: number | null;
   onSelectHouse: (house: number) => void;
   compact?: boolean;
 }
