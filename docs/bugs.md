@@ -33,24 +33,6 @@
 
 ## Open
 
-### BUG-014 — Divisional chart tab: smaller chart and misplaced Expand button (look & feel diverges from the North Indian tab)
-
-**Reported:** 2026-10-08 (user: "divisional charts are not like main chart in size and expand button there comes inside chart. look and feel should be same like north indian chart")
-
-**Priority:** low (UX polish) · **Scope:** web (`frontend/components/chart/ChartTabs.tsx`, divisional branch ~lines 472-536).
-
-**Symptom:** The Divisional tab's chart renders smaller than the North/South tab's chart, and its "Expand" button sits floating on top of the chart area (overlapping it) instead of in the toolbar row above, where the North/South tab puts it next to the Lagna selector.
-
-**Root cause (verified in code):** the two branches build their toolbar differently:
-- North/South: the Expand button lives in a `flex w-full flex-wrap items-center justify-between gap-3 pb-4` header row beside `renderLagnaSelector(...)` (`ChartTabs.tsx:427-442`), and the chart is in `w-full max-w-[540px] shrink-0 aspect-square`.
-- Divisional: the button is `absolute top-4 right-4 z-10` inside the GlassCard (`ChartTabs.tsx:489-501`), so it overlaps the chart, and the card's `justify-center` + the absence of the shared header row produce the smaller/different layout.
-
-**Fix hints:** restructure the divisional card to use the same header row (Lagna-style controls row with the Expand button at the right, `pb-4`) and the same `max-w-[540px] aspect-square` chart container; drop the absolute positioning. The expanded-modal branch (lines 597-609) can stay. Keep the `data-testid="expand-divisional-chart-button"`.
-
-**Done when:** the Divisional tab's chart occupies the same footprint as North/South, the Expand button sits in the toolbar row (not on the chart), and the modal still opens.
-
----
-
 ### BUG-015 — Planetary Positions card grid is bulky/repetitive (redesign wanted)
 
 **Reported:** 2026-10-08 (user: "planetary position cards which we show at the bottom takes lot of real estate and looks repitative, some good way to design and show it")
@@ -136,6 +118,12 @@ DB-backed admin lockout at the bottom of file).
 ---
 
 ## Resolved
+
+### RESOLVED-2026-10-09 — Divisional chart tab: smaller chart and Expand button floating over the chart (BUG-014)
+**Reported:** 2026-10-08 (user: "divisional charts are not like main chart in size and expand button there comes inside chart. look and feel should be same like north indian chart")
+**Root cause:** the Divisional branch of `ChartTabs.tsx` had no toolbar row: the Expand button was `absolute top-4 right-4` over the chart, and the chart container lacked the `shrink-0` that the North/South container has.
+**Fix (commit `b6cef36`):** the Divisional card now has the same `flex w-full flex-wrap items-center justify-between gap-3 pb-4` header row as North/South, with the varga name on the left (where the Lagna selector sits on the other tab) and the Expand button on the right; the chart container is `w-full max-w-[540px] shrink-0 aspect-square` (with `data-testid="divisional-chart-frame"`). `expand-divisional-chart-button` and the modal are unchanged. Tests in `ChartTabs.test.tsx` ("ChartTabs divisional layout"): toolbar placement and size parity fail on the old code; the modal-opens case passes on both.
+**Not verified:** the visual match in a browser (sign-in needs Google OAuth). The shrink-0 fix is the likely cause of the smaller chart, inferred from the class difference, not measured.
 
 ### RESOLVED-2026-10-09 — Transit tab showed "Chandrashtama" for the 8th house of the active lens, not the 8th from the natal Moon (BUG-019)
 **Reported:** 2026-10-08 (found in code review of the TASK-042 dual-lens merge; not user-reported).
