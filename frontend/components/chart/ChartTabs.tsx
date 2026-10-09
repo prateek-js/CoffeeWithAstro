@@ -422,8 +422,8 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
           )}
 
           {(isView("north") || isView("south")) && (
-            <div className="grid gap-6 lg:grid-cols-[1.35fr_1fr] items-start">
-              <GlassCard className="flex flex-col items-center justify-center p-6 md:p-8 bg-background/40 min-h-[580px] lg:min-h-[620px] relative group">
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] items-start">
+              <GlassCard className="flex flex-col items-center justify-center p-6 md:p-8 bg-background/40 min-h-[580px] lg:min-h-[620px] relative group" contentClassName="w-full">
                 <div className="flex w-full flex-wrap items-center justify-between gap-3 pb-4">
                   {renderLagnaSelector("lagna-house-select")}
                   <button
@@ -486,8 +486,8 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
                 className="flex-wrap"
               />
 
-              <div className="grid gap-6 lg:grid-cols-[1.35fr_1fr] items-start">
-                <GlassCard className="flex flex-col items-center justify-center p-6 md:p-8 bg-background/40 min-h-[580px] lg:min-h-[620px] relative group">
+              <div className="grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] items-start">
+                <GlassCard className="flex flex-col items-center justify-center p-6 md:p-8 bg-background/40 min-h-[580px] lg:min-h-[620px] relative group" contentClassName="w-full">
                   <div className="flex w-full flex-wrap items-center justify-between gap-3 pb-4">
                     <span className="text-xs font-semibold uppercase tracking-wider text-foreground/60">
                       {DIVISIONAL_CHART_NAMES.find((c) => c.id === divisionalChart)?.label}

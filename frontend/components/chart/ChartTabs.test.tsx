@@ -371,6 +371,20 @@ describe("ChartTabs divisional layout (BUG-014)", () => {
     fireEvent.click(screen.getByTestId("chart-tab-divisional"));
     const frame = screen.getByTestId("divisional-chart-frame");
     for (const cls of SIZE_CLASSES) expect(frame).toHaveClass(cls);
+
+    // The classes above are identical between tabs yet the divisional card
+    // still collapsed to the SVG's intrinsic 300px in the browser: GlassCard's
+    // inner wrapper is a flex item under an items-center card, so it
+    // shrink-wraps, and `fr` grid tracks clamp to min-content. Both real
+    // causes are guarded here (regression guard for the follow-up to BUG-014).
+    for (const el of [northFrame, frame]) {
+      // GlassCard's content wrapper must fill the card, not shrink-wrap.
+      expect(el.parentElement).toHaveClass("w-full", "relative", "z-10");
+      // `fr` tracks need minmax(0, …) so a narrow toolbar can't collapse the
+      // chart column to the SVG's intrinsic width.
+      const grid = el.closest('[class*="grid-cols-"]');
+      expect(grid).toHaveClass("lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]");
+    }
   });
 
   it("still opens the expanded modal from the toolbar button", () => {
