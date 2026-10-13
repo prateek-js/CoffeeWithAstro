@@ -8,7 +8,15 @@
       "distribution": "internal"
     },
     "preview": {
-      "distribution": "internal"
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_WEB_API_URL": "https://coffee-with-astro.vercel.app",
+        "EXPO_PUBLIC_FASTAPI_URL": "REPLACE_WITH_RAILWAY_BACKEND_URL",
+        "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID": "REPLACE_WITH_ANDROID_OAUTH_CLIENT_ID"
+      }
     },
     "production": {
       "autoIncrement": true
