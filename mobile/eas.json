@@ -14,8 +14,8 @@
       },
       "env": {
         "EXPO_PUBLIC_WEB_API_URL": "https://coffee-with-astro.vercel.app",
-        "EXPO_PUBLIC_FASTAPI_URL": "REPLACE_WITH_RAILWAY_BACKEND_URL",
-        "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID": "REPLACE_WITH_ANDROID_OAUTH_CLIENT_ID"
+        "EXPO_PUBLIC_FASTAPI_URL": "https://coffeewithastro-production.up.railway.app",
+        "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID": "81329038723-uj0apmu0mv6e01nsunjscarlngg2o2la.apps.googleusercontent.com"
       }
     },
     "production": {
