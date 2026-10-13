@@ -82,8 +82,8 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   }
 
   return (
-    <div className="flex min-h-screen">
-      <aside className="w-56 shrink-0 border-r border-black/10 p-6 dark:border-white/15">
+    <div className="relative z-10 flex min-h-screen">
+      <aside className="w-56 shrink-0 border-r border-border p-6">
         <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-foreground/60">
           Admin
         </h2>

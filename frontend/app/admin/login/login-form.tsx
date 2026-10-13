@@ -40,6 +40,12 @@ export default function AdminLoginForm() {
         | null;
       if (data?.error === "locked") {
         setError("Too many failed attempts. Try again later.");
+      } else if (data?.error === "unauthorized") {
+        setError("Sign in with the admin Google account first, then retry.");
+      } else if (data?.error === "not_configured") {
+        setError(
+          "Admin credentials are not configured on the server (check ADMIN_UI_USERNAME and ADMIN_UI_PASSWORD_HASH).",
+        );
       } else if (response.status === 401) {
         setError("Invalid username or password.");
       } else if (response.status === 403) {
@@ -65,7 +71,7 @@ export default function AdminLoginForm() {
           required
           value={username}
           onChange={(event) => setUsername(event.target.value)}
-          className="rounded-md border border-black/10 bg-transparent px-3 py-2 text-sm dark:border-white/15"
+          className="rounded-md border border-border bg-surface-muted px-3 py-2 text-sm"
         />
       </label>
       <label className="flex flex-col gap-1 text-sm">
@@ -77,7 +83,7 @@ export default function AdminLoginForm() {
           required
           value={password}
           onChange={(event) => setPassword(event.target.value)}
-          className="rounded-md border border-black/10 bg-transparent px-3 py-2 text-sm dark:border-white/15"
+          className="rounded-md border border-border bg-surface-muted px-3 py-2 text-sm"
         />
       </label>
       {error ? (
