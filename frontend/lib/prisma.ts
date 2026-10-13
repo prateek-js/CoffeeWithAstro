@@ -116,7 +116,10 @@ function createPrismaProxy(client: PrismaClient | undefined): PrismaClient {
   return new Proxy((client || {}) as unknown as Record<string, unknown>, {
     get(target: Record<string, unknown>, prop: string) {
       if (prop.startsWith("$") && typeof target[prop] === "function") {
-        return target[prop];
+        // Bound to the real client: called with `this` = this proxy, Prisma's
+        // internals would be re-wrapped by createModelProxy's catch-all, so
+        // a failing $transaction resolved to null instead of throwing.
+        return (target[prop] as (...a: unknown[]) => unknown).bind(target);
       }
       return createModelProxy(prop, target[prop] as Record<string, unknown> | undefined);
     },
