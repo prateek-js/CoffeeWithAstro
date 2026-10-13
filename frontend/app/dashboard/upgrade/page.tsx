@@ -4,11 +4,14 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { PricingCards } from "@/components/subscription/PricingCards";
 import { SectionHeading } from "@/components/ui/SectionHeading";
+import { getMaxFreeKundlis } from "@/lib/app-settings";
 import { prisma } from "@/lib/prisma";
 
+function kundliLimitExplanation(limit: number): string {
+  return `You've reached the free-tier limit of ${limit} birth charts. Upgrade to Premium for unlimited charts, or delete older charts to free up slots.`;
+}
+
 const REASON_EXPLANATIONS: Record<string, string> = {
-  kundli_limit:
-    "You've reached the free-tier limit of 5 birth charts. Upgrade to Premium for unlimited charts, or delete older charts to free up slots.",
   premium_content:
     "This feature is exclusively available on the Premium plan. Upgrade to unlock the full cosmic experience.",
   thinking_upgrade:
@@ -25,10 +28,7 @@ export default async function UpgradePage({ searchParams }: UpgradePageProps) {
     redirect("/signin");
   }
 
-  const { reason, tab } = await searchParams;
-  const explanation =
-    (reason && REASON_EXPLANATIONS[reason]) ??
-    "Choose a plan to elevate your astrological journey or top up your Astro Credits.";
+  const { reason: requestedReason, tab } = await searchParams;
 
   const subscription = await prisma.subscription.findUnique({
     where: { userId: session.user.id },
@@ -36,6 +36,17 @@ export default async function UpgradePage({ searchParams }: UpgradePageProps) {
 
   const isPremium =
     session.user.role === "ADMIN" || subscription?.tier === "PREMIUM";
+
+  // The chart-limit warning is meaningless for premium users (they have no
+  // limit), so drop it rather than telling them to upgrade.
+  const reason =
+    isPremium && requestedReason === "kundli_limit" ? undefined : requestedReason;
+
+  const explanation =
+    reason === "kundli_limit"
+      ? kundliLimitExplanation(await getMaxFreeKundlis())
+      : ((reason && REASON_EXPLANATIONS[reason]) ??
+        "Choose a plan to elevate your astrological journey or top up your Astro Credits.");
   const tokenBalance = subscription?.tokenBalance ?? 0;
   const expiresAt = subscription?.expiresAt;
 
