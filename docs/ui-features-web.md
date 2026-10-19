@@ -37,7 +37,7 @@ distinct design surface:
 | Screen | Route | Features |
 |---|---|---|
 | Kundli detail | `/dashboard/kundlis/[id]` | Birth-data card, edit/delete, links to all sub-screens |
-| Birth chart | `…/chart` | North/South Indian SVG charts (tap house → **Bhava inspector**: karakas, occupants w/ dignity badges, **drishti planetary-aspect badges**), Divisional (D1–D60) tab, Dasha timeline, KP sublord table, planet ephemeris table w/ dignity |
+| Birth chart | `…/chart` | North/South Indian SVG charts (tap house → **Bhava inspector**: karakas, occupants w/ dignity badges, **drishti planetary-aspect badges**), Divisional (D1–D60) tab, Dasha timeline (5-level drill-down, active period highlighted), **Sade Sati tab** (current Saturn status, every lifetime Sade Sati cycle + Dhaiya window, coffee remedy), KP sublord table, planet ephemeris table w/ dignity |
 | Daily Brew | `…/daily-brew` | Panchang card (tithi/nakshatra/yoga/hora clock), roast profile pairing, 4 energy barometers (Focus/Creativity/Serenity/Vitality), interactive Brew Ritual timer w/ confetti+steam FX (reduced-motion honored) |
 | Run rules | `…/run-rules` | Runs the rules engine; matched rules grouped by category, sorted by strength |
 | Results | `…/results` | Rule-run output: sentiment, strength 1–10, summary per rule |

@@ -13,7 +13,7 @@
 > - When done, move the item to [Completed](#completed) with the date, commit/suite results, and a resolution note. Never delete entries.
 > - When adding an item, assign the next sequential ID (`TASK-###`). Never reuse an ID. Fill every field — Scope, Acceptance Criteria, and Done-when are mandatory.
 >
-> Last updated: 2026-10-01 (TASK-019 parent CLOSED — all four sub-items (031a-d) shipped 2026-09-26; 2026-10-01 Playwright re-verification of the bundled asset confirmed rendering + bridge schema live, with the 60-FPS device criterion and headless tap-test quirk honestly recorded in the entry. Open items remaining: TASK-032 push-infra placeholder ONLY).
+> Last updated: 2026-10-19 (TASK-043/044/045 shipped; TASK-046 mobile IA parity open). Previously 2026-10-01 (TASK-019 parent CLOSED — all four sub-items (031a-d) shipped 2026-09-26; 2026-10-01 Playwright re-verification of the bundled asset confirmed rendering + bridge schema live, with the 60-FPS device criterion and headless tap-test quirk honestly recorded in the entry. Open items remaining: TASK-032 push-infra placeholder ONLY).
 
 ---
 
@@ -28,9 +28,10 @@
   `--border`, `--primary`, `--primary-foreground`, `--accent`, `--success`,
   `--warning`, `--danger`) mapped to Tailwind v4 utilities in
   `frontend/app/globals.css`'s `@theme inline` block (e.g. `bg-surface`,
-  `text-danger`, `border-border`). Four themes: `cosmic-dark`,
-  `roasted-mocha` ("Midnight Roast"), `paper-blueprint`, `starlight-light`
-  ("Stardust Latte"). NEVER hardcode colors — map into tokens. Source of
+  `text-danger`, `border-border`). Two themes, identical on web and mobile:
+  `cosmic-dark` ("Midnight Roast", default) and `latte-light` ("Stardust
+  Latte"); the older `roasted-mocha`, `paper-blueprint` and `starlight-light`
+  were retired. NEVER hardcode colors — map into tokens. Source of
   truth: `frontend/lib/design-tokens.ts`, mirrored in `globals.css`.
 - **UI primitives** (`frontend/components/ui/`): `Button` (variants incl.
   `primary`/`ghost`; hover lift), `Card` (`rounded-xl`), `Input`
@@ -59,6 +60,21 @@
 ---
 
 ## Open
+
+### TASK-046 — Mobile information-architecture parity with web (needs a product decision)
+
+**Added:** 2026-10-19 · **Priority:** medium · **Scope:** mobile (`mobile/`) · **Follows:** TASK-045 (theme/primitives/Dasha/Sade Sati parity shipped).
+
+**What is left (from the 2026-10-19 parity audit):**
+- Web's dashboard tabs are Daily Brew (home), Birth Chart, Saved Charts, Dream Oracle, Upgrade & Credits. Mobile has two bottom tabs (Kundlis, Assistant); Dream and Upgrade are root-stack screens and Daily Brew is only reachable from inside a kundli. There is no "active kundli" concept or Daily Brew home.
+- Missing screens: kundli edit (web `kundlis/[id]/edit`), rules list/view (rule builder stays out of scope), pricing + checkout + token-purchase flow (needs a WebView-vs-native decision), notification center.
+- Geist is not installed on mobile (all font roles use the platform sans, same as web's single-family mapping).
+
+**Acceptance criteria:** decided and recorded here: (1) which bottom tabs mobile gets, (2) which of the missing screens are in scope and for the payment flow WebView vs native. Then each chosen screen is built on `mobile/components/ui/` primitives with tokens only.
+
+**Done-when:** the decisions are written into this entry and the chosen screens are shipped with tests.
+
+---
 
 ### TASK-032 — Mobile push/in-app reminder for 3D chart expiry (placeholder, blocked on push infra)
 
@@ -191,6 +207,46 @@ already shipped in TASK-031d is sufficient signal on its own.
 ---
 
 ## Completed
+
+### TASK-045 — Mobile theme + UI primitives sync with web; Dasha timeline and Sade Sati ported
+
+**Added:** 2026-10-19 · **Completed:** 2026-10-19 · **Priority:** high · **Scope:** mobile (`mobile/`).
+
+**What was built:**
+1. **Theme** - `mobile/lib/theme.tsx` still carried the retired four-theme purple palette. It now mirrors web exactly: `cosmic-dark` ("Midnight Roast", default) and `latte-light` ("Stardust Latte"), web's radii (6/12/20/28 from `globals.css`), a `fonts` constant, and `ELEVATION`. The choice persists in `expo-secure-store`.
+2. **Primitives** - `mobile/components/ui/`: `Card`, `Button` (same six variants), `Input`, `Badge`, `SectionHeading`, `GlassCard`, `ScreenBackground`, `withAlpha`. Kundli list/new/detail, sign-in and upgrade screens use them.
+3. **Hardcoded colors** removed from run-rules, results, kundli/new, sign-in, upgrade prompt, cosmic alerts, result card, chat, transit wheel and the North/South charts (their fixed dark stroke was invisible on the dark theme). Left alone on purpose: planet/sign data colors, `navatara-html.ts` print CSS, the notification LED color.
+4. **Dasha** - `DashaListNative` was a flat two-level table. It is now a port of web's `DashaTimeline`: drill-down through all five levels, breadcrumb, Back, durations, and an "Active" highlight (local date, end exclusive).
+5. **Sade Sati / Dhaiya** - new "Sade Sati" chart tab (`SaturnPeriodsNative`), same data and logic as web (`lib/saturn-periods.ts`, `lib/dasha.ts` are copies of the web logic - keep in sync).
+6. **Drishti "mixed"** - `North/SouthIndianChartNative` were typed for positive/negative only while the chart screen passes `mixed` (a pre-existing `tsc` error); mixed houses now render in the warning color, like web's amber.
+
+**Verification:** mobile jest 367 pass (was 313), `tsc` clean. **Not verified:** any of this on a device or simulator - the look of the new theme, fonts and the Saturn/Dasha screens has only been checked through unit tests.
+
+---
+
+### TASK-044 — Fix Vimshottari antardasha dates (birth-dasha balance + local dates)
+
+**Added:** 2026-10-19 · **Completed:** 2026-10-19 · **Priority:** high · **Scope:** backend (`backend/app/astro/vedic.py`, `chart_service.py`) + web/mobile "Active" check.
+
+**Root cause:** for the Mahadasha running at birth, the old code squeezed all nine antardashas (and every deeper level) into the remaining balance, so each was ~(balance/full) of its true length and every boundary after the first drifted (for a Mercury birth dasha with 11.5% elapsed: Mercury-Mercury ended 1892-01-02 instead of ~1890-05). Standard practice (Jagannatha Hora, AstroSage) lays the birth Mahadasha out at full length from its theoretical start and clips at birth. Separately, boundary dates were the UTC calendar date, not the birth place's date, and the web "Active" badge used the UTC day with an inclusive end (two adjacent periods lit up on the boundary day).
+
+**What changed:** `_build_dasha_node` takes `clip_start`; `compute_vimshottari_dasha` takes `utc_offset` (chart_service passes birth local-minus-UTC). `CALC_VERSION` 5 -> 6 so cached charts recompute. Web `DashaTimeline` and mobile use local date, end exclusive.
+
+**Verification:** backend pytest 928 (new: true-length antardashas, clipping at every level, local-date offset; the old "every Mahadasha has 9 antardashas" assertion encoded the bug and was relaxed for the birth dasha). **Not verified:** against another app's output for a real kundli. Remaining differences vs other apps usually come from the ayanamsa (Raman/KP vs Lahiri moves the Moon enough to shift dasha dates by up to ~1-2 years) or a 360-day "savana" year.
+
+---
+
+### TASK-043 — Sade Sati & Dhaiya: lifetime timeline, standalone tab on web
+
+**Added:** 2026-10-19 · **Completed:** 2026-10-19 · **Priority:** high · **Scope:** backend + web (+ mobile via TASK-045).
+
+**Gap:** the backend could only say what Saturn is doing *now*, and web showed it only inside the quota-gated AI Prediction page after running a prediction.
+
+**What was built:** `compute_saturn_periods` in `backend/app/astro/sade_sati.py` scans Saturn's sidereal sign once per process (3-day step, bisected to the exact day, 1850-2250) and derives every Sade Sati cycle (rising/peak/setting phases) and Dhaiya (4th/8th) window from the natal Moon sign for age 0-100. Retrograde dips back over a sign boundary are merged into one cycle/window (gap < 5 years) but kept as separate phase rows / `segments`. It ships in the chart payload as `saturn_periods` (encrypted/ownership-checked like the rest of the chart; no new route). Web: new "Sade Sati" chart tab (`SaturnPeriods.tsx`, `lib/saturn-periods.ts`): current status, progress through the cycle, remedy, next window, every cycle and Dhaiya with Past/Active/Upcoming.
+
+**Verification:** backend pytest 928 (6 new; Pisces ingress 2025-03-30 -> 2027-06-03 matches the ephemeris fixture); web `tsc` clean, jest 1045 pass + the same 2 pre-existing `app/api/subscription/*` suites failing. **Not verified:** the new tab in a browser (needs a signed-in session and live backend). Dates are UT dates sampled at 00:00 UT, the same convention as the ingress timeline.
+
+---
 
 ### TASK-042 — Merge Transit / Moon Transit / Timeline into one dual-lens Transit tab
 

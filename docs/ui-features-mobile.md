@@ -43,7 +43,7 @@ stack route (Prasna needs no kundli). No bottom tab bar beyond Kundlis.
 
 | Screen | Route | Features |
 |---|---|---|
-| Birth chart | `…/chart` | North/South native SVG charts w/ tap hotspots → **Bhava inspector** (karakas, occupants w/ dignity badges, **drishti aspect badges**), "Var" divisional tab (D1–D60), Dasha list, KP sublord table, planet ephemeris list w/ dignity |
+| Birth chart | `…/chart` | North/South native SVG charts w/ tap hotspots → **Bhava inspector** (karakas, occupants w/ dignity badges, **drishti aspect badges**), "Var" divisional tab (D1–D60), Dasha timeline (5-level drill-down, active period highlighted), **Sade Sati tab** (same data as web), KP sublord table, planet ephemeris list w/ dignity |
 | Daily Brew | `…/daily-brew` | Panchang card, roast profile, 4 energy barometers, Brew Ritual timer w/ celebratory FX |
 | Run rules | `…/run-rules` | Rules engine run for this kundli |
 | Results | `…/results` | Matched rules: sentiment, strength, summary |
