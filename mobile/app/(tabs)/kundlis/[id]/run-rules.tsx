@@ -127,6 +127,14 @@ function RunRulesScreenContent() {
       >
         {isRunning ? "Running…" : "Run rules"}
       </Button>
+
+      <Button
+        variant="outline"
+        onPress={() => router.push("/(tabs)/kundlis/rules")}
+        testID="browse-rules-button"
+      >
+        Browse rules
+      </Button>
     </ScrollView>
     </ScreenBackground>
   );

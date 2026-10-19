@@ -13,7 +13,7 @@
 > - When done, move the item to [Completed](#completed) with the date, commit/suite results, and a resolution note. Never delete entries.
 > - When adding an item, assign the next sequential ID (`TASK-###`). Never reuse an ID. Fill every field — Scope, Acceptance Criteria, and Done-when are mandatory.
 >
-> Last updated: 2026-10-19 (TASK-043/044/045/047 shipped; TASK-046 remaining mobile screens open). Previously 2026-10-01 (TASK-019 parent CLOSED — all four sub-items (031a-d) shipped 2026-09-26; 2026-10-01 Playwright re-verification of the bundled asset confirmed rendering + bridge schema live, with the 60-FPS device criterion and headless tap-test quirk honestly recorded in the entry. Open items remaining: TASK-032 push-infra placeholder ONLY).
+> Last updated: 2026-10-19 (TASK-043..047 shipped; still open: TASK-032, TASK-040, TASK-041). Previously 2026-10-01 (TASK-019 parent CLOSED — all four sub-items (031a-d) shipped 2026-09-26; 2026-10-01 Playwright re-verification of the bundled asset confirmed rendering + bridge schema live, with the 60-FPS device criterion and headless tap-test quirk honestly recorded in the entry. Open items remaining: TASK-032 push-infra placeholder ONLY).
 
 ---
 
@@ -60,21 +60,6 @@
 ---
 
 ## Open
-
-### TASK-046 — Mobile information-architecture parity: remaining screens (needs a product decision)
-
-**Added:** 2026-10-19 · **Priority:** medium · **Scope:** mobile (`mobile/`) · **Follows:** TASK-045, TASK-047 (bottom tabs now mirror web).
-
-**What is left (from the 2026-10-19 parity audit):**
-- Missing screens: kundli edit (web `kundlis/[id]/edit`), rules list/view (rule builder stays out of scope), pricing + checkout + token-purchase flow (needs a WebView-vs-native decision), notification center.
-- Per-kundli tools (run rules, synastry, predictions, coffee reader, AI chat) open inside the Saved tab's stack, so the Saved tab stays highlighted while using them; web highlights Birth Chart. Fixing that means sharing those routes into the Chart tab's stack.
-- Geist is not installed on mobile (all font roles use the platform sans, same as web's single-family mapping).
-
-**Acceptance criteria:** decided and recorded here: which of the missing screens are in scope and, for the payment flow, WebView vs native. Then each chosen screen is built on `mobile/components/ui/` primitives with tokens only.
-
-**Done-when:** the decisions are written into this entry and the chosen screens are shipped with tests.
-
----
 
 ### TASK-032 — Mobile push/in-app reminder for 3D chart expiry (placeholder, blocked on push infra)
 
@@ -207,6 +192,24 @@ already shipped in TASK-031d is sufficient signal on its own.
 ---
 
 ## Completed
+
+### TASK-046 — Mobile parity: kundli edit, rules browser, real checkout flow, notification center
+
+**Added:** 2026-10-19 · **Completed:** 2026-10-19 (payments `429ffae`; the rest in the follow-up commit) · **Priority:** medium · **Scope:** mobile (`mobile/`).
+
+**Decisions made (previously blocking):** the rule builder stays out of scope (read-only browser only); payments use the same initiate-and-poll flow as web, resolved natively in place (no WebView, since checkout is simulated); no OS push (TASK-032).
+
+**What was built:**
+1. **Checkout** - mobile's Upgrade tab and Assistant pack sheet called the simulated instant-buy endpoints, which TASK-036 switched off by default, so buying failed in production. Both now call `POST /api/payments/initiate` and poll `GET /payments/{id}/status` (`lib/checkout.ts`), show the amount paid, and the Upgrade tab applies the discount code (it was ignored before). Old `purchaseCreditPack`/`purchaseSubscriptionPlan` helpers removed.
+2. **Kundli edit** - `kundlis/[id]/edit.tsx` on a shared `components/kundli/KundliFormNative` (also used by `new.tsx`); reachable from the detail screen and the Brew/Chart name bar. Sends only changed fields. Editing birth data already clears the cached chart in web's PATCH route (verified; no backend change needed).
+3. **Rules browser** (read-only) - `kundlis/rules/index.tsx` and `[ruleId].tsx`, gated by `rule_engine`; "Your rules" vs "Admin rules"; condition trees are never shown. Calls FastAPI directly (`listRules`, `getRule`, `listCategories`) because web's `/api/rules` is cookie-only; FastAPI already hides PREMIUM rules from FREE users. Entry: "Browse rules" on run-rules and the kundli detail screen.
+4. **Notification center** - a bell with unread badge on the Saved tab opens `kundlis/notifications.tsx`. Once per local day (launch and app foreground) the active kundli's transit chart is diffed against the saved snapshot; sign changes and retrograde flips become persisted events with mark-read, mark-all-read and clear. `lib/transit-events.ts` is a verbatim copy of web's detector (keep in sync); storage is SecureStore.
+
+**Verification:** mobile jest 448 pass (was 376), `tsc` clean, no lint errors in new files (pre-existing `SynastryMoon` duplicate exports in `api.ts` remain). **Not verified:** any of it on a device; real payment gateway (checkout is simulated, same as web); the notification check against a live backend.
+
+**Known gaps:** the rules API returns no tier field, so rules cannot show a Premium badge. Inherited from web: events dedupe on `kind:planet`, so after "Mars enters Leo" a later "Mars enters Virgo" is dropped (fixing it changes the ID scheme on both platforms). Per-kundli tool screens still highlight the Saved tab instead of Chart. Geist is not installed on mobile.
+
+---
 
 ### TASK-047 — Mobile bottom tabs mirror web (Brew / Chart / Saved / Dream / Upgrade + Assistant)
 

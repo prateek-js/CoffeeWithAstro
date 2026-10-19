@@ -9,6 +9,7 @@ import { AuthProvider, useAuth } from "@/lib/auth";
 import { FeatureFlagsProvider } from "@/lib/feature-flags-context";
 import { useNotifications } from "@/lib/notifications";
 import { ThemeProvider, useTheme } from "@/lib/theme";
+import { TransitAlertsProvider } from "@/lib/transit-alerts";
 
 /**
  * Auth-gated root navigator (Task 22, themed in Task 39).
@@ -81,9 +82,11 @@ export default function RootLayout() {
       <AuthProvider>
         <FeatureFlagsProvider>
           <ActiveKundliProvider>
-            <NotificationBootstrap />
-            <ThemedStatusBar />
-            <RootNavigator />
+            <TransitAlertsProvider>
+              <NotificationBootstrap />
+              <ThemedStatusBar />
+              <RootNavigator />
+            </TransitAlertsProvider>
           </ActiveKundliProvider>
         </FeatureFlagsProvider>
       </AuthProvider>

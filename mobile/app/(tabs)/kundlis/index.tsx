@@ -14,6 +14,7 @@ import { useActiveKundli } from "@/lib/active-kundli";
 import { useAuth } from "@/lib/auth";
 import { BiometricSettingsToggle } from "@/components/auth/BiometricSettingsToggle";
 import { ThemeSwitcherNative } from "@/components/chrome/ThemeSwitcherNative";
+import { NotificationBellNative } from "@/components/notifications/NotificationBellNative";
 import { MoonCycleCardNative } from "@/components/dashboard/MoonCycleCardNative";
 import { CosmicAlertsCardNative } from "@/components/dashboard/CosmicAlertsCardNative";
 import { ChartLimitCounterNative } from "@/components/subscription/ChartLimitCounterNative";
@@ -74,6 +75,7 @@ export default function KundliListScreen() {
             <UserSubscriptionStatusNative />
           </TouchableOpacity>
         </View>
+        <NotificationBellNative />
         <TouchableOpacity onPress={signOut} testID="signout-button">
           <Text style={styles.signOut}>Sign out</Text>
         </TouchableOpacity>

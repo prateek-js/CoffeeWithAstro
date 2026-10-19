@@ -79,14 +79,24 @@ export function ActiveKundliGate({ children }: ActiveKundliGateProps) {
         <Text style={{ color: c.foreground, fontFamily: fonts.serif, fontSize: 15, flexShrink: 1 }} numberOfLines={1}>
           {activeKundli.name}’s chart
         </Text>
-        <Button
-          variant="outline"
-          size="sm"
-          onPress={() => router.navigate("/(tabs)/kundlis")}
-          testID="active-kundli-change"
-        >
-          Change
-        </Button>
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <Button
+            variant="outline"
+            size="sm"
+            onPress={() => router.push(`/(tabs)/kundlis/${activeKundli.id}/edit`)}
+            testID="active-kundli-edit"
+          >
+            Edit
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onPress={() => router.navigate("/(tabs)/kundlis")}
+            testID="active-kundli-change"
+          >
+            Change
+          </Button>
+        </View>
       </View>
       {children(activeKundli)}
     </View>

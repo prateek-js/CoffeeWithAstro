@@ -38,6 +38,8 @@ Bottom tabs mirror web's dashboard nav (`frontend/lib/dashboard-tabs.ts`), plus 
 | Upgrade | `app/(tabs)/upgrade.tsx` | Upgrade & Credits |
 | Assistant | `app/(tabs)/assistant/` | mobile-only (`ai_assistant` flag) |
 
+Also in the Saved stack: kundli **edit** (`kundlis/[id]/edit`), a read-only **rules browser** (`kundlis/rules/`, `rule_engine` flag; no rule builder on mobile), and the **notification center** (bell on the Saved header → `kundlis/notifications`; daily transit sign/retrograde changes, persisted, mark-read/clear). Upgrade and the Assistant pack sheet buy through `/api/payments/initiate` + status polling (`lib/checkout.ts`), with discount codes.
+
 The **active kundli** (`lib/active-kundli.tsx`) is persisted in SecureStore and falls back to the newest chart, like web's cookie + redirect. Brew and Chart wrap their screens in `ActiveKundliGate` (name bar with "Change", empty/error states). Per-kundli tools (run rules, synastry, predictions, coffee reader, AI chat) stay in the Saved tab's stack, so the Saved tab is highlighted while using them (web highlights Chart).
 
 ## Kundlis flow

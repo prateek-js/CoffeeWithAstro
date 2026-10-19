@@ -16,7 +16,11 @@ export default function KundlisLayout() {
     >
       <Stack.Screen name="index" options={{ title: "Saved Charts" }} />
       <Stack.Screen name="new" options={{ title: "New Kundli", presentation: "modal" }} />
+      <Stack.Screen name="notifications" options={{ title: "Notifications" }} />
+      <Stack.Screen name="rules/index" options={{ title: "Rules" }} />
+      <Stack.Screen name="rules/[ruleId]" options={{ title: "Rule" }} />
       <Stack.Screen name="[id]/index" options={{ title: "Kundli" }} />
+      <Stack.Screen name="[id]/edit" options={{ title: "Edit Kundli" }} />
       <Stack.Screen name="[id]/chart" options={{ title: "Birth Chart" }} />
       {/* Task 23 */}
       <Stack.Screen name="[id]/run-rules" options={{ title: "Run Rules" }} />

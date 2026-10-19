@@ -269,6 +269,45 @@ export async function fetchTransitSnapshot(
 }
 
 // ---------------------------------------------------------------------------
+// Rules browser (read-only) — FastAPI directly (TASK-046)
+// ---------------------------------------------------------------------------
+
+/**
+ * Narrow shape of `GET /rules` entries. `condition_tree` is deliberately not
+ * declared: FastAPI redacts it for admin rules, and no mobile screen reads or
+ * renders any tree (the rule builder is out of scope on mobile). The server
+ * also already drops PREMIUM admin rules for FREE callers, and the response
+ * carries no `tier` field.
+ */
+export interface RuleData {
+  id: string;
+  user_id: string;
+  name: string;
+  category_id: string | null;
+  sentiment: "positive" | "negative" | "neutral";
+  strength: number;
+  summary: string;
+  is_admin_rule: boolean;
+}
+
+export interface CategoryData {
+  id: string;
+  name: string;
+}
+
+export function listRules(token: string): Promise<RuleData[]> {
+  return requestJson<RuleData[]>(`${FASTAPI_URL}/rules`, token);
+}
+
+export function getRule(token: string, ruleId: string): Promise<RuleData> {
+  return requestJson<RuleData>(`${FASTAPI_URL}/rules/${ruleId}`, token);
+}
+
+export function listCategories(token: string): Promise<CategoryData[]> {
+  return requestJson<CategoryData[]>(`${FASTAPI_URL}/categories`, token);
+}
+
+// ---------------------------------------------------------------------------
 // Rule evaluation — Next.js web app proxy (Task 23)
 // ---------------------------------------------------------------------------
 

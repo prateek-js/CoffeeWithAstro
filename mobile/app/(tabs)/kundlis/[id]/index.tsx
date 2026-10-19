@@ -1,5 +1,5 @@
-import { useLocalSearchParams, useRouter, type Href } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -63,6 +63,18 @@ export default function KundliDetailScreen() {
     })();
   }, [load]);
 
+  // Refetch when returning from the edit screen; skip the initial focus,
+  // which the effect above already covers.
+  const hasFocusedOnce = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (hasFocusedOnce.current) {
+        load();
+      }
+      hasFocusedOnce.current = true;
+    }, [load]),
+  );
+
   const onDelete = () => {
     Alert.alert("Delete kundli?", "This cannot be undone.", [
       { text: "Cancel", style: "cancel" },
@@ -108,9 +120,20 @@ export default function KundliDetailScreen() {
       testID: "view-chart-button",
     },
     {
+      label: "Edit Kundli",
+      route: `/(tabs)/kundlis/${kundli.id}/edit`,
+      testID: "edit-kundli-link",
+    },
+    {
       label: "Run Rules",
       route: `/(tabs)/kundlis/${kundli.id}/run-rules`,
       testID: "run-rules-link",
+      feature: "rule_engine",
+    },
+    {
+      label: "Browse Rules",
+      route: "/(tabs)/kundlis/rules",
+      testID: "browse-rules-link",
       feature: "rule_engine",
     },
     {

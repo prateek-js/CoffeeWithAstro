@@ -57,6 +57,8 @@ describe("ActiveKundliGate", () => {
     expect(getByTestId("child").props.children).toBe("k1");
     fireEvent.press(getByTestId("active-kundli-change"));
     expect(mockNavigate).toHaveBeenCalledWith("/(tabs)/kundlis");
+    fireEvent.press(getByTestId("active-kundli-edit"));
+    expect(mockPush).toHaveBeenCalledWith("/(tabs)/kundlis/k1/edit");
   });
 
   it("refetches the list when the tab gains focus", () => {
