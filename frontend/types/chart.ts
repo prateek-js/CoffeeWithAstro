@@ -83,6 +83,51 @@ export interface DashaTree {
 }
 
 // ---------------------------------------------------------------------------
+// Saturn periods (Sade Sati / Dhaiya) — mirrors backend `compute_saturn_periods`
+// ---------------------------------------------------------------------------
+
+export interface SaturnRemedy {
+  brew_method: string;
+  bean_origin: string;
+  mineral_note: string;
+}
+
+export interface SaturnPhase {
+  phase_key: string;
+  phase: string;
+  /** 1/2/3 for Sade Sati (rising/peak/setting); 1 for Dhaiya. */
+  phase_number: number;
+  house_from_moon: number;
+  /** 1 (Dhaiya) .. 3 (peak Sade Sati). */
+  severity: number;
+  saturn_sign: string;
+  /** ISO date Saturn enters this sign. */
+  start_date: string;
+  /** ISO date Saturn leaves (exclusive). */
+  end_date: string;
+  narrative: string;
+  remedy: SaturnRemedy | null;
+}
+
+export interface SadeSatiCycle {
+  cycle_number: number;
+  start_date: string;
+  end_date: string;
+  phases: SaturnPhase[];
+}
+
+export interface DhaiyaWindow extends SaturnPhase {
+  /** Exact [start, end) pairs; more than one when Saturn dips back while retrograde. */
+  segments: [string, string][];
+}
+
+export interface SaturnPeriods {
+  moon_sign: string;
+  sade_sati: SadeSatiCycle[];
+  dhaiya: DhaiyaWindow[];
+}
+
+// ---------------------------------------------------------------------------
 // KP (Krishnamurti Paddhati)
 // ---------------------------------------------------------------------------
 
@@ -130,6 +175,7 @@ export interface RawChartData {
   kp_planet_sublords: KPPlanetSublord[];
   kp_significators: Record<string, string[]>;
   chalit: ChalitEntry[];
+  saturn_periods?: SaturnPeriods | null;
   transit_planets?: RawChartPlanet[] | null;
   warning?: string | null;
   actual_house_system?: string | null;

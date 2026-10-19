@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 
 import { DashaTimeline } from "@/components/chart/DashaTimeline";
+import { SaturnPeriods } from "@/components/chart/SaturnPeriods";
 import { KPTable } from "@/components/chart/KPTable";
 import { NorthIndianChart } from "@/components/chart/NorthIndianChart";
 import { PlanetTable } from "@/components/chart/PlanetTable";
@@ -47,6 +48,7 @@ type ChartView =
   | "divisional"
   | "transit"
   | "dasha"
+  | "saturn"
   | "navatara"
   | "kp"
   | "threeD";
@@ -62,6 +64,7 @@ const CHART_VIEWS: { id: ChartView; label: string; title: string; feature?: Feat
   { id: "divisional", label: "Divisional", title: "Divisional charts", feature: "divisional_charts" },
   { id: "transit", label: "Transit", title: "The transit chart", feature: "transit_chart" },
   { id: "dasha", label: "Dasha", title: "Dasha" },
+  { id: "saturn", label: "Sade Sati", title: "Sade Sati & Dhaiya" },
   { id: "navatara", label: "Navatara", title: "Navatara Chakra", feature: "navatara_report" },
   { id: "kp", label: "KP", title: "The KP table", feature: "kp_table" },
   { id: "threeD", label: "3D Celestial", title: "The 3D celestial chart", feature: "three_d_chart" },
@@ -564,6 +567,12 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
             </GlassCard>
           )}
           
+          {isView("saturn") && (
+            <GlassCard className="p-6">
+              <SaturnPeriods periods={chart.saturn_periods} />
+            </GlassCard>
+          )}
+
           {isView("navatara") && (
             <GlassCard className="p-6">
               <NavataraReport

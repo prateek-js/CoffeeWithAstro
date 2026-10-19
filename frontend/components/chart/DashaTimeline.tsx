@@ -99,18 +99,18 @@ function formatDuration(startDateStr: string, endDateStr: string): string {
 }
 
 /**
- * Returns true if today's date falls within the period.
+ * Returns true if today's local calendar date falls within the period.
+ * The end date is exclusive: it is the day the next period begins.
  */
 function isCurrentlyActive(startDateStr: string, endDateStr: string): boolean {
   if (!startDateStr || !endDateStr) return false;
-  try {
-    const todayIso = new Date().toISOString().slice(0, 10);
-    const startIso = startDateStr.slice(0, 10);
-    const endIso = endDateStr.slice(0, 10);
-    return todayIso >= startIso && todayIso <= endIso;
-  } catch {
-    return false;
-  }
+  const now = new Date();
+  const todayIso = [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0"),
+  ].join("-");
+  return todayIso >= startDateStr.slice(0, 10) && todayIso < endDateStr.slice(0, 10);
 }
 
 export function DashaTimeline({ dashas }: DashaTimelineProps) {
