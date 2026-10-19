@@ -1,9 +1,20 @@
 import { Stack } from "expo-router";
 
+import { useTheme } from "@/lib/theme";
+
 export default function KundlisLayout() {
+  const { theme } = useTheme();
+  const c = theme.colors;
   return (
-    <Stack>
-      <Stack.Screen name="index" options={{ title: "My Kundlis" }} />
+    <Stack
+      screenOptions={{
+        headerStyle: { backgroundColor: c.surface },
+        headerTintColor: c.foreground,
+        headerTitleStyle: { color: c.foreground },
+        contentStyle: { backgroundColor: c.background },
+      }}
+    >
+      <Stack.Screen name="index" options={{ title: "Saved Charts" }} />
       <Stack.Screen name="new" options={{ title: "New Kundli", presentation: "modal" }} />
       <Stack.Screen name="[id]/index" options={{ title: "Kundli" }} />
       <Stack.Screen name="[id]/chart" options={{ title: "Birth Chart" }} />

@@ -9,5 +9,5 @@ import { useAuth } from "@/lib/auth";
  */
 export default function Index() {
   const { token } = useAuth();
-  return <Redirect href={token ? "/(tabs)/kundlis" : "/(auth)/signin"} />;
+  return <Redirect href={token ? "/(tabs)/brew" : "/(auth)/signin"} />;
 }

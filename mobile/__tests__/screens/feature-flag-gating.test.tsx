@@ -18,7 +18,7 @@ import ResultsScreen from "@/app/(tabs)/kundlis/[id]/results";
 import CoffeeReaderScreen from "@/app/(tabs)/kundlis/[id]/coffee-reader";
 import AiChatScreen from "@/app/(tabs)/kundlis/[id]/ai-chat";
 import AssistantScreen from "@/app/(tabs)/assistant/index";
-import DreamScreen from "@/app/dream";
+import DreamScreen from "@/app/(tabs)/dream";
 import KundliDetailScreen from "@/app/(tabs)/kundlis/[id]/index";
 
 let mockAccess: FeatureAccess = "available";

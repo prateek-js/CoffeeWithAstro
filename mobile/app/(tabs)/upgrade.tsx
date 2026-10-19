@@ -1,4 +1,3 @@
-import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -49,7 +48,6 @@ const CADENCE_CREDITS: Record<SubscriptionPlanData["cadence"], number> = {
 export default function UpgradeScreen() {
   const { token } = useAuth();
   const { theme } = useTheme();
-  const router = useRouter();
   const insets = useSafeAreaInsets();
   const c = theme.colors;
   const styles = useMemo(() => getStyles(c), [c]);
@@ -162,14 +160,6 @@ export default function UpgradeScreen() {
   return (
     <ScreenBackground style={{ paddingTop: insets.top }}>
       <View style={styles.header}>
-        <Button
-          variant="outline"
-          size="sm"
-          onPress={() => router.back()}
-          testID="upgrade-back"
-        >
-          Back
-        </Button>
         <SectionHeading as="h2" title="Upgrade & Credits" style={styles.title} />
       </View>
 

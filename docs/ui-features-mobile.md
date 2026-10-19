@@ -12,7 +12,7 @@
 >   NOT a dependency**), `react-native-svg` for charts, Expo Router with
 >   typed routes (regenerate via brief `expo start`), FastAPI called
 >   directly from the app (no Next.js proxy).
-> - Last updated: 2026-09-09.
+> - Last updated: 2026-10-19 (tab bar now mirrors web).
 
 ## App-level chrome
 
@@ -27,8 +27,18 @@
 
 ## Tabs structure
 
-Single tab: **Kundlis** (`app/(tabs)/kundlis/`). Dream is a top-level
-stack route (Prasna needs no kundli). No bottom tab bar beyond Kundlis.
+Bottom tabs mirror web's dashboard nav (`frontend/lib/dashboard-tabs.ts`), plus the mobile-only Assistant:
+
+| Tab | Route | Web equivalent |
+|---|---|---|
+| Brew | `app/(tabs)/brew.tsx` | Daily Brew (active kundli) |
+| Chart | `app/(tabs)/chart.tsx` | Birth Chart (active kundli) |
+| Saved | `app/(tabs)/kundlis/` | Saved Charts (tap a chart = make it active + open Chart tab; "Details & tools" opens the old detail screen) |
+| Dream | `app/(tabs)/dream.tsx` | Dream Oracle (hidden when the `dream_oracle` flag is hidden) |
+| Upgrade | `app/(tabs)/upgrade.tsx` | Upgrade & Credits |
+| Assistant | `app/(tabs)/assistant/` | mobile-only (`ai_assistant` flag) |
+
+The **active kundli** (`lib/active-kundli.tsx`) is persisted in SecureStore and falls back to the newest chart, like web's cookie + redirect. Brew and Chart wrap their screens in `ActiveKundliGate` (name bar with "Change", empty/error states). Per-kundli tools (run rules, synastry, predictions, coffee reader, AI chat) stay in the Saved tab's stack, so the Saved tab is highlighted while using them (web highlights Chart).
 
 ## Kundlis flow
 
@@ -56,7 +66,7 @@ stack route (Prasna needs no kundli). No bottom tab bar beyond Kundlis.
 
 | Screen | Route | Features |
 |---|---|---|
-| Dream interpreter | `app/dream.tsx` (not under `[id]`) | Swapna Prasna form: dream text, date/time, location, context toggles (daytime, recalled-late, after-nightmare, sick, dreamer role) → interpretation + calculation details (Yama, planets) |
+| Dream interpreter | `app/(tabs)/dream.tsx` (not under `[id]`) | Swapna Prasna form: dream text, date/time, location, context toggles (daytime, recalled-late, after-nightmare, sick, dreamer role) → interpretation + calculation details (Yama, planets) |
 
 ## Subscription surface
 

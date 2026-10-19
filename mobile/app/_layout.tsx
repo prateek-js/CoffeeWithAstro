@@ -4,6 +4,7 @@ import { View } from "react-native";
 
 import { BiometricUnlockGate } from "@/components/auth/BiometricUnlockGate";
 import { AnimatedSolarSystemSplash } from "@/components/chrome/AnimatedSolarSystemSplash";
+import { ActiveKundliProvider } from "@/lib/active-kundli";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { FeatureFlagsProvider } from "@/lib/feature-flags-context";
 import { useNotifications } from "@/lib/notifications";
@@ -59,17 +60,7 @@ function RootNavigator() {
       <Stack.Protected guard={!!token}>
         <Stack.Screen name="design-system" options={{ headerShown: true, title: "Design System" }} />
       </Stack.Protected>
-      {/* TASK-010: Dream Interpreter — a Prasna reading needs no kundli, so
-          it sits as a top-level authenticated route like design-system. */}
-      <Stack.Protected guard={!!token}>
-        <Stack.Screen name="dream" />
-      </Stack.Protected>
-      {/* TASK-029: Upgrade & Credits — reached from the TASK-028 status
-          badge, top-level like dream/design-system since it isn't scoped
-          to any kundli. */}
-      <Stack.Protected guard={!!token}>
-        <Stack.Screen name="upgrade" />
-      </Stack.Protected>
+      {/* Dream Oracle and Upgrade & Credits are tabs now (TASK-046). */}
     </Stack>
   );
 }
@@ -89,9 +80,11 @@ export default function RootLayout() {
     <ThemeProvider>
       <AuthProvider>
         <FeatureFlagsProvider>
-          <NotificationBootstrap />
-          <ThemedStatusBar />
-          <RootNavigator />
+          <ActiveKundliProvider>
+            <NotificationBootstrap />
+            <ThemedStatusBar />
+            <RootNavigator />
+          </ActiveKundliProvider>
         </FeatureFlagsProvider>
       </AuthProvider>
     </ThemeProvider>

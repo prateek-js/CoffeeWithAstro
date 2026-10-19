@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { createKundli, getAppSettings, isKundliLimitReached } from "@/lib/api";
+import { useActiveKundli } from "@/lib/active-kundli";
 import { useAuth } from "@/lib/auth";
 import { FREE_TIER_KUNDLI_LIMIT } from "@/lib/config";
 import { validateKundliInput, type KundliValidationErrors } from "@/lib/kundli-validation";
@@ -22,6 +23,7 @@ import { useTheme } from "@/lib/theme";
  */
 export default function NewKundliScreen() {
   const { token } = useAuth();
+  const { setActiveKundliId, reload } = useActiveKundli();
   const { theme } = useTheme();
   const c = theme.colors;
   const router = useRouter();
@@ -64,6 +66,8 @@ export default function NewKundliScreen() {
     setSubmitting(true);
     try {
       const kundli = await createKundli(token, input);
+      setActiveKundliId(kundli.id);
+      reload();
       router.replace(`/(tabs)/kundlis/${kundli.id}`);
     } catch (err) {
       if (isKundliLimitReached(err)) {

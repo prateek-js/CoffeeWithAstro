@@ -1,6 +1,5 @@
-import { FeatureEntryNative } from "@/components/feature-flags/FeatureGateNative";
 import { useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -11,7 +10,7 @@ import {
   View,
 } from "react-native";
 
-import { listKundlis, type Kundli } from "@/lib/api";
+import { useActiveKundli } from "@/lib/active-kundli";
 import { useAuth } from "@/lib/auth";
 import { BiometricSettingsToggle } from "@/components/auth/BiometricSettingsToggle";
 import { ThemeSwitcherNative } from "@/components/chrome/ThemeSwitcherNative";
@@ -19,7 +18,7 @@ import { MoonCycleCardNative } from "@/components/dashboard/MoonCycleCardNative"
 import { CosmicAlertsCardNative } from "@/components/dashboard/CosmicAlertsCardNative";
 import { ChartLimitCounterNative } from "@/components/subscription/ChartLimitCounterNative";
 import { UserSubscriptionStatusNative } from "@/components/subscription/UserSubscriptionStatusNative";
-import { Button, Card, ScreenBackground, SectionHeading } from "@/components/ui";
+import { Badge, Button, Card, ScreenBackground, SectionHeading } from "@/components/ui";
 import { useTheme } from "@/lib/theme";
 
 /**
@@ -34,41 +33,26 @@ import { useTheme } from "@/lib/theme";
  * the app-wide 4-theme switcher (Task 39).
  */
 export default function KundliListScreen() {
-  const { token, user, signOut } = useAuth();
+  const { user, signOut } = useAuth();
   const { theme } = useTheme();
   const router = useRouter();
-  const [kundlis, setKundlis] = useState<Kundli[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { kundlis, activeKundli, loading, error, reload, setActiveKundliId } = useActiveKundli();
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const styles = getStyles(theme.colors);
 
-  const load = useCallback(async () => {
-    if (!token) return;
-    setError(null);
-    try {
-      setKundlis(await listKundlis(token));
-    } catch {
-      setError("Failed to load your kundlis. Please try again.");
-    }
-  }, [token]);
-
-  useEffect(() => {
-    (async () => {
-      setLoading(true);
-      await load();
-      setLoading(false);
-    })();
-  }, [load]);
-
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await load();
+    await reload();
     setRefreshing(false);
-  }, [load]);
+  }, [reload]);
 
-  if (loading) {
+  const openChart = (id: string) => {
+    setActiveKundliId(id);
+    router.navigate("/(tabs)/chart");
+  };
+
+  if (loading && kundlis.length === 0) {
     return (
       <ScreenBackground style={styles.center}>
         <ActivityIndicator color={theme.colors.primary} />
@@ -122,16 +106,6 @@ export default function KundliListScreen() {
         >
           <Text style={styles.chromeLinkText}>Design System</Text>
         </TouchableOpacity>
-        {/* TASK-010: Dream Interpreter — no kundli required. */}
-        <FeatureEntryNative feature="dream_oracle">
-          <TouchableOpacity
-            style={styles.chromeLink}
-            onPress={() => router.push("/dream")}
-            testID="dream-link"
-          >
-            <Text style={styles.chromeLinkText}>Dream Interpreter</Text>
-          </TouchableOpacity>
-        </FeatureEntryNative>
       </View>
 
       {/* TASK-030: proactive free-tier chart-limit counter, refetches on
@@ -157,14 +131,27 @@ export default function KundliListScreen() {
           </Text>
         }
         renderItem={({ item }) => (
-          <Card
-            onPress={() => router.push(`/(tabs)/kundlis/${item.id}`)}
-            testID={`kundli-row-${item.id}`}
-          >
-            <Text style={styles.rowTitle}>{item.name}</Text>
+          <Card onPress={() => openChart(item.id)} testID={`kundli-row-${item.id}`}>
+            <View style={styles.rowHead}>
+              <Text style={styles.rowTitle}>{item.name}</Text>
+              {activeKundli?.id === item.id && (
+                <Badge variant="primary" testID={`kundli-active-${item.id}`}>
+                  Active
+                </Badge>
+              )}
+            </View>
             <Text style={styles.rowSubtitle}>
               {item.dateOfBirth.slice(0, 10)} · {item.timeOfBirth} · {item.placeOfBirth}
             </Text>
+            <Button
+              variant="outline"
+              size="sm"
+              onPress={() => router.push(`/(tabs)/kundlis/${item.id}`)}
+              style={styles.detailsButton}
+              testID={`kundli-details-${item.id}`}
+            >
+              Details &amp; tools
+            </Button>
           </Card>
         )}
       />
@@ -200,7 +187,9 @@ const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
     chromeLinkText: { color: c.foreground, fontSize: 13, fontWeight: "500" },
     error: { color: c.danger, fontSize: 13 },
     list: { gap: 8 },
-    rowTitle: { fontSize: 16, fontWeight: "600", color: c.foreground },
+    rowHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+    rowTitle: { fontSize: 16, fontWeight: "600", color: c.foreground, flexShrink: 1 },
+    detailsButton: { alignSelf: "flex-start", marginTop: 8 },
     rowSubtitle: { fontSize: 13, color: c.foreground, opacity: 0.7, marginTop: 2 },
     emptyList: { flex: 1, alignItems: "center", justifyContent: "center" },
     emptyText: { fontSize: 14, color: c.foreground, opacity: 0.6, textAlign: "center" },

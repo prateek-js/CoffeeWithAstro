@@ -13,7 +13,7 @@
 > - When done, move the item to [Completed](#completed) with the date, commit/suite results, and a resolution note. Never delete entries.
 > - When adding an item, assign the next sequential ID (`TASK-###`). Never reuse an ID. Fill every field — Scope, Acceptance Criteria, and Done-when are mandatory.
 >
-> Last updated: 2026-10-19 (TASK-043/044/045 shipped; TASK-046 mobile IA parity open). Previously 2026-10-01 (TASK-019 parent CLOSED — all four sub-items (031a-d) shipped 2026-09-26; 2026-10-01 Playwright re-verification of the bundled asset confirmed rendering + bridge schema live, with the 60-FPS device criterion and headless tap-test quirk honestly recorded in the entry. Open items remaining: TASK-032 push-infra placeholder ONLY).
+> Last updated: 2026-10-19 (TASK-043/044/045/047 shipped; TASK-046 remaining mobile screens open). Previously 2026-10-01 (TASK-019 parent CLOSED — all four sub-items (031a-d) shipped 2026-09-26; 2026-10-01 Playwright re-verification of the bundled asset confirmed rendering + bridge schema live, with the 60-FPS device criterion and headless tap-test quirk honestly recorded in the entry. Open items remaining: TASK-032 push-infra placeholder ONLY).
 
 ---
 
@@ -61,16 +61,16 @@
 
 ## Open
 
-### TASK-046 — Mobile information-architecture parity with web (needs a product decision)
+### TASK-046 — Mobile information-architecture parity: remaining screens (needs a product decision)
 
-**Added:** 2026-10-19 · **Priority:** medium · **Scope:** mobile (`mobile/`) · **Follows:** TASK-045 (theme/primitives/Dasha/Sade Sati parity shipped).
+**Added:** 2026-10-19 · **Priority:** medium · **Scope:** mobile (`mobile/`) · **Follows:** TASK-045, TASK-047 (bottom tabs now mirror web).
 
 **What is left (from the 2026-10-19 parity audit):**
-- Web's dashboard tabs are Daily Brew (home), Birth Chart, Saved Charts, Dream Oracle, Upgrade & Credits. Mobile has two bottom tabs (Kundlis, Assistant); Dream and Upgrade are root-stack screens and Daily Brew is only reachable from inside a kundli. There is no "active kundli" concept or Daily Brew home.
 - Missing screens: kundli edit (web `kundlis/[id]/edit`), rules list/view (rule builder stays out of scope), pricing + checkout + token-purchase flow (needs a WebView-vs-native decision), notification center.
+- Per-kundli tools (run rules, synastry, predictions, coffee reader, AI chat) open inside the Saved tab's stack, so the Saved tab stays highlighted while using them; web highlights Birth Chart. Fixing that means sharing those routes into the Chart tab's stack.
 - Geist is not installed on mobile (all font roles use the platform sans, same as web's single-family mapping).
 
-**Acceptance criteria:** decided and recorded here: (1) which bottom tabs mobile gets, (2) which of the missing screens are in scope and for the payment flow WebView vs native. Then each chosen screen is built on `mobile/components/ui/` primitives with tokens only.
+**Acceptance criteria:** decided and recorded here: which of the missing screens are in scope and, for the payment flow, WebView vs native. Then each chosen screen is built on `mobile/components/ui/` primitives with tokens only.
 
 **Done-when:** the decisions are written into this entry and the chosen screens are shipped with tests.
 
@@ -207,6 +207,20 @@ already shipped in TASK-031d is sufficient signal on its own.
 ---
 
 ## Completed
+
+### TASK-047 — Mobile bottom tabs mirror web (Brew / Chart / Saved / Dream / Upgrade + Assistant)
+
+**Added:** 2026-10-19 · **Completed:** 2026-10-19 · **Priority:** high · **Scope:** mobile (`mobile/`). Split out of TASK-046.
+
+**What was built:**
+1. **Six tabs** in `app/(tabs)/_layout.tsx`: Brew, Chart, Saved (the existing kundlis stack), Dream (hidden when `dream_oracle` is hidden/pending), Upgrade, Assistant (mobile-only). Labels are shortened to fit. The tab bar and the kundlis stack header now use theme tokens. `app/dream.tsx` and `app/upgrade.tsx` moved into `(tabs)` and lost their Back buttons; their root-stack entries are gone. Landing route is Brew.
+2. **Active kundli** - `lib/active-kundli.tsx` (`ActiveKundliProvider`, `useActiveKundli`): stored id in SecureStore, falling back to the most recently created chart, like web's cookie + `/dashboard/daily-brew` redirect. Creating a chart makes it active.
+3. **Brew and Chart tabs** render the existing Daily Brew and Chart screens for the active kundli. Those screen bodies moved to `components/screens/` (`DailyBrewScreen`, `ChartScreen`) and take a `kundliId` prop; the old route files are thin wrappers, so the per-kundli routes still work. `ActiveKundliGate` adds the "<name>'s chart" bar with Change, a create-first-chart state, and a retry state, and refetches the list on focus.
+4. **Saved tab** - tapping a chart makes it active and opens the Chart tab (as web does); each card has an Active badge and a "Details & tools" button to the previous detail screen (tools, export, delete). The Dream link on this screen was removed (it is a tab now).
+
+**Verification:** mobile jest 376 pass (new: active-kundli resolution, ActiveKundliGate states), `tsc` clean, `expo export --platform ios` compiles the route tree. **Not verified:** on a device or simulator - tab bar fit with six tabs, the safe-area/header look of the moved screens, SecureStore persistence, and navigation between tabs.
+
+---
 
 ### TASK-045 — Mobile theme + UI primitives sync with web; Dasha timeline and Sade Sati ported
 
