@@ -14,18 +14,17 @@ import {
 import { ChatInterface, type ChatMessage } from "@/components/ai/ChatInterface";
 import { UpgradePrompt } from "@/components/subscription/UpgradePrompt";
 import {
-  ApiError,
   fetchCreditPacks,
   getSubscription,
   isQuotaExhausted,
   postGeneralChat,
-  purchaseCreditPack,
   type ChatHistoryMessage,
   type ChatMode,
   type CreditPackData,
   type SubscriptionData,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { checkout, checkoutErrorMessage } from "@/lib/checkout";
 import { useTheme } from "@/lib/theme";
 
 /**
@@ -170,18 +169,20 @@ function AssistantScreenContent() {
     setPackError(null);
     setPackResult(null);
     try {
-      const response = await purchaseCreditPack(token, packId);
-      setTokenBalance(response.new_token_balance);
-      setPackResult(`+${response.credits_added} credits added`);
+      const result = await checkout(token, { kind: "credit_pack", referenceId: packId });
+      if (result.status === "SUCCEEDED") {
+        // The credited balance comes from the subscription record, not the payment.
+        const refreshed = await getSubscription(token);
+        setSubscription(refreshed);
+        setTokenBalance(refreshed.tokenBalance);
+        setPackResult("Credits added");
+      } else if (result.status === "FAILED") {
+        setPackError("Payment failed — no charge was applied.");
+      } else {
+        setPackError("Your payment is still processing. Check back in a moment.");
+      }
     } catch (err) {
-      // TASK-036: the backend 403s the simulated instant-buy when
-      // SIMULATED_PURCHASES_ENABLED is unset — point at the web app's
-      // checkout instead of a generic failure.
-      setPackError(
-        err instanceof ApiError && err.status === 403
-          ? "Instant purchases are disabled. Please buy from the web app."
-          : "Purchase failed — please try again.",
-      );
+      setPackError(checkoutErrorMessage(err, "pack"));
     } finally {
       setPackBusy(null);
     }

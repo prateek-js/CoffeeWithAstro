@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   ScrollView,
@@ -10,15 +10,13 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
-  ApiError,
   fetchCreditPacks,
   getSubscriptionPlans,
-  purchaseCreditPack,
-  purchaseSubscriptionPlan,
   type CreditPackData,
   type SubscriptionPlanData,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { checkout, checkoutErrorMessage, type CheckoutResult } from "@/lib/checkout";
 import { Badge, Button, Card, Input, ScreenBackground, SectionHeading, withAlpha } from "@/components/ui";
 import { useTheme, type ThemeColors } from "@/lib/theme";
 
@@ -36,14 +34,10 @@ const CADENCE_CREDITS: Record<SubscriptionPlanData["cadence"], number> = {
 
 /**
  * Upgrade & Credits screen (TASK-029) — mobile's native equivalent of
- * web's `PricingCards.tsx`, but purchasing instantly (SIMULATED, no
- * payment provider) rather than routing through web's checkout-polling
- * flow, mirroring mobile's existing `purchaseCreditPack` convention.
- *
- * The discount-code field is rendered for UI parity with web, but neither
- * `purchase-plan` nor `purchase-pack` currently accepts a discount code on
- * the instant-buy path — so it's surfaced as not-yet-applied here rather
- * than silently doing nothing.
+ * web's `PricingCards.tsx`. Purchases go through the same
+ * `/api/payments/initiate` flow as web (including discount codes); the
+ * screen waits for the payment to resolve in place instead of navigating to
+ * a checkout page (`lib/checkout.ts`).
  */
 export default function UpgradeScreen() {
   const { token } = useAuth();
@@ -105,6 +99,27 @@ export default function UpgradeScreen() {
     };
   }, [activeTab, packs.length]);
 
+  const isMounted = useRef(true);
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
+
+  const reportCheckout = useCallback((result: CheckoutResult, success: string) => {
+    if (!isMounted.current) return;
+    if (result.status === "SUCCEEDED") {
+      setSuccessMessage(
+        `${success} ₹${result.amountInRupees.toLocaleString("en-IN")} paid — your purchase is now active.`,
+      );
+    } else if (result.status === "FAILED") {
+      setPurchaseError("Payment failed. No charge was applied.");
+    } else {
+      setPurchaseError("Your payment is still processing. Check back in a moment.");
+    }
+  }, []);
+
   const handleBuyPlan = useCallback(
     async (slug: string, name: string) => {
       if (!token) return;
@@ -112,23 +127,19 @@ export default function UpgradeScreen() {
       setSuccessMessage(null);
       setPurchasingSlug(slug);
       try {
-        const result = await purchaseSubscriptionPlan(token, slug);
-        setSuccessMessage(
-          `You're now Premium! +${result.credits_added} Astro Credits (balance: ${result.new_token_balance}).`,
+        const result = await checkout(
+          token,
+          { kind: "subscription_plan", referenceId: slug, discountCode },
+          { isCancelled: () => !isMounted.current },
         );
+        reportCheckout(result, `You're now Premium (${name}).`);
       } catch (error) {
-        setPurchaseError(
-          error instanceof ApiError && error.status === 403
-            ? "Instant purchases are disabled. Please buy from the web app."
-            : error instanceof ApiError && error.status === 422
-              ? `Unknown plan: ${name}.`
-              : "Purchase failed. Please try again.",
-        );
+        if (isMounted.current) setPurchaseError(checkoutErrorMessage(error, `plan: ${name}`));
       } finally {
-        setPurchasingSlug(null);
+        if (isMounted.current) setPurchasingSlug(null);
       }
     },
-    [token],
+    [token, discountCode, reportCheckout],
   );
 
   const handleBuyPack = useCallback(
@@ -138,23 +149,19 @@ export default function UpgradeScreen() {
       setSuccessMessage(null);
       setPurchasingPackId(packId);
       try {
-        const result = await purchaseCreditPack(token, packId);
-        setSuccessMessage(
-          `+${result.credits_added} Astro Credits added (balance: ${result.new_token_balance}).`,
+        const result = await checkout(
+          token,
+          { kind: "credit_pack", referenceId: packId, discountCode },
+          { isCancelled: () => !isMounted.current },
         );
+        reportCheckout(result, `${label} credits added.`);
       } catch (error) {
-        setPurchaseError(
-          error instanceof ApiError && error.status === 403
-            ? "Instant purchases are disabled. Please buy from the web app."
-            : error instanceof ApiError && error.status === 422
-              ? `Unknown pack: ${label}.`
-              : "Purchase failed. Please try again.",
-        );
+        if (isMounted.current) setPurchaseError(checkoutErrorMessage(error, `pack: ${label}`));
       } finally {
-        setPurchasingPackId(null);
+        if (isMounted.current) setPurchasingPackId(null);
       }
     },
-    [token],
+    [token, discountCode, reportCheckout],
   );
 
   return (
@@ -193,10 +200,7 @@ export default function UpgradeScreen() {
           testID="upgrade-discount-code"
         />
         {discountCode.trim().length > 0 && (
-          <Text style={styles.discountNote}>
-            Promo codes aren&rsquo;t applied to instant purchases yet — use the
-            web checkout to redeem a code.
-          </Text>
+          <Text style={styles.discountNote}>Applied when you buy a plan or pack below.</Text>
         )}
       </View>
 

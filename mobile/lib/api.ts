@@ -613,14 +613,7 @@ export function postGeneralChat(
   });
 }
 
-/**
- * POST /subscription/purchase-pack — Task 42's SIMULATED credit-pack
- * purchase, via the web app's proxy (`frontend/app/api/subscription/
- * purchase-pack/route.ts`, which accepts the mobile bearer token through
- * `resolveSession`). Credits the pack's base amount + bonus to
- * `tokenBalance`; no payment provider is contacted (real payments are
- * Task 43). An unknown pack id is rejected 422 `unknown_pack`.
- */
+/** A purchasable credit pack, as served by `GET /api/subscription/credit-packs`. */
 export interface CreditPackData {
   id: string;
   label: string;
@@ -644,27 +637,6 @@ export function fetchCreditPacks(): Promise<CreditPackData[]> {
         throw new ApiError(response.status, null);
       }
       return response.json() as Promise<CreditPackData[]>;
-    },
-  );
-}
-
-export interface PurchasePackResponseData {
-  pack_id: string;
-  credits_added: number;
-  new_token_balance: number;
-  simulated: boolean;
-}
-
-export function purchaseCreditPack(
-  token: string,
-  packId: string,
-): Promise<PurchasePackResponseData> {
-  return requestJson<PurchasePackResponseData>(
-    `${WEB_API_URL}/api/subscription/purchase-pack`,
-    token,
-    {
-      method: "POST",
-      body: JSON.stringify({ pack_id: packId }),
     },
   );
 }
@@ -702,34 +674,28 @@ export function getSubscriptionPlans(): Promise<SubscriptionPlanData[]> {
 }
 
 /**
- * POST /subscription/purchase-plan — TASK-029's SIMULATED subscription-plan
- * purchase, via the web app's proxy (`frontend/app/api/subscription/
- * purchase-plan/route.ts`, which accepts the mobile bearer token through
- * `resolveSession`). Promotes the caller to PREMIUM, credits the plan's
- * included Astro Credits, and extends `expires_at`; no payment provider is
- * contacted. An unknown slug is rejected 422 `unknown_plan`.
+ * POST /api/payments/initiate — the checkout entry point shared with web
+ * (`frontend/app/api/payments/initiate/route.ts`, which accepts the mobile
+ * bearer token). The price is computed server-side from `kind` +
+ * `referenceId` (plan slug or credit-pack id); the optional discount code is
+ * validated there (422 `invalid_discount_code` on a bad one). Resolve the
+ * returned payment with `getPaymentStatus` — see `lib/checkout.ts`.
  */
-export interface PurchasePlanResponseData {
-  slug: string;
-  tier: "FREE" | "PREMIUM";
-  credits_added: number;
-  new_token_balance: number;
-  expires_at: string | null;
-  simulated: boolean;
-}
+export type PaymentKind = "subscription_plan" | "credit_pack";
 
-export function purchaseSubscriptionPlan(
+export function initiatePayment(
   token: string,
-  slug: string,
-): Promise<PurchasePlanResponseData> {
-  return requestJson<PurchasePlanResponseData>(
-    `${WEB_API_URL}/api/subscription/purchase-plan`,
-    token,
-    {
-      method: "POST",
-      body: JSON.stringify({ slug }),
-    },
-  );
+  input: { kind: PaymentKind; referenceId: string; discountCode?: string },
+): Promise<InitiatePaymentResponseData> {
+  const code = input.discountCode?.trim();
+  return requestJson<InitiatePaymentResponseData>(`${WEB_API_URL}/api/payments/initiate`, token, {
+    method: "POST",
+    body: JSON.stringify({
+      kind: input.kind,
+      reference_id: input.referenceId,
+      ...(code ? { discount_code: code } : {}),
+    }),
+  });
 }
 
 /**

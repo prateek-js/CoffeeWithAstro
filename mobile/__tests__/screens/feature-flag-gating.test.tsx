@@ -55,7 +55,8 @@ jest.mock("@/lib/api", () => ({
   listKundlis: jest.fn().mockResolvedValue([]),
   getSubscription: jest.fn(),
   fetchCreditPacks: jest.fn(),
-  purchaseCreditPack: jest.fn(),
+  initiatePayment: jest.fn(),
+  getPaymentStatus: jest.fn(),
 }));
 
 jest.mock("@/components/chrome/ExportDossierModalNative", () => ({ ExportDossierModalNative: () => null }));
