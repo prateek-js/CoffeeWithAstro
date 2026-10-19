@@ -1,10 +1,12 @@
 import { FeatureGateNative } from "@/components/feature-flags/FeatureGateNative";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo } from "react";
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { ResultCard } from "@/components/rules/ResultCard";
+import { Button, ScreenBackground } from "@/components/ui";
 import { getEvaluateResult } from "@/lib/evaluate-store";
+import { fonts, useTheme } from "@/lib/theme";
 import type { StoredEvaluateResult } from "@/types/evaluate";
 
 /**
@@ -19,6 +21,8 @@ import type { StoredEvaluateResult } from "@/types/evaluate";
 function ResultsScreenContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const { theme } = useTheme();
+  const c = theme.colors;
 
   const stored: StoredEvaluateResult | null = useMemo(
     () => (id ? getEvaluateResult(id) ?? null : null),
@@ -27,33 +31,35 @@ function ResultsScreenContent() {
 
   if (!stored) {
     return (
-      <View style={styles.center}>
-        <Text style={styles.emptyText}>No results to show yet.</Text>
-        <TouchableOpacity
+      <ScreenBackground style={styles.center}>
+        <Text style={[styles.emptyText, { color: c.foreground }]}>No results to show yet.</Text>
+        <Button
           style={styles.actionButton}
+          textStyle={styles.actionButtonText}
           onPress={() => router.push(`/(tabs)/kundlis/${id}/run-rules`)}
           testID="go-to-run-rules-button"
         >
-          <Text style={styles.actionButtonText}>Run the rules first</Text>
-        </TouchableOpacity>
-      </View>
+          Run the rules first
+        </Button>
+      </ScreenBackground>
     );
   }
 
   const categoryEntries = Object.entries(stored.results);
 
   return (
+    <ScreenBackground>
     <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.divisionalChart}>
+      <Text style={[styles.divisionalChart, { color: c.foreground }]}>
         Divisional chart: <Text style={styles.divisionalChartValue}>{stored.divisionalChart}</Text>
       </Text>
 
       {categoryEntries.length === 0 ? (
-        <Text style={styles.emptyText}>No rules matched this chart.</Text>
+        <Text style={[styles.emptyText, { color: c.foreground }]}>No rules matched this chart.</Text>
       ) : (
         categoryEntries.map(([categoryName, rules]) => (
           <View key={categoryName} style={styles.categorySection}>
-            <Text style={styles.categoryTitle}>{categoryName}</Text>
+            <Text style={[styles.categoryTitle, { color: c.foreground, fontFamily: fonts.serif }]}>{categoryName}</Text>
             <View style={styles.cardList}>
               {[...rules]
                 .sort((a, b) => b.strength - a.strength)
@@ -65,14 +71,16 @@ function ResultsScreenContent() {
         ))
       )}
 
-      <TouchableOpacity
+      <Button
         style={styles.actionButton}
+        textStyle={styles.actionButtonText}
         onPress={() => router.push(`/(tabs)/kundlis/${id}/run-rules`)}
         testID="run-again-button"
       >
-        <Text style={styles.actionButtonText}>Run again</Text>
-      </TouchableOpacity>
+        Run again
+      </Button>
     </ScrollView>
+    </ScreenBackground>
   );
 }
 
@@ -85,13 +93,8 @@ const styles = StyleSheet.create({
   categoryTitle: { fontSize: 17, fontWeight: "700" },
   cardList: { gap: 10 },
   emptyText: { fontSize: 14, opacity: 0.6, textAlign: "center" },
-  actionButton: {
-    backgroundColor: "#111",
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: "center",
-  },
-  actionButtonText: { color: "#fff", fontWeight: "600", fontSize: 14 },
+  actionButton: { paddingVertical: 12 },
+  actionButtonText: { fontWeight: "600", fontSize: 14 },
 });
 
 export default function ResultsScreen() {

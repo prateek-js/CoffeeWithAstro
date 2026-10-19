@@ -34,6 +34,7 @@ import { DashaListNative } from "@/components/chart/DashaListNative";
 import { GrahaInspectorSheetNative } from "@/components/chart/GrahaInspectorSheetNative";
 import { LagnaHouseSelectorNative } from "@/components/chart/LagnaHouseSelectorNative";
 import { NavataraReportNative } from "@/components/chart/NavataraReportNative";
+import { SaturnPeriodsNative } from "@/components/chart/SaturnPeriodsNative";
 import { FeatureGateNative } from "@/components/feature-flags/FeatureGateNative";
 import { KPTableNative } from "@/components/chart/KPTableNative";
 import { NorthIndianChartNative } from "@/components/chart/NorthIndianChartNative";
@@ -58,6 +59,7 @@ type ChartView =
   | "divisional"
   | "transit"
   | "dasha"
+  | "saturn"
   | "navatara"
   | "kp"
   | "3d";
@@ -74,6 +76,7 @@ const CHART_VIEWS: { id: ChartView; label: string; title: string; feature?: Feat
   { id: "divisional", label: "Var", title: "Divisional charts", feature: "divisional_charts" },
   { id: "transit", label: "Transit", title: "The transit chart", feature: "transit_chart" },
   { id: "dasha", label: "Dasha", title: "Dasha" },
+  { id: "saturn", label: "Sade Sati", title: "Sade Sati & Dhaiya" },
   { id: "navatara", label: "Navatara", title: "Navatara Chakra", feature: "navatara_report" },
   { id: "kp", label: "KP", title: "The KP table", feature: "kp_table" },
   { id: "3d", label: "3D", title: "The 3D celestial chart", feature: "three_d_chart" },
@@ -646,6 +649,7 @@ export default function ChartScreen() {
             </View>
           )}
           {isView("dasha") && <DashaListNative dashas={chart.dashas} />}
+          {isView("saturn") && <SaturnPeriodsNative periods={chart.saturn_periods} />}
           {isView("navatara") && (
             <NavataraReportNative
               chart={chart}

@@ -1,19 +1,14 @@
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import {
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { createKundli, getAppSettings, isKundliLimitReached } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { FREE_TIER_KUNDLI_LIMIT } from "@/lib/config";
 import { validateKundliInput, type KundliValidationErrors } from "@/lib/kundli-validation";
 import { ChartLimitCounterNative } from "@/components/subscription/ChartLimitCounterNative";
+import { Button, Input, ScreenBackground, withAlpha } from "@/components/ui";
+import { useTheme } from "@/lib/theme";
 
 /**
  * New-kundli form (Task 22 acceptance criteria: "Adding a new kundli
@@ -27,6 +22,8 @@ import { ChartLimitCounterNative } from "@/components/subscription/ChartLimitCou
  */
 export default function NewKundliScreen() {
   const { token } = useAuth();
+  const { theme } = useTheme();
+  const c = theme.colors;
   const router = useRouter();
 
   const [name, setName] = useState("");
@@ -80,107 +77,91 @@ export default function NewKundliScreen() {
   };
 
   return (
+    <ScreenBackground>
     <ScrollView contentContainerStyle={styles.container}>
       {/* TASK-030: proactive free-tier chart-limit counter — sits alongside
           (not instead of) the reactive 403 banner below. */}
       <ChartLimitCounterNative />
 
       {limitReached && (
-        <View style={styles.upgradeBanner} testID="kundli-limit-banner">
-          <Text style={styles.upgradeTitle}>Free-tier limit reached</Text>
-          <Text style={styles.upgradeText}>
+        <View
+          style={[
+            styles.upgradeBanner,
+            {
+              backgroundColor: withAlpha(c.warning, 0.15),
+              borderColor: withAlpha(c.warning, 0.3),
+              borderRadius: theme.radii.md,
+            },
+          ]}
+          testID="kundli-limit-banner"
+        >
+          <Text style={[styles.upgradeTitle, { color: c.foreground }]}>Free-tier limit reached</Text>
+          <Text style={[styles.upgradeText, { color: c.foreground }]}>
             Free accounts can save up to {maxFreeKundlis} kundlis. Upgrade to Premium from
             the CoffeeWithAstro web app for unlimited kundlis.
           </Text>
         </View>
       )}
 
-      <View style={styles.field}>
-        <Text style={styles.label}>Name</Text>
-        <TextInput
-          style={styles.input}
-          value={name}
-          onChangeText={setName}
-          placeholder="e.g. Jane Doe"
-          testID="input-name"
-        />
-        {errors.name && <Text style={styles.error}>{errors.name}</Text>}
-      </View>
+      <Input
+        label="Name"
+        value={name}
+        onChangeText={setName}
+        placeholder="e.g. Jane Doe"
+        error={errors.name}
+        testID="input-name"
+      />
 
-      <View style={styles.field}>
-        <Text style={styles.label}>Date of birth</Text>
-        <TextInput
-          style={styles.input}
-          value={dateOfBirth}
-          onChangeText={setDateOfBirth}
-          placeholder="YYYY-MM-DD"
-          testID="input-dob"
-        />
-        {errors.dateOfBirth && <Text style={styles.error}>{errors.dateOfBirth}</Text>}
-      </View>
+      <Input
+        label="Date of birth"
+        value={dateOfBirth}
+        onChangeText={setDateOfBirth}
+        placeholder="YYYY-MM-DD"
+        error={errors.dateOfBirth}
+        testID="input-dob"
+      />
 
-      <View style={styles.field}>
-        <Text style={styles.label}>Time of birth</Text>
-        <TextInput
-          style={styles.input}
-          value={timeOfBirth}
-          onChangeText={setTimeOfBirth}
-          placeholder="HH:MM (24-hour)"
-          testID="input-tob"
-        />
-        {errors.timeOfBirth && <Text style={styles.error}>{errors.timeOfBirth}</Text>}
-      </View>
+      <Input
+        label="Time of birth"
+        value={timeOfBirth}
+        onChangeText={setTimeOfBirth}
+        placeholder="HH:MM (24-hour)"
+        error={errors.timeOfBirth}
+        testID="input-tob"
+      />
 
-      <View style={styles.field}>
-        <Text style={styles.label}>Place of birth</Text>
-        <TextInput
-          style={styles.input}
-          value={placeOfBirth}
-          onChangeText={setPlaceOfBirth}
-          placeholder="e.g. Mumbai, India"
-          testID="input-pob"
-        />
-        {errors.placeOfBirth && <Text style={styles.error}>{errors.placeOfBirth}</Text>}
-      </View>
+      <Input
+        label="Place of birth"
+        value={placeOfBirth}
+        onChangeText={setPlaceOfBirth}
+        placeholder="e.g. Mumbai, India"
+        error={errors.placeOfBirth}
+        testID="input-pob"
+      />
 
-      {submitError && <Text style={styles.error}>{submitError}</Text>}
+      {submitError && <Text style={[styles.error, { color: c.danger }]}>{submitError}</Text>}
 
-      <TouchableOpacity
-        style={[styles.button, submitting && styles.buttonDisabled]}
+      <Button
         onPress={onSubmit}
-        disabled={submitting}
+        isLoading={submitting}
+        style={styles.button}
+        textStyle={styles.buttonText}
         testID="submit-kundli-button"
       >
-        <Text style={styles.buttonText}>{submitting ? "Saving…" : "Save Kundli"}</Text>
-      </TouchableOpacity>
+        {submitting ? "Saving…" : "Save Kundli"}
+      </Button>
     </ScrollView>
+    </ScreenBackground>
   );
 }
 
 const styles = StyleSheet.create({
   container: { padding: 16, gap: 16 },
-  field: { gap: 6 },
-  label: { fontSize: 13, fontWeight: "600" },
-  input: {
-    borderWidth: 1,
-    borderColor: "rgba(0,0,0,0.2)",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
-  },
-  error: { color: "#dc2626", fontSize: 12 },
-  button: {
-    backgroundColor: "#208AEF",
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: "center",
-  },
-  buttonDisabled: { opacity: 0.6 },
-  buttonText: { color: "#fff", fontWeight: "600", fontSize: 15 },
+  error: { fontSize: 12 },
+  button: { paddingVertical: 12 },
+  buttonText: { fontWeight: "600", fontSize: 15 },
   upgradeBanner: {
-    backgroundColor: "#fef3c7",
-    borderRadius: 8,
+    borderWidth: 1,
     padding: 12,
     gap: 4,
   },

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from "react";
-import { StyleSheet, View, Text, Animated, Easing, Platform } from "react-native";
+import { StyleSheet, View, Text, Animated, Easing } from "react-native";
 import Svg, { Circle, Defs, RadialGradient, Stop } from "react-native-svg";
-import { useTheme } from "@/lib/theme";
+import { fonts, useTheme } from "@/lib/theme";
 
 export function AnimatedSolarSystemSplash() {
   const { theme } = useTheme();
@@ -250,7 +250,7 @@ const styles = StyleSheet.create({
   brandText: {
     fontSize: 24,
     fontWeight: "bold",
-    fontFamily: Platform.OS === "ios" ? "Georgia" : "serif",
+    fontFamily: fonts.serif,
     letterSpacing: 0.5,
   },
   subtitleText: {

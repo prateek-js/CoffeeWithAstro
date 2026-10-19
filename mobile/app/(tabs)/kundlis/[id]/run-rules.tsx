@@ -3,6 +3,9 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
+import { Button, ScreenBackground } from "@/components/ui";
+import { useTheme } from "@/lib/theme";
+
 import { ApiError, evaluateRules } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { setEvaluateResult } from "@/lib/evaluate-store";
@@ -51,6 +54,8 @@ function RunRulesScreenContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { token } = useAuth();
   const router = useRouter();
+  const { theme } = useTheme();
+  const c = theme.colors;
 
   const [divisionalChart, setDivisionalChart] = useState("D1");
   const [isRunning, setIsRunning] = useState(false);
@@ -84,20 +89,25 @@ function RunRulesScreenContent() {
   };
 
   return (
+    <ScreenBackground>
     <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.label}>Divisional chart</Text>
+      <Text style={[styles.label, { color: c.foreground }]}>Divisional chart</Text>
       <View style={styles.chartGrid}>
         {DIVISIONAL_CHARTS.map((chart) => (
           <TouchableOpacity
             key={chart.value}
             onPress={() => setDivisionalChart(chart.value)}
-            style={[styles.chartOption, divisionalChart === chart.value && styles.chartOptionActive]}
+            style={[
+              styles.chartOption,
+              { borderColor: c.border, backgroundColor: c.surface, borderRadius: theme.radii.sm },
+              divisionalChart === chart.value && { backgroundColor: c.primary, borderColor: c.primary },
+            ]}
             testID={`divisional-chart-${chart.value}`}
           >
             <Text
               style={[
                 styles.chartOptionText,
-                divisionalChart === chart.value && styles.chartOptionTextActive,
+                { color: divisionalChart === chart.value ? c.primaryForeground : c.foreground },
               ]}
             >
               {chart.label}
@@ -106,17 +116,19 @@ function RunRulesScreenContent() {
         ))}
       </View>
 
-      {error && <Text style={styles.error}>{error}</Text>}
+      {error && <Text style={[styles.error, { color: c.danger }]}>{error}</Text>}
 
-      <TouchableOpacity
-        style={[styles.runButton, isRunning && styles.runButtonDisabled]}
+      <Button
+        style={styles.runButton}
+        textStyle={styles.runButtonText}
         onPress={handleRun}
-        disabled={isRunning}
+        isLoading={isRunning}
         testID="run-rules-button"
       >
-        <Text style={styles.runButtonText}>{isRunning ? "Running…" : "Run rules"}</Text>
-      </TouchableOpacity>
+        {isRunning ? "Running…" : "Run rules"}
+      </Button>
     </ScrollView>
+    </ScreenBackground>
   );
 }
 
@@ -127,22 +139,12 @@ const styles = StyleSheet.create({
   chartOption: {
     paddingVertical: 8,
     paddingHorizontal: 12,
-    borderRadius: 8,
     borderWidth: 1,
-    borderColor: "rgba(0,0,0,0.15)",
   },
-  chartOptionActive: { backgroundColor: "#208AEF", borderColor: "#208AEF" },
   chartOptionText: { fontSize: 12, fontWeight: "600" },
-  chartOptionTextActive: { color: "#fff" },
-  error: { color: "#dc2626", fontSize: 13 },
-  runButton: {
-    backgroundColor: "#208AEF",
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: "center",
-  },
-  runButtonDisabled: { opacity: 0.6 },
-  runButtonText: { color: "#fff", fontWeight: "600", fontSize: 15 },
+  error: { fontSize: 13 },
+  runButton: { paddingVertical: 12 },
+  runButtonText: { fontWeight: "600", fontSize: 15 },
 });
 
 export default function RunRulesScreen() {

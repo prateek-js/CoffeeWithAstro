@@ -113,7 +113,7 @@ export function ChatInterface({
                 item.role === "user"
                   ? [styles.bubbleUser, { backgroundColor: c.primary }]
                   : [styles.bubbleAssistant, { backgroundColor: c.surface, borderColor: c.border }],
-                speakingId === item.id && styles.bubbleSpeaking,
+                speakingId === item.id && [styles.bubbleSpeaking, { borderColor: c.accent }],
               ]}
               testID={`chat-message-${item.id}`}
             >
@@ -202,7 +202,7 @@ const styles = StyleSheet.create({
   bubble: { borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, borderWidth: StyleSheet.hairlineWidth },
   bubbleUser: {},
   bubbleAssistant: {},
-  bubbleSpeaking: { borderColor: "#7c6cf6", borderWidth: 1 },
+  bubbleSpeaking: { borderWidth: 1 },
   bubbleText: { fontSize: 14 },
   bubbleTextUser: {},
   bubbleTextAssistant: {},

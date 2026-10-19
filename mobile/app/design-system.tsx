@@ -1,6 +1,6 @@
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { THEMES, THEME_NAMES, TYPOGRAPHY, useTheme, type Theme, type ThemeColors } from "@/lib/theme";
+import { THEMES, THEME_NAMES, fonts, useTheme, type Theme, type ThemeColors } from "@/lib/theme";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 /**
@@ -70,19 +70,9 @@ function ThemeCard({ theme }: { theme: Theme }) {
       </View>
 
       <Text style={[styles.sectionLabel, { color: c.foreground }]}>Typography</Text>
-      <Text style={[styles.typeSample, { color: c.foreground }]}>
-        Default: The quick brown fox jumps over the lazy dog.
+      <Text style={[styles.typeSample, { color: c.foreground, fontFamily: fonts.sans }]}>
+        Sans (all roles, matches web): The quick brown fox jumps over the lazy dog.
       </Text>
-      {TYPOGRAPHY.serif && (
-        <Text style={[styles.typeSample, { color: c.foreground, fontFamily: TYPOGRAPHY.serif }]}>
-          Serif: The quick brown fox jumps over the lazy dog.
-        </Text>
-      )}
-      {TYPOGRAPHY.mono && (
-        <Text style={[styles.typeSample, { color: c.foreground, fontFamily: TYPOGRAPHY.mono }]}>
-          Mono: The quick brown fox jumps over the lazy dog.
-        </Text>
-      )}
 
       <Text style={[styles.sectionLabel, { color: c.foreground }]}>Radii</Text>
       <View style={styles.radiiRow}>

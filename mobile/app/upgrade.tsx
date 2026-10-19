@@ -5,7 +5,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -21,6 +20,7 @@ import {
   type SubscriptionPlanData,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { Badge, Button, Card, Input, ScreenBackground, SectionHeading, withAlpha } from "@/components/ui";
 import { useTheme, type ThemeColors } from "@/lib/theme";
 
 const CADENCE_LABELS: Record<SubscriptionPlanData["cadence"], string> = {
@@ -160,16 +160,17 @@ export default function UpgradeScreen() {
   );
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
+    <ScreenBackground style={{ paddingTop: insets.top }}>
       <View style={styles.header}>
-        <TouchableOpacity
+        <Button
+          variant="outline"
+          size="sm"
           onPress={() => router.back()}
-          style={styles.backButton}
           testID="upgrade-back"
         >
-          <Text style={styles.backButtonText}>Back</Text>
-        </TouchableOpacity>
-        <Text style={styles.title}>Upgrade & Credits</Text>
+          Back
+        </Button>
+        <SectionHeading as="h2" title="Upgrade & Credits" style={styles.title} />
       </View>
 
       <View style={styles.tabRow} testID="upgrade-tabs">
@@ -194,12 +195,10 @@ export default function UpgradeScreen() {
       </View>
 
       <View style={styles.discountBlock}>
-        <TextInput
+        <Input
           value={discountCode}
           onChangeText={setDiscountCode}
           placeholder="Promo / Discount code"
-          placeholderTextColor={`${c.foreground}66`}
-          style={styles.discountInput}
           autoCapitalize="characters"
           testID="upgrade-discount-code"
         />
@@ -235,15 +234,15 @@ export default function UpgradeScreen() {
               const includedCredits = plan.credits ?? CADENCE_CREDITS[plan.cadence] ?? 100;
               const isPopular = plan.cadence === "YEARLY" || plan.cadence === "QUARTERLY";
               return (
-                <View
+                <Card
                   key={plan.slug}
                   style={[styles.card, isPopular && styles.cardPopular]}
                   testID={`upgrade-plan-card-${plan.slug}`}
                 >
                   {isPopular && (
-                    <Text style={styles.badge}>
+                    <Badge variant="primary" style={styles.badge}>
                       {plan.cadence === "YEARLY" ? "Best Value" : "Most Popular"}
-                    </Text>
+                    </Badge>
                   )}
                   <Text style={styles.cardTitle}>{plan.name}</Text>
                   <Text style={styles.cardPrice}>
@@ -253,17 +252,16 @@ export default function UpgradeScreen() {
                   <Text style={styles.cardCredits}>
                     ✨ {includedCredits} Astro Credits Included
                   </Text>
-                  <TouchableOpacity
+                  <Button
                     onPress={() => handleBuyPlan(plan.slug, plan.name)}
-                    disabled={purchasingSlug === plan.slug}
-                    style={[styles.buyButton, purchasingSlug === plan.slug && styles.buyButtonDisabled]}
+                    isLoading={purchasingSlug === plan.slug}
+                    style={styles.buyButton}
+                    textStyle={styles.buyButtonText}
                     testID={`upgrade-buy-plan-${plan.slug}`}
                   >
-                    <Text style={styles.buyButtonText}>
-                      {purchasingSlug === plan.slug ? "Purchasing…" : `Get ${plan.name}`}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
+                    {purchasingSlug === plan.slug ? "Purchasing…" : `Get ${plan.name}`}
+                  </Button>
+                </Card>
               );
             })
           )
@@ -277,35 +275,37 @@ export default function UpgradeScreen() {
           packs.map((pack) => {
             const totalCredits = pack.credits + pack.bonus;
             return (
-              <View key={pack.id} style={styles.card} testID={`upgrade-pack-card-${pack.id}`}>
-                {pack.bonus > 0 && <Text style={styles.badge}>+{pack.bonus} Free Bonus</Text>}
+              <Card key={pack.id} style={styles.card} testID={`upgrade-pack-card-${pack.id}`}>
+                {pack.bonus > 0 && (
+                  <Badge variant="primary" style={styles.badge}>
+                    +{pack.bonus} Free Bonus
+                  </Badge>
+                )}
                 <Text style={styles.cardTitle}>{pack.label || `${totalCredits} Credits`}</Text>
                 <Text style={styles.cardPrice}>₹{pack.price_in_rupees.toLocaleString("en-IN")}</Text>
                 <Text style={styles.cardCredits}>
                   🪙 {pack.credits} base{pack.bonus > 0 ? ` + ${pack.bonus} bonus` : ""}
                 </Text>
-                <TouchableOpacity
+                <Button
                   onPress={() => handleBuyPack(pack.id, pack.label || pack.id)}
-                  disabled={purchasingPackId === pack.id}
-                  style={[styles.buyButton, purchasingPackId === pack.id && styles.buyButtonDisabled]}
+                  isLoading={purchasingPackId === pack.id}
+                  style={styles.buyButton}
+                  textStyle={styles.buyButtonText}
                   testID={`upgrade-buy-pack-${pack.id}`}
                 >
-                  <Text style={styles.buyButtonText}>
-                    {purchasingPackId === pack.id ? "Purchasing…" : `Buy ${totalCredits} Credits`}
-                  </Text>
-                </TouchableOpacity>
-              </View>
+                  {purchasingPackId === pack.id ? "Purchasing…" : `Buy ${totalCredits} Credits`}
+                </Button>
+              </Card>
             );
           })
         )}
       </ScrollView>
-    </View>
+    </ScreenBackground>
   );
 }
 
 const getStyles = (c: ThemeColors) =>
   StyleSheet.create({
-    container: { flex: 1, backgroundColor: c.background },
     header: {
       flexDirection: "row",
       alignItems: "center",
@@ -313,15 +313,7 @@ const getStyles = (c: ThemeColors) =>
       paddingHorizontal: 16,
       paddingVertical: 12,
     },
-    backButton: {
-      borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: 8,
-      paddingHorizontal: 12,
-      paddingVertical: 6,
-    },
-    backButtonText: { color: c.foreground, fontSize: 14 },
-    title: { fontSize: 20, fontWeight: "600", flex: 1, color: c.foreground },
+    title: { flex: 1 },
     tabRow: {
       flexDirection: "row",
       gap: 8,
@@ -340,24 +332,14 @@ const getStyles = (c: ThemeColors) =>
     tabLabel: { fontSize: 13, fontWeight: "600", color: c.foreground },
     tabLabelActive: { color: c.primaryForeground },
     discountBlock: { paddingHorizontal: 16, marginBottom: 12 },
-    discountInput: {
-      borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: 10,
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-      color: c.foreground,
-      backgroundColor: c.surface,
-      fontSize: 14,
-    },
-    discountNote: { marginTop: 6, fontSize: 11, color: `${c.foreground}99` },
+    discountNote: { marginTop: 6, fontSize: 11, color: withAlpha(c.foreground, 0.6) },
     successBanner: {
       marginHorizontal: 16,
       marginBottom: 12,
       borderRadius: 10,
       borderWidth: 1,
       borderColor: c.success,
-      backgroundColor: `${c.success}1a`,
+      backgroundColor: withAlpha(c.success, 0.1),
       padding: 10,
     },
     successText: { color: c.success, fontSize: 13, fontWeight: "600" },
@@ -367,45 +349,20 @@ const getStyles = (c: ThemeColors) =>
       borderRadius: 10,
       borderWidth: 1,
       borderColor: c.danger,
-      backgroundColor: `${c.danger}1a`,
+      backgroundColor: withAlpha(c.danger, 0.1),
       padding: 10,
     },
     errorText: { color: c.danger, fontSize: 13, fontWeight: "600" },
     scrollContent: { paddingHorizontal: 16, paddingBottom: 32, gap: 12 },
     spinner: { marginTop: 24 },
-    emptyText: { color: `${c.foreground}99`, textAlign: "center", marginTop: 24 },
-    card: {
-      borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: 14,
-      backgroundColor: c.surface,
-      padding: 14,
-      marginBottom: 4,
-    },
+    emptyText: { color: withAlpha(c.foreground, 0.6), textAlign: "center", marginTop: 24 },
+    card: { padding: 14, marginBottom: 4 },
     cardPopular: { borderColor: c.primary, borderWidth: 2 },
-    badge: {
-      alignSelf: "flex-start",
-      fontSize: 10,
-      fontWeight: "700",
-      textTransform: "uppercase",
-      color: c.primaryForeground,
-      backgroundColor: c.primary,
-      borderRadius: 999,
-      paddingHorizontal: 8,
-      paddingVertical: 2,
-      marginBottom: 6,
-    },
+    badge: { marginBottom: 6 },
     cardTitle: { fontSize: 17, fontWeight: "700", color: c.foreground },
     cardPrice: { fontSize: 20, fontWeight: "700", color: c.foreground, marginTop: 4 },
-    cardPriceSuffix: { fontSize: 11, fontWeight: "400", color: `${c.foreground}99` },
+    cardPriceSuffix: { fontSize: 11, fontWeight: "400", color: withAlpha(c.foreground, 0.6) },
     cardCredits: { fontSize: 12, color: c.accent, fontWeight: "600", marginTop: 6 },
-    buyButton: {
-      marginTop: 10,
-      borderRadius: 10,
-      backgroundColor: c.primary,
-      paddingVertical: 10,
-      alignItems: "center",
-    },
-    buyButtonDisabled: { opacity: 0.6 },
-    buyButtonText: { color: c.primaryForeground, fontSize: 14, fontWeight: "700" },
+    buyButton: { marginTop: 10, paddingVertical: 10 },
+    buyButtonText: { fontSize: 14, fontWeight: "700" },
   });

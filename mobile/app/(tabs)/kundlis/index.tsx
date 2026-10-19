@@ -19,6 +19,7 @@ import { MoonCycleCardNative } from "@/components/dashboard/MoonCycleCardNative"
 import { CosmicAlertsCardNative } from "@/components/dashboard/CosmicAlertsCardNative";
 import { ChartLimitCounterNative } from "@/components/subscription/ChartLimitCounterNative";
 import { UserSubscriptionStatusNative } from "@/components/subscription/UserSubscriptionStatusNative";
+import { Button, Card, ScreenBackground, SectionHeading } from "@/components/ui";
 import { useTheme } from "@/lib/theme";
 
 /**
@@ -69,14 +70,14 @@ export default function KundliListScreen() {
 
   if (loading) {
     return (
-      <View style={[styles.center, { backgroundColor: theme.colors.background }]}>
+      <ScreenBackground style={styles.center}>
         <ActivityIndicator color={theme.colors.primary} />
-      </View>
+      </ScreenBackground>
     );
   }
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+    <ScreenBackground style={styles.container}>
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <Text style={styles.headerText}>{user?.email}</Text>
@@ -95,6 +96,8 @@ export default function KundliListScreen() {
       </View>
 
       <ThemeSwitcherNative />
+
+      <SectionHeading as="h2" title="Your Kundlis" />
 
       {/* Task 45: biometric unlock enable/disable — hidden entirely on
           devices without biometric hardware/enrollment. */}
@@ -154,8 +157,7 @@ export default function KundliListScreen() {
           </Text>
         }
         renderItem={({ item }) => (
-          <TouchableOpacity
-            style={styles.row}
+          <Card
             onPress={() => router.push(`/(tabs)/kundlis/${item.id}`)}
             testID={`kundli-row-${item.id}`}
           >
@@ -163,18 +165,19 @@ export default function KundliListScreen() {
             <Text style={styles.rowSubtitle}>
               {item.dateOfBirth.slice(0, 10)} · {item.timeOfBirth} · {item.placeOfBirth}
             </Text>
-          </TouchableOpacity>
+          </Card>
         )}
       />
 
-      <TouchableOpacity
-        style={styles.newButton}
+      <Button
         onPress={() => router.push("/(tabs)/kundlis/new")}
+        style={styles.newButton}
+        textStyle={styles.newButtonText}
         testID="new-kundli-button"
       >
-        <Text style={styles.newButtonText}>+ New Kundli</Text>
-      </TouchableOpacity>
-    </View>
+        + New Kundli
+      </Button>
+    </ScreenBackground>
   );
 }
 
@@ -190,30 +193,17 @@ const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
     chromeLink: {
       paddingVertical: 8,
       paddingHorizontal: 12,
-      borderRadius: 8,
+      borderRadius: 6,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: c.border,
     },
     chromeLinkText: { color: c.foreground, fontSize: 13, fontWeight: "500" },
     error: { color: c.danger, fontSize: 13 },
     list: { gap: 8 },
-    row: {
-      paddingVertical: 12,
-      paddingHorizontal: 12,
-      borderRadius: 8,
-      backgroundColor: c.surface,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: c.border,
-    },
     rowTitle: { fontSize: 16, fontWeight: "600", color: c.foreground },
     rowSubtitle: { fontSize: 13, color: c.foreground, opacity: 0.7, marginTop: 2 },
     emptyList: { flex: 1, alignItems: "center", justifyContent: "center" },
     emptyText: { fontSize: 14, color: c.foreground, opacity: 0.6, textAlign: "center" },
-    newButton: {
-      backgroundColor: c.primary,
-      paddingVertical: 12,
-      borderRadius: 8,
-      alignItems: "center",
-    },
-    newButtonText: { color: c.primaryForeground, fontWeight: "600", fontSize: 15 },
+    newButton: { paddingVertical: 12 },
+    newButtonText: { fontWeight: "600", fontSize: 15 },
   });

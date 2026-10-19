@@ -4,6 +4,9 @@
 // project-specific stubs the reviewed components need.
 jest.mock("@/lib/theme", () => {
   const theme = {
+    name: "cosmic-dark",
+    colorScheme: "dark",
+    radii: { sm: 6, md: 12, lg: 20, xl: 28 },
     colors: {
       background: "#ffffff",
       foreground: "#111111",
@@ -20,6 +23,12 @@ jest.mock("@/lib/theme", () => {
   };
   return {
     useTheme: () => ({ theme }),
+    fonts: { sans: undefined, serif: undefined, mono: undefined },
+    ELEVATION: {
+      sm: { shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+      md: { shadowColor: "#000", shadowOpacity: 0.16, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 4 },
+      lg: { shadowColor: "#000", shadowOpacity: 0.28, shadowRadius: 32, shadowOffset: { width: 0, height: 12 }, elevation: 8 },
+    },
     // Re-exported so components importing the theme object type still work.
     theme,
   };

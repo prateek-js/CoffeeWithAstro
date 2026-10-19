@@ -1,6 +1,6 @@
 import React from "react";
-import { StyleSheet, Text, View, Platform } from "react-native";
-import { useTheme } from "@/lib/theme";
+import { StyleSheet, Text, View } from "react-native";
+import { fonts, useTheme } from "@/lib/theme";
 
 export interface PanchangCardNativeProps {
   tithi: string;
@@ -98,7 +98,7 @@ const getStyles = (c: any) =>
       fontSize: 18,
       fontWeight: "bold",
       marginTop: 4,
-      fontFamily: Platform.OS === "ios" ? "Georgia" : "serif",
+      fontFamily: fonts.serif,
     },
     grid: {
       flexDirection: "row",
@@ -122,7 +122,7 @@ const getStyles = (c: any) =>
       fontSize: 14,
       fontWeight: "bold",
       marginVertical: 4,
-      fontFamily: Platform.OS === "ios" ? "Georgia" : "serif",
+      fontFamily: fonts.serif,
     },
     cellSub: {
       fontSize: 9,

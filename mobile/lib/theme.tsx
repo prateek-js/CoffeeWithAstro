@@ -1,45 +1,36 @@
 /**
- * Mobile theme context (plan.md Task 39) — the native port of Task 25's
- * `frontend/lib/design-tokens.ts`.
+ * Mobile theme context — the native port of `frontend/lib/design-tokens.ts`
+ * and the `:root` / `[data-theme]` blocks in `frontend/app/globals.css`.
  *
- * The 4 themes ("cosmic-dark", "roasted-mocha", "paper-blueprint",
- * "starlight-light") are ported **faithfully**: every color value is
- * copied verbatim from the web token file, because the palette is still a
- * placeholder pending Figma mockups — the goal here is parity, not
- * redesign. When the final palette lands, both files get the same edit.
+ * Two themes, matching web exactly: `cosmic-dark` ("Midnight Roast", the
+ * default) and `latte-light` ("Stardust Latte"). Colors are copied verbatim
+ * from web; when the palette changes, edit both files.
  *
- * Web-only token concepts are adapted for React Native rather than
- * dropped:
- *   - CSS `rem` radii become unitless numbers (0.25rem ≈ 4pt, etc.).
- *   - CSS box-shadow elevations become the shadow* props RN understands
- *     (used on iOS; Android derives from `elevation`).
- *   - The web fonts (`--font-geist-sans`, Georgia) map to RN font-family
- *     strings; RN ships with only a handful of built-in families, so the
- *     roles fall back to the platform default where the web font has no
- *     native equivalent (see `NATIVE_TYPOGRAPHY`).
+ * Web-only token concepts are adapted for React Native:
+ *   - CSS `rem` radii become unitless numbers using globals.css's `:root`
+ *     values (0.375/0.75/1.25/1.75rem -> 6/12/20/28).
+ *   - CSS box-shadow elevations become RN shadow props (`ELEVATION`).
+ *   - Web uses Geist for every font role; Geist is not bundled with the app,
+ *     so every role resolves to the platform sans (the same fallback web's
+ *     `system-ui` stack uses). Screens must use `fonts` rather than naming a
+ *     family, so a bundled font later is a one-line change here.
  *
- * Theme state lives in a plain React context (no styling library — the
- * project has none, and Task 39's spec says to build on `StyleSheet`).
- * Screens consume it via `useTheme()` and build their `StyleSheet`s
- * against the returned `theme` object (dynamic styles) or the exported
- * `makeThemedStyles(theme)` helper (memoized static styles). Switching
- * themes re-renders every subscribed screen immediately — no restart
- * needed.
+ * The chosen theme is persisted in `expo-secure-store` (already a dependency)
+ * and restored on launch.
  */
+import * as SecureStore from "expo-secure-store";
 import {
   createContext,
+  useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type PropsWithChildren,
 } from "react";
-import { Platform, StyleSheet, type TextStyle, type ViewStyle } from "react-native";
+import { StyleSheet, type TextStyle, type ViewStyle } from "react-native";
 
-export type ThemeName =
-  | "cosmic-dark"
-  | "roasted-mocha"
-  | "paper-blueprint"
-  | "starlight-light";
+export type ThemeName = "cosmic-dark" | "latte-light";
 
 /** Core color roles — identical role names to `frontend/lib/design-tokens.ts`. */
 export interface ThemeColors {
@@ -74,111 +65,79 @@ export interface Theme {
 }
 
 /**
- * RN has no webfont loading here; the web themes' typography roles collapse
- * onto the platform defaults. Kept as a separate constant (not per-theme)
- * because all 4 web themes share the same fonts anyway.
+ * Font roles. Web maps sans, serif and mono all to Geist, so all three
+ * collapse to the same family here; `undefined` means the platform default.
  */
-export const TYPOGRAPHY = {
-  serif: Platform.select({ ios: "Georgia", android: "serif", default: undefined }),
-  mono: Platform.select({ ios: "Menlo", android: "monospace", default: undefined }),
+export const fonts = {
+  sans: undefined,
+  serif: undefined,
+  mono: undefined,
 } satisfies Record<string, TextStyle["fontFamily"]>;
 
-/**
- * Colors ported verbatim from `frontend/lib/design-tokens.ts`'s `THEMES`
- * (Task 25). Keep the two files in sync when the final palette lands.
- */
+/** @deprecated Use `fonts`. */
+export const TYPOGRAPHY = fonts;
+
+const SHARED_RADII: ThemeRadii = { sm: 6, md: 12, lg: 20, xl: 28 };
+
 export const THEMES: Record<ThemeName, Theme> = {
   "cosmic-dark": {
     name: "cosmic-dark",
-    label: "Cosmic Dark",
+    label: "Midnight Roast",
     colorScheme: "dark",
     colors: {
-      background: "#0b0a12",
-      foreground: "#f2eefb",
-      surface: "#161425",
-      surfaceMuted: "#1f1c33",
-      border: "#332f4d",
-      primary: "#8b5cf6",
-      primaryForeground: "#ffffff",
-      accent: "#f59e0b",
-      success: "#22c55e",
-      warning: "#eab308",
-      danger: "#ef4444",
-    },
-    radii: { sm: 4, md: 8, lg: 16, xl: 24 },
-  },
-  "roasted-mocha": {
-    name: "roasted-mocha",
-    label: "Roasted Mocha",
-    colorScheme: "dark",
-    colors: {
-      background: "#1c130d",
+      background: "#2a1c13",
       foreground: "#f5e9dc",
-      surface: "#2a1c13",
-      surfaceMuted: "#35251a",
-      border: "#4a3626",
+      surface: "#35251a",
+      surfaceMuted: "#402c1f",
+      border: "#4a3323",
       primary: "#d97706",
-      primaryForeground: "#1c130d",
+      primaryForeground: "#ffffff",
       accent: "#f59e0b",
       success: "#84cc16",
       warning: "#facc15",
       danger: "#f87171",
     },
-    radii: { sm: 4, md: 8, lg: 16, xl: 24 },
+    radii: SHARED_RADII,
   },
-  "paper-blueprint": {
-    name: "paper-blueprint",
-    label: "Paper Blueprint",
+  "latte-light": {
+    name: "latte-light",
+    label: "Stardust Latte",
     colorScheme: "light",
     colors: {
-      background: "#f4f6fb",
-      foreground: "#101828",
+      background: "#fbfaf8",
+      foreground: "#4a3626",
       surface: "#ffffff",
-      surfaceMuted: "#e6eaf5",
-      border: "#c7d0e6",
-      primary: "#1d4ed8",
+      surfaceMuted: "#f2e9e2",
+      border: "#e6d9ce",
+      primary: "#c08497",
       primaryForeground: "#ffffff",
-      accent: "#0891b2",
-      success: "#15803d",
-      warning: "#a16207",
-      danger: "#b91c1c",
+      accent: "#f6ad55",
+      success: "#5fb3a5",
+      warning: "#d5bba1",
+      danger: "#f7a399",
     },
-    radii: { sm: 4, md: 8, lg: 16, xl: 24 },
-  },
-  "starlight-light": {
-    name: "starlight-light",
-    label: "Starlight Light",
-    colorScheme: "light",
-    colors: {
-      background: "#ffffff",
-      foreground: "#18181b",
-      surface: "#fafafa",
-      surfaceMuted: "#f0eefc",
-      border: "#e4e4e7",
-      primary: "#7c3aed",
-      primaryForeground: "#ffffff",
-      accent: "#db2777",
-      success: "#16a34a",
-      warning: "#ca8a04",
-      danger: "#dc2626",
-    },
-    radii: { sm: 4, md: 8, lg: 16, xl: 24 },
+    radii: SHARED_RADII,
   },
 };
 
 export const THEME_NAMES = Object.keys(THEMES) as ThemeName[];
 
-/**
- * Fallback theme — the same default the web app picked in Task 25
- * (`DEFAULT_THEME_NAME`): a plain light theme closest to the pre-reskin
- * look.
- */
-export const DEFAULT_THEME_NAME: ThemeName = "starlight-light";
+/** Same default as web (`DEFAULT_THEME_NAME`). */
+export const DEFAULT_THEME_NAME: ThemeName = "cosmic-dark";
 
-/** Narrows an arbitrary string (e.g. a future persisted preference) to a known `ThemeName`. */
+/** Narrows an arbitrary string (e.g. a persisted preference) to a known `ThemeName`. */
 export function isThemeName(value: unknown): value is ThemeName {
   return typeof value === "string" && THEME_NAMES.includes(value as ThemeName);
 }
+
+/** RN equivalents of web's `--elevation-sm/md/lg` box-shadows. */
+export const ELEVATION = {
+  sm: { shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+  md: { shadowColor: "#000", shadowOpacity: 0.16, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 4 },
+  lg: { shadowColor: "#000", shadowOpacity: 0.28, shadowRadius: 32, shadowOffset: { width: 0, height: 12 }, elevation: 8 },
+} satisfies Record<string, ViewStyle>;
+
+const THEME_STORAGE_KEY = "coffeewithastro.themeName";
 
 interface ThemeContextValue {
   theme: Theme;
@@ -189,11 +148,28 @@ interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
 export function ThemeProvider({ children }: PropsWithChildren) {
-  const [themeName, setThemeName] = useState<ThemeName>(DEFAULT_THEME_NAME);
+  const [themeName, setThemeNameState] = useState<ThemeName>(DEFAULT_THEME_NAME);
+
+  useEffect(() => {
+    let cancelled = false;
+    SecureStore.getItemAsync(THEME_STORAGE_KEY)
+      .then((stored) => {
+        if (!cancelled && isThemeName(stored)) setThemeNameState(stored);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const setThemeName = useCallback((name: ThemeName) => {
+    setThemeNameState(name);
+    SecureStore.setItemAsync(THEME_STORAGE_KEY, name).catch(() => {});
+  }, []);
 
   const value = useMemo<ThemeContextValue>(
     () => ({ theme: THEMES[themeName], themeName, setThemeName }),
-    [themeName],
+    [themeName, setThemeName],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
@@ -208,11 +184,8 @@ export function useTheme(): ThemeContextValue {
 }
 
 /**
- * Builds a `StyleSheet` from a theme. Screens with static style shapes use
- * this so their styles re-resolve on every theme switch (the plain
- * `StyleSheet.create` result would go stale, since RN `StyleSheet.create`
- * is not reactive). Call it inline in render — it is cheap and RN
- * reconciles identical style objects efficiently.
+ * Builds a `StyleSheet` from a theme. `StyleSheet.create` results are not
+ * reactive, so call this inline in render to re-resolve on theme switch.
  */
 export function makeThemedStyles<T extends Record<string, ViewStyle | TextStyle>>(
   factory: (theme: Theme) => T,

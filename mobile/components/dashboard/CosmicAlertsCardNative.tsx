@@ -10,11 +10,11 @@ import { snapshotTimestamp } from "@/lib/transit-snapshot";
 import { useTransitSnapshot } from "@/lib/use-transit-snapshot";
 import { useTheme } from "@/lib/theme";
 
-const TONE_DOT: Record<AlertTone, string> = {
-  good: "#16a34a",
-  caution: "#dc2626",
-  info: "#f59e0b",
-};
+const TONE_DOT_ROLE = {
+  good: "success",
+  caution: "danger",
+  info: "accent",
+} as const satisfies Record<AlertTone, "success" | "danger" | "accent">;
 
 /**
  * Native port of web's BUG-018 "Your cosmic alerts" block
@@ -111,7 +111,7 @@ export function CosmicAlertsCardNative() {
       <View style={styles.alertList}>
         {alerts.map((alert) => (
           <View key={alert.id} style={styles.alertRow} testID={`cosmic-alert-${alert.id}`}>
-            <View style={[styles.dot, { backgroundColor: TONE_DOT[alert.tone] }]} />
+            <View style={[styles.dot, { backgroundColor: c[TONE_DOT_ROLE[alert.tone]] }]} />
             <Text style={[styles.alertText, { color: c.foreground }]}>{alert.text}</Text>
           </View>
         ))}

@@ -1,6 +1,8 @@
 import { StyleSheet, Text, View } from "react-native";
 
-import { SENTIMENT_COLORS, SENTIMENT_LABEL } from "@/lib/sentiment";
+import { Badge, Card } from "@/components/ui";
+import { SENTIMENT_BADGE_VARIANT, SENTIMENT_LABEL } from "@/lib/sentiment";
+import { useTheme } from "@/lib/theme";
 import type { MatchedRule } from "@/types/evaluate";
 
 export interface ResultCardProps {
@@ -17,39 +19,26 @@ export interface ResultCardProps {
  * here to the analogous rules-results surface).
  */
 export function ResultCard({ rule }: ResultCardProps) {
-  const sentimentColors = SENTIMENT_COLORS[rule.sentiment];
+  const { theme } = useTheme();
+  const c = theme.colors;
 
   return (
-    <View style={styles.card} testID={`result-card-${rule.id}`}>
+    <Card style={styles.card} testID={`result-card-${rule.id}`}>
       <View style={styles.header}>
-        <Text style={styles.name}>{rule.name}</Text>
-        {rule.is_admin_rule && (
-          <View style={styles.adminBadge}>
-            <Text style={styles.adminBadgeText}>Admin</Text>
-          </View>
-        )}
+        <Text style={[styles.name, { color: c.foreground }]}>{rule.name}</Text>
+        {rule.is_admin_rule && <Badge variant="primary">Admin</Badge>}
       </View>
       <View style={styles.metaRow}>
-        <View style={[styles.sentimentBadge, { backgroundColor: sentimentColors.background }]}>
-          <Text style={[styles.sentimentBadgeText, { color: sentimentColors.text }]}>
-            {SENTIMENT_LABEL[rule.sentiment]}
-          </Text>
-        </View>
-        <Text style={styles.strength}>Strength: {rule.strength}</Text>
+        <Badge variant={SENTIMENT_BADGE_VARIANT[rule.sentiment]}>{SENTIMENT_LABEL[rule.sentiment]}</Badge>
+        <Text style={[styles.strength, { color: c.foreground }]}>Strength: {rule.strength}</Text>
       </View>
-      <Text style={styles.summary}>{rule.summary}</Text>
-    </View>
+      <Text style={[styles.summary, { color: c.foreground }]}>{rule.summary}</Text>
+    </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderWidth: 1,
-    borderColor: "rgba(0,0,0,0.1)",
-    borderRadius: 10,
-    padding: 12,
-    gap: 8,
-  },
+  card: { padding: 12, gap: 8 },
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -57,16 +46,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   name: { fontSize: 15, fontWeight: "600", flexShrink: 1 },
-  adminBadge: {
-    backgroundColor: "#dbeafe",
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  adminBadgeText: { fontSize: 11, fontWeight: "600", color: "#1e40af" },
   metaRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  sentimentBadge: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
-  sentimentBadgeText: { fontSize: 11, fontWeight: "600" },
   strength: { fontSize: 12, opacity: 0.7 },
   summary: { fontSize: 13, opacity: 0.85 },
 });

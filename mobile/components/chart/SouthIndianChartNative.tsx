@@ -4,7 +4,7 @@ import Svg, { Circle, G, Line, Polygon, Rect, Text as SvgText } from "react-nati
 import { computeAspectArrow } from "@/lib/chart-arrows";
 import { SIGN_NAMES, type ChartPlanet } from "@/types/chart";
 import { useTheme } from "@/lib/theme";
-import type { AspectNature } from "@/lib/drishti";
+import type { HouseAspectNature } from "@/lib/drishti";
 
 import { PlanetGlyphNative } from "./PlanetGlyphNative";
 
@@ -68,7 +68,7 @@ export interface SouthIndianChartNativeProps {
   onSelectHouse?: (houseNumber: number) => void;
   selectedHouse?: number | null;
   /** Houses that cast a drishti aspect onto `selectedHouse`, keyed by house number, with the aspect's benefic/malefic nature. */
-  aspectedHouses?: Map<number, AspectNature>;
+  aspectedHouses?: Map<number, HouseAspectNature>;
   /** Number of distinct planets casting from each source house in `aspectedHouses`, for the arrow's "×N" badge. */
   aspectCounts?: Map<number, number>;
   /** TASK-034: today's transit planets (natal-houses attached) rendered below the natal glyphs with the transit variant. */
@@ -160,7 +160,7 @@ export function SouthIndianChartNative({
       viewBox="0 0 400 400"
       width="100%"
       height="100%"
-      color="#111827"
+      color={c.foreground}
       accessibilityLabel="South Indian birth chart"
       testID="south-indian-chart"
     >
@@ -202,7 +202,7 @@ export function SouthIndianChartNative({
                 y={cell.row * CELL_SIZE}
                 width={CELL_SIZE}
                 height={CELL_SIZE}
-                fill={aspectNature === "positive" ? c.success : c.danger}
+                fill={aspectNature === "positive" ? c.success : aspectNature === "mixed" ? c.warning : c.danger}
                 opacity={0.3}
                 pointerEvents="none"
               />
@@ -276,7 +276,7 @@ export function SouthIndianChartNative({
             renderAspectArrow(
               aspectingHouse,
               selectedHouse,
-              nature === "positive" ? c.success : c.danger,
+              nature === "positive" ? c.success : nature === "mixed" ? c.warning : c.danger,
               aspectCounts?.get(aspectingHouse) ?? 1,
               ascSignIndex,
               c.surface,

@@ -154,7 +154,7 @@ export function TransitCircularWheelNative({
         return (
           <G key={`circ-planet-${planet.name}`} testID={`chart-mark-${a.key}`} accessibilityLabel={describePlanetMark(a)}>
             {isMoon && (
-              <Line x1={cx} y1={cy} x2={rim.x} y2={rim.y} stroke="#f59e0b" strokeWidth={1} strokeDasharray="2,2" opacity={0.6} />
+              <Line x1={cx} y1={cy} x2={rim.x} y2={rim.y} stroke={colors.accent} strokeWidth={1} strokeDasharray="2,2" opacity={0.6} />
             )}
             {a.dashaRole && (
               <Circle
@@ -171,9 +171,9 @@ export function TransitCircularWheelNative({
             )}
             {isMoon ? (
               <>
-                <Circle cx={pos.x} cy={pos.y} r={10} fill="rgba(245, 158, 11, 0.3)" stroke={colors.accent} strokeWidth={1} />
-                <Circle cx={pos.x} cy={pos.y} r={6} fill="#fbbf24" />
-                <SvgText x={pos.x} y={pos.y + 2.5} textAnchor="middle" fontSize={7} fontWeight="700" fill="#000000">
+                <Circle cx={pos.x} cy={pos.y} r={10} fill={colors.accent} fillOpacity={0.3} stroke={colors.accent} strokeWidth={1} />
+                <Circle cx={pos.x} cy={pos.y} r={6} fill={colors.accent} />
+                <SvgText x={pos.x} y={pos.y + 2.5} textAnchor="middle" fontSize={7} fontWeight="700" fill={colors.background}>
                   ☽
                 </SvgText>
               </>

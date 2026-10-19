@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { getMoonCycle, type MoonCycleData, type UpcomingMoonPhase } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { useTheme } from "@/lib/theme";
+import { fonts, useTheme } from "@/lib/theme";
 
 import { MoonGraphicNative } from "./MoonGraphicNative";
 
@@ -167,7 +167,7 @@ const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
       fontSize: 18,
       fontWeight: "bold",
       marginTop: -4,
-      fontFamily: Platform.OS === "ios" ? "Georgia" : "serif",
+      fontFamily: fonts.serif,
     },
     heroRow: {
       flexDirection: "row",

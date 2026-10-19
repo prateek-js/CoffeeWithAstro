@@ -6,7 +6,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
 
@@ -15,6 +14,7 @@ import { deleteKundli, getKundli, type Kundli } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { FeatureKey } from "@/lib/feature-flags";
 import { useFeatureAccess } from "@/lib/feature-flags-context";
+import { Button, Card, ScreenBackground, SectionHeading } from "@/components/ui";
 import { useTheme } from "@/lib/theme";
 
 /**
@@ -87,17 +87,17 @@ export default function KundliDetailScreen() {
 
   if (loading) {
     return (
-      <View style={[styles.center, { backgroundColor: c.background }]}>
+      <ScreenBackground style={styles.center}>
         <ActivityIndicator color={c.primary} />
-      </View>
+      </ScreenBackground>
     );
   }
 
   if (error || !kundli) {
     return (
-      <View style={[styles.center, { backgroundColor: c.background }]}>
+      <ScreenBackground style={styles.center}>
         <Text style={styles.error}>{error ?? "Kundli not found."}</Text>
-      </View>
+      </ScreenBackground>
     );
   }
 
@@ -146,10 +146,10 @@ export default function KundliDetailScreen() {
   ];
 
   return (
-    <View style={[styles.container, { backgroundColor: c.background }]}>
+    <ScreenBackground>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.name}>{kundli.name}</Text>
-        <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+        <SectionHeading as="h1" title={kundli.name} />
+        <Card style={styles.card}>
           <View style={styles.field}>
             <Text style={styles.label}>Date of birth</Text>
             <Text style={styles.value}>{kundli.dateOfBirth.slice(0, 10)}</Text>
@@ -162,73 +162,65 @@ export default function KundliDetailScreen() {
             <Text style={styles.label}>Place of birth</Text>
             <Text style={styles.value}>{kundli.placeOfBirth}</Text>
           </View>
-        </View>
+        </Card>
 
         {/* TASK-039: entries for hidden (or still-loading) features are dropped;
             locked/disabled ones stay so the destination can explain why. */}
         {links
           .filter(({ feature }) => !feature || (featureAccess[feature] !== "hidden" && featureAccess[feature] !== "pending"))
           .map(({ label, route, testID }) => (
-          <TouchableOpacity
+          <Button
             key={testID}
             style={styles.button}
+            textStyle={styles.buttonText}
             onPress={() => router.push(route)}
             testID={testID}
           >
-            <Text style={styles.buttonText}>{label}</Text>
-          </TouchableOpacity>
+            {label}
+          </Button>
         ))}
 
         {/* Export Dossier entry (Task 40 fix) — mirrors web's
             `ExportDossierButton` placement on the kundli detail page. */}
-        <TouchableOpacity
+        <Button
+          variant="secondary"
           style={styles.button}
+          textStyle={styles.buttonText}
           onPress={() => setExportOpen(true)}
           testID="export-dossier-button"
         >
-          <Text style={styles.buttonText}>Export Dossier</Text>
-        </TouchableOpacity>
+          Export Dossier
+        </Button>
         <ExportDossierModalNative
           kundliId={kundli.id}
           isOpen={exportOpen}
           onClose={() => setExportOpen(false)}
         />
 
-        <TouchableOpacity
-          style={[styles.button, styles.deleteButton]}
+        <Button
+          variant="danger"
+          style={styles.button}
+          textStyle={styles.buttonText}
           onPress={onDelete}
-          disabled={deleting}
+          isLoading={deleting}
           testID="delete-kundli-button"
         >
-          <Text style={styles.buttonText}>{deleting ? "Deleting…" : "Delete Kundli"}</Text>
-        </TouchableOpacity>
+          {deleting ? "Deleting…" : "Delete Kundli"}
+        </Button>
       </ScrollView>
-    </View>
+    </ScreenBackground>
   );
 }
 
 const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
   StyleSheet.create({
-    container: { flex: 1 },
     content: { padding: 16, gap: 12 },
     center: { flex: 1, alignItems: "center", justifyContent: "center" },
-    name: { fontSize: 22, fontWeight: "700", color: c.foreground },
-    card: {
-      padding: 14,
-      borderRadius: 10,
-      borderWidth: StyleSheet.hairlineWidth,
-      gap: 10,
-    },
+    card: { padding: 14, gap: 10 },
     field: { gap: 2 },
     label: { fontSize: 12, color: c.foreground, opacity: 0.6 },
     value: { fontSize: 16, color: c.foreground },
     error: { color: c.danger },
-    button: {
-      backgroundColor: c.primary,
-      paddingVertical: 12,
-      borderRadius: 8,
-      alignItems: "center",
-    },
-    deleteButton: { backgroundColor: c.danger },
-    buttonText: { color: c.primaryForeground, fontWeight: "600", fontSize: 15 },
+    button: { paddingVertical: 12 },
+    buttonText: { fontWeight: "600", fontSize: 15 },
   });

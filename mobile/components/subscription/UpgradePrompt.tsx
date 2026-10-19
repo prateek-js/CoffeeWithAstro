@@ -1,5 +1,8 @@
 import { useState } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+
+import { Button, withAlpha } from "@/components/ui";
+import { useTheme } from "@/lib/theme";
 
 export interface UpgradePromptProps {
   title: string;
@@ -31,16 +34,30 @@ export function UpgradePrompt({
   testID,
 }: UpgradePromptProps) {
   const [tapped, setTapped] = useState(false);
+  const { theme } = useTheme();
+  const c = theme.colors;
 
   return (
-    <View style={styles.banner} testID={testID}>
-      <Text style={styles.title}>{title}</Text>
-      <Text style={styles.message}>{message}</Text>
+    <View
+      style={[
+        styles.banner,
+        {
+          backgroundColor: withAlpha(c.warning, 0.15),
+          borderColor: withAlpha(c.warning, 0.3),
+          borderRadius: theme.radii.md,
+        },
+      ]}
+      testID={testID}
+    >
+      <Text style={[styles.title, { color: c.foreground }]}>{title}</Text>
+      <Text style={[styles.message, { color: c.foreground }]}>{message}</Text>
       {tapped ? (
-        <Text style={styles.comingSoon}>Coming soon</Text>
+        <Text style={[styles.comingSoon, { color: c.foreground }]}>Coming soon</Text>
       ) : (
-        <TouchableOpacity
-          style={[styles.button, disabled && styles.buttonDisabled]}
+        <Button
+          size="sm"
+          style={styles.button}
+          textStyle={styles.buttonText}
           onPress={() => {
             if (disabled) return;
             if (onCtaPress) {
@@ -52,8 +69,8 @@ export function UpgradePrompt({
           disabled={disabled}
           testID={testID ? `${testID}-cta` : undefined}
         >
-          <Text style={styles.buttonText}>{ctaLabel}</Text>
-        </TouchableOpacity>
+          {ctaLabel}
+        </Button>
       )}
     </View>
   );
@@ -61,8 +78,7 @@ export function UpgradePrompt({
 
 const styles = StyleSheet.create({
   banner: {
-    backgroundColor: "#fef3c7",
-    borderRadius: 10,
+    borderWidth: 1,
     padding: 12,
     gap: 6,
     marginHorizontal: 16,
@@ -70,15 +86,7 @@ const styles = StyleSheet.create({
   },
   title: { fontWeight: "700", fontSize: 14 },
   message: { fontSize: 13, opacity: 0.85 },
-  button: {
-    alignSelf: "flex-start",
-    backgroundColor: "#111",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    marginTop: 4,
-  },
-  buttonText: { color: "#fff", fontWeight: "600", fontSize: 13 },
-  buttonDisabled: { opacity: 0.5 },
+  button: { alignSelf: "flex-start", paddingHorizontal: 12, paddingVertical: 6, marginTop: 4 },
+  buttonText: { fontWeight: "600", fontSize: 13 },
   comingSoon: { fontSize: 13, fontWeight: "600", opacity: 0.7, marginTop: 4 },
 });

@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 /**
  * Theme switcher, native equivalent of the web app's `ThemeSwitcher`
- * (Task 25). Renders a compact pill-row of all 4 themes; tapping one
+ * (Task 25). Renders a compact pill-row of both themes; tapping one
  * switches the app-wide theme instantly via `ThemeProvider` — no restart
  * (Task 39 acceptance criterion 1).
  */

@@ -1,6 +1,7 @@
 import Svg, { G, Line, Polygon, Rect, Text as SvgText } from "react-native-svg";
 
 import { ZODIAC_SYMBOLS } from "@/lib/moon-transit-engine";
+import { withAlpha } from "@/components/ui/color";
 import type { ThemeColors } from "@/lib/theme";
 
 import {
@@ -46,20 +47,20 @@ export function TransitNorthChartNative({
 
         let fill = "transparent";
         if (isCurrentMoonHouse) {
-          fill = isChandrashtama ? "rgba(245, 158, 11, 0.28)" : "rgba(217, 119, 6, 0.22)";
+          fill = isChandrashtama ? withAlpha(colors.accent, 0.28) : withAlpha(colors.primary, 0.22);
         } else if (isChandrashtama) {
-          fill = "rgba(239, 68, 68, 0.12)";
+          fill = withAlpha(colors.danger, 0.12);
         } else if (isFavorable) {
-          fill = "rgba(16, 185, 129, 0.08)";
+          fill = withAlpha(colors.success, 0.08);
         }
-        if (inspectedHouse === houseNum) fill = "rgba(245, 158, 11, 0.35)";
+        if (inspectedHouse === houseNum) fill = withAlpha(colors.accent, 0.35);
 
         return (
           <G key={`north-house-${houseNum}`} onPress={() => onSelectHouse(houseNum)} testID={`transit-north-house-${houseNum}`}>
             <Polygon
               points={coords.points}
               fill={fill}
-              stroke={isCurrentMoonHouse ? "#f59e0b" : "none"}
+              stroke={isCurrentMoonHouse ? colors.accent : "none"}
               strokeWidth={isCurrentMoonHouse ? 1.5 : 0}
             />
             <SvgText x={coords.labelX} y={coords.labelY - 14} textAnchor="middle" fontSize={10} fontWeight="700" fill={colors.foreground} fillOpacity={0.75}>

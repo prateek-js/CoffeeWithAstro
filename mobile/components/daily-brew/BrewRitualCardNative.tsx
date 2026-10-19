@@ -2,13 +2,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   Animated,
   Easing,
-  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
-import { useTheme } from "@/lib/theme";
+import { fonts, useTheme } from "@/lib/theme";
 
 /**
  * Brew Ritual (ui-design.md Module 1, TASK-002) — native twin of
@@ -345,7 +344,7 @@ const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
       fontSize: 18,
       fontWeight: "bold",
       marginTop: -6,
-      fontFamily: Platform.OS === "ios" ? "Georgia" : "serif",
+      fontFamily: fonts.serif,
     },
     timerBlock: {
       alignItems: "center",
@@ -396,7 +395,7 @@ const getStyles = (c: ReturnType<typeof useTheme>["theme"]["colors"]) =>
       fontSize: 13,
       fontStyle: "italic",
       textAlign: "center",
-      fontFamily: Platform.OS === "ios" ? "Georgia" : "serif",
+      fontFamily: fonts.serif,
     },
     fxLayer: {
       position: "absolute",
