@@ -38,6 +38,7 @@ from app.astro.kp import (
 from app.services.geocoding import geocode_place
 from app.astro.dignity import compute_dignity
 from app.astro.karakas import compute_chara_karakas
+from app.astro.sade_sati import compute_saturn_periods
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +48,10 @@ logger = logging.getLogger(__name__)
 # interpretation of birth time via IANA timezone lookup — replaces v2's LMT.
 # v4: adds chara_karaka (Atmakaraka/Amatyakaraka) to the D-1 planets list.
 # v5: adds natal_baselines (lagna + moon sign/degree) for the transit snapshot.
-CALC_VERSION = 5
+# v6: Vimshottari balance-dasha sub-periods keep true lengths (clipped at birth,
+# not compressed); dasha dates reported in the birth place's local calendar date.
+# Also adds saturn_periods (lifetime Sade Sati cycles + Dhaiya windows).
+CALC_VERSION = 6
 
 # ---------------------------------------------------------------------------
 # Chart cache lookup: (kundli_id, house_system, cache_date, calc_version)
@@ -338,7 +342,9 @@ async def generate_chart(
     # ------------------------------------------------------------------
     # Moon is always at index 1 in PLANET_NAMES_ORDERED
     moon_planet = next(p for p in planets_lahiri if p.name == "Moon")
-    dashas = compute_vimshottari_dasha(moon_planet.longitude, birth_dt_utc)
+    dashas = compute_vimshottari_dasha(
+        moon_planet.longitude, birth_dt_utc, utc_offset=birth_dt - birth_dt_utc
+    )
 
     # ------------------------------------------------------------------
     # Step 9: Chalit chart
@@ -411,6 +417,7 @@ async def generate_chart(
         "calc_version": CALC_VERSION,
         "birth_timezone": birth_tz,
         "natal_baselines": natal_baselines,
+        "saturn_periods": compute_saturn_periods(moon_planet.sign_index, birth_dt.date()),
         "planets": [_planet_data_to_dict(p, chara_karakas, sun_lon) for p in planets_lahiri],
         "house_cusps": _house_cusp_data_to_dict(house_cusp_data),
         "divisional_charts": _divisional_charts_to_dict(divisional),

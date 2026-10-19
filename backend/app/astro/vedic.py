@@ -266,6 +266,7 @@ def compute_divisional_charts(
 def compute_vimshottari_dasha(
     moon_longitude: float,
     birth_dt: datetime,
+    utc_offset: timedelta = timedelta(0),
 ) -> dict:
     """
     Compute the Vimshottari Dasha tree to 5 levels.
@@ -283,9 +284,17 @@ def compute_vimshottari_dasha(
 
     Sub-lords cycle through the 9 lords starting from the parent lord.
 
+    The birth (balance) Mahadasha is laid out at its FULL length starting from
+    its theoretical start (before birth) and then clipped at birth, so its
+    sub-periods keep their true lengths — the first one is the only one
+    truncated. (Squeezing all nine into the balance would shift every
+    boundary in that Mahadasha.)
+
     Args:
         moon_longitude: Sidereal Moon longitude in degrees [0, 360).
         birth_dt:       Birth datetime (UTC, timezone-naive or aware).
+        utc_offset:     Birth place's UTC offset; period boundaries are reported
+                        as calendar dates in that local time rather than UTC.
 
     Returns:
         Dict ``{"dashas": [...]}`` where each entry has ``lord``, ``start_date``,
@@ -300,25 +309,19 @@ def compute_vimshottari_dasha(
     nakshatra_index = int(moon_longitude / _NAKSHATRA_SPAN)
     traversed = moon_longitude % _NAKSHATRA_SPAN
 
-    # Fraction of current nakshatra already traversed at birth
     current_lord = VIMSHOTTARI_ORDER[nakshatra_index % 9]
-    balance_fraction = 1.0 - (traversed / _NAKSHATRA_SPAN)
-    # Balance of first mahadasha in days
-    balance_days = (
-        balance_fraction * DASHA_YEARS[current_lord] * _DAYS_PER_YEAR
-    )
+    # Elapsed part of the birth mahadasha: the dasha began this long before birth.
+    first_full_days = DASHA_YEARS[current_lord] * _DAYS_PER_YEAR
+    elapsed_days = (traversed / _NAKSHATRA_SPAN) * first_full_days
 
     # Build the sequence of 9 mahadashas starting from current_lord
     lord_start_index = VIMSHOTTARI_ORDER.index(current_lord)
     dashas = []
-    current_start = birth_dt
+    current_start = birth_dt - timedelta(days=elapsed_days)
 
     for i in range(9):
         lord = VIMSHOTTARI_ORDER[(lord_start_index + i) % 9]
-        if i == 0:
-            duration_days = balance_days
-        else:
-            duration_days = DASHA_YEARS[lord] * _DAYS_PER_YEAR
+        duration_days = DASHA_YEARS[lord] * _DAYS_PER_YEAR
 
         current_end = current_start + timedelta(days=duration_days)
         dasha_entry = _build_dasha_node(
@@ -327,6 +330,8 @@ def compute_vimshottari_dasha(
             end=current_end,
             duration_days=duration_days,
             level=1,
+            clip_start=birth_dt if i == 0 else None,
+            utc_offset=utc_offset,
         )
         dashas.append(dasha_entry)
         current_start = current_end
@@ -340,6 +345,8 @@ def _build_dasha_node(
     end: datetime,
     duration_days: float,
     level: int,
+    clip_start: datetime | None = None,
+    utc_offset: timedelta = timedelta(0),
 ) -> dict:
     """
     Recursively build a dasha node with sub-periods down to ``_MAX_DASHA_LEVELS``.
@@ -350,11 +357,16 @@ def _build_dasha_node(
     The sub-lord sequence for a given parent lord starts from that same lord and
     cycles through VIMSHOTTARI_ORDER (standard Vimshottari sub-period rule).
     Sub-period proportions: ``(sub_lord_years / TOTAL_DASHA_YEARS) * parent_duration_days``.
+
+    ``start``/``duration_days`` always describe the node's full theoretical
+    span. When ``clip_start`` is set (birth), sub-periods ending at or before
+    it are dropped and the node's reported start is raised to it.
     """
+    shown_start = max(start, clip_start) if clip_start is not None else start
     entry: dict = {
         "lord": lord,
-        "start_date": start.date().isoformat(),
-        "end_date": end.date().isoformat(),
+        "start_date": (shown_start + utc_offset).date().isoformat(),
+        "end_date": (end + utc_offset).date().isoformat(),
     }
 
     if level >= _MAX_DASHA_LEVELS:
@@ -379,14 +391,18 @@ def _build_dasha_node(
         ) * duration_days
         sub_end = sub_start + timedelta(days=sub_duration_days)
 
-        sub_node = _build_dasha_node(
-            lord=sub_lord,
-            start=sub_start,
-            end=sub_end,
-            duration_days=sub_duration_days,
-            level=level + 1,
-        )
-        sub_entries.append(sub_node)
+        if clip_start is None or sub_end > clip_start:
+            sub_entries.append(
+                _build_dasha_node(
+                    lord=sub_lord,
+                    start=sub_start,
+                    end=sub_end,
+                    duration_days=sub_duration_days,
+                    level=level + 1,
+                    clip_start=clip_start,
+                    utc_offset=utc_offset,
+                )
+            )
         sub_start = sub_end
 
     entry[sub_key] = sub_entries

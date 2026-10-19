@@ -192,3 +192,77 @@ class TestCategoryTagging:
         for event in events:
             expected = transit_forecast.PLANET_CATEGORY.get(event.planet, "all")
             assert event.category == expected
+
+
+class TestSaturnPeriodsTimeline:
+    """compute_saturn_periods: lifetime Sade Sati cycles and Dhaiya windows."""
+
+    def _periods(self, moon_sign_index: int, birth: date):
+        from app.astro.sade_sati import compute_saturn_periods
+
+        return compute_saturn_periods(moon_sign_index, birth)
+
+    def test_pisces_ingress_dates_match_ephemeris_fixture(self):
+        # Moon in Aries -> Saturn in Pisces is the 12th (rising); the run is
+        # exactly the known Pisces window.
+        periods = self._periods(0, date(1990, 1, 1))
+        rising = [
+            p for c in periods["sade_sati"] for p in c["phases"]
+            if p["start_date"] == SATURN_ENTERED_PISCES
+        ]
+        assert len(rising) == 1
+        assert rising[0]["phase_key"] == "sade_sati_rising"
+        assert rising[0]["end_date"] == SATURN_LEAVES_PISCES
+
+    def test_cycles_are_decades_apart_not_split_by_retrograde_dips(self):
+        periods = self._periods(1, date(1990, 5, 5))
+        cycles = periods["sade_sati"]
+        assert len(cycles) == 4  # ages ~8, ~37, ~67, ~96 within 100 years
+        for earlier, later in zip(cycles, cycles[1:]):
+            gap = (
+                date.fromisoformat(later["start_date"])
+                - date.fromisoformat(earlier["end_date"])
+            ).days
+            assert gap > 15 * 365
+        for c in cycles:
+            length = (
+                date.fromisoformat(c["end_date"]) - date.fromisoformat(c["start_date"])
+            ).days / 365.25
+            assert 6.0 < length < 8.5, length
+
+    def test_phases_are_chronological_and_house_consistent(self):
+        periods = self._periods(5, date(2000, 1, 1))
+        for c in periods["sade_sati"]:
+            starts = [p["start_date"] for p in c["phases"]]
+            assert starts == sorted(starts)
+            assert {p["house_from_moon"] for p in c["phases"]} <= {12, 1, 2}
+            assert c["phases"][0]["phase_key"] == "sade_sati_rising"
+            assert c["phases"][-1]["phase_key"] == "sade_sati_setting"
+
+    def test_dhaiya_windows_cover_4th_and_8th_with_exact_segments(self):
+        periods = self._periods(1, date(1990, 5, 5))
+        keys = {d["phase_key"] for d in periods["dhaiya"]}
+        assert keys == {"dhaiya_4th", "dhaiya_8th"}
+        for d in periods["dhaiya"]:
+            assert d["segments"][0][0] == d["start_date"]
+            assert d["segments"][-1][1] == d["end_date"]
+            assert d["remedy"] is not None
+
+    def test_birth_during_cycle_keeps_true_start_before_birth(self):
+        # Born 2025-06-01 with Moon in Aries: already in the rising phase.
+        periods = self._periods(0, date(2025, 6, 1))
+        first = periods["sade_sati"][0]
+        assert first["start_date"] <= "2025-06-01" < first["end_date"]
+
+    def test_current_phase_agrees_with_lifetime_timeline(self):
+        from app.astro.sade_sati import analyze_saturn_period
+
+        now = datetime(2029, 1, 15, tzinfo=timezone.utc)
+        analysis = analyze_saturn_period(1, now)
+        periods = self._periods(1, date(1990, 5, 5))
+        on = now.date().isoformat()
+        hit = [
+            p for c in periods["sade_sati"] for p in c["phases"]
+            if p["start_date"] <= on < p["end_date"]
+        ]
+        assert [p["phase_key"] for p in hit] == [analysis.phase_key]

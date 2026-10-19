@@ -57,6 +57,9 @@ class ChartResponse(BaseModel):
     # so the transit snapshot never recomputes them.
     natal_baselines: Optional[Dict[str, Any]] = None
 
+    # Lifetime Sade Sati cycles + Dhaiya windows from the natal Moon sign
+    saturn_periods: Optional[Dict[str, Any]] = None
+
     # Planetary positions (13 bodies: Sun → Ascendant)
     planets: List[Dict[str, Any]]
 

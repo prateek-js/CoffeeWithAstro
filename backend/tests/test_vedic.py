@@ -352,11 +352,12 @@ class TestVimshottariDashaStructure:
             date.fromisoformat(d["end_date"])
 
     def test_each_dasha_has_9_antardashas(self, dasha_nehru):
-        """Each Mahadasha must have exactly 9 Antardasha sub-periods."""
-        for d in dasha_nehru["dashas"]:
+        """Every full Mahadasha has 9 Antardashas; the birth (balance) one may have fewer."""
+        for d in dasha_nehru["dashas"][1:]:
             assert len(d["antardashas"]) == 9, (
                 f"{d['lord']} Mahadasha has {len(d['antardashas'])} antardashas"
             )
+        assert 1 <= len(dasha_nehru["dashas"][0]["antardashas"]) <= 9
 
     def test_nehru_first_mahadasha_is_mercury(self, dasha_nehru):
         """
@@ -499,3 +500,56 @@ class TestChaliChart:
         assert asc["chalit_house"] == 1, (
             f"Ascendant chalit_house should be 1, got {asc['chalit_house']}"
         )
+
+
+class TestVimshottariBalanceDasha:
+    """The birth Mahadasha keeps true sub-period lengths and is clipped at birth."""
+
+    MOON_LON = 108.2030  # Ashlesha → Mercury dasha, ~11.5% of nakshatra elapsed
+    BIRTH = datetime(1889, 11, 14, 23, 0, 0)
+
+    def _tree(self, **kw):
+        return compute_vimshottari_dasha(self.MOON_LON, self.BIRTH, **kw)["dashas"]
+
+    def test_balance_antardashas_have_full_length_and_first_is_truncated(self):
+        from datetime import date, timedelta as td
+
+        md = self._tree()[0]
+        span = 360.0 / 27
+        elapsed = (self.MOON_LON % span) / span * 17 * 365.25
+        theoretical_start = self.BIRTH - td(days=elapsed)
+
+        # Mercury–Mercury is the first AD: 17*17/120 yrs from the THEORETICAL start.
+        mm_end = (theoretical_start + td(days=17 * 17 / 120 * 365.25)).date()
+        ads = md["antardashas"]
+        assert ads[0]["lord"] == "Mercury"
+        assert date.fromisoformat(ads[0]["start_date"]) == self.BIRTH.date()
+        assert date.fromisoformat(ads[0]["end_date"]) == mm_end
+
+        # Every later AD has its full proportional length (±1 day for date rounding).
+        for ad in ads[1:]:
+            days = (
+                date.fromisoformat(ad["end_date"]) - date.fromisoformat(ad["start_date"])
+            ).days
+            expected = DASHA_YEARS[ad["lord"]] * 17 / 120 * 365.25
+            assert abs(days - expected) <= 1, (ad["lord"], days, expected)
+
+        # Antardashas still tile the Mahadasha end exactly.
+        assert ads[-1]["end_date"] == md["end_date"]
+
+    def test_balance_subperiods_are_clipped_at_every_level(self):
+        md = self._tree()[0]
+        birth = self.BIRTH.date().isoformat()
+        node = md
+        for key in ("antardashas", "pratyantars", "suksmas", "pranas"):
+            node = node[key][0]
+            assert node["start_date"] == birth
+
+    def test_dates_use_birth_local_calendar_date(self):
+        from datetime import timedelta as td
+
+        utc = self._tree()
+        ist = self._tree(utc_offset=td(hours=5, minutes=30))
+        # Birth 23:00 UTC → next calendar day in IST.
+        assert utc[0]["start_date"] == "1889-11-14"
+        assert ist[0]["start_date"] == "1889-11-15"
