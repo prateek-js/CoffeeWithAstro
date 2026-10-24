@@ -37,6 +37,7 @@ from app.astro.kp import (
 )
 from app.services.geocoding import geocode_place
 from app.astro.dignity import compute_dignity
+from app.astro.jaimini import compute_jaimini
 from app.astro.karakas import compute_chara_karakas
 from app.astro.sade_sati import compute_saturn_periods
 
@@ -51,7 +52,8 @@ logger = logging.getLogger(__name__)
 # v6: Vimshottari balance-dasha sub-periods keep true lengths (clipped at birth,
 # not compressed); dasha dates reported in the birth place's local calendar date.
 # Also adds saturn_periods (lifetime Sade Sati cycles + Dhaiya windows).
-CALC_VERSION = 6
+# v7: adds the `jaimini` block (7 chara karakas, rashi drishti, karakamsa, Chara Dasha).
+CALC_VERSION = 7
 
 # ---------------------------------------------------------------------------
 # Chart cache lookup: (kundli_id, house_system, cache_date, calc_version)
@@ -418,6 +420,9 @@ async def generate_chart(
         "birth_timezone": birth_tz,
         "natal_baselines": natal_baselines,
         "saturn_periods": compute_saturn_periods(moon_planet.sign_index, birth_dt.date()),
+        "jaimini": compute_jaimini(
+            planets_lahiri, birth_dt_utc, utc_offset=birth_dt - birth_dt_utc
+        ),
         "planets": [_planet_data_to_dict(p, chara_karakas, sun_lon) for p in planets_lahiri],
         "house_cusps": _house_cusp_data_to_dict(house_cusp_data),
         "divisional_charts": _divisional_charts_to_dict(divisional),
