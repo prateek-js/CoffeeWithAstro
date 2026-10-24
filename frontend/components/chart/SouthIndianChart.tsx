@@ -15,13 +15,13 @@ const PLANET_ROW_PITCH = 17;
  * permanently assigned to one zodiac sign.
  */
 
-interface SignCellPosition {
+export interface SignCellPosition {
   signIndex: number;
   row: number;
   col: number;
 }
 
-const SIGN_CELL_POSITIONS: SignCellPosition[] = [
+export const SIGN_CELL_POSITIONS: SignCellPosition[] = [
   { signIndex: 0, row: 0, col: 1 }, // Aries
   { signIndex: 1, row: 0, col: 2 }, // Taurus
   { signIndex: 2, row: 0, col: 3 }, // Gemini
@@ -36,7 +36,7 @@ const SIGN_CELL_POSITIONS: SignCellPosition[] = [
   { signIndex: 11, row: 0, col: 0 }, // Pisces
 ];
 
-const CELL_SIZE = 100;
+export const CELL_SIZE = 100;
 const GRID_LINE_COORDS = [0, 100, 200, 300, 400];
 
 /** Horizontal nudge (SVG units) so a transit glyph never lands exactly on top of a natal glyph in the same cell. */

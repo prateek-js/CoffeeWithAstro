@@ -1,0 +1,232 @@
+/**
+ * @jest-environment jsdom
+ */
+import "@testing-library/jest-dom";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+
+import { ChartTabs } from "@/components/chart/ChartTabs";
+import { JAIMINI_FIXTURE, fixturePlanet } from "@/components/chart/jaimini/jaimini.fixture";
+import { ASTROLOGY_SYSTEM_STORAGE_KEY } from "@/hooks/useAstrologySystem";
+import type { ChartData } from "@/types/chart";
+
+const baseChart: ChartData = {
+  kundli_id: "k-1",
+  house_system: "P",
+  planets: [
+    fixturePlanet("Sun", 1, "Taurus", 25.5, { chara_karaka: "Atmakaraka" }),
+    fixturePlanet("Moon", 4, "Leo", 18.25, { house_number: 4, chara_karaka: "Amatyakaraka" }),
+    fixturePlanet("Mars", 9, "Capricorn", 7.75, { house_number: 9 }),
+    fixturePlanet("Ascendant", 1, "Taurus", 10),
+  ],
+  house_cusps: {
+    cusps: [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330],
+    ascendant: 40,
+    mc: 130,
+    house_system: "P",
+    fallback: false,
+  },
+  divisional_charts: {},
+  dashas: { dashas: [] },
+  kp_cusps: [],
+  kp_planet_sublords: [],
+  kp_significators: {},
+  chalit: [],
+  jaimini: JAIMINI_FIXTURE,
+};
+
+let mockChartData: ChartData = baseChart;
+
+jest.mock("@/hooks/useChart", () => ({
+  useChart: () => ({
+    chart: mockChartData,
+    loading: false,
+    error: null,
+    houseSystem: "P",
+    setHouseSystem: jest.fn(),
+  }),
+}));
+
+jest.mock("@/hooks/useTransitChart", () => ({
+  useTransitChart: () => ({ chart: null, loading: false, error: null, transitDate: "2026-09-30" }),
+}));
+
+jest.mock("@/components/chart/TransitChart", () => ({ TransitChart: () => null }));
+jest.mock("@/components/chart/ThreeDChartViewer", () => ({ ThreeDChartViewer: () => null }));
+
+jest.mock("@/components/feature-flags/FeatureFlagsProvider", () => ({
+  useFeature: () => ({ access: "available", mode: null }),
+  useFeatureAccess: () => new Proxy({}, { get: () => "available" }),
+}));
+
+function openJaimini() {
+  render(<ChartTabs kundliId="k-1" />);
+  fireEvent.click(screen.getByTestId("astrology-system-jaimini"));
+}
+
+describe("ChartTabs astrology system switch", () => {
+  beforeEach(() => {
+    mockChartData = baseChart;
+    window.localStorage.setItem(ASTROLOGY_SYSTEM_STORAGE_KEY, "parashari");
+  });
+
+  it("starts in Parashari with its tabs and the house-system selector", () => {
+    render(<ChartTabs kundliId="k-1" />);
+
+    expect(screen.getByTestId("astrology-system-parashari")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("chart-tab-north")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("chart-group-analysis"));
+    expect(screen.getByTestId("chart-tab-kp")).toBeInTheDocument();
+    expect(screen.getByTestId("house-system-select")).toBeInTheDocument();
+    expect(screen.queryByTestId("chart-tab-jaiminiKarakas")).not.toBeInTheDocument();
+  });
+
+  it("switches to the four Jaimini tabs and drops the house-system selector", () => {
+    openJaimini();
+
+    expect(screen.getByTestId("astrology-system-jaimini")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("chart-tab-jaiminiChart")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("chart-tab-jaiminiKarakas")).toBeInTheDocument();
+    expect(screen.getByTestId("chart-tab-jaiminiDrishti")).toBeInTheDocument();
+    expect(screen.getByTestId("chart-tab-jaiminiDasha")).toBeInTheDocument();
+    expect(screen.queryByTestId("chart-tab-north")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("chart-tab-kp")).not.toBeInTheDocument();
+    // Four short views need no section pills.
+    expect(screen.queryByTestId("chart-group-charts")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("house-system-select")).not.toBeInTheDocument();
+    expect(screen.getByTestId("jaimini-house-note")).toHaveTextContent("Whole Sign");
+  });
+
+  it("remembers the choice for the next visit", () => {
+    openJaimini();
+    expect(window.localStorage.getItem(ASTROLOGY_SYSTEM_STORAGE_KEY)).toBe("jaimini");
+
+    render(<ChartTabs kundliId="k-1" />);
+    const switches = screen.getAllByTestId("astrology-system-jaimini");
+    expect(switches[switches.length - 1]).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("returns to the first Parashari view when switching back from a Jaimini tab", () => {
+    openJaimini();
+    fireEvent.click(screen.getByTestId("chart-tab-jaiminiDasha"));
+    fireEvent.click(screen.getByTestId("astrology-system-parashari"));
+
+    expect(screen.getByTestId("chart-tab-north")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("house-system-select")).toBeInTheDocument();
+  });
+
+  it("explains when the chart has no Jaimini data (older cached payload)", () => {
+    mockChartData = { ...baseChart, jaimini: undefined };
+    openJaimini();
+
+    expect(screen.getByTestId("jaimini-unavailable")).toBeInTheDocument();
+    expect(screen.queryByTestId("jaimini-summary")).not.toBeInTheDocument();
+  });
+});
+
+describe("Jaimini views", () => {
+  beforeEach(() => {
+    mockChartData = baseChart;
+    window.localStorage.setItem(ASTROLOGY_SYSTEM_STORAGE_KEY, "parashari");
+  });
+
+  it("Chart tab: marks the Lagna and Karakamsa and summarises the Atmakaraka", () => {
+    openJaimini();
+
+    expect(screen.getByTestId("jaimini-chart")).toBeInTheDocument();
+    expect(screen.getByTestId("jaimini-lagna-marker")).toBeInTheDocument();
+    expect(screen.getByTestId("jaimini-karakamsa-marker")).toHaveTextContent("KM");
+    expect(screen.getByTestId("jaimini-atmakaraka")).toHaveTextContent("Sun");
+    expect(screen.getByTestId("jaimini-atmakaraka")).toHaveTextContent("Taurus");
+    expect(screen.getByTestId("jaimini-karakamsa")).toHaveTextContent("Pisces");
+  });
+
+  it("Chart tab: shows every karaka's role badge on its planet", () => {
+    openJaimini();
+    const chart = screen.getByTestId("jaimini-chart");
+
+    expect(within(chart).getByTestId("planet-Sun")).toHaveTextContent("AK");
+    expect(within(chart).getByTestId("planet-Moon")).toHaveTextContent("AmK");
+    expect(within(chart).getByTestId("planet-Mars")).toHaveTextContent("BK");
+  });
+
+  it("Karakas tab: lists each karaka with its placement and aspected bodies", () => {
+    openJaimini();
+    fireEvent.click(screen.getByTestId("chart-tab-jaiminiKarakas"));
+
+    const bk = screen.getByTestId("karaka-row-BK");
+    expect(bk).toHaveTextContent("Bhratrikaraka");
+    expect(bk).toHaveTextContent("Mars");
+    expect(bk).toHaveTextContent("Capricorn");
+    expect(bk).toHaveTextContent("7.75°");
+    // The Ascendant is shown as Lagna.
+    expect(bk).toHaveTextContent("Lagna");
+    expect(bk).toHaveTextContent("Moon");
+    expect(screen.getByTestId("karaka-row-AK")).toHaveTextContent("Self, soul and overall destiny");
+  });
+
+  it("Rashi Drishti tab: starts on the Atmakaraka's sign and highlights the signs it aspects", () => {
+    openJaimini();
+    fireEvent.click(screen.getByTestId("chart-tab-jaiminiDrishti"));
+
+    expect(screen.getByTestId("rashi-drishti-heading")).toHaveTextContent("Sun in Taurus");
+    for (const sign of [3, 6, 9]) {
+      expect(screen.getByTestId(`jaimini-sign-${sign}-aspected`)).toBeInTheDocument();
+    }
+    expect(screen.queryByTestId("jaimini-sign-0-aspected")).not.toBeInTheDocument();
+    // Capricorn is aspected and holds Mars (the BK).
+    expect(screen.getByTestId("drishti-target-9")).toHaveTextContent("Mars · BK");
+  });
+
+  it("Rashi Drishti tab: picking a planet moves the aspects and lists the Lagna it hits", () => {
+    openJaimini();
+    fireEvent.click(screen.getByTestId("chart-tab-jaiminiDrishti"));
+    fireEvent.click(screen.getByTestId("drishti-planet-Mars"));
+
+    expect(screen.getByTestId("rashi-drishti-heading")).toHaveTextContent("Mars in Capricorn");
+    for (const sign of [1, 4, 7]) {
+      expect(screen.getByTestId(`jaimini-sign-${sign}-aspected`)).toBeInTheDocument();
+    }
+    expect(screen.queryByTestId("jaimini-sign-3-aspected")).not.toBeInTheDocument();
+    // Taurus holds the Lagna and the Sun (AK).
+    const taurus = screen.getByTestId("drishti-target-1");
+    expect(taurus).toHaveTextContent("Lagna");
+    expect(taurus).toHaveTextContent("Sun · AK");
+    expect(screen.getByTestId("drishti-target-7")).toHaveTextContent("Empty");
+  });
+
+  it("Rashi Drishti tab: clicking a sign on the chart selects that sign", () => {
+    openJaimini();
+    fireEvent.click(screen.getByTestId("chart-tab-jaiminiDrishti"));
+    fireEvent.click(screen.getByTestId("jaimini-sign-4"));
+
+    expect(screen.getByTestId("rashi-drishti-heading")).toHaveTextContent("Leo");
+    expect(screen.getByTestId("rashi-drishti-heading")).not.toHaveTextContent("Moon");
+    for (const sign of [0, 6, 9]) {
+      expect(screen.getByTestId(`jaimini-sign-${sign}-aspected`)).toBeInTheDocument();
+    }
+  });
+
+  it("Chara Dasha tab: shows sign periods and drills into antardashas", () => {
+    openJaimini();
+    fireEvent.click(screen.getByTestId("chart-tab-jaiminiDasha"));
+
+    expect(screen.getByTestId("chara-dasha-view")).toHaveTextContent("Chara Dasha");
+    expect(screen.getByTestId("chara-dasha-view")).toHaveTextContent("in reverse");
+    const taurus = screen.getByTestId("mahadasha-row-Taurus");
+    expect(taurus).toHaveTextContent("Jan 1, 1990");
+    expect(taurus).toHaveTextContent("Jan 1, 1998");
+    expect(taurus).toHaveTextContent("♉");
+
+    fireEvent.click(taurus);
+    expect(screen.getByTestId("chara-dasha-view")).toHaveTextContent("Antardashas of Taurus");
+    expect(screen.getByTestId("antardasha-row-Taurus-Aries")).toBeInTheDocument();
+  });
+
+  it("does not show the Parashari planet table in Jaimini", () => {
+    render(<ChartTabs kundliId="k-1" />);
+    expect(screen.getByTestId("planet-compact-card")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("astrology-system-jaimini"));
+    expect(screen.queryByTestId("planet-compact-card")).not.toBeInTheDocument();
+  });
+});

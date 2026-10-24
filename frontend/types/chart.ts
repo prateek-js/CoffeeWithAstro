@@ -12,6 +12,26 @@
 // Planets
 // ---------------------------------------------------------------------------
 
+/** The seven Jaimini chara karakas, in descending order of degree in sign. */
+export type CharaKarakaRole =
+  | "Atmakaraka"
+  | "Amatyakaraka"
+  | "Bhratrikaraka"
+  | "Matrikaraka"
+  | "Putrakaraka"
+  | "Gnatikaraka"
+  | "Darakaraka";
+
+export const CHARA_KARAKA_ABBR: Readonly<Record<CharaKarakaRole, string>> = {
+  Atmakaraka: "AK",
+  Amatyakaraka: "AmK",
+  Bhratrikaraka: "BK",
+  Matrikaraka: "MK",
+  Putrakaraka: "PK",
+  Gnatikaraka: "GK",
+  Darakaraka: "DK",
+};
+
 /** A single body's position exactly as returned by the FastAPI chart API. */
 export interface RawChartPlanet {
   planet_id: number;
@@ -27,7 +47,8 @@ export interface RawChartPlanet {
   speed: number;
   dignity?: string;
   is_combust?: boolean;
-  chara_karaka?: "Atmakaraka" | "Amatyakaraka" | null;
+  /** The API only sends AK/AmK here; the Jaimini views set all seven roles. */
+  chara_karaka?: CharaKarakaRole | null;
 }
 
 /**
@@ -70,6 +91,8 @@ export interface HouseCusps {
 
 export interface DashaNode {
   lord: string;
+  /** Extra label shown beside the level name (e.g. "Cycle 2" for Chara dasha). */
+  note?: string;
   start_date: string; // ISO date, e.g. "2024-01-15"
   end_date: string;
   antardashas?: DashaNode[];
@@ -80,6 +103,72 @@ export interface DashaNode {
 
 export interface DashaTree {
   dashas: DashaNode[];
+}
+
+// ---------------------------------------------------------------------------
+// Jaimini — mirrors backend `app/astro/jaimini.py::compute_jaimini`
+// ---------------------------------------------------------------------------
+
+export interface JaiminiKaraka {
+  role: CharaKarakaRole;
+  abbr: string;
+  planet: string;
+  sign_index: number;
+  sign_name: string;
+  degree_in_sign: number;
+  signifies: string;
+  /** Signs this karaka's sign aspects (rashi drishti). */
+  aspects_signs: number[];
+  /** Planets in those signs; "Ascendant" is the Lagna. */
+  aspects_planets: string[];
+}
+
+export interface JaiminiDrishtiPlanet {
+  name: string;
+  sign_index: number;
+  sign_name: string;
+  aspects_signs: number[];
+  aspects_planets: string[];
+}
+
+export interface JaiminiKarakamsa {
+  sign_index: number;
+  sign_name: string;
+  /** Grahas whose Navamsa sign is the Karakamsa. */
+  planets: string[];
+}
+
+export interface CharaDashaAntardasha {
+  sign_index: number;
+  sign: string;
+  start_date: string;
+  end_date: string;
+}
+
+export interface CharaDashaMahadasha extends CharaDashaAntardasha {
+  /** 1 or 2 (the second cycle runs 12 minus the first-cycle years). */
+  cycle: number;
+  years: number;
+  antardashas: CharaDashaAntardasha[];
+}
+
+export interface CharaDasha {
+  direction: "forward" | "reverse";
+  dashas: CharaDashaMahadasha[];
+}
+
+export interface JaiminiData {
+  karaka_scheme: number;
+  lagna_sign_index: number;
+  lagna_sign_name: string;
+  karakas: JaiminiKaraka[];
+  rashi_drishti: {
+    /** For each sign 0-11, the three signs it aspects. */
+    sign_aspects: number[][];
+    planets: JaiminiDrishtiPlanet[];
+  };
+  karakamsa: JaiminiKarakamsa | null;
+  chara_dasha: CharaDasha;
 }
 
 // ---------------------------------------------------------------------------
@@ -176,6 +265,7 @@ export interface RawChartData {
   kp_significators: Record<string, string[]>;
   chalit: ChalitEntry[];
   saturn_periods?: SaturnPeriods | null;
+  jaimini?: JaiminiData | null;
   transit_planets?: RawChartPlanet[] | null;
   warning?: string | null;
   actual_house_system?: string | null;

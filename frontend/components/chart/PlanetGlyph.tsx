@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { PLANET_ICON_SRC } from "@/lib/planet-icons";
 import { getPlanetTooltipSummary, isPlanetRetrograde } from "@/lib/planet-status";
-import { planetAbbreviation, type ChartPlanet } from "@/types/chart";
+import { CHARA_KARAKA_ABBR, planetAbbreviation, type ChartPlanet } from "@/types/chart";
 
 /**
  * Renders one planet inside a North/South Indian chart cell: a real planet
@@ -37,13 +37,12 @@ export interface PlanetGlyphProps {
 function karakaBadgeClass(karaka: ChartPlanet["chara_karaka"]): string {
   if (karaka === "Atmakaraka") return "fill-warning font-bold";
   if (karaka === "Amatyakaraka") return "fill-accent font-bold";
+  if (karaka) return "fill-primary font-bold";
   return "";
 }
 
 function karakaSuffix(karaka: ChartPlanet["chara_karaka"]): string {
-  if (karaka === "Atmakaraka") return " AK";
-  if (karaka === "Amatyakaraka") return " AmK";
-  return "";
+  return karaka ? ` ${CHARA_KARAKA_ABBR[karaka]}` : "";
 }
 
 export function PlanetGlyph({

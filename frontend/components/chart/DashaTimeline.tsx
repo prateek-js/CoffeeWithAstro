@@ -6,6 +6,12 @@ import type { DashaNode, DashaTree } from "@/types/chart";
 
 export interface DashaTimelineProps {
   dashas: DashaTree;
+  /** Heading for the top level. Defaults to the Vimshottari title. */
+  title?: string;
+  /** Names for each nesting level. Defaults to Mahadasha .. Pranadasha. */
+  levelNames?: string[];
+  /** Glyph per lord, overriding the planet glyphs (e.g. zodiac signs for Chara dasha). */
+  symbols?: Record<string, string>;
 }
 
 const LEVEL_NAMES = [
@@ -113,14 +119,19 @@ function isCurrentlyActive(startDateStr: string, endDateStr: string): boolean {
   return todayIso >= startDateStr.slice(0, 10) && todayIso < endDateStr.slice(0, 10);
 }
 
-export function DashaTimeline({ dashas }: DashaTimelineProps) {
+export function DashaTimeline({
+  dashas,
+  title = "Vimshottari Mahadashas",
+  levelNames = LEVEL_NAMES,
+  symbols = PLANET_SYMBOLS,
+}: DashaTimelineProps) {
   // Navigation stack: empty array = top-level Mahadashas;
   // each entry represents a parent drilled into.
   const [navPath, setNavPath] = useState<DashaNode[]>([]);
 
   const currentLevelIndex = navPath.length;
   const currentLevelName =
-    LEVEL_NAMES[Math.min(currentLevelIndex, LEVEL_NAMES.length - 1)];
+    levelNames[Math.min(currentLevelIndex, levelNames.length - 1)];
 
   const currentList =
     currentLevelIndex === 0
@@ -225,7 +236,7 @@ export function DashaTimeline({ dashas }: DashaTimelineProps) {
           <div>
             <span className="font-serif font-medium text-base text-foreground">
               {currentLevelIndex === 0
-                ? "Vimshottari Mahadashas"
+                ? title
                 : `${currentLevelName}s of ${parentNode?.lord}`}
             </span>
             {parentNode && (
@@ -254,11 +265,11 @@ export function DashaTimeline({ dashas }: DashaTimelineProps) {
             const hasChildren = children.length > 0;
             const active = isCurrentlyActive(item.start_date, item.end_date);
             const duration = formatDuration(item.start_date, item.end_date);
-            const symbol = PLANET_SYMBOLS[item.lord] || "✧";
+            const symbol = symbols[item.lord] || "✧";
 
             const rowTestId =
               currentLevelIndex === 0
-                ? `mahadasha-row-${item.lord}`
+                ? `mahadasha-row-${item.lord}${item.note ? `-${item.note.toLowerCase().replace(/\s+/g, "-")}` : ""}`
                 : currentLevelIndex === 1 && parentNode
                 ? `antardasha-row-${parentNode.lord}-${item.lord}`
                 : `dasha-row-${item.lord}`;
@@ -302,6 +313,14 @@ export function DashaTimeline({ dashas }: DashaTimelineProps) {
                       <span className="text-[11px] uppercase tracking-wider text-foreground/50">
                         {currentLevelName}
                       </span>
+                      {item.note && (
+                        <span
+                          className="rounded-md border border-border/60 bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-foreground/60"
+                          data-testid="dasha-row-note"
+                        >
+                          {item.note}
+                        </span>
+                      )}
                       {active && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-accent/20 border border-accent/40 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent">
                           <span className="h-1.5 w-1.5 rounded-full bg-accent animate-pulse" />

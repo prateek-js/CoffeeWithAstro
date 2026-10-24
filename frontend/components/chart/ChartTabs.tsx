@@ -2,7 +2,12 @@
 
 import { useMemo, useState } from "react";
 
+import { ChartNav, type ChartNavGroup, type ChartNavView } from "@/components/chart/ChartNav";
+import { CharaDashaView } from "@/components/chart/jaimini/CharaDashaView";
 import { DashaTimeline } from "@/components/chart/DashaTimeline";
+import { JaiminiOverview } from "@/components/chart/jaimini/JaiminiOverview";
+import { KarakaTable } from "@/components/chart/jaimini/KarakaTable";
+import { RashiDrishtiView } from "@/components/chart/jaimini/RashiDrishtiView";
 import { SaturnPeriods } from "@/components/chart/SaturnPeriods";
 import { KPTable } from "@/components/chart/KPTable";
 import { NorthIndianChart } from "@/components/chart/NorthIndianChart";
@@ -17,9 +22,11 @@ import { ChartExpandModal } from "@/components/chart/ChartExpandModal";
 import { CosmicBrewLoader } from "@/components/ui/CosmicBrewLoader";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Tabs } from "@/components/ui/Tabs";
+import { useAstrologySystem, type AstrologySystem } from "@/hooks/useAstrologySystem";
 import { useChart } from "@/hooks/useChart";
 import { useTransitChart } from "@/hooks/useTransitChart";
 import type { FeatureKey } from "@/lib/feature-flags";
+import { jaiminiDisplayPlanets } from "@/lib/jaimini";
 import {
   aspectHousePairCounts,
   aspectSourceHouseCounts,
@@ -51,7 +58,11 @@ type ChartView =
   | "saturn"
   | "navatara"
   | "kp"
-  | "threeD";
+  | "threeD"
+  | "jaiminiChart"
+  | "jaiminiKarakas"
+  | "jaiminiDrishti"
+  | "jaiminiDasha";
 
 /**
  * A view with `feature` set is governed by that runtime flag (TASK-039):
@@ -68,6 +79,25 @@ const CHART_VIEWS: { id: ChartView; label: string; title: string; feature?: Feat
   { id: "navatara", label: "Navatara", title: "Navatara Chakra", feature: "navatara_report" },
   { id: "kp", label: "KP", title: "The KP table", feature: "kp_table" },
   { id: "threeD", label: "3D Celestial", title: "The 3D celestial chart", feature: "three_d_chart" },
+];
+
+const JAIMINI_VIEWS: { id: ChartView; label: string; title: string }[] = [
+  { id: "jaiminiChart", label: "Chart", title: "Jaimini chart" },
+  { id: "jaiminiKarakas", label: "Karakas", title: "Chara Karakas" },
+  { id: "jaiminiDrishti", label: "Rashi Drishti", title: "Rashi Drishti" },
+  { id: "jaiminiDasha", label: "Chara Dasha", title: "Chara Dasha" },
+];
+
+/** Parashari views grouped into the sections shown in the chart navigation. */
+const CHART_GROUPS: { id: string; label: string; views: ChartView[] }[] = [
+  { id: "charts", label: "Charts", views: ["north", "south", "divisional", "threeD"] },
+  { id: "timing", label: "Timing", views: ["dasha", "saturn", "transit"] },
+  { id: "analysis", label: "Analysis", views: ["navatara", "kp"] },
+];
+
+const ASTROLOGY_SYSTEMS: { id: AstrologySystem; label: string }[] = [
+  { id: "parashari", label: "Parashari" },
+  { id: "jaimini", label: "Jaimini" },
 ];
 
 const HOUSE_KARAKAS: Record<number, { title: string; karaka: string; significations: string }> = {
@@ -97,17 +127,65 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
   // Transit tab runs its own simulator and does not use this fetch).
   const transit = useTransitChart(kundliId, houseSystem);
   const featureAccess = useFeatureAccess();
-  const visibleViews = CHART_VIEWS.filter(
-    (view) =>
-      !view.feature ||
-      (featureAccess[view.feature] !== "hidden" && featureAccess[view.feature] !== "pending"),
-  );
+  const [system, setSystem] = useAstrologySystem();
+  const visibleViews: { id: ChartView; label: string; title: string; feature?: FeatureKey }[] =
+    system === "jaimini"
+      ? JAIMINI_VIEWS
+      : CHART_VIEWS.filter(
+          (view) =>
+            !view.feature ||
+            (featureAccess[view.feature] !== "hidden" && featureAccess[view.feature] !== "pending"),
+        );
   const [selectedView, setActiveView] = useState<ChartView>("north");
-  // If the selected view's flag flips to hidden while it is open, fall back
-  // to the default view rather than rendering a tab that no longer exists.
+  // If the selected view's flag flips to hidden (or the astrology system
+  // changes) while it is open, fall back to the system's first view rather
+  // than rendering a tab that no longer exists.
   const activeView: ChartView = visibleViews.some((view) => view.id === selectedView)
     ? selectedView
-    : "north";
+    : visibleViews[0].id;
+
+  // Sections only list views that are currently visible; empty ones vanish.
+  const navGroups: ChartNavGroup[] =
+    system === "jaimini"
+      ? [{ id: "jaimini", label: "Jaimini", views: JAIMINI_VIEWS.map(navView) }]
+      : CHART_GROUPS.map((group) => ({
+          id: group.id,
+          label: group.label,
+          views: group.views
+            .map((id) => visibleViews.find((view) => view.id === id))
+            .filter((view): view is NonNullable<typeof view> => view !== undefined)
+            .map(navView),
+        })).filter((group) => group.views.length > 0);
+  const activeGroup =
+    navGroups.find((group) => group.views.some((view) => view.id === activeView))?.id ??
+    navGroups[0].id;
+  // Remember the last view opened in each section so returning to it restores that view.
+  const [lastViewByGroup, setLastViewByGroup] = useState<Record<string, ChartView>>({});
+
+  function selectView(view: ChartView) {
+    setActiveView(view);
+    setLastViewByGroup((previous) => ({ ...previous, [activeGroupOf(view)]: view }));
+  }
+
+  function activeGroupOf(view: ChartView): string {
+    return navGroups.find((group) => group.views.some((v) => v.id === view))?.id ?? activeGroup;
+  }
+
+  function selectGroup(groupId: string) {
+    const group = navGroups.find((candidate) => candidate.id === groupId);
+    if (!group) return;
+    const remembered = lastViewByGroup[groupId];
+    const target = group.views.find((view) => view.id === remembered) ?? group.views[0];
+    setActiveView(target.id as ChartView);
+  }
+
+  function navView(view: { id: ChartView; label: string; feature?: FeatureKey }): ChartNavView {
+    return {
+      id: view.id,
+      label:
+        view.feature && featureAccess[view.feature] === "locked" ? `${view.label} 🔒` : view.label,
+    };
+  }
   const activeDefinition = CHART_VIEWS.find((view) => view.id === activeView);
   // A locked/disabled view keeps its tab but shows a notice instead of content.
   const blockedFeature =
@@ -128,6 +206,12 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
   );
   const viewPlanets = rotated?.planets ?? [];
   const isRotated = lagnaHouse !== DEFAULT_LAGNA_HOUSE;
+
+  const jaimini = chart?.jaimini ?? null;
+  const jaiminiPlanets = useMemo(
+    () => (chart && jaimini ? jaiminiDisplayPlanets(chart.planets, jaimini) : []),
+    [chart, jaimini],
+  );
 
   function handleLagnaHouseChange(house: number) {
     setLagnaHouse(house);
@@ -379,36 +463,49 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between gap-4 border-b border-border pb-4">
-        <Tabs
-          items={visibleViews.map((view) => ({
-            id: view.id,
-            label:
-              view.feature && featureAccess[view.feature] === "locked"
-                ? `${view.label} 🔒`
-                : view.label,
-            testId: `chart-tab-${view.id}`,
-          }))}
-          active={activeView}
-          onChange={setActiveView}
-          size="sm"
-          className="overflow-x-auto"
-        />
+      <div className="flex flex-col gap-4 border-b border-border pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <Tabs
+            items={ASTROLOGY_SYSTEMS.map((option) => ({
+              id: option.id,
+              label: option.label,
+              testId: `astrology-system-${option.id}`,
+            }))}
+            active={system}
+            onChange={setSystem}
+            ariaLabel="Astrology system"
+            size="sm"
+          />
 
-        <label className="flex items-center gap-2 text-sm text-foreground/70">
-          House system
-          <select
-            value={houseSystem}
-            onChange={(event) =>
-              setHouseSystem(event.target.value as HouseSystem)
-            }
-            className="rounded-lg border border-border bg-surface/50 px-3 py-1.5 font-medium text-foreground outline-none backdrop-blur-sm transition-colors focus:border-primary"
-            data-testid="house-system-select"
-          >
-            <option value="P">Placidus</option>
-            <option value="W">Whole Sign</option>
-          </select>
-        </label>
+          {system === "parashari" ? (
+            <label className="flex items-center gap-2 text-sm text-foreground/70">
+              House system
+              <select
+                value={houseSystem}
+                onChange={(event) =>
+                  setHouseSystem(event.target.value as HouseSystem)
+                }
+                className="rounded-lg border border-border bg-surface/50 px-3 py-1.5 font-medium text-foreground outline-none backdrop-blur-sm transition-colors focus:border-primary"
+                data-testid="house-system-select"
+              >
+                <option value="P">Placidus</option>
+                <option value="W">Whole Sign</option>
+              </select>
+            </label>
+          ) : (
+            <span className="text-xs text-foreground/60" data-testid="jaimini-house-note">
+              Jaimini always uses Whole Sign houses
+            </span>
+          )}
+        </div>
+
+        <ChartNav
+          groups={navGroups}
+          activeGroup={activeGroup}
+          activeView={activeView}
+          onGroupChange={selectGroup}
+          onViewChange={(view) => selectView(view as ChartView)}
+        />
       </div>
 
       {loading && (
@@ -488,18 +585,21 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
           
           {isView("divisional") && (
             <div className="flex flex-col gap-6">
-              <Tabs
-                items={DIVISIONAL_CHART_NAMES.map(({ id, label }) => ({
-                  id,
-                  label,
-                  testId: `divisional-tab-${id}`,
-                }))}
-                active={divisionalChart}
-                onChange={setDivisionalChart}
-                ariaLabel="Divisional chart"
-                size="sm"
-                className="flex-wrap"
-              />
+              <label className="flex items-center gap-2 text-sm text-foreground/70">
+                Divisional chart
+                <select
+                  value={divisionalChart}
+                  onChange={(event) => setDivisionalChart(event.target.value)}
+                  className="rounded-lg border border-border bg-surface/50 px-3 py-1.5 font-medium text-foreground outline-none backdrop-blur-sm transition-colors focus:border-primary"
+                  data-testid="divisional-chart-select"
+                >
+                  {DIVISIONAL_CHART_NAMES.map(({ id, label }) => (
+                    <option key={id} value={id}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
 
               <div className="grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] items-start">
                 <GlassCard className="flex flex-col items-center justify-center p-6 md:p-8 bg-background/40 min-h-[580px] lg:min-h-[620px] relative group" contentClassName="w-full">
@@ -595,7 +695,35 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
             <ThreeDChartViewer chart={chart} kundliId={kundliId} />
           )}
 
-          <PlanetTable planets={chart.planets} />
+          {system === "jaimini" && !jaimini && (
+            <GlassCard className="p-6" data-testid="jaimini-unavailable">
+              <p className="text-sm text-foreground/70">
+                Jaimini data is not available for this chart yet. Reload the page to recompute it.
+              </p>
+            </GlassCard>
+          )}
+
+          {jaimini && isView("jaiminiChart") && (
+            <JaiminiOverview jaimini={jaimini} planets={jaiminiPlanets} />
+          )}
+
+          {jaimini && isView("jaiminiKarakas") && (
+            <GlassCard className="p-6">
+              <KarakaTable jaimini={jaimini} />
+            </GlassCard>
+          )}
+
+          {jaimini && isView("jaiminiDrishti") && (
+            <RashiDrishtiView jaimini={jaimini} planets={jaiminiPlanets} />
+          )}
+
+          {jaimini && isView("jaiminiDasha") && (
+            <GlassCard className="p-6">
+              <CharaDashaView chara={jaimini.chara_dasha} />
+            </GlassCard>
+          )}
+
+          {system === "parashari" && <PlanetTable planets={chart.planets} />}
 
           {/* Fullscreen Expand Modal */}
           <ChartExpandModal
