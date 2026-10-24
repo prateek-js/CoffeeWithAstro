@@ -191,6 +191,34 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 ---
 
+### TASK-048 — Jaimini astrology alongside Parashari (backend + web DONE, mobile open)
+
+**Added:** 2026-10-24 · **Priority:** medium · **Scope:** backend (`backend/app/astro/jaimini.py`, `chart_service.py`), then web (`frontend/components/chart/`) and mobile.
+
+**Backend (done, uncommitted):** `compute_jaimini()` adds a `jaimini` block to the chart payload (`CALC_VERSION` 7, `ChartResponse.jaimini`): the 7 chara karakas (AK/AmK/BK/MK/PK/GK/DK, ranked by degree in sign, Rahu/Ketu excluded) each with the signs and planets they aspect; rashi drishti for every graha and a 12-sign aspect table; karakamsa (AK's navamsa sign and the planets in it); and a Chara Dasha tree (Mahadasha -> Antardasha, K.N. Rao). The existing `planets[].chara_karaka` field (AK/AmK only) is unchanged. Jaimini is always Whole Sign, so it ignores the house-system selector. 26 new tests in `backend/tests/test_jaimini.py`; backend suite 954 pass.
+
+**Conventions chosen (confirm with an astrologer):** first Mahadasha is the Lagna sign, starts at birth, no birth balance; sequence runs forward for Aries/Leo/Virgo/Libra/Aquarius/Pisces Lagna and reverse for the others; years = count from the sign to its lord (forward for Aries/Taurus/Gemini/Libra/Scorpio/Sagittarius, backward for the rest) minus 1, lord in own sign = 12; Antardashas are 1/12 each, start at the next sign (direction by the Mahadasha sign) and end with the Mahadasha sign; second 12-sign cycle uses 12 minus the first-cycle years (zeros omitted), 144 years total; Scorpio/Aquarius dual lords: lord in the sign, else more conjunct grahas, else higher degree. No pratyantar (third) level yet.
+
+**Web (done, uncommitted):** `ChartTabs` has a Parashari | Jaimini switch (`hooks/useAstrologySystem.ts`, remembered in `localStorage`, Parashari on first paint) and a tab set per system. Jaimini tabs, in `components/chart/jaimini/`: Chart (`JaiminiSignChart`: South-Indian sign grid with all seven karaka badges, Lagna marker, KM marker, plus an Atmakaraka/Karakamsa summary), Karakas (`KarakaTable`), Rashi Drishti (`RashiDrishtiView`: pick a planet or click a sign to highlight the signs it aspects and who sits there; neutral colour, not benefic/malefic), Chara Dasha (`CharaDashaView` reusing `DashaTimeline`, which gained optional `title`/`levelNames`/`symbols` props). The house-system selector is replaced by a "Jaimini always uses Whole Sign" note, and the Parashari planet table is hidden. `PlanetGlyph` badges all seven roles (`chara_karaka` type widened to `CharaKarakaRole`); `SouthIndianChart` now exports its sign-cell layout. Helpers in `lib/jaimini.ts`. 23 new tests (`lib/jaimini.test.ts`, `components/chart/ChartTabs.jaimini.test.tsx`); `tsc` clean; frontend jest 1068 pass. `DashaNode` gained an optional `note` (second-cycle Chara periods show a "Cycle 2" badge, since signs repeat).
+
+**Open:** mobile parity (types, switch, the four views). Optional: put Jaimini behind a feature flag (not done; web shows it to everyone), arudha padas, a third (pratyantar) Chara Dasha level.
+
+**Not verified:** Chara Dasha dates against a reference tool (e.g. Jagannatha Hora); the rules above come from published K.N. Rao / PVR Narasimha Rao descriptions, not a cross-check run. **Viewed in a real browser 2026-10-24** (temporary auth-free fixture page + encrypted real-backend payload, since removed): switch, all four Jaimini tabs, Chara Dasha drill-down, Parashari round-trip, dark theme at 1360px and phone width (390px), light theme on the cards - no console errors. Findings fixed: second-cycle rows were indistinguishable (added the "Cycle 2" badge), KM marker was invisible on the selected cell in light mode (now `fill-primary`), cards kept a 580px min-height on phones (now `lg` only). Still weak: on a phone the SVG chart scales to ~0.78 so planet badges are about 5px (the Karakas tab is the readable view there), and `DashaTimeline` prints "1 yrs" (pre-existing wording). Not checked: the real dashboard shell and a real signed-in session. Six unrelated frontend tests already fail on HEAD (`app/api/subscription/plans` and `credit-packs` route tests expect a `fetch` call shape the routes no longer use).
+
+---
+
+### TASK-049 — Chart page: grouped navigation (web prototype done, uncommitted)
+
+**Added:** 2026-10-24 · **Priority:** low · **Scope:** web (`frontend/components/chart/`); mobile mirrors web so it is open.
+
+**Why:** the chart page showed up to three stacked tab rows (system switch, 9 equal tabs, 15 divisional pills).
+
+**Built:** `ChartNav.tsx` - a pill control for sections plus underlined tabs for the views inside the active section. Parashari: **Charts** (North, South, Divisional, 3D), **Timing** (Dasha, Sade Sati, Transit), **Analysis** (Navatara, KP); each section reopens on the last view used there; a section with no visible views (feature flags) disappears. Jaimini: no pills, four underlined tabs. The 15 divisional pills are now a dropdown (`divisional-chart-select`). View test ids are unchanged (`chart-tab-<id>`); new `chart-group-<id>` ids for sections, so tests open the section first (`openView` helper in `ChartTabs.test.tsx`). Viewed in a browser at 1360px and 390px; the sub-tab row scrolls horizontally on phones (scrollbar hidden). 26 + 12 ChartTabs tests; frontend jest 1070 pass.
+
+**Open:** decide whether to keep the grouping before porting it (and the Jaimini views) to mobile; optionally fold the system switch and House system selector into the section row, or move the switch beside the kundli name. Not tried: the grouping inside the real dashboard shell with a signed-in session.
+
+---
+
 ## Completed
 
 ### TASK-046 — Mobile parity: kundli edit, rules browser, real checkout flow, notification center
