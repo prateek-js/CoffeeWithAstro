@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import { JaiminiSignChart } from "@/components/chart/jaimini/JaiminiSignChart";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { jaiminiBodyLabel, karakaBadgeClass } from "@/lib/jaimini";
@@ -8,9 +10,17 @@ export interface JaiminiOverviewProps {
   planets: ChartPlanet[];
 }
 
+type ChartOrigin = "lagna" | "karakamsa";
+
 export function JaiminiOverview({ jaimini, planets }: JaiminiOverviewProps) {
+  const [origin, setOrigin] = useState<ChartOrigin>("lagna");
   const atmakaraka = jaimini.karakas[0];
   const { karakamsa } = jaimini;
+  const fromKarakamsa = origin === "karakamsa" && karakamsa !== null;
+  const originOptions: { id: ChartOrigin; label: string }[] = [
+    { id: "lagna", label: "Lagna" },
+    { id: "karakamsa", label: "Karakamsa Lagna" },
+  ];
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] items-start">
@@ -18,11 +28,43 @@ export function JaiminiOverview({ jaimini, planets }: JaiminiOverviewProps) {
         className="flex flex-col items-center justify-center p-6 md:p-8 bg-background/40 lg:min-h-[620px]"
         contentClassName="w-full"
       >
+        {karakamsa && (
+          <div className="flex w-full max-w-[540px] mx-auto flex-wrap items-center justify-between gap-2 pb-4">
+            <div
+              role="group"
+              aria-label="Chart ascendant"
+              className="inline-flex rounded-xl border border-border/80 bg-surface/60 p-0.5"
+            >
+              {originOptions.map(({ id, label }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setOrigin(id)}
+                  aria-pressed={origin === id}
+                  data-testid={`jaimini-origin-${id}`}
+                  className={`rounded-[10px] px-3 py-1 text-xs font-semibold transition-colors ${
+                    origin === id
+                      ? "bg-primary text-white"
+                      : "text-foreground/70 hover:text-foreground"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {fromKarakamsa && (
+              <span className="text-xs text-foreground/60" data-testid="jaimini-origin-note">
+                Cast from {karakamsa.sign_name}
+              </span>
+            )}
+          </div>
+        )}
         <div className="w-full max-w-[540px] mx-auto aspect-square flex items-center justify-center">
           <JaiminiSignChart
             planets={planets}
             lagnaSignIndex={jaimini.lagna_sign_index}
             karakamsaSignIndex={karakamsa?.sign_index}
+            originSignIndex={fromKarakamsa ? karakamsa.sign_index : undefined}
           />
         </div>
       </GlassCard>

@@ -10,6 +10,8 @@ export interface JaiminiSignChartProps {
   planets: ChartPlanet[];
   lagnaSignIndex: number;
   karakamsaSignIndex?: number | null;
+  /** Sign in the top cell; defaults to the Lagna. Pass the Karakamsa sign for the Karakamsa Lagna chart. */
+  originSignIndex?: number;
   selectedSign?: number | null;
   /** Signs aspected by the selected sign (rashi drishti). */
   aspectedSigns?: ReadonlySet<number>;
@@ -20,13 +22,14 @@ export interface JaiminiSignChartProps {
  * Sign-based chart for Jaimini in the North Indian layout used for Parashari:
  * the Lagna sign fills the top cell and the other signs follow anti-clockwise
  * (Jaimini is always whole sign, so house N is simply the Nth sign from the
- * Lagna). The Karakamsa sign is marked and rashi-drishti targets highlighted;
+ * origin). The Karakamsa sign is marked and rashi-drishti targets highlighted;
  * aspects here are neutral (no benefic/malefic colouring).
  */
 export function JaiminiSignChart({
   planets,
   lagnaSignIndex,
   karakamsaSignIndex = null,
+  originSignIndex = lagnaSignIndex,
   selectedSign = null,
   aspectedSigns,
   onSelectSign,
@@ -56,12 +59,14 @@ export function JaiminiSignChart({
         <line x1={300} y1={0} x2={0} y2={300} stroke="currentColor" strokeWidth={0.75} />
 
         {HOUSE_POSITIONS.map((house) => {
-          const signIndex = (lagnaSignIndex + house.number - 1) % 12;
+          const signIndex = (originSignIndex + house.number - 1) % 12;
           const hotspot = HOUSE_HOTSPOT_POINTS[house.number];
           const signPlanets = planetsBySign.get(signIndex) ?? [];
           const isSelected = selectedSign === signIndex;
           const isAspected = aspectedSigns?.has(signIndex) ?? false;
-          const isLagna = house.number === 1;
+          const isOrigin = house.number === 1;
+          const isKarakamsaOrigin = isOrigin && originSignIndex !== lagnaSignIndex;
+          const isLagna = signIndex === lagnaSignIndex;
           const isKarakamsa = signIndex === karakamsaSignIndex;
 
           return (
@@ -84,18 +89,29 @@ export function JaiminiSignChart({
                   data-testid={`jaimini-sign-${signIndex}-aspected`}
                 />
               )}
-              {isLagna && (
+              {isOrigin && (
                 <text
                   x={house.labelX}
                   y={house.labelY - 26}
                   textAnchor="middle"
                   className="fill-current text-[7px] font-bold uppercase tracking-wider opacity-60 pointer-events-none"
-                  data-testid="jaimini-lagna-marker"
+                  data-testid={isKarakamsaOrigin ? "jaimini-origin-karakamsa-marker" : "jaimini-lagna-marker"}
                 >
-                  Lagna
+                  {isKarakamsaOrigin ? "KL" : "Lagna"}
                 </text>
               )}
-              {isKarakamsa && (
+              {isLagna && !isOrigin && (
+                <text
+                  x={house.labelX - 14}
+                  y={house.labelY - 10}
+                  textAnchor="middle"
+                  className="fill-current text-[7px] font-bold opacity-60 pointer-events-none"
+                  data-testid="jaimini-lagna-marker"
+                >
+                  Asc
+                </text>
+              )}
+              {isKarakamsa && !isKarakamsaOrigin && (
                 <text
                   x={house.labelX + 14}
                   y={house.labelY - 10}

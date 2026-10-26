@@ -156,6 +156,40 @@ describe("Jaimini views", () => {
     expect(within(screen.getByTestId("jaimini-sign-0")).getByText("1")).toBeInTheDocument();
   });
 
+  it("Chart tab: Karakamsa Lagna rotates the chart so the Karakamsa sign is the top cell", () => {
+    openJaimini();
+    expect(screen.getByTestId("jaimini-origin-lagna")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByTestId("jaimini-origin-note")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("jaimini-origin-karakamsa"));
+
+    expect(screen.getByTestId("jaimini-origin-karakamsa")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("jaimini-origin-note")).toHaveTextContent("Cast from Pisces");
+
+    // Pisces (sign index 11) is house 1; the real Lagna (Taurus) is tagged where it falls.
+    const chart = screen.getByTestId("jaimini-chart");
+    const houses = Array.from(chart.querySelectorAll('[data-testid^="jaimini-sign-"]'));
+    expect(houses[0]).toBe(screen.getByTestId("jaimini-sign-11"));
+    expect(within(screen.getByTestId("jaimini-sign-11")).getByTestId("jaimini-origin-karakamsa-marker")).toHaveTextContent("KL");
+    expect(within(screen.getByTestId("jaimini-sign-1")).getByTestId("jaimini-lagna-marker")).toHaveTextContent("Asc");
+    expect(screen.queryByTestId("jaimini-karakamsa-marker")).not.toBeInTheDocument();
+
+    // Planets stay in their signs: the Sun is still in Taurus.
+    expect(within(screen.getByTestId("jaimini-sign-1")).getByTestId("planet-Sun")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("jaimini-origin-lagna"));
+    expect(screen.getAllByTestId("jaimini-lagna-marker")).toHaveLength(1);
+    expect(within(screen.getByTestId("jaimini-sign-1")).getByTestId("jaimini-lagna-marker")).toHaveTextContent("Lagna");
+  });
+
+  it("Chart tab: hides the Karakamsa Lagna toggle when the chart has no Karakamsa", () => {
+    mockChartData = { ...baseChart, jaimini: { ...JAIMINI_FIXTURE, karakamsa: null } };
+    openJaimini();
+
+    expect(screen.queryByTestId("jaimini-origin-karakamsa")).not.toBeInTheDocument();
+    expect(screen.getByTestId("jaimini-lagna-marker")).toBeInTheDocument();
+  });
+
   it("Chart tab: shows every karaka's role badge on its planet", () => {
     openJaimini();
     const chart = screen.getByTestId("jaimini-chart");
