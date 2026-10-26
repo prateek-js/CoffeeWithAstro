@@ -140,6 +140,22 @@ describe("Jaimini views", () => {
     expect(screen.getByTestId("jaimini-karakamsa")).toHaveTextContent("Pisces");
   });
 
+  it("Chart tab: uses the North Indian layout with the Lagna sign in the top cell", () => {
+    openJaimini();
+    const chart = screen.getByTestId("jaimini-chart");
+
+    // The North Indian kendra diamond is present (the South Indian grid has none).
+    expect(chart.querySelector('polygon[points="150,0 300,150 150,300 0,150"]')).not.toBeNull();
+    expect(chart.getAttribute("viewBox")).toBe("0 0 300 300");
+
+    // Lagna is Taurus (sign index 1): house 1 shows sign number 2, then 3, 4... anti-clockwise.
+    const taurus = screen.getByTestId("jaimini-sign-1");
+    expect(within(taurus).getByTestId("jaimini-lagna-marker")).toBeInTheDocument();
+    expect(within(taurus).getByText("2")).toBeInTheDocument();
+    expect(within(screen.getByTestId("jaimini-sign-2")).getByText("3")).toBeInTheDocument();
+    expect(within(screen.getByTestId("jaimini-sign-0")).getByText("1")).toBeInTheDocument();
+  });
+
   it("Chart tab: shows every karaka's role badge on its planet", () => {
     openJaimini();
     const chart = screen.getByTestId("jaimini-chart");

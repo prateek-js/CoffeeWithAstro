@@ -1,10 +1,9 @@
+import { HOUSE_HOTSPOT_POINTS, HOUSE_POSITIONS } from "@/components/chart/NorthIndianChart";
 import { PlanetGlyph } from "@/components/chart/PlanetGlyph";
-import { CELL_SIZE, SIGN_CELL_POSITIONS } from "@/components/chart/SouthIndianChart";
-import { SIGN_NAMES, type ChartPlanet } from "@/types/chart";
+import type { ChartPlanet } from "@/types/chart";
 
-const PLANET_ICON_SIZE = 16;
-const PLANET_ROW_PITCH = 17;
-const GRID_LINES = [0, 100, 200, 300, 400];
+const PLANET_ICON_SIZE = 15;
+const PLANET_ROW_PITCH = 16;
 
 export interface JaiminiSignChartProps {
   /** Grahas with their Jaimini karaka role in `chara_karaka`. */
@@ -18,9 +17,11 @@ export interface JaiminiSignChartProps {
 }
 
 /**
- * Sign-based chart for Jaimini: the fixed South Indian grid (each cell is one
- * sign), with the Lagna and Karakamsa signs marked and rashi-drishti targets
- * highlighted. Aspects here are neutral (no benefic/malefic colouring).
+ * Sign-based chart for Jaimini in the North Indian layout used for Parashari:
+ * the Lagna sign fills the top cell and the other signs follow anti-clockwise
+ * (Jaimini is always whole sign, so house N is simply the Nth sign from the
+ * Lagna). The Karakamsa sign is marked and rashi-drishti targets highlighted;
+ * aspects here are neutral (no benefic/malefic colouring).
  */
 export function JaiminiSignChart({
   planets,
@@ -38,92 +39,67 @@ export function JaiminiSignChart({
   return (
     <div className="relative h-full w-full select-none" data-testid="jaimini-chart-wrapper">
       <svg
-        viewBox="0 0 400 400"
+        viewBox="0 0 300 300"
         role="img"
         aria-label="Jaimini sign chart"
         className="h-full w-full select-none"
         data-testid="jaimini-chart"
       >
-        <rect x={0} y={0} width={400} height={400} fill="none" stroke="currentColor" strokeWidth={1} />
-        {GRID_LINES.map((coord) => (
-          <g key={`grid-${coord}`}>
-            <line x1={coord} y1={0} x2={coord} y2={100} stroke="currentColor" strokeWidth={0.75} />
-            <line x1={coord} y1={300} x2={coord} y2={400} stroke="currentColor" strokeWidth={0.75} />
-            <line x1={0} y1={coord} x2={100} y2={coord} stroke="currentColor" strokeWidth={0.75} />
-            <line x1={300} y1={coord} x2={400} y2={coord} stroke="currentColor" strokeWidth={0.75} />
-          </g>
-        ))}
+        <rect x={0} y={0} width={300} height={300} fill="none" stroke="currentColor" strokeWidth={1} />
+        <polygon
+          points="150,0 300,150 150,300 0,150"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={0.75}
+        />
+        <line x1={0} y1={0} x2={300} y2={300} stroke="currentColor" strokeWidth={0.75} />
+        <line x1={300} y1={0} x2={0} y2={300} stroke="currentColor" strokeWidth={0.75} />
 
-        <text
-          x={200}
-          y={190}
-          textAnchor="middle"
-          className="fill-current text-[13px] font-serif font-semibold opacity-70 pointer-events-none"
-        >
-          Jaimini · Rashi
-        </text>
-        <text
-          x={200}
-          y={212}
-          textAnchor="middle"
-          className="fill-current text-[10px] opacity-50 pointer-events-none"
-        >
-          Lagna {SIGN_NAMES[lagnaSignIndex]}
-        </text>
-
-        {SIGN_CELL_POSITIONS.map((cell) => {
-          const x = cell.col * CELL_SIZE;
-          const y = cell.row * CELL_SIZE;
-          const centerX = x + CELL_SIZE / 2;
-          const signPlanets = planetsBySign.get(cell.signIndex) ?? [];
-          const isSelected = selectedSign === cell.signIndex;
-          const isAspected = aspectedSigns?.has(cell.signIndex) ?? false;
-          const isLagna = cell.signIndex === lagnaSignIndex;
-          const isKarakamsa = cell.signIndex === karakamsaSignIndex;
+        {HOUSE_POSITIONS.map((house) => {
+          const signIndex = (lagnaSignIndex + house.number - 1) % 12;
+          const hotspot = HOUSE_HOTSPOT_POINTS[house.number];
+          const signPlanets = planetsBySign.get(signIndex) ?? [];
+          const isSelected = selectedSign === signIndex;
+          const isAspected = aspectedSigns?.has(signIndex) ?? false;
+          const isLagna = house.number === 1;
+          const isKarakamsa = signIndex === karakamsaSignIndex;
 
           return (
             <g
-              key={cell.signIndex}
-              data-testid={`jaimini-sign-${cell.signIndex}`}
-              onClick={() => onSelectSign?.(cell.signIndex)}
+              key={house.number}
+              data-testid={`jaimini-sign-${signIndex}`}
+              onClick={() => onSelectSign?.(signIndex)}
             >
-              <rect
-                x={x}
-                y={y}
-                width={CELL_SIZE}
-                height={CELL_SIZE}
+              <polygon
+                points={hotspot}
                 fill={isSelected ? "currentColor" : "transparent"}
                 opacity={isSelected ? 0.12 : undefined}
                 className={onSelectSign ? "hover:fill-primary/5 transition-colors cursor-pointer" : ""}
               />
               {isAspected && (
-                <rect
-                  x={x}
-                  y={y}
-                  width={CELL_SIZE}
-                  height={CELL_SIZE}
+                <polygon
+                  points={hotspot}
                   className="fill-primary/25"
                   pointerEvents="none"
-                  data-testid={`jaimini-sign-${cell.signIndex}-aspected`}
+                  data-testid={`jaimini-sign-${signIndex}-aspected`}
                 />
               )}
               {isLagna && (
-                <line
-                  x1={x}
-                  y1={y + 22}
-                  x2={x + 22}
-                  y2={y}
-                  stroke="currentColor"
-                  strokeWidth={1.25}
-                  pointerEvents="none"
+                <text
+                  x={house.labelX}
+                  y={house.labelY - 26}
+                  textAnchor="middle"
+                  className="fill-current text-[7px] font-bold uppercase tracking-wider opacity-60 pointer-events-none"
                   data-testid="jaimini-lagna-marker"
-                />
+                >
+                  Lagna
+                </text>
               )}
               {isKarakamsa && (
                 <text
-                  x={x + CELL_SIZE - 6}
-                  y={y + 12}
-                  textAnchor="end"
+                  x={house.labelX + 14}
+                  y={house.labelY - 10}
+                  textAnchor="middle"
                   className="fill-primary text-[8px] font-bold pointer-events-none"
                   data-testid="jaimini-karakamsa-marker"
                 >
@@ -131,19 +107,19 @@ export function JaiminiSignChart({
                 </text>
               )}
               <text
-                x={centerX}
-                y={y + CELL_SIZE / 2 - 30}
+                x={house.labelX}
+                y={house.labelY - 10}
                 textAnchor="middle"
                 className="fill-current text-[9.5px] font-bold opacity-75 pointer-events-none"
               >
-                {SIGN_NAMES[cell.signIndex]}
+                {signIndex + 1}
               </text>
               {signPlanets.map((planet, index) => (
                 <PlanetGlyph
                   key={planet.name}
                   planet={planet}
-                  x={centerX}
-                  y={y + CELL_SIZE / 2 - 10 + index * PLANET_ROW_PITCH}
+                  x={house.labelX}
+                  y={house.labelY + index * PLANET_ROW_PITCH}
                   size={PLANET_ICON_SIZE}
                   allPlanets={planets}
                 />

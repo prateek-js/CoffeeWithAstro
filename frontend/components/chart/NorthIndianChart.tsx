@@ -16,13 +16,13 @@ const PLANET_ROW_PITCH = 16;
  * follow anti-clockwise — signs move, houses stay put.
  */
 
-interface HousePosition {
+export interface HousePosition {
   number: number;
   labelX: number;
   labelY: number;
 }
 
-const HOUSE_POSITIONS: HousePosition[] = [
+export const HOUSE_POSITIONS: HousePosition[] = [
   { number: 1, labelX: 150, labelY: 50 },
   { number: 2, labelX: 67, labelY: 33 },     // Top-Left
   { number: 3, labelX: 33, labelY: 67 },     // Left-Top
@@ -52,7 +52,7 @@ function groupPlanetsByHouse(
 /** Horizontal nudge (SVG units) so a transit glyph never lands exactly on top of a natal glyph in the same cell. */
 const TRANSIT_COLUMN_OFFSET = 19;
 
-const HOUSE_HOTSPOT_POINTS: Record<number, string> = {
+export const HOUSE_HOTSPOT_POINTS: Record<number, string> = {
   1: "150,0 225,75 150,150 75,75",
   2: "0,0 150,0 75,75",
   3: "0,150 0,0 75,75",
