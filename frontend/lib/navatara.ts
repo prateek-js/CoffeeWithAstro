@@ -291,6 +291,8 @@ export interface ActiveDasha {
   mahadashaStartDate?: string;
   mahadashaEndDate?: string;
   mahadashaYearRange?: string;
+  mahadashaDateRange?: string;
+  mahadashaRemainingText?: string;
   antardashaStartDate?: string;
   antardashaEndDate?: string;
   antardashaDateRange?: string;
@@ -434,12 +436,23 @@ export type WarningCategory = "Vipat" | "Pratyak" | "Naidhana";
 export type WarningSeverity = "HIGH" | "CRITICAL";
 export type AlertSource = "DASHA" | "TRANSIT";
 
+/** When a Tara placement is in force: "Mahadasha", "Antardasha" or "Transit". */
+export interface TaraWindow {
+  label: "Mahadasha" | "Antardasha" | "Transit";
+  /** Pre-formatted date span, e.g. "Mar 3, 2024 – Jan 9, 2027". */
+  range: string;
+  /** e.g. "changes in 1.2 yrs" or "leaves in 2 days". */
+  remaining?: string;
+}
+
 export interface NavataraWarning {
   planetOrDasha: string;
   source: AlertSource;
   severity: WarningSeverity;
   taraIndex: number;
   taraName: string;
+  /** Empty when the input carried no timing. */
+  windows: TaraWindow[];
   /**
    * For TRANSIT warnings, the cycle of the occupied nakshatra. A Dasha lord
    * rules one star in every cycle, so for DASHA warnings this is just the
@@ -461,6 +474,7 @@ export interface NavataraHighlight {
   source: AlertSource;
   taraIndex: number;
   taraName: string;
+  windows: TaraWindow[];
   /** Tara 6 (Sadhaka) and Tara 9 (Parama Mitra). */
   isPeak: boolean;
   headline: string;
@@ -473,6 +487,7 @@ export interface NavataraCaution {
   source: AlertSource;
   taraIndex: number;
   taraName: string;
+  windows: TaraWindow[];
   headline: string;
   detailedMessage: string;
 }
@@ -533,6 +548,23 @@ interface Source {
   position: TaraPosition;
   /** Dasha roles this source covers (empty for transits). */
   roles: ("Mahadasha" | "Antardasha")[];
+  windows: TaraWindow[];
+}
+
+function dashaWindows(dasha: ActiveDasha, roles: Source["roles"]): TaraWindow[] {
+  const windows: TaraWindow[] = [];
+  if (roles.includes("Mahadasha")) {
+    const range = dasha.mahadashaDateRange ?? dasha.mahadashaYearRange;
+    if (range) windows.push({ label: "Mahadasha", range, remaining: dasha.mahadashaRemainingText });
+  }
+  if (roles.includes("Antardasha") && dasha.antardashaDateRange) {
+    windows.push({
+      label: "Antardasha",
+      range: dasha.antardashaDateRange,
+      remaining: dasha.antardashaRemainingText,
+    });
+  }
+  return windows;
 }
 
 function categoryFor(taraIndex: number): WarningCategory | null {
@@ -554,7 +586,14 @@ function dashaSources(
   ): Source | null => {
     const position = taraOfLord(natalId, lord);
     if (!position) return null;
-    return { planetOrDasha: name, planet: lord, source: "DASHA", position, roles };
+    return {
+      planetOrDasha: name,
+      planet: lord,
+      source: "DASHA",
+      position,
+      roles,
+      windows: dashaWindows(dasha, roles),
+    };
   };
 
   // The first antardasha of every mahadasha has the same lord; report that
@@ -585,6 +624,9 @@ function transitSources(
     source: "TRANSIT" as const,
     position: computeTara(natalId, t.nakshatraId),
     roles: [],
+    windows: t.dateRange
+      ? [{ label: "Transit" as const, range: t.dateRange, remaining: t.durationRemainingText }]
+      : [],
   }));
 }
 
@@ -638,6 +680,7 @@ function buildWarning(
     severity,
     taraIndex: position.taraIndex,
     taraName: position.taraName,
+    windows: source.windows,
     cycle: position.cycle,
     cycleName: position.cycleName,
     category,
@@ -662,6 +705,7 @@ function buildHighlight(source: Source): NavataraHighlight {
       source: "DASHA",
       taraIndex: position.taraIndex,
       taraName: position.taraName,
+      windows: source.windows,
       isPeak,
       headline: `${source.planet} (${describeDashaRole(source)}) rules your ${tara} - ${definition.defaultLabel}`,
       detailedMessage: `${definition.description} ${definition.actionAdvice}`,
@@ -672,6 +716,7 @@ function buildHighlight(source: Source): NavataraHighlight {
     source: "TRANSIT",
     taraIndex: position.taraIndex,
     taraName: position.taraName,
+    windows: source.windows,
     isPeak,
     headline: `${source.planet} is transiting your ${tara} - ${definition.defaultLabel}`,
     detailedMessage:
@@ -693,6 +738,7 @@ function buildCaution(source: Source): NavataraCaution {
     source: source.source,
     taraIndex: position.taraIndex,
     taraName: position.taraName,
+    windows: source.windows,
     headline: `Gentle caution: ${who}`,
     detailedMessage: `${definition.description} ${definition.actionAdvice}`,
   };

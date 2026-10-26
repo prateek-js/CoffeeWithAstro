@@ -17,6 +17,7 @@ import {
   type NavataraWarning,
   type OverallRiskLevel,
   type TaraDefinition,
+  type TaraWindow,
 } from "@/lib/navatara";
 import { buildNavataraReportData, type NavataraReportData } from "@/lib/navatara-chart";
 import type { ChartData } from "@/types/chart";
@@ -81,6 +82,20 @@ function Stat({ label, children, testId }: { label: string; children: ReactNode;
   );
 }
 
+function TaraWindows({ windows }: { windows: TaraWindow[] }) {
+  if (windows.length === 0) return null;
+  return (
+    <ul className="mt-2 flex flex-col gap-0.5 text-xs text-foreground/75" data-testid="navatara-windows">
+      {windows.map((window) => (
+        <li key={window.label} data-testid="navatara-window">
+          <span className="font-semibold text-foreground">{window.label}:</span> {window.range}
+          {window.remaining && <span className="ml-1 font-medium text-primary">({window.remaining})</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function WarningCard({ warning }: { warning: NavataraWarning }) {
   const critical = warning.severity === "CRITICAL";
   const tone = critical
@@ -105,6 +120,7 @@ function WarningCard({ warning }: { warning: NavataraWarning }) {
         </span>
       </div>
       <h4 className="mt-2 text-base font-semibold text-foreground">{warning.headline}</h4>
+      <TaraWindows windows={warning.windows} />
       <p className="mt-1 text-sm leading-relaxed text-foreground/80">{warning.detailedMessage}</p>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div>
@@ -142,6 +158,7 @@ function HighlightCard({ highlight }: { highlight: NavataraHighlight }) {
         {highlight.isPeak && <Badge variant="accent">Peak</Badge>}
       </div>
       <h4 className="mt-2 text-sm font-semibold text-foreground">{highlight.headline}</h4>
+      <TaraWindows windows={highlight.windows} />
       <p className="mt-1 text-sm leading-relaxed text-foreground/80">{highlight.detailedMessage}</p>
     </article>
   );
@@ -151,6 +168,7 @@ function CautionCard({ caution }: { caution: NavataraCaution }) {
   return (
     <article className="break-inside-avoid rounded-xl border border-border bg-surface-muted p-4" data-testid="navatara-caution">
       <h4 className="text-sm font-semibold text-foreground">{caution.headline}</h4>
+      <TaraWindows windows={caution.windows} />
       <p className="mt-1 text-sm leading-relaxed text-foreground/80">{caution.detailedMessage}</p>
     </article>
   );

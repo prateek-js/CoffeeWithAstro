@@ -170,6 +170,16 @@ export function computeTransitPlacement(
   };
 }
 
+/** "changes in 3 days" / "changes in 4 mos" / "changes in 1.2 yrs", or "ends on <date>" once past; "" for an invalid date. */
+function formatChangesIn(end: Date, now: Date, endText: string): string {
+  if (isNaN(end.getTime())) return "";
+  const diffDays = Math.round((end.getTime() - now.getTime()) / 86400000);
+  if (diffDays <= 0) return `ends on ${endText}`;
+  if (diffDays <= 30) return `changes in ${diffDays} days`;
+  if (diffDays <= 365) return `changes in ${Math.round(diffDays / 30.44)} mos`;
+  return `changes in ${(diffDays / 365.25).toFixed(1)} yrs`;
+}
+
 export function selectCurrentDashaWithTiming(
   mahadashas: DashaNode[],
   now: Date,
@@ -232,21 +242,19 @@ export function selectCurrentDashaWithTiming(
     ? formatTimingDate(antarEndDate)
     : chosenAntar.end_date;
 
-  let antarRemainingText = "";
-  if (!isNaN(antarEndDate.getTime())) {
-    const diffDays = Math.round((antarEndDate.getTime() - now.getTime()) / 86400000);
-    if (diffDays > 0) {
-      if (diffDays <= 30) {
-        antarRemainingText = `changes in ${diffDays} days`;
-      } else if (diffDays <= 365) {
-        antarRemainingText = `changes in ${Math.round(diffDays / 30.44)} mos`;
-      } else {
-        antarRemainingText = `changes in ${(diffDays / 365.25).toFixed(1)} yrs`;
-      }
-    } else {
-      antarRemainingText = `ends on ${antarChangeDate}`;
-    }
-  }
+  const antarRemainingText = formatChangesIn(antarEndDate, now, antarChangeDate);
+
+  const mahaStartDate = new Date(chosenMaha.start_date);
+  const mahaEndDate = new Date(chosenMaha.end_date);
+  const mahaDateRange =
+    !isNaN(mahaStartDate.getTime()) && !isNaN(mahaEndDate.getTime())
+      ? `${formatTimingDate(mahaStartDate)} – ${formatTimingDate(mahaEndDate)}`
+      : `${chosenMaha.start_date} – ${chosenMaha.end_date}`;
+  const mahaRemainingText = formatChangesIn(
+    mahaEndDate,
+    now,
+    isNaN(mahaEndDate.getTime()) ? chosenMaha.end_date : formatTimingDate(mahaEndDate),
+  );
 
   const activeDasha: ActiveDasha = {
     mahadashaLord: chosenMaha.lord,
@@ -254,6 +262,8 @@ export function selectCurrentDashaWithTiming(
     mahadashaStartDate: chosenMaha.start_date,
     mahadashaEndDate: chosenMaha.end_date,
     mahadashaYearRange: mahaYearRange,
+    mahadashaDateRange: mahaDateRange,
+    mahadashaRemainingText: mahaRemainingText,
     antardashaStartDate: chosenAntar.start_date,
     antardashaEndDate: chosenAntar.end_date,
     antardashaDateRange: antarDateRange,
@@ -354,7 +364,11 @@ export function buildNavataraReportData(
       dasha: dashaInfo?.activeDasha ?? activeDasha,
       transits: enrichedTransits.length > 0 ? enrichedTransits : transits,
     }),
-    alerts: evaluateNavataraRisks({ natalMoonNakshatraId }, activeDasha, transits),
+    alerts: evaluateNavataraRisks(
+      { natalMoonNakshatraId },
+      dashaInfo?.activeDasha ?? activeDasha,
+      enrichedTransits.length > 0 ? enrichedTransits : transits,
+    ),
     hasDasha: activeDasha !== null,
     hasTransits: transits !== null && transits.length > 0,
   };

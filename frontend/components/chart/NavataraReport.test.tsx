@@ -57,6 +57,35 @@ const transitChart = chartWith({
 const screenReport = () => within(screen.getByTestId("navatara-report"));
 
 describe("NavataraReport", () => {
+  it("shows when each warning and favorable window is in force", () => {
+    render(<NavataraReport chart={chartWith({})} transitChart={transitChart} />);
+    const report = screenReport();
+
+    // Mars Mahadasha (Tara 7) warning: the Mahadasha span.
+    const dashaWarning = report
+      .getAllByTestId("navatara-warning")
+      .find((w) => w.textContent?.includes("Dasha Alert"))!;
+    expect(within(dashaWarning).getByTestId("navatara-window")).toHaveTextContent(
+      "Mahadasha: Jan 1, 1990 – Jan 1, 2100",
+    );
+    expect(within(dashaWarning).getByTestId("navatara-window")).toHaveTextContent(/changes in [\d.]+ yrs/);
+
+    // Saturn transit warning: a transit span with a countdown.
+    const saturnWarning = report
+      .getAllByTestId("navatara-warning")
+      .find((w) => w.textContent?.includes("Transit Alert: Saturn"))!;
+    expect(within(saturnWarning).getByTestId("navatara-window")).toHaveTextContent(/Transit: .+ – .+/);
+    expect(within(saturnWarning).getByTestId("navatara-window")).toHaveTextContent(/leaves in/);
+
+    // Mercury Antardasha (Tara 2) favorable window: the Antardasha span.
+    const dashaHighlight = report
+      .getAllByTestId("navatara-highlight")
+      .find((h) => h.textContent?.includes("Mercury"))!;
+    expect(within(dashaHighlight).getByTestId("navatara-window")).toHaveTextContent(
+      "Antardasha: Jan 1, 1990 – Jan 1, 2100",
+    );
+  });
+
   it("shows the header, critical warnings, highlights and the matrix", () => {
     render(<NavataraReport chart={chartWith({})} transitChart={transitChart} kundliName="Asha" />);
     const report = screenReport();

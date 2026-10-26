@@ -381,6 +381,70 @@ describe("evaluateNavataraRisks", () => {
       expect(report.cautions).toHaveLength(1);
     });
   });
+
+  describe("timing windows", () => {
+    const chart = { natalMoonNakshatraId: PUSHYA };
+
+    it("gives a merged Mahadasha & Antardasha warning both windows", () => {
+      // Mars rules Tara 7 for a Pushya Moon.
+      const report = evaluateNavataraRisks(chart, {
+        mahadashaLord: "Mars",
+        antardashaLord: "Mars",
+        mahadashaDateRange: "Jan 1, 2020 – Jan 1, 2027",
+        mahadashaRemainingText: "changes in 3 mos",
+        antardashaDateRange: "Jan 1, 2020 – Jan 1, 2022",
+        antardashaRemainingText: "ends on Jan 1, 2022",
+      });
+
+      expect(report.warnings).toHaveLength(1);
+      expect(report.warnings[0].windows).toEqual([
+        { label: "Mahadasha", range: "Jan 1, 2020 – Jan 1, 2027", remaining: "changes in 3 mos" },
+        { label: "Antardasha", range: "Jan 1, 2020 – Jan 1, 2022", remaining: "ends on Jan 1, 2022" },
+      ]);
+    });
+
+    it("falls back to the Mahadasha year range when no full date range is known", () => {
+      const report = evaluateNavataraRisks(chart, {
+        mahadashaLord: "Mars",
+        antardashaLord: "Mercury",
+        mahadashaYearRange: "2020–2027",
+      });
+
+      expect(report.warnings[0].windows).toEqual([{ label: "Mahadasha", range: "2020–2027" }]);
+      // Mercury (Tara 2) has no Antardasha range to show.
+      expect(report.favorableHighlights[0].windows).toEqual([]);
+    });
+
+    it("attaches the transit's date span to transit warnings, highlights and cautions", () => {
+      const report = evaluateNavataraRisks(chart, null, [
+        // Saturn in Chitra: Tara 7. Jupiter in Ashlesha: Tara 2. Moon in Pushya: Tara 1.
+        { planet: "Saturn", nakshatraId: id("Chitra"), dateRange: "Oct 1 – Oct 20, 2026", durationRemainingText: "leaves in 12 days" },
+        { planet: "Jupiter", nakshatraId: id("Ashlesha"), dateRange: "Sep 1, 2026 – Jan 4, 2027", durationRemainingText: "leaves in 3 mos" },
+        { planet: "Moon", nakshatraId: PUSHYA, dateRange: "Oct 5 – Oct 6, 2026", durationRemainingText: "leaves in 9 hrs" },
+      ]);
+
+      expect(report.warnings[0].windows).toEqual([
+        { label: "Transit", range: "Oct 1 – Oct 20, 2026", remaining: "leaves in 12 days" },
+      ]);
+      expect(report.favorableHighlights[0].windows).toEqual([
+        { label: "Transit", range: "Sep 1, 2026 – Jan 4, 2027", remaining: "leaves in 3 mos" },
+      ]);
+      expect(report.cautions[0].windows).toEqual([
+        { label: "Transit", range: "Oct 5 – Oct 6, 2026", remaining: "leaves in 9 hrs" },
+      ]);
+    });
+
+    it("has no windows when the inputs carry no timing", () => {
+      const report = evaluateNavataraRisks(
+        chart,
+        { mahadashaLord: "Mars", antardashaLord: "Mercury" },
+        [{ planet: "Saturn", nakshatraId: id("Chitra") }],
+      );
+
+      for (const warning of report.warnings) expect(warning.windows).toEqual([]);
+      for (const highlight of report.favorableHighlights) expect(highlight.windows).toEqual([]);
+    });
+  });
 });
 
 describe("describeEnergyRating", () => {

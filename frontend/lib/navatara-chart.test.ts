@@ -110,6 +110,39 @@ describe("buildNavataraReportData", () => {
     expect(chips).toEqual(expect.arrayContaining(["MD: Mars", "AD: Rahu", "Moon", "Jupiter"]));
   });
 
+  it("dates every alert: Dasha periods from the dasha tree, transits from their current nakshatra", () => {
+    const data = buildNavataraReportData(natal, { transit_planets: [planet("Moon", 8), planet("Saturn", 13)] }, NOW)!;
+
+    expect(data.activeDasha).toMatchObject({
+      mahadashaDateRange: "Jan 1, 2020 – Jan 1, 2027",
+      mahadashaRemainingText: "changes in 3 mos",
+      antardashaDateRange: "Jan 1, 2022 – Jan 1, 2027",
+    });
+
+    // Mars MD (Tara 7) warning carries the Mahadasha window only.
+    const marsWarning = data.alerts.warnings.find((w) => w.planetOrDasha === "Mahadasha: Mars")!;
+    expect(marsWarning.windows).toEqual([
+      { label: "Mahadasha", range: "Jan 1, 2020 – Jan 1, 2027", remaining: "changes in 3 mos" },
+    ]);
+
+    // Rahu AD (Tara 8) is a favorable window with its own Antardasha span.
+    const rahu = data.alerts.favorableHighlights.find((h) => h.planetOrDasha === "Antardasha: Rahu")!;
+    expect(rahu.windows).toMatchObject([{ label: "Antardasha", range: "Jan 1, 2022 – Jan 1, 2027" }]);
+
+    // Transiting Moon (Tara 2) and Saturn (Tara 7) carry a Transit window with a countdown.
+    const moon = data.alerts.favorableHighlights.find((h) => h.planetOrDasha === "Moon")!;
+    expect(moon.windows).toHaveLength(1);
+    expect(moon.windows[0]).toMatchObject({ label: "Transit", remaining: expect.stringMatching(/^leaves in /) });
+    expect(moon.windows[0].range).toMatch(/ – /);
+    const saturn = data.alerts.warnings.find((w) => w.planetOrDasha === "Saturn")!;
+    expect(saturn.windows[0].label).toBe("Transit");
+  });
+
+  it("describes an already-ended Mahadasha as ended rather than upcoming", () => {
+    const data = buildNavataraReportData(natal, null, new Date("2027-06-01T00:00:00Z"))!;
+    expect(data.activeDasha?.mahadashaRemainingText).toBe("ends on Jan 1, 2027");
+  });
+
   it("has no transit Moon rating when the snapshot lacks the Moon", () => {
     const data = buildNavataraReportData(natal, { transit_planets: [planet("Saturn", 0)] }, NOW)!;
     expect(data.hasTransits).toBe(true);
