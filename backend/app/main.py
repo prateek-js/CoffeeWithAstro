@@ -18,6 +18,7 @@ from app.routers.credit_packs import router as credit_packs_router
 from app.routers.daily_brew import router as daily_brew_router
 from app.routers.discount_codes import router as discount_codes_router
 from app.routers.dream import router as dream_router
+from app.routers.jaimini_reading import router as jaimini_reading_router
 from app.routers.evaluate import router as evaluate_router
 from app.routers.payments import router as payments_router
 from app.routers.prediction import router as prediction_router
@@ -110,6 +111,7 @@ def create_app() -> FastAPI:
     app.include_router(prediction_router)
     app.include_router(coffee_reading_router)
     app.include_router(dream_router)
+    app.include_router(jaimini_reading_router)
     app.include_router(payments_router)
     app.include_router(subscription_plans_router)
     app.include_router(discount_codes_router)

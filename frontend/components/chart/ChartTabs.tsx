@@ -6,6 +6,7 @@ import { ChartNav, type ChartNavGroup, type ChartNavView } from "@/components/ch
 import { CharaDashaView } from "@/components/chart/jaimini/CharaDashaView";
 import { DashaTimeline } from "@/components/chart/DashaTimeline";
 import { JaiminiOverview } from "@/components/chart/jaimini/JaiminiOverview";
+import { JaiminiReading } from "@/components/chart/jaimini/JaiminiReading";
 import { KarakaTable } from "@/components/chart/jaimini/KarakaTable";
 import { SaturnPeriods } from "@/components/chart/SaturnPeriods";
 import { KPTable } from "@/components/chart/KPTable";
@@ -23,6 +24,7 @@ import { GlassCard } from "@/components/ui/GlassCard";
 import { Tabs } from "@/components/ui/Tabs";
 import { useAstrologySystem, type AstrologySystem } from "@/hooks/useAstrologySystem";
 import { useChart } from "@/hooks/useChart";
+import { useJaiminiReading } from "@/hooks/useJaiminiReading";
 import { useTransitChart } from "@/hooks/useTransitChart";
 import type { FeatureKey } from "@/lib/feature-flags";
 import { jaiminiDisplayPlanets } from "@/lib/jaimini";
@@ -60,7 +62,8 @@ type ChartView =
   | "threeD"
   | "jaiminiChart"
   | "jaiminiKarakas"
-  | "jaiminiDasha";
+  | "jaiminiDasha"
+  | "jaiminiReading";
 
 /**
  * A view with `feature` set is governed by that runtime flag (TASK-039):
@@ -79,10 +82,11 @@ const CHART_VIEWS: { id: ChartView; label: string; title: string; feature?: Feat
   { id: "threeD", label: "3D Celestial", title: "The 3D celestial chart", feature: "three_d_chart" },
 ];
 
-const JAIMINI_VIEWS: { id: ChartView; label: string; title: string }[] = [
+const JAIMINI_VIEWS: { id: ChartView; label: string; title: string; feature?: FeatureKey }[] = [
   { id: "jaiminiChart", label: "Chart", title: "Jaimini chart" },
   { id: "jaiminiKarakas", label: "Karakas", title: "Chara Karakas" },
   { id: "jaiminiDasha", label: "Chara Dasha", title: "Chara Dasha" },
+  { id: "jaiminiReading", label: "Reading", title: "Jaimini life reading", feature: "jaimini_reading" },
 ];
 
 /** Parashari views grouped into the sections shown in the chart navigation. */
@@ -123,16 +127,17 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
   // Today's transit chart, consumed by the Navatara report (the merged
   // Transit tab runs its own simulator and does not use this fetch).
   const transit = useTransitChart(kundliId, houseSystem);
+  // Owned here so a generated reading survives tab switches (each one costs a quota unit).
+  const jaiminiReading = useJaiminiReading(kundliId);
   const featureAccess = useFeatureAccess();
   const [system, setSystem] = useAstrologySystem();
-  const visibleViews: { id: ChartView; label: string; title: string; feature?: FeatureKey }[] =
-    system === "jaimini"
-      ? JAIMINI_VIEWS
-      : CHART_VIEWS.filter(
-          (view) =>
-            !view.feature ||
-            (featureAccess[view.feature] !== "hidden" && featureAccess[view.feature] !== "pending"),
-        );
+  const visibleViews: { id: ChartView; label: string; title: string; feature?: FeatureKey }[] = (
+    system === "jaimini" ? JAIMINI_VIEWS : CHART_VIEWS
+  ).filter(
+    (view) =>
+      !view.feature ||
+      (featureAccess[view.feature] !== "hidden" && featureAccess[view.feature] !== "pending"),
+  );
   const [selectedView, setActiveView] = useState<ChartView>("north");
   // If the selected view's flag flips to hidden (or the astrology system
   // changes) while it is open, fall back to the system's first view rather
@@ -144,7 +149,7 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
   // Sections only list views that are currently visible; empty ones vanish.
   const navGroups: ChartNavGroup[] =
     system === "jaimini"
-      ? [{ id: "jaimini", label: "Jaimini", views: JAIMINI_VIEWS.map(navView) }]
+      ? [{ id: "jaimini", label: "Jaimini", views: visibleViews.map(navView) }]
       : CHART_GROUPS.map((group) => ({
           id: group.id,
           label: group.label,
@@ -183,7 +188,7 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
         view.feature && featureAccess[view.feature] === "locked" ? `${view.label} 🔒` : view.label,
     };
   }
-  const activeDefinition = CHART_VIEWS.find((view) => view.id === activeView);
+  const activeDefinition = [...CHART_VIEWS, ...JAIMINI_VIEWS].find((view) => view.id === activeView);
   // A locked/disabled view keeps its tab but shows a notice instead of content.
   const blockedFeature =
     activeDefinition?.feature &&
@@ -715,6 +720,8 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
               <CharaDashaView chara={jaimini.chara_dasha} />
             </GlassCard>
           )}
+
+          {jaimini && isView("jaiminiReading") && <JaiminiReading reading={jaiminiReading} />}
 
           {system === "parashari" && <PlanetTable planets={chart.planets} />}
 

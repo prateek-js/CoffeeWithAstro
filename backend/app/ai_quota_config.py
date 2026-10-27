@@ -12,7 +12,8 @@ override dynamically, not just at import time).
 Values:
   - FREE_QUESTIONS_LIMIT      default 10 (env: AI_FREE_QUESTIONS_LIMIT)
   - FEATURE_CREDIT_RATES      per-feature credits-per-use for "chat",
-                              "prediction", "coffee_reading"
+                              "prediction", "coffee_reading", "dream",
+                              "jaimini_reading"
                               (env: AI_CREDIT_RATE_CHAT etc., default 1 each)
 
 The credit-pack catalog used to live here as a hardcoded list; since
@@ -61,6 +62,7 @@ FEATURE_CHAT = "chat"
 FEATURE_PREDICTION = "prediction"
 FEATURE_COFFEE_READING = "coffee_reading"
 FEATURE_DREAM = "dream"
+FEATURE_JAIMINI_READING = "jaimini_reading"
 
 
 def get_credit_rate(feature: str) -> int:

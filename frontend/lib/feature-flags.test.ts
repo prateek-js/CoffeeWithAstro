@@ -29,6 +29,7 @@ describe("registry", () => {
         "daily_brew",
         "divisional_charts",
         "dream_oracle",
+        "jaimini_reading",
         "kp_table",
         "navatara_report",
         "predictions",

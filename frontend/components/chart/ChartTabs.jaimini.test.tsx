@@ -53,9 +53,12 @@ jest.mock("@/hooks/useTransitChart", () => ({
 jest.mock("@/components/chart/TransitChart", () => ({ TransitChart: () => null }));
 jest.mock("@/components/chart/ThreeDChartViewer", () => ({ ThreeDChartViewer: () => null }));
 
+let mockFeatureAccess: Record<string, string> = {};
+
 jest.mock("@/components/feature-flags/FeatureFlagsProvider", () => ({
   useFeature: () => ({ access: "available", mode: null }),
-  useFeatureAccess: () => new Proxy({}, { get: () => "available" }),
+  useFeatureAccess: () =>
+    new Proxy({}, { get: (_target, key: string) => mockFeatureAccess[key] ?? "available" }),
 }));
 
 function openJaimini() {
@@ -80,7 +83,7 @@ describe("ChartTabs astrology system switch", () => {
     expect(screen.queryByTestId("chart-tab-jaiminiKarakas")).not.toBeInTheDocument();
   });
 
-  it("switches to the three Jaimini tabs and drops the house-system selector", () => {
+  it("switches to the four Jaimini tabs and drops the house-system selector", () => {
     openJaimini();
 
     expect(screen.getByTestId("astrology-system-jaimini")).toHaveAttribute("aria-selected", "true");
@@ -88,9 +91,10 @@ describe("ChartTabs astrology system switch", () => {
     expect(screen.getByTestId("chart-tab-jaiminiKarakas")).toBeInTheDocument();
     expect(screen.queryByTestId("chart-tab-jaiminiDrishti")).not.toBeInTheDocument();
     expect(screen.getByTestId("chart-tab-jaiminiDasha")).toBeInTheDocument();
+    expect(screen.getByTestId("chart-tab-jaiminiReading")).toBeInTheDocument();
     expect(screen.queryByTestId("chart-tab-north")).not.toBeInTheDocument();
     expect(screen.queryByTestId("chart-tab-kp")).not.toBeInTheDocument();
-    // Three short views need no section pills.
+    // Four short views need no section pills.
     expect(screen.queryByTestId("chart-group-charts")).not.toBeInTheDocument();
     expect(screen.queryByTestId("house-system-select")).not.toBeInTheDocument();
     expect(screen.getByTestId("jaimini-house-note")).toHaveTextContent("Whole Sign");
@@ -303,5 +307,139 @@ describe("Jaimini views", () => {
 
     fireEvent.click(screen.getByTestId("astrology-system-jaimini"));
     expect(screen.queryByTestId("planet-compact-card")).not.toBeInTheDocument();
+  });
+});
+
+describe("Jaimini AI reading", () => {
+  const READING = {
+    sections: [
+      {
+        key: "AK",
+        title: "Soul & Purpose (Atmakaraka - AK)",
+        body: "First paragraph.\n\nSecond paragraph.",
+      },
+      { key: "DK", title: "Partnership & Spouse (Darakaraka - DK)", body: "Spouse text." },
+    ],
+    degraded: false,
+    current_dasha: { sign: "Sagittarius", start_date: "2024-06-25", end_date: "2034-06-25" },
+    free_questions_remaining: 9,
+    token_balance: 3,
+  };
+  const originalFetch = global.fetch;
+  let fetchMock: jest.Mock;
+
+  function respond(status: number, body: unknown) {
+    fetchMock.mockResolvedValue({ ok: status >= 200 && status < 300, status, json: async () => body });
+  }
+
+  function openReading() {
+    openJaimini();
+    fireEvent.click(screen.getByTestId("chart-tab-jaiminiReading"));
+  }
+
+  beforeEach(() => {
+    mockChartData = baseChart;
+    mockFeatureAccess = {};
+    window.localStorage.setItem(ASTROLOGY_SYSTEM_STORAGE_KEY, "parashari");
+    fetchMock = jest.fn();
+    global.fetch = fetchMock as unknown as typeof fetch;
+    respond(200, READING);
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it("waits for the user before spending an AI question", () => {
+    openReading();
+
+    expect(screen.getByTestId("jaimini-reading-empty")).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("generates the reading for this kundli and shows each karaka section", async () => {
+    openReading();
+    fireEvent.click(screen.getByTestId("jaimini-reading-generate"));
+
+    const result = await screen.findByTestId("jaimini-reading-result");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/jaimini/reading");
+    expect(JSON.parse(init.body)).toEqual({ kundli_id: "k-1" });
+
+    expect(within(result).getByText("Chara Dasha: Sagittarius")).toBeInTheDocument();
+    expect(result).toHaveTextContent("2024-06-25 – 2034-06-25");
+    const ak = screen.getByTestId("jaimini-reading-AK");
+    expect(ak).toHaveTextContent("Soul & Purpose (Atmakaraka - AK)");
+    expect(within(ak).getByText("First paragraph.")).toBeInTheDocument();
+    expect(within(ak).getByText("Second paragraph.")).toBeInTheDocument();
+    expect(screen.getByTestId("jaimini-reading-DK")).toHaveTextContent("Spouse text.");
+    expect(screen.getByTestId("quota-counter")).toHaveTextContent("9");
+    expect(screen.getByTestId("jaimini-reading-generate")).toHaveTextContent("Regenerate reading");
+  });
+
+  it("keeps a generated reading when switching tabs, without spending another question", async () => {
+    openReading();
+    fireEvent.click(screen.getByTestId("jaimini-reading-generate"));
+    await screen.findByTestId("jaimini-reading-result");
+
+    fireEvent.click(screen.getByTestId("chart-tab-jaiminiChart"));
+    fireEvent.click(screen.getByTestId("chart-tab-jaiminiReading"));
+
+    expect(screen.getByTestId("jaimini-reading-result")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers to buy tokens on a 402 instead of showing an error", async () => {
+    respond(402, { detail: { error: "quota_exhausted" } });
+    openReading();
+    fireEvent.click(screen.getByTestId("jaimini-reading-generate"));
+
+    expect(await screen.findByTestId("insufficient-tokens")).toBeInTheDocument();
+    expect(screen.queryByTestId("jaimini-reading-error")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("jaimini-reading-result")).not.toBeInTheDocument();
+  });
+
+  it("says so when the AI provider is unavailable, rather than presenting a reading", async () => {
+    respond(200, {
+      ...READING,
+      degraded: true,
+      sections: [{ key: "unavailable", title: "Reading unavailable", body: "Try again later." }],
+    });
+    openReading();
+    fireEvent.click(screen.getByTestId("jaimini-reading-generate"));
+
+    expect(await screen.findByTestId("jaimini-reading-degraded")).toHaveTextContent("nothing was charged");
+    expect(screen.queryByTestId("jaimini-reading-result")).not.toBeInTheDocument();
+    // The refunded call's pre-refund balance is not shown as if it were current.
+    expect(screen.queryByTestId("quota-counter")).not.toBeInTheDocument();
+  });
+
+  it("explains a chart that lacks Jaimini data (422)", async () => {
+    respond(422, { detail: "Jaimini data is not available for this chart" });
+    openReading();
+    fireEvent.click(screen.getByTestId("jaimini-reading-generate"));
+
+    expect(await screen.findByTestId("jaimini-reading-error")).toHaveTextContent(
+      "Jaimini data is not available for this chart",
+    );
+  });
+
+  it("removes the Reading tab when the feature is hidden", () => {
+    mockFeatureAccess = { jaimini_reading: "hidden" };
+    openJaimini();
+
+    expect(screen.queryByTestId("chart-tab-jaiminiReading")).not.toBeInTheDocument();
+    expect(screen.getByTestId("chart-tab-jaiminiChart")).toBeInTheDocument();
+  });
+
+  it("keeps a locked Reading tab but never offers to generate", () => {
+    mockFeatureAccess = { jaimini_reading: "locked" };
+    openJaimini();
+
+    expect(screen.getByTestId("chart-tab-jaiminiReading")).toHaveTextContent("🔒");
+    fireEvent.click(screen.getByTestId("chart-tab-jaiminiReading"));
+    expect(screen.queryByTestId("jaimini-reading-generate")).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

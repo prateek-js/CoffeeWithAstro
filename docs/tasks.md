@@ -209,6 +209,20 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 ---
 
+### TASK-050 — Jaimini AI life reading (backend + web DONE uncommitted, mobile open)
+
+**Added:** 2026-10-27 · **Priority:** medium · **Scope:** backend (`routers/jaimini_reading.py`, `services/jaimini_reading_service.py`, `schemas/jaimini_reading.py`) + web (`components/chart/jaimini/JaiminiReading.tsx`, `hooks/useJaiminiReading.ts`, `app/api/jaimini/reading/`).
+
+**What it does:** a new **Reading** tab in the Jaimini system. `POST /jaimini/reading {kundli_id}` builds the prompt input from the real chart (7 chara karakas, all 12 rashi-drishti entries, Karakamsa, the Chara mahadasha covering today, and today's Jupiter/Saturn/Rahu/Ketu signs) and asks the model for one body per karaka, which the server titles with fixed headers (Soul & Purpose ... Partnership & Spouse). The prompt is the product owner's Jaimini prompt, with house counting made explicit (inclusive, zodiacal) and a JSON output format.
+
+**Access and cost:** ownership check (404/403) first, then quota under the new `jaimini_reading` feature key (1 free question or `AI_CREDIT_RATE_JAIMINI_READING` tokens; admins free), refunded when the chart lacks Jaimini inputs (422) or the AI is unavailable / returns nothing usable (`degraded: true`). Premium tier gets the premium model, as for dreams. UI gating is the new `jaimini_reading` runtime flag (default Free, web only). Nothing is generated until the user presses Generate; the hook lives in `ChartTabs` so a reading survives tab switches.
+
+**Verification:** 42 backend tests (`tests/test_jaimini_reading.py`; full backend 996 pass), 8 web tab tests + 6 proxy-route tests; `tsc` clean. **Not verified:** real model output (no live key was used, so the prose quality and whether the model counts houses correctly are untested), and the tab was not viewed in a browser.
+
+**Open:** mobile; optionally precompute the four layers (house from Lagna / Karakamsa / Dasha sign, transit occupy-or-aspect) in code and pass them as facts, since models can miscount houses.
+
+---
+
 ### TASK-049 — Chart page: grouped navigation (web prototype done, uncommitted)
 
 **Added:** 2026-10-24 · **Priority:** low · **Scope:** web (`frontend/components/chart/`); mobile mirrors web so it is open.

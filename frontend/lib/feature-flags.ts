@@ -52,6 +52,14 @@ export const FEATURE_FLAGS = {
     group: "Chart views",
     defaultMode: "FREE",
   },
+  jaimini_reading: {
+    label: "Jaimini AI reading",
+    description:
+      "The Reading tab in the Jaimini system: an AI life reading from the Chara Karakas, Karakamsa, Chara Dasha and current transits. Each reading uses one AI question or token.",
+    group: "Chart views",
+    defaultMode: "FREE",
+    platforms: ["web"],
+  },
   kp_table: {
     label: "KP table",
     description: "The KP (Krishnamurti Paddhati) cusp and sub-lord table tab on a birth chart.",
