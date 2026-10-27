@@ -7,7 +7,6 @@ import { CharaDashaView } from "@/components/chart/jaimini/CharaDashaView";
 import { DashaTimeline } from "@/components/chart/DashaTimeline";
 import { JaiminiOverview } from "@/components/chart/jaimini/JaiminiOverview";
 import { KarakaTable } from "@/components/chart/jaimini/KarakaTable";
-import { RashiDrishtiView } from "@/components/chart/jaimini/RashiDrishtiView";
 import { SaturnPeriods } from "@/components/chart/SaturnPeriods";
 import { KPTable } from "@/components/chart/KPTable";
 import { NorthIndianChart } from "@/components/chart/NorthIndianChart";
@@ -61,7 +60,6 @@ type ChartView =
   | "threeD"
   | "jaiminiChart"
   | "jaiminiKarakas"
-  | "jaiminiDrishti"
   | "jaiminiDasha";
 
 /**
@@ -84,7 +82,6 @@ const CHART_VIEWS: { id: ChartView; label: string; title: string; feature?: Feat
 const JAIMINI_VIEWS: { id: ChartView; label: string; title: string }[] = [
   { id: "jaiminiChart", label: "Chart", title: "Jaimini chart" },
   { id: "jaiminiKarakas", label: "Karakas", title: "Chara Karakas" },
-  { id: "jaiminiDrishti", label: "Rashi Drishti", title: "Rashi Drishti" },
   { id: "jaiminiDasha", label: "Chara Dasha", title: "Chara Dasha" },
 ];
 
@@ -711,10 +708,6 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
             <GlassCard className="p-6">
               <KarakaTable jaimini={jaimini} />
             </GlassCard>
-          )}
-
-          {jaimini && isView("jaiminiDrishti") && (
-            <RashiDrishtiView jaimini={jaimini} planets={jaiminiPlanets} />
           )}
 
           {jaimini && isView("jaiminiDasha") && (

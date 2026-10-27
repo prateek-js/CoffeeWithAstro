@@ -80,17 +80,17 @@ describe("ChartTabs astrology system switch", () => {
     expect(screen.queryByTestId("chart-tab-jaiminiKarakas")).not.toBeInTheDocument();
   });
 
-  it("switches to the four Jaimini tabs and drops the house-system selector", () => {
+  it("switches to the three Jaimini tabs and drops the house-system selector", () => {
     openJaimini();
 
     expect(screen.getByTestId("astrology-system-jaimini")).toHaveAttribute("aria-selected", "true");
     expect(screen.getByTestId("chart-tab-jaiminiChart")).toHaveAttribute("aria-selected", "true");
     expect(screen.getByTestId("chart-tab-jaiminiKarakas")).toBeInTheDocument();
-    expect(screen.getByTestId("chart-tab-jaiminiDrishti")).toBeInTheDocument();
+    expect(screen.queryByTestId("chart-tab-jaiminiDrishti")).not.toBeInTheDocument();
     expect(screen.getByTestId("chart-tab-jaiminiDasha")).toBeInTheDocument();
     expect(screen.queryByTestId("chart-tab-north")).not.toBeInTheDocument();
     expect(screen.queryByTestId("chart-tab-kp")).not.toBeInTheDocument();
-    // Four short views need no section pills.
+    // Three short views need no section pills.
     expect(screen.queryByTestId("chart-group-charts")).not.toBeInTheDocument();
     expect(screen.queryByTestId("house-system-select")).not.toBeInTheDocument();
     expect(screen.getByTestId("jaimini-house-note")).toHaveTextContent("Whole Sign");
@@ -214,9 +214,8 @@ describe("Jaimini views", () => {
     expect(screen.getByTestId("karaka-row-AK")).toHaveTextContent("Self, soul and overall destiny");
   });
 
-  it("Rashi Drishti tab: starts on the Atmakaraka's sign and highlights the signs it aspects", () => {
+  it("Chart tab: rashi drishti starts on the Atmakaraka's sign and highlights the signs it aspects", () => {
     openJaimini();
-    fireEvent.click(screen.getByTestId("chart-tab-jaiminiDrishti"));
 
     expect(screen.getByTestId("rashi-drishti-heading")).toHaveTextContent("Sun in Taurus");
     for (const sign of [3, 6, 9]) {
@@ -227,9 +226,8 @@ describe("Jaimini views", () => {
     expect(screen.getByTestId("drishti-target-9")).toHaveTextContent("Mars · BK");
   });
 
-  it("Rashi Drishti tab: picking a planet moves the aspects and lists the Lagna it hits", () => {
+  it("Chart tab: picking a planet moves the aspects and lists the Lagna it hits", () => {
     openJaimini();
-    fireEvent.click(screen.getByTestId("chart-tab-jaiminiDrishti"));
     fireEvent.click(screen.getByTestId("drishti-planet-Mars"));
 
     expect(screen.getByTestId("rashi-drishti-heading")).toHaveTextContent("Mars in Capricorn");
@@ -244,9 +242,8 @@ describe("Jaimini views", () => {
     expect(screen.getByTestId("drishti-target-7")).toHaveTextContent("Empty");
   });
 
-  it("Rashi Drishti tab: clicking a sign on the chart selects that sign", () => {
+  it("Chart tab: clicking a sign on the chart selects that sign", () => {
     openJaimini();
-    fireEvent.click(screen.getByTestId("chart-tab-jaiminiDrishti"));
     fireEvent.click(screen.getByTestId("jaimini-sign-4"));
 
     expect(screen.getByTestId("rashi-drishti-heading")).toHaveTextContent("Leo");
@@ -254,6 +251,34 @@ describe("Jaimini views", () => {
     for (const sign of [0, 6, 9]) {
       expect(screen.getByTestId(`jaimini-sign-${sign}-aspected`)).toBeInTheDocument();
     }
+  });
+
+  it("Chart tab: rashi drishti works in the Karakamsa Lagna orientation too", () => {
+    openJaimini();
+    fireEvent.click(screen.getByTestId("jaimini-origin-karakamsa"));
+
+    // Aspects are by sign: the Atmakaraka's (Sun in Taurus) targets are unchanged...
+    expect(screen.getByTestId("rashi-drishti-heading")).toHaveTextContent("Sun in Taurus");
+    for (const sign of [3, 6, 9]) {
+      expect(screen.getByTestId(`jaimini-sign-${sign}-aspected`)).toBeInTheDocument();
+    }
+    expect(screen.getByTestId("drishti-target-9")).toHaveTextContent("Mars · BK");
+
+    // ...and picking a planet or clicking a cell still moves the highlight.
+    fireEvent.click(screen.getByTestId("drishti-planet-Mars"));
+    for (const sign of [1, 4, 7]) {
+      expect(screen.getByTestId(`jaimini-sign-${sign}-aspected`)).toBeInTheDocument();
+    }
+    fireEvent.click(screen.getByTestId("jaimini-sign-4"));
+    expect(screen.getByTestId("rashi-drishti-heading")).toHaveTextContent("Leo");
+    for (const sign of [0, 6, 9]) {
+      expect(screen.getByTestId(`jaimini-sign-${sign}-aspected`)).toBeInTheDocument();
+    }
+
+    // The selection survives switching back to the Lagna chart.
+    fireEvent.click(screen.getByTestId("jaimini-origin-lagna"));
+    expect(screen.getByTestId("rashi-drishti-heading")).toHaveTextContent("Leo");
+    expect(screen.getByTestId("jaimini-sign-0-aspected")).toBeInTheDocument();
   });
 
   it("Chara Dasha tab: shows sign periods and drills into antardashas", () => {
