@@ -51,21 +51,29 @@ READING_SYSTEM_PROMPT = (
     "strictly on the provided JSON data. Do not use Parashari aspects; use "
     "only the Jaimini Rashi Drishti map provided.\n\n"
     "Analytical Rules:\n"
-    "For every Karaka (Planet) analyzed, you must evaluate its condition "
-    "through these four sequential layers before writing your output. House "
-    "counting is inclusive and zodiacal: the sign itself is house 1, the next "
-    "sign in zodiac order is house 2, and so on.\n"
-    "1. Natal Promise: House placement of the Karaka from the ascendant_rasi.\n"
-    "2. Soul Karma: House placement of the Karaka from the karakamsha_lagna.\n"
-    "3. Chara Dasha Baseline (The Era): Treat the current_dasha sign as House "
-    "1. Assess if the Karaka sits in an auspicious house (1, 4, 5, 7, 9, 10, "
-    "11 - bringing flow/ease) or a challenging house (6, 8, 12 - bringing "
-    "struggle/delay) relative to the Dasha sign.\n"
-    "4. Gochar Triggers (The Current Year): Check the current_transits. "
-    "Determine if transiting Jupiter, Saturn, Rahu, or Ketu occupies the same "
-    "sign as the Natal Karaka OR the current_dasha sign. If they do not occupy "
-    "the same sign, use the rasi_drishti_map to see if a transiting planet's "
-    "sign aspects the Natal Karaka's sign or the Dasha sign.\n"
+    "For every Karaka (Planet) analyzed, evaluate its condition through these "
+    "four sequential layers before writing your output. The mechanical parts "
+    "of every layer (house counts, and whether a transiting planet occupies or "
+    "aspects a sign) have already been computed exactly for you in "
+    "computed_layers, keyed by karaka. Treat computed_layers as authoritative "
+    "fact: never recount houses or re-derive aspects yourself, and if it ever "
+    "disagrees with your own count, computed_layers is right. Your work is the "
+    "interpretation. House counting is inclusive and zodiacal: the sign itself "
+    "is house 1, the next sign in zodiac order is house 2, and so on.\n"
+    "1. Natal Promise (natal_promise): House placement of the Karaka from the "
+    "ascendant_rasi.\n"
+    "2. Soul Karma (soul_karma): House placement of the Karaka from the "
+    "karakamsha_lagna.\n"
+    "3. Chara Dasha Baseline, The Era (dasha_baseline): Treat the current_dasha "
+    "sign as House 1. Assess if the Karaka sits in an auspicious house (1, 4, "
+    "5, 7, 9, 10, 11 - bringing flow/ease) or a challenging house (6, 8, 12 - "
+    "bringing struggle/delay) relative to the Dasha sign; houses 2 and 3 are "
+    "neutral.\n"
+    "4. Gochar Triggers, The Current Year (gochar): For transiting Jupiter, "
+    "Saturn, Rahu and Ketu, computed_layers states whether each one occupies "
+    "the same sign as the Natal Karaka or the current_dasha sign, and if not "
+    "whether its sign aspects that sign per the rasi_drishti_map "
+    "(occupies / aspects / none).\n"
     "- The Success/Relief Trigger: If transiting Jupiter occupies or aspects "
     "the Karaka or Dasha sign, it unlocks success, expansion, and protection "
     "for that Karaka's domain this year.\n"
@@ -111,6 +119,92 @@ UNAVAILABLE_BODY = (
 
 def _sign_name(index: int) -> str:
     return SIGN_NAMES[index]
+
+
+AUSPICIOUS_DASHA_HOUSES = frozenset({1, 4, 5, 7, 9, 10, 11})
+CHALLENGING_DASHA_HOUSES = frozenset({6, 8, 12})
+SUCCESS_TRANSITERS = ("Jupiter",)
+FRICTION_TRANSITERS = ("Saturn", "Rahu", "Ketu")
+
+
+def _house_from(sign: str, reference: str) -> int:
+    """Inclusive, zodiacal house number of ``sign`` counted from ``reference`` (same sign = 1)."""
+    return (SIGN_NAMES.index(sign) - SIGN_NAMES.index(reference)) % 12 + 1
+
+
+def _dasha_house_quality(house: int) -> str:
+    if house in AUSPICIOUS_DASHA_HOUSES:
+        return "auspicious"
+    if house in CHALLENGING_DASHA_HOUSES:
+        return "challenging"
+    return "neutral"
+
+
+def _relation(transit_sign: str, target_sign: str, drishti_map: Dict[str, List[str]]) -> str:
+    """How a transiting planet's sign touches ``target_sign``: occupies > aspects > none."""
+    if transit_sign == target_sign:
+        return "occupies"
+    if target_sign in drishti_map[transit_sign]:
+        return "aspects"
+    return "none"
+
+
+def compute_layers(reading_input: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    The four analytical layers for each karaka, computed from an input document.
+
+    Natal promise and soul karma are house numbers from the Lagna and the
+    Karakamsa; the Dasha baseline is the house from the running Chara Dasha
+    sign plus its quality; the Gochar layer records, for Jupiter, Saturn,
+    Rahu and Ketu, whether each occupies, aspects (by Jaimini rashi drishti)
+    or misses both the karaka's sign and the Dasha sign, and lists the
+    resulting Jupiter success triggers and Saturn/Rahu/Ketu friction triggers.
+    """
+    ascendant = reading_input["meta"]["ascendant_rasi"]
+    karakamsha = reading_input["meta"]["karakamsha_lagna"]
+    dasha_sign = reading_input["chara_dasha_timeline"]["current_dasha"]["sign"]
+    drishti_map = reading_input["rasi_drishti_map"]
+    transits = reading_input["current_transits"]
+
+    def touches(target: str) -> Dict[str, str]:
+        return {
+            planet: _relation(info["sign"], target, drishti_map)
+            for planet, info in transits.items()
+        }
+
+    on_dasha_sign = touches(dasha_sign)
+
+    layers: Dict[str, Any] = {}
+    for abbr, karaka in reading_input["chara_karakas"].items():
+        sign = karaka["rasi_sign"]
+        on_karaka_sign = touches(sign)
+        success: List[str] = []
+        friction: List[str] = []
+        for label, relations in (("karaka's sign", on_karaka_sign), ("Dasha sign", on_dasha_sign)):
+            for planet, relation in relations.items():
+                if relation == "none":
+                    continue
+                trigger = f"{planet} {relation} the {label}"
+                if planet in SUCCESS_TRANSITERS:
+                    success.append(trigger)
+                elif planet in FRICTION_TRANSITERS:
+                    friction.append(trigger)
+        dasha_house = _house_from(sign, dasha_sign)
+        layers[abbr] = {
+            "natal_promise": {"house_from_ascendant": _house_from(sign, ascendant)},
+            "soul_karma": {"house_from_karakamsha": _house_from(sign, karakamsha)},
+            "dasha_baseline": {
+                "house_from_dasha_sign": dasha_house,
+                "quality": _dasha_house_quality(dasha_house),
+            },
+            "gochar": {
+                "on_karaka_sign": on_karaka_sign,
+                "on_dasha_sign": on_dasha_sign,
+                "success_triggers": success,
+                "friction_triggers": friction,
+            },
+        }
+    return layers
 
 
 def _current_chara_dasha(jaimini: Dict[str, Any], today: str) -> Dict[str, str]:
@@ -164,7 +258,7 @@ def build_reading_input(chart: Dict[str, Any], now: datetime) -> Dict[str, Any]:
             raise ValueError(f"Transit position for {planet} is unavailable")
         current_transits[planet] = {"sign": entry["sign_name"], "nature": nature}
 
-    return {
+    reading_input: Dict[str, Any] = {
         "meta": {
             "ascendant_rasi": jaimini["lagna_sign_name"],
             "karakamsha_lagna": karakamsa["sign_name"],
@@ -184,6 +278,8 @@ def build_reading_input(chart: Dict[str, Any], now: datetime) -> Dict[str, Any]:
         "chara_dasha_timeline": {"current_dasha": current_dasha},
         "current_transits": current_transits,
     }
+    reading_input["computed_layers"] = compute_layers(reading_input)
+    return reading_input
 
 
 def _unavailable_sections() -> List[Dict[str, str]]:

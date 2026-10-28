@@ -32,6 +32,7 @@ from app.services.jaimini_reading_service import (
     READING_SYSTEM_PROMPT,
     SECTION_TITLES,
     build_reading_input,
+    compute_layers,
     parse_sections,
 )
 
@@ -141,6 +142,7 @@ class TestBuildReadingInput:
             "rasi_drishti_map",
             "chara_dasha_timeline",
             "current_transits",
+            "computed_layers",
         }
         assert data["meta"] == {
             "ascendant_rasi": "Scorpio",
@@ -232,6 +234,110 @@ class TestBuildReadingInput:
 
 
 # ---------------------------------------------------------------------------
+# compute_layers
+#
+# Fixture: Lagna Scorpio, Karakamsa Virgo, running Chara Dasha Sagittarius;
+# transits Jupiter=Cancer (aspects Taurus, Scorpio, Aquarius), Saturn=Pisces
+# (aspects Gemini, Virgo, Sagittarius), Rahu=Aquarius (aspects Aries, Cancer,
+# Libra), Ketu=Leo (aspects Aries, Libra, Capricorn).
+# ---------------------------------------------------------------------------
+
+
+class TestComputedLayers:
+    def _layers(self):
+        return build_reading_input(_chart(), NOW)["computed_layers"]
+
+    def test_every_karaka_has_all_four_layers_in_order(self):
+        layers = self._layers()
+
+        assert list(layers) == ["AK", "AmK", "BK", "MK", "PK", "GK", "DK"]
+        for layer in layers.values():
+            assert list(layer) == ["natal_promise", "soul_karma", "dasha_baseline", "gochar"]
+
+    def test_atmakaraka_in_taurus_is_fully_worked_out(self):
+        assert self._layers()["AK"] == {
+            "natal_promise": {"house_from_ascendant": 7},
+            "soul_karma": {"house_from_karakamsha": 9},
+            "dasha_baseline": {"house_from_dasha_sign": 6, "quality": "challenging"},
+            "gochar": {
+                "on_karaka_sign": {
+                    "Jupiter": "aspects",
+                    "Saturn": "none",
+                    "Rahu": "none",
+                    "Ketu": "none",
+                },
+                "on_dasha_sign": {
+                    "Jupiter": "none",
+                    "Saturn": "aspects",
+                    "Rahu": "none",
+                    "Ketu": "none",
+                },
+                "success_triggers": ["Jupiter aspects the karaka's sign"],
+                "friction_triggers": ["Saturn aspects the Dasha sign"],
+            },
+        }
+
+    def test_house_counts_are_inclusive_from_each_reference_sign(self):
+        layers = self._layers()
+
+        # Mercury (MK) sits in the Karakamsa sign itself: house 1 from it.
+        assert layers["MK"]["soul_karma"] == {"house_from_karakamsha": 1}
+        # Jupiter (PK) sits in the Dasha sign itself: house 1, auspicious.
+        assert layers["PK"]["dasha_baseline"] == {"house_from_dasha_sign": 1, "quality": "auspicious"}
+        # Moon (AmK) in Leo: 10th from Scorpio, 12th from Virgo, 9th from Sagittarius.
+        assert layers["AmK"]["natal_promise"] == {"house_from_ascendant": 10}
+        assert layers["AmK"]["soul_karma"] == {"house_from_karakamsha": 12}
+        assert layers["AmK"]["dasha_baseline"]["house_from_dasha_sign"] == 9
+
+    def test_a_planet_in_the_same_sign_occupies_and_is_not_also_counted_as_aspecting(self):
+        layer = self._layers()["DK"]["gochar"]
+
+        assert layer["on_karaka_sign"]["Saturn"] == "occupies"
+        assert layer["friction_triggers"] == [
+            "Saturn occupies the karaka's sign",
+            "Saturn aspects the Dasha sign",
+        ]
+        assert layer["success_triggers"] == []
+
+    def test_aspect_from_a_different_sign_is_reported_as_aspects(self):
+        # Mars (BK) in Capricorn is aspected by Ketu in Leo; Mars (BK) is house 2 from Sagittarius.
+        layer = self._layers()["BK"]
+        assert layer["gochar"]["on_karaka_sign"]["Ketu"] == "aspects"
+        assert layer["gochar"]["friction_triggers"][0] == "Ketu aspects the karaka's sign"
+        assert layer["dasha_baseline"] == {"house_from_dasha_sign": 2, "quality": "neutral"}
+
+    def test_karaka_in_the_ketu_sign_is_occupied(self):
+        assert self._layers()["AmK"]["gochar"]["friction_triggers"] == [
+            "Ketu occupies the karaka's sign",
+            "Saturn aspects the Dasha sign",
+        ]
+
+    @pytest.mark.parametrize(
+        "house, quality",
+        [
+            (1, "auspicious"), (2, "neutral"), (3, "neutral"), (4, "auspicious"),
+            (5, "auspicious"), (6, "challenging"), (7, "auspicious"), (8, "challenging"),
+            (9, "auspicious"), (10, "auspicious"), (11, "auspicious"), (12, "challenging"),
+        ],
+    )
+    def test_dasha_house_quality_follows_the_stated_rule(self, house, quality):
+        data = build_reading_input(_chart(), NOW)
+        karaka_sign = SIGN_NAMES.index(data["chara_karakas"]["AK"]["rasi_sign"])
+        data["chara_dasha_timeline"]["current_dasha"]["sign"] = SIGN_NAMES[(karaka_sign - (house - 1)) % 12]
+
+        baseline = compute_layers(data)["AK"]["dasha_baseline"]
+
+        assert baseline == {"house_from_dasha_sign": house, "quality": quality}
+
+    def test_only_jupiter_counts_as_success_and_only_saturn_rahu_ketu_as_friction(self):
+        for layer in self._layers().values():
+            for trigger in layer["gochar"]["success_triggers"]:
+                assert trigger.startswith("Jupiter ")
+            for trigger in layer["gochar"]["friction_triggers"]:
+                assert trigger.split()[0] in {"Saturn", "Rahu", "Ketu"}
+
+
+# ---------------------------------------------------------------------------
 # parse_sections
 # ---------------------------------------------------------------------------
 
@@ -310,6 +416,8 @@ class TestPrompt:
             "Success/Relief Trigger",
             "Problem/Friction Trigger",
             "inclusive and zodiacal",
+            "computed_layers",
+            "authoritative",
             '"AK"',
             '"DK"',
         ):
@@ -498,6 +606,9 @@ class TestSuccessfulReading:
         assert sent["meta"] == {"ascendant_rasi": "Scorpio", "karakamsha_lagna": "Virgo"}
         assert len(sent["rasi_drishti_map"]) == 12
         assert sent["current_transits"]["Saturn"]["sign"] == "Pisces"
+        assert sent["computed_layers"]["AK"]["gochar"]["success_triggers"] == [
+            "Jupiter aspects the karaka's sign"
+        ]
 
     def test_premium_user_gets_premium_model(self):
         from app.config import settings

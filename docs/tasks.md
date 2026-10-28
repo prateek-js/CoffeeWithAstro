@@ -219,7 +219,9 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 **Verification:** 42 backend tests (`tests/test_jaimini_reading.py`; full backend 996 pass), 8 web tab tests + 6 proxy-route tests; `tsc` clean. **Not verified:** real model output (no live key was used, so the prose quality and whether the model counts houses correctly are untested), and the tab was not viewed in a browser.
 
-**Open:** mobile; optionally precompute the four layers (house from Lagna / Karakamsa / Dasha sign, transit occupy-or-aspect) in code and pass them as facts, since models can miscount houses.
+**Layers precomputed (2026-10-27):** the input also carries `computed_layers` per karaka, so the model interprets facts instead of counting: house from the Lagna, from the Karakamsa and from the Dasha sign (with an auspicious 1/4/5/7/9/10/11, challenging 6/8/12, else neutral label), and for each of Jupiter/Saturn/Rahu/Ketu whether it occupies, aspects (rashi drishti) or misses the karaka's sign and the Dasha sign, plus the resulting Jupiter success triggers and Saturn/Rahu/Ketu friction triggers. The prompt tells the model `computed_layers` is authoritative. This adds one key to the pasted input schema; the response contract is unchanged. 61 reading tests (hand-checked fixture); backend 1015 pass.
+
+**Open:** mobile.
 
 ---
 
