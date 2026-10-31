@@ -22,6 +22,7 @@
 | Sign-in | `/signin` (in `(auth)`) | Google OAuth only |
 | Pricing | `/pricing` | Tier comparison; upgrade CTA |
 | Dashboard home | `/dashboard` | Greeting, kundli overview, nav to all features |
+| Command palette | header button or Cmd/Ctrl+K (all dashboard pages) | Replaces the old row of dashboard tabs. Jump to a page, open one of your charts, create a chart, make the current page your landing page; on the Birth Chart page also switch view, Parashari/Jaimini, house system, or any divisional chart by name (`components/command/`) |
 | Theme switcher | nav (all pages) | Midnight Roast ↔ Stardust Latte |
 | Fidelity toggle | nav | Developer/inspection overlay control (`FidelityToggle`) |
 | Design system sheet | `/design-system` + nav modal | Live token/typography reference |

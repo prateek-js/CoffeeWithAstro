@@ -209,6 +209,20 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 ---
 
+### TASK-052 — Less tab clutter: command palette + one chart toolbar (web DONE, uncommitted; mobile not applicable)
+
+**Added:** 2026-10-31 · **Priority:** medium · **Scope:** web (`frontend/components/command/`, `frontend/lib/command-palette.ts`, `frontend/components/chart/ChartViewMenu.tsx`, `ChartTabs.tsx`, `app/dashboard/layout.tsx`).
+
+**Why:** tabs were everywhere: six dashboard tabs plus, on the Birth Chart page, a system switch, house-system select, section pills, view tabs and an always-open planet table.
+
+**Built:** (1) The dashboard tab row is gone. The header now has a **Jump to... / Cmd-or-Ctrl+K** button that opens a command palette (page names, your charts loaded on first open, create chart, "Make X my landing page" - the old per-tab "Set as default" button, now with a toast). `DashboardNav` is deleted; `DASHBOARD_TABS` is still the single list and the preference route still validates against it. (2) The Birth Chart page has **one sticky toolbar**: a view button that names the open view and drops down every view grouped Charts / Timing / Analysis (Jaimini has its own short list), plus the Parashari/Jaimini switch and the house-system select. `ChartNav` (section pills + view tabs) is deleted. (3) The planet table is behind a **Planet details** toggle, collapsed by default. (4) The chart page registers its views, the astrology and house system and all 15 divisional charts (typed searches only) with the palette. Feature flags still apply: hidden/pending views and pages are dropped from both the menu and the palette, locked ones stay.
+
+**Test ids changed:** `chart-group-*` gone; view items are `role=menuitemradio` (`aria-checked`, not `aria-selected`) inside a menu that must be opened (`chart-view-menu`); current view is `chart-view-current`; `planets-toggle` for the table. Tests: 32 new palette tests plus rewritten ChartTabs/Jaimini nav tests and 6 palette-command tests; frontend jest 1154 pass, same 6 unrelated `plans`/`credit-packs` failures; `tsc` clean. **Viewed in a real browser** (temporary fixture page, real backend chart, since removed): toolbar, grouped menu (found and fixed a see-through menu background), palette empty state, "d10" -> Divisional / D10, phone width; no console errors. **Not checked:** the real dashboard shell with a signed-in session (header crowding at 390px with the real controls - the wordmark is hidden below `sm` to make room), `/api/kundli` loading inside the palette, and screen-reader behaviour.
+
+**Not done / open:** the Family page still has its own chips and toggles; other pages' tabs (prediction filters, pricing) untouched; Daily Brew-style per-kundli pages have no palette commands yet; mobile has no equivalent.
+
+---
+
 ### TASK-051 — Family charts: up to 4 saved charts side by side, D1-D60 each (web DONE, uncommitted; mobile open)
 
 **Added:** 2026-10-31 · **Priority:** medium · **Scope:** web (`frontend/app/dashboard/family/`, `frontend/components/family/`, `frontend/lib/family-charts.ts`, `frontend/hooks/useFamilySelection.ts`); mobile open.
@@ -245,7 +259,7 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 **Why:** the chart page showed up to three stacked tab rows (system switch, 9 equal tabs, 15 divisional pills).
 
-**Built:** `ChartNav.tsx` - a pill control for sections plus underlined tabs for the views inside the active section. Parashari: **Charts** (North, South, Divisional, 3D), **Timing** (Dasha, Sade Sati, Transit), **Analysis** (Navatara, KP); each section reopens on the last view used there; a section with no visible views (feature flags) disappears. Jaimini: no pills, four underlined tabs. The 15 divisional pills are now a dropdown (`divisional-chart-select`). View test ids are unchanged (`chart-tab-<id>`); new `chart-group-<id>` ids for sections, so tests open the section first (`openView` helper in `ChartTabs.test.tsx`). Viewed in a browser at 1360px and 390px; the sub-tab row scrolls horizontally on phones (scrollbar hidden). 26 + 12 ChartTabs tests; frontend jest 1070 pass.
+**Built (superseded by TASK-052, which replaced it with a dropdown view menu):** `ChartNav.tsx` - a pill control for sections plus underlined tabs for the views inside the active section. Parashari: **Charts** (North, South, Divisional, 3D), **Timing** (Dasha, Sade Sati, Transit), **Analysis** (Navatara, KP); each section reopens on the last view used there; a section with no visible views (feature flags) disappears. Jaimini: no pills, four underlined tabs. The 15 divisional pills are now a dropdown (`divisional-chart-select`). View test ids are unchanged (`chart-tab-<id>`); new `chart-group-<id>` ids for sections, so tests open the section first (`openView` helper in `ChartTabs.test.tsx`). Viewed in a browser at 1360px and 390px; the sub-tab row scrolls horizontally on phones (scrollbar hidden). 26 + 12 ChartTabs tests; frontend jest 1070 pass.
 
 **Open:** decide whether to keep the grouping before porting it (and the Jaimini views) to mobile; optionally fold the system switch and House system selector into the section row, or move the switch beside the kundli name. Not tried: the grouping inside the real dashboard shell with a signed-in session.
 

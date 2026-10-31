@@ -2,8 +2,10 @@
  * @jest-environment jsdom
  */
 import "@testing-library/jest-dom";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import { ChartTabs } from "@/components/chart/ChartTabs";
+import { CommandPalette } from "@/components/command/CommandPalette";
+import { CommandProvider, useCommandPaletteOpen } from "@/components/command/CommandProvider";
 import type { ChartData } from "@/types/chart";
 
 const mockChart: ChartData = {
@@ -120,22 +122,21 @@ jest.mock("@/components/feature-flags/FeatureFlagsProvider", () => ({
     new Proxy({}, { get: (_target, key: string) => accessOf(key) }),
 }));
 
-const GROUP_OF: Record<string, string> = {
-  north: "charts", south: "charts", divisional: "charts", threeD: "charts",
-  dasha: "timing", saturn: "timing", transit: "timing",
-  navatara: "analysis", kp: "analysis",
-};
+// Views live in a dropdown menu: open it, then pick the view.
+function openMenu() {
+  if (!screen.queryByRole("menu")) fireEvent.click(screen.getByTestId("chart-view-menu"));
+}
 
-// Tabs live inside sections now: open the view's section, then the view.
 function openView(view: string) {
-  fireEvent.click(screen.getByTestId(`chart-group-${GROUP_OF[view]}`));
+  openMenu();
   fireEvent.click(screen.getByTestId(`chart-tab-${view}`));
 }
 
-// A hidden view must be absent from its section (not just from a closed one).
+const currentView = () => screen.getByTestId("chart-view-current");
+
+// A hidden view must be absent from the menu (not just from a closed one).
 function expectViewAbsent(view: string) {
-  const group = screen.queryByTestId(`chart-group-${GROUP_OF[view]}`);
-  if (group) fireEvent.click(group);
+  openMenu();
   expect(screen.queryByTestId(`chart-tab-${view}`)).not.toBeInTheDocument();
 }
 
@@ -144,47 +145,93 @@ describe("ChartTabs", () => {
     mockAccess = {};
   });
 
-  it("groups the chart views into Charts, Timing and Analysis (TASK-016)", () => {
+  it("shows one view button and keeps the other views in a menu until it is opened", () => {
     render(<ChartTabs kundliId="k-1" />);
 
-    expect(screen.getByTestId("chart-group-charts")).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByTestId("chart-group-timing")).toBeInTheDocument();
-    expect(screen.getByTestId("chart-group-analysis")).toBeInTheDocument();
-
-    for (const view of ["north", "south", "divisional", "threeD"]) {
-      expect(screen.getByTestId(`chart-tab-${view}`)).toBeInTheDocument();
-    }
-    expect(screen.getByTestId("chart-tab-threeD")).toHaveTextContent("3D Celestial");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(currentView()).toHaveTextContent("North Indian");
+    expect(screen.getByTestId("chart-view-section")).toHaveTextContent("Charts");
     expect(screen.queryByTestId("chart-tab-dasha")).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "KP" })).not.toBeInTheDocument();
+  });
 
-    fireEvent.click(screen.getByTestId("chart-group-timing"));
-    for (const view of ["dasha", "saturn", "transit"]) {
-      expect(screen.getByTestId(`chart-tab-${view}`)).toBeInTheDocument();
+  it("groups the menu into Charts, Timing and Analysis (TASK-016)", () => {
+    render(<ChartTabs kundliId="k-1" />);
+    openMenu();
+
+    for (const section of ["charts", "timing", "analysis"]) {
+      expect(screen.getByTestId(`chart-section-${section}`)).toBeInTheDocument();
     }
-    expect(screen.getByTestId("chart-tab-transit")).toHaveTextContent("Transit");
+    const items = screen.getAllByRole("menuitemradio").map((item) => item.getAttribute("data-testid"));
+    expect(items).toEqual([
+      "chart-tab-north", "chart-tab-south", "chart-tab-divisional", "chart-tab-threeD",
+      "chart-tab-dasha", "chart-tab-saturn", "chart-tab-transit",
+      "chart-tab-navatara", "chart-tab-kp",
+    ]);
+    expect(screen.getByTestId("chart-tab-threeD")).toHaveTextContent("3D Celestial");
+    expect(screen.getByTestId("chart-tab-north")).toHaveAttribute("aria-checked", "true");
     // Moon Transit and Timeline were merged into the single Transit tab.
     expect(screen.queryByTestId("chart-tab-moonTransit")).not.toBeInTheDocument();
     expect(screen.queryByTestId("chart-tab-timeline")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("chart-tab-north")).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId("chart-group-analysis"));
-    expect(screen.getByTestId("chart-tab-navatara")).toBeInTheDocument();
-    expect(screen.getByTestId("chart-tab-kp")).toBeInTheDocument();
   });
 
-  it("opens a section on its first view and restores the last view you used there", () => {
+  it("names the open view and its section on the button, and closes the menu after a pick", () => {
     render(<ChartTabs kundliId="k-1" />);
 
-    fireEvent.click(screen.getByTestId("chart-group-timing"));
-    expect(screen.getByTestId("chart-tab-dasha")).toHaveAttribute("aria-selected", "true");
-
-    fireEvent.click(screen.getByTestId("chart-tab-transit"));
-    fireEvent.click(screen.getByTestId("chart-group-charts"));
-    expect(screen.getByTestId("chart-tab-north")).toHaveAttribute("aria-selected", "true");
-
-    fireEvent.click(screen.getByTestId("chart-group-timing"));
-    expect(screen.getByTestId("chart-tab-transit")).toHaveAttribute("aria-selected", "true");
+    openView("transit");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(currentView()).toHaveTextContent("Transit");
+    expect(screen.getByTestId("chart-view-section")).toHaveTextContent("Timing");
     expect(screen.getByTestId("mock-transit-chart")).toBeInTheDocument();
+
+    openMenu();
+    expect(screen.getByTestId("chart-tab-transit")).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId("chart-tab-north")).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("closes the menu with Escape and when clicking elsewhere", () => {
+    render(<ChartTabs kundliId="k-1" />);
+
+    openMenu();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(screen.getByTestId("chart-view-menu")).toHaveFocus();
+
+    openMenu();
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("moves between menu items with the arrow keys", () => {
+    render(<ChartTabs kundliId="k-1" />);
+    openMenu();
+
+    // Opening focuses the current view; ArrowDown moves on, ArrowUp wraps back past the first.
+    expect(screen.getByTestId("chart-tab-north")).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "ArrowDown" });
+    expect(screen.getByTestId("chart-tab-south")).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "ArrowUp" });
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "ArrowUp" });
+    expect(screen.getByTestId("chart-tab-kp")).toHaveFocus();
+  });
+
+  it("keeps the toolbar in view while the page scrolls", () => {
+    render(<ChartTabs kundliId="k-1" />);
+    expect(screen.getByTestId("chart-toolbar")).toHaveClass("sticky");
+  });
+
+  it("hides the planet table until asked", () => {
+    render(<ChartTabs kundliId="k-1" />);
+
+    expect(screen.getByTestId("planets-toggle")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByTestId("planet-compact-card")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("planets-toggle"));
+    expect(screen.getByTestId("planets-toggle")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTestId("planet-compact-card")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("planets-toggle"));
+    expect(screen.queryByTestId("planet-compact-card")).not.toBeInTheDocument();
   });
 
   it("opens and closes the expanded chart modal when the Expand button is clicked", () => {
@@ -207,7 +254,7 @@ describe("ChartTabs", () => {
     expect(screen.queryByTestId("mock-transit-chart")).not.toBeInTheDocument();
 
     openView("transit");
-    expect(screen.getByTestId("chart-tab-transit")).toHaveAttribute("aria-selected", "true");
+    expect(currentView()).toHaveTextContent("Transit");
 
     const merged = screen.getByTestId("mock-transit-chart");
     expect(merged).toHaveAttribute("data-kundli-id", "k-1");
@@ -217,10 +264,9 @@ describe("ChartTabs", () => {
   it("switches to 3D Celestial view and renders ThreeDChartViewer when tab is clicked", () => {
     render(<ChartTabs kundliId="k-1" />);
 
-    const threeDTab = screen.getByTestId("chart-tab-threeD");
-    fireEvent.click(threeDTab);
+    openView("threeD");
 
-    expect(threeDTab).toHaveAttribute("aria-selected", "true");
+    expect(currentView()).toHaveTextContent("3D Celestial");
     expect(screen.getByTestId("mock-three-d-viewer")).toBeInTheDocument();
   });
 
@@ -284,7 +330,7 @@ describe("ChartTabs", () => {
     render(<ChartTabs kundliId="k-1" />);
 
     fireEvent.change(screen.getByTestId("lagna-house-select"), { target: { value: "7" } });
-    fireEvent.click(screen.getByTestId("chart-tab-south"));
+    openView("south");
 
     // Scorpio (sign 7) is now house 1 and carries the lagna marker.
     expect(screen.getByTestId("south-house-label-7")).toHaveTextContent("1");
@@ -294,7 +340,7 @@ describe("ChartTabs", () => {
   describe("feature flags (TASK-039)", () => {
     it("shows the Navatara tab and its report when available", () => {
       render(<ChartTabs kundliId="k-1" />);
-      fireEvent.click(screen.getByTestId("chart-group-analysis"));
+      openMenu();
       expect(screen.getByTestId("chart-tab-navatara")).toHaveTextContent("Navatara");
       expect(screen.getByTestId("chart-tab-navatara")).not.toHaveTextContent("🔒");
 
@@ -318,7 +364,6 @@ describe("ChartTabs", () => {
         mockAccess = { [key]: access };
         const { unmount } = render(<ChartTabs kundliId="k-1" />);
         expectViewAbsent(view);
-        fireEvent.click(screen.getByTestId("chart-group-charts"));
         expect(screen.getByTestId("chart-tab-north")).toBeInTheDocument();
         unmount();
       }
@@ -327,19 +372,19 @@ describe("ChartTabs", () => {
     it("leaves the core views (North, South, Dasha) ungoverned", () => {
       mockAccess = Object.fromEntries(FLAGGED_TABS.map(([, key]) => [key, "hidden"]));
       render(<ChartTabs kundliId="k-1" />);
+      openMenu();
       expect(screen.getByTestId("chart-tab-north")).toBeInTheDocument();
       expect(screen.getByTestId("chart-tab-south")).toBeInTheDocument();
-      fireEvent.click(screen.getByTestId("chart-group-timing"));
       expect(screen.getByTestId("chart-tab-dasha")).toBeInTheDocument();
       for (const [view] of FLAGGED_TABS) expectViewAbsent(view);
       // Every flagged view is hidden, so the Analysis section disappears entirely.
-      expect(screen.queryByTestId("chart-group-analysis")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("chart-section-analysis")).not.toBeInTheDocument();
     });
 
     it("marks a locked tab and shows an upgrade prompt instead of its content", () => {
       mockAccess = { kp_table: "locked" };
       render(<ChartTabs kundliId="k-1" />);
-      fireEvent.click(screen.getByTestId("chart-group-analysis"));
+      openMenu();
       expect(screen.getByTestId("chart-tab-kp")).toHaveTextContent("KP 🔒");
 
       fireEvent.click(screen.getByTestId("chart-tab-kp"));
@@ -350,7 +395,7 @@ describe("ChartTabs", () => {
     it("keeps a disabled tab but swaps its content for an unavailable notice", () => {
       mockAccess = { three_d_chart: "disabled" };
       render(<ChartTabs kundliId="k-1" />);
-      fireEvent.click(screen.getByTestId("chart-tab-threeD"));
+      openView("threeD");
 
       expect(screen.getByTestId("feature-disabled-three_d_chart")).toHaveTextContent("temporarily unavailable");
       expect(screen.queryByTestId("mock-three-d-viewer")).not.toBeInTheDocument();
@@ -368,7 +413,7 @@ describe("ChartTabs", () => {
     it("only blocks the governed view, not the others", () => {
       mockAccess = { three_d_chart: "disabled" };
       render(<ChartTabs kundliId="k-1" />);
-      fireEvent.click(screen.getByTestId("chart-tab-threeD"));
+      openView("threeD");
       openView("dasha");
 
       expect(screen.queryByTestId("feature-disabled-three_d_chart")).not.toBeInTheDocument();
@@ -382,7 +427,6 @@ describe("ChartTabs", () => {
       mockAccess = { navatara_report: "hidden" };
       rerender(<ChartTabs kundliId="k-1" />);
       expectViewAbsent("navatara");
-      fireEvent.click(screen.getByTestId("chart-group-charts"));
       expect(screen.getByTestId("north-house-1")).toBeInTheDocument();
     });
   });
@@ -398,7 +442,7 @@ describe("ChartTabs divisional layout (BUG-014)", () => {
 
   it("picks the divisional chart from a dropdown instead of fifteen tabs", () => {
     render(<ChartTabs kundliId="k-1" />);
-    fireEvent.click(screen.getByTestId("chart-tab-divisional"));
+    openView("divisional");
 
     const select = screen.getByTestId("divisional-chart-select");
     expect(select).toHaveValue("D9");
@@ -411,7 +455,7 @@ describe("ChartTabs divisional layout (BUG-014)", () => {
 
   it("puts the Expand button in a toolbar row above the chart, not on top of it", () => {
     render(<ChartTabs kundliId="k-1" />);
-    fireEvent.click(screen.getByTestId("chart-tab-divisional"));
+    openView("divisional");
 
     const button = screen.getByTestId("expand-divisional-chart-button");
     const frame = screen.getByTestId("divisional-chart-frame");
@@ -432,7 +476,7 @@ describe("ChartTabs divisional layout (BUG-014)", () => {
     unmount();
 
     render(<ChartTabs kundliId="k-1" />);
-    fireEvent.click(screen.getByTestId("chart-tab-divisional"));
+    openView("divisional");
     const frame = screen.getByTestId("divisional-chart-frame");
     for (const cls of SIZE_CLASSES) expect(frame).toHaveClass(cls);
 
@@ -453,9 +497,98 @@ describe("ChartTabs divisional layout (BUG-014)", () => {
 
   it("still opens the expanded modal from the toolbar button", () => {
     render(<ChartTabs kundliId="k-1" />);
-    fireEvent.click(screen.getByTestId("chart-tab-divisional"));
+    openView("divisional");
 
     fireEvent.click(screen.getByTestId("expand-divisional-chart-button"));
     expect(screen.getByTestId("close-expanded-chart")).toBeInTheDocument();
+  });
+});
+
+// The chart page registers its views and settings with the command palette.
+describe("ChartTabs palette commands", () => {
+  beforeEach(() => {
+    mockAccess = {};
+    window.localStorage.setItem("cwa:astrology-system", "parashari");
+  });
+
+  function OpenButton() {
+    const { setOpen } = useCommandPaletteOpen();
+    return <button type="button" data-testid="open-palette" onClick={() => setOpen(true)} />;
+  }
+
+  function renderWithPalette() {
+    render(
+      <CommandProvider>
+        <OpenButton />
+        <CommandPalette />
+        <ChartTabs kundliId="k-1" />
+      </CommandProvider>,
+    );
+    fireEvent.click(screen.getByTestId("open-palette"));
+  }
+
+  const search = (text: string) =>
+    fireEvent.change(screen.getByTestId("command-palette-input"), { target: { value: text } });
+  const choose = () => fireEvent.keyDown(screen.getByTestId("command-palette-input"), { key: "Enter" });
+
+  it("lists the views and marks the open one, without flooding the list with the 15 vargas", () => {
+    renderWithPalette();
+    expect(screen.getByTestId("command-chart:view:kp")).toBeInTheDocument();
+    expect(within(screen.getByTestId("command-chart:view:north")).getByText("Current")).toBeInTheDocument();
+    expect(screen.queryByTestId("command-chart:varga:D10")).not.toBeInTheDocument();
+  });
+
+  it("switches the view from the palette", () => {
+    renderWithPalette();
+    search("kp");
+    choose();
+    expect(screen.getByTestId("chart-view-current")).toHaveTextContent("KP");
+    expect(screen.queryByRole("dialog", { name: "Command palette" })).not.toBeInTheDocument();
+  });
+
+  it("jumps straight to a divisional chart by name", () => {
+    renderWithPalette();
+    search("dasamsa");
+    choose();
+    expect(screen.getByTestId("chart-view-current")).toHaveTextContent("Divisional");
+    expect(screen.getByTestId("divisional-chart-select")).toHaveValue("D10");
+  });
+
+  it("changes the house system and astrology system", () => {
+    renderWithPalette();
+    search("whole sign");
+    choose();
+    expect(screen.getByTestId("house-system-select")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("open-palette"));
+    search("jaimini");
+    choose();
+    expect(screen.getByTestId("astrology-system-jaimini")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("offers no divisional charts when that feature is hidden", () => {
+    mockAccess = { divisional_charts: "hidden" };
+    renderWithPalette();
+    search("navamsa");
+    expect(screen.getByTestId("command-palette-empty")).toBeInTheDocument();
+  });
+
+  it("takes its commands away when the chart page unmounts", () => {
+    const { unmount } = render(
+      <CommandProvider>
+        <OpenButton />
+        <CommandPalette />
+        <ChartTabs kundliId="k-1" />
+      </CommandProvider>,
+    );
+    unmount();
+    render(
+      <CommandProvider>
+        <OpenButton />
+        <CommandPalette />
+      </CommandProvider>,
+    );
+    fireEvent.click(screen.getByTestId("open-palette"));
+    expect(screen.queryByTestId("command-chart:view:kp")).not.toBeInTheDocument();
   });
 });

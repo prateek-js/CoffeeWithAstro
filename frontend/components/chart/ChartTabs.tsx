@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
-import { ChartNav, type ChartNavGroup, type ChartNavView } from "@/components/chart/ChartNav";
+import { ChartViewMenu, type ChartNavGroup, type ChartNavView } from "@/components/chart/ChartViewMenu";
+import { useCommands } from "@/components/command/CommandProvider";
 import { CharaDashaView } from "@/components/chart/jaimini/CharaDashaView";
 import { DashaTimeline } from "@/components/chart/DashaTimeline";
 import { JaiminiOverview } from "@/components/chart/jaimini/JaiminiOverview";
@@ -26,6 +27,7 @@ import { useAstrologySystem, type AstrologySystem } from "@/hooks/useAstrologySy
 import { useChart } from "@/hooks/useChart";
 import { useJaiminiReading } from "@/hooks/useJaiminiReading";
 import { useTransitChart } from "@/hooks/useTransitChart";
+import type { Command } from "@/lib/command-palette";
 import type { FeatureKey } from "@/lib/feature-flags";
 import { jaiminiDisplayPlanets } from "@/lib/jaimini";
 import {
@@ -158,27 +160,9 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
             .filter((view): view is NonNullable<typeof view> => view !== undefined)
             .map(navView),
         })).filter((group) => group.views.length > 0);
-  const activeGroup =
-    navGroups.find((group) => group.views.some((view) => view.id === activeView))?.id ??
-    navGroups[0].id;
-  // Remember the last view opened in each section so returning to it restores that view.
-  const [lastViewByGroup, setLastViewByGroup] = useState<Record<string, ChartView>>({});
 
   function selectView(view: ChartView) {
     setActiveView(view);
-    setLastViewByGroup((previous) => ({ ...previous, [activeGroupOf(view)]: view }));
-  }
-
-  function activeGroupOf(view: ChartView): string {
-    return navGroups.find((group) => group.views.some((v) => v.id === view))?.id ?? activeGroup;
-  }
-
-  function selectGroup(groupId: string) {
-    const group = navGroups.find((candidate) => candidate.id === groupId);
-    if (!group) return;
-    const remembered = lastViewByGroup[groupId];
-    const target = group.views.find((view) => view.id === remembered) ?? group.views[0];
-    setActiveView(target.id as ChartView);
   }
 
   function navView(view: { id: ChartView; label: string; feature?: FeatureKey }): ChartNavView {
@@ -200,7 +184,72 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
   const [selectedHouse, setSelectedHouse] = useState<number | null>(null);
   const [divisionalChart, setDivisionalChart] = useState("D9");
   const [isExpanded, setIsExpanded] = useState(false);
+  const [showPlanets, setShowPlanets] = useState(false);
   const [lagnaHouse, setLagnaHouse] = useState(DEFAULT_LAGNA_HOUSE);
+
+  // Palette commands for this page. Handlers go through a ref, so the list
+  // re-registers only when something it shows changes, not on every render.
+  const actions = useRef({ selectView, setSystem, setHouseSystem, setDivisionalChart });
+  useEffect(() => {
+    actions.current = { selectView, setSystem, setHouseSystem, setDivisionalChart };
+  });
+  const viewsKey = visibleViews
+    .map((view) => `${view.id}${view.feature && featureAccess[view.feature] === "locked" ? "!" : ""}`)
+    .join("|");
+  const chartCommands = useMemo<Command[]>(() => {
+    const views = viewsKey.split("|").map((entry) => ({ id: entry.replace("!", "") as ChartView, locked: entry.endsWith("!") }));
+    const list: Command[] = [];
+    for (const { id, locked } of views) {
+      const definition = [...CHART_VIEWS, ...JAIMINI_VIEWS].find((view) => view.id === id);
+      if (!definition) continue;
+      list.push({
+        id: `chart:view:${id}`,
+        label: `Show ${definition.label}`,
+        group: system === "jaimini" ? "Jaimini views" : "Chart views",
+        hint: locked ? "Premium" : undefined,
+        keywords: [definition.title],
+        active: id === activeView,
+        run: () => actions.current.selectView(id),
+      });
+    }
+    const otherSystem = system === "jaimini" ? "parashari" : "jaimini";
+    list.push({
+      id: "chart:system",
+      label: `Switch to ${otherSystem === "jaimini" ? "Jaimini" : "Parashari"} astrology`,
+      group: "Chart settings",
+      keywords: ["system", "parashari", "jaimini"],
+      run: () => actions.current.setSystem(otherSystem),
+    });
+    if (system === "parashari") {
+      for (const [code, name] of [["P", "Placidus"], ["W", "Whole Sign"]] as const) {
+        list.push({
+          id: `chart:houses:${code}`,
+          label: `House system: ${name}`,
+          group: "Chart settings",
+          keywords: ["houses", "bhava"],
+          active: houseSystem === code,
+          run: () => actions.current.setHouseSystem(code),
+        });
+      }
+      if (views.some((view) => view.id === "divisional")) {
+        for (const { id, label } of DIVISIONAL_CHART_NAMES) {
+          list.push({
+            id: `chart:varga:${id}`,
+            label: `Show ${label}`,
+            group: "Divisional charts",
+            keywords: ["varga", "divisional", id],
+            queryOnly: true,
+            run: () => {
+              actions.current.setDivisionalChart(id);
+              actions.current.selectView("divisional");
+            },
+          });
+        }
+      }
+    }
+    return list;
+  }, [viewsKey, system, activeView, houseSystem]);
+  useCommands("chart", chartCommands, 0);
 
   const rotated = useMemo(
     () => (chart ? rotateChart(chart.planets, lagnaHouse) : null),
@@ -465,8 +514,17 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4 border-b border-border pb-4">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <div
+        className="sticky top-2 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/70 bg-surface/80 px-3 py-2 shadow-lg backdrop-blur-xl"
+        data-testid="chart-toolbar"
+      >
+        <ChartViewMenu
+          groups={navGroups}
+          activeView={activeView}
+          onViewChange={(view) => selectView(view as ChartView)}
+        />
+
+        <div className="flex flex-wrap items-center gap-3">
           <Tabs
             items={ASTROLOGY_SYSTEMS.map((option) => ({
               id: option.id,
@@ -480,14 +538,14 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
           />
 
           {system === "parashari" ? (
-            <label className="flex items-center gap-2 text-sm text-foreground/70">
-              House system
+            <label className="flex items-center gap-2 text-xs font-medium text-foreground/70">
+              Houses
               <select
                 value={houseSystem}
                 onChange={(event) =>
                   setHouseSystem(event.target.value as HouseSystem)
                 }
-                className="rounded-lg border border-border bg-surface/50 px-3 py-1.5 font-medium text-foreground outline-none backdrop-blur-sm transition-colors focus:border-primary"
+                className="rounded-lg border border-border bg-surface/80 px-2 py-1.5 text-xs font-semibold text-foreground outline-none transition-colors focus:border-primary"
                 data-testid="house-system-select"
               >
                 <option value="P">Placidus</option>
@@ -495,19 +553,15 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
               </select>
             </label>
           ) : (
-            <span className="text-xs text-foreground/60" data-testid="jaimini-house-note">
-              Jaimini always uses Whole Sign houses
+            <span
+              className="text-xs text-foreground/60"
+              title="Jaimini always uses Whole Sign houses"
+              data-testid="jaimini-house-note"
+            >
+              Whole Sign houses
             </span>
           )}
         </div>
-
-        <ChartNav
-          groups={navGroups}
-          activeGroup={activeGroup}
-          activeView={activeView}
-          onGroupChange={selectGroup}
-          onViewChange={(view) => selectView(view as ChartView)}
-        />
       </div>
 
       {loading && (
@@ -723,7 +777,21 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
 
           {jaimini && isView("jaiminiReading") && <JaiminiReading reading={jaiminiReading} />}
 
-          {system === "parashari" && <PlanetTable planets={chart.planets} />}
+          {system === "parashari" && (
+            <div className="flex flex-col gap-4">
+              <button
+                type="button"
+                onClick={() => setShowPlanets((shown) => !shown)}
+                aria-expanded={showPlanets}
+                data-testid="planets-toggle"
+                className="flex items-center justify-between rounded-xl border border-border/70 bg-surface/60 px-4 py-3 text-sm font-medium text-foreground transition-colors hover:border-primary/60"
+              >
+                <span>Planet details</span>
+                <span className="text-xs text-foreground/60">{showPlanets ? "Hide" : "Show"}</span>
+              </button>
+              {showPlanets && <PlanetTable planets={chart.planets} />}
+            </div>
+          )}
 
           {/* Fullscreen Expand Modal */}
           <ChartExpandModal

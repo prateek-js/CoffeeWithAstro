@@ -61,6 +61,16 @@ jest.mock("@/components/feature-flags/FeatureFlagsProvider", () => ({
     new Proxy({}, { get: (_target, key: string) => mockFeatureAccess[key] ?? "available" }),
 }));
 
+// Views live in a dropdown: open it, then pick the view.
+function openMenu() {
+  if (!screen.queryByRole("menu")) fireEvent.click(screen.getByTestId("chart-view-menu"));
+}
+
+function pickView(view: string) {
+  openMenu();
+  fireEvent.click(screen.getByTestId(`chart-tab-${view}`));
+}
+
 function openJaimini() {
   render(<ChartTabs kundliId="k-1" />);
   fireEvent.click(screen.getByTestId("astrology-system-jaimini"));
@@ -76,8 +86,8 @@ describe("ChartTabs astrology system switch", () => {
     render(<ChartTabs kundliId="k-1" />);
 
     expect(screen.getByTestId("astrology-system-parashari")).toHaveAttribute("aria-selected", "true");
+    openMenu();
     expect(screen.getByTestId("chart-tab-north")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("chart-group-analysis"));
     expect(screen.getByTestId("chart-tab-kp")).toBeInTheDocument();
     expect(screen.getByTestId("house-system-select")).toBeInTheDocument();
     expect(screen.queryByTestId("chart-tab-jaiminiKarakas")).not.toBeInTheDocument();
@@ -87,15 +97,17 @@ describe("ChartTabs astrology system switch", () => {
     openJaimini();
 
     expect(screen.getByTestId("astrology-system-jaimini")).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByTestId("chart-tab-jaiminiChart")).toHaveAttribute("aria-selected", "true");
+    openMenu();
+    expect(screen.getByTestId("chart-tab-jaiminiChart")).toHaveAttribute("aria-checked", "true");
     expect(screen.getByTestId("chart-tab-jaiminiKarakas")).toBeInTheDocument();
     expect(screen.queryByTestId("chart-tab-jaiminiDrishti")).not.toBeInTheDocument();
     expect(screen.getByTestId("chart-tab-jaiminiDasha")).toBeInTheDocument();
     expect(screen.getByTestId("chart-tab-jaiminiReading")).toBeInTheDocument();
     expect(screen.queryByTestId("chart-tab-north")).not.toBeInTheDocument();
     expect(screen.queryByTestId("chart-tab-kp")).not.toBeInTheDocument();
-    // Four short views need no section pills.
-    expect(screen.queryByTestId("chart-group-charts")).not.toBeInTheDocument();
+    // Four short views need no section headings.
+    expect(screen.queryByTestId("chart-section-charts")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("chart-section-jaimini")).not.toBeInTheDocument();
     expect(screen.queryByTestId("house-system-select")).not.toBeInTheDocument();
     expect(screen.getByTestId("jaimini-house-note")).toHaveTextContent("Whole Sign");
   });
@@ -111,10 +123,10 @@ describe("ChartTabs astrology system switch", () => {
 
   it("returns to the first Parashari view when switching back from a Jaimini tab", () => {
     openJaimini();
-    fireEvent.click(screen.getByTestId("chart-tab-jaiminiDasha"));
+    pickView("jaiminiDasha");
     fireEvent.click(screen.getByTestId("astrology-system-parashari"));
 
-    expect(screen.getByTestId("chart-tab-north")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("chart-view-current")).toHaveTextContent("North Indian");
     expect(screen.getByTestId("house-system-select")).toBeInTheDocument();
   });
 
@@ -205,7 +217,7 @@ describe("Jaimini views", () => {
 
   it("Karakas tab: lists each karaka with its placement and aspected bodies", () => {
     openJaimini();
-    fireEvent.click(screen.getByTestId("chart-tab-jaiminiKarakas"));
+    pickView("jaiminiKarakas");
 
     const bk = screen.getByTestId("karaka-row-BK");
     expect(bk).toHaveTextContent("Bhratrikaraka");
@@ -287,7 +299,7 @@ describe("Jaimini views", () => {
 
   it("Chara Dasha tab: shows sign periods and drills into antardashas", () => {
     openJaimini();
-    fireEvent.click(screen.getByTestId("chart-tab-jaiminiDasha"));
+    pickView("jaiminiDasha");
 
     expect(screen.getByTestId("chara-dasha-view")).toHaveTextContent("Chara Dasha");
     expect(screen.getByTestId("chara-dasha-view")).toHaveTextContent("in reverse");
@@ -303,10 +315,12 @@ describe("Jaimini views", () => {
 
   it("does not show the Parashari planet table in Jaimini", () => {
     render(<ChartTabs kundliId="k-1" />);
+    fireEvent.click(screen.getByTestId("planets-toggle"));
     expect(screen.getByTestId("planet-compact-card")).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("astrology-system-jaimini"));
     expect(screen.queryByTestId("planet-compact-card")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("planets-toggle")).not.toBeInTheDocument();
   });
 });
 
@@ -334,7 +348,7 @@ describe("Jaimini AI reading", () => {
 
   function openReading() {
     openJaimini();
-    fireEvent.click(screen.getByTestId("chart-tab-jaiminiReading"));
+    pickView("jaiminiReading");
   }
 
   beforeEach(() => {
@@ -383,8 +397,8 @@ describe("Jaimini AI reading", () => {
     fireEvent.click(screen.getByTestId("jaimini-reading-generate"));
     await screen.findByTestId("jaimini-reading-result");
 
-    fireEvent.click(screen.getByTestId("chart-tab-jaiminiChart"));
-    fireEvent.click(screen.getByTestId("chart-tab-jaiminiReading"));
+    pickView("jaiminiChart");
+    pickView("jaiminiReading");
 
     expect(screen.getByTestId("jaimini-reading-result")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -429,6 +443,7 @@ describe("Jaimini AI reading", () => {
     mockFeatureAccess = { jaimini_reading: "hidden" };
     openJaimini();
 
+    openMenu();
     expect(screen.queryByTestId("chart-tab-jaiminiReading")).not.toBeInTheDocument();
     expect(screen.getByTestId("chart-tab-jaiminiChart")).toBeInTheDocument();
   });
@@ -437,8 +452,9 @@ describe("Jaimini AI reading", () => {
     mockFeatureAccess = { jaimini_reading: "locked" };
     openJaimini();
 
+    openMenu();
     expect(screen.getByTestId("chart-tab-jaiminiReading")).toHaveTextContent("🔒");
-    fireEvent.click(screen.getByTestId("chart-tab-jaiminiReading"));
+    pickView("jaiminiReading");
     expect(screen.queryByTestId("jaimini-reading-generate")).not.toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   });

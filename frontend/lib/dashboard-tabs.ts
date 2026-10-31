@@ -1,14 +1,14 @@
 /**
- * Single source of truth for the dashboard's navigation tabs (TASK-011).
+ * Single source of truth for the dashboard's pages (TASK-011).
  *
- * `DashboardNav` renders this list and `PATCH
+ * The command palette lists these and `PATCH
  * /api/preferences/dashboard-tab` validates against it — one array so a
  * tab rename/add automatically flows to both the UI and the preference
  * validation without a second hand-maintained copy. The hrefs are plain
  * route pathnames (no query/hash) so `defaultDashboardTab` can be fed
  * straight to `signIn`'s `redirectTo`.
  */
-import type { FeatureKey } from "@/lib/feature-flags";
+import type { FeatureAccess, FeatureKey } from "@/lib/feature-flags";
 
 export interface DashboardTab {
   name: string;
@@ -55,6 +55,20 @@ const KUNDLI_TOOL_TAB: Record<string, string> = {
   synastry: "/dashboard/chart",
   "run-rules": "/dashboard/chart",
 };
+
+/** Where a page's palette entry actually navigates (the stored href for Daily Brew is the bare route). */
+export function dashboardNavHref(href: string): string {
+  return href === "/dashboard" ? DAILY_BREW_HREF : href;
+}
+
+/** Pages behind a hidden (or still-loading) feature flag are dropped; locked and disabled ones stay. */
+export function visibleDashboardTabs(
+  access: Partial<Record<FeatureKey, FeatureAccess>>,
+): DashboardTab[] {
+  return DASHBOARD_TABS.filter(
+    (tab) => !tab.feature || (access[tab.feature] !== "hidden" && access[tab.feature] !== "pending"),
+  );
+}
 
 export function resolveActiveTabHref(
   pathname: string,
