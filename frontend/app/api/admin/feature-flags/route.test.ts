@@ -87,7 +87,9 @@ describe("/api/admin/feature-flags", () => {
       expect(body.groups).toEqual(["Chart views", "Features"]);
       expect(body.flags).toHaveLength(FEATURE_KEYS.length);
       for (const flag of body.flags) {
-        expect(flag).toMatchObject({ defaultMode: "FREE", mode: "FREE", overridden: false, updatedAt: null });
+        // Family charts is the one Premium-by-default feature.
+        const mode = flag.key === "family_charts" ? "PREMIUM" : "FREE";
+        expect(flag).toMatchObject({ defaultMode: mode, mode, overridden: false, updatedAt: null });
       }
       expect(flagOf(body, "navatara_report")).toMatchObject({
         label: "Navatara Chakra report",

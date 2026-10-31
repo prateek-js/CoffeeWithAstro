@@ -29,6 +29,7 @@ describe("registry", () => {
         "daily_brew",
         "divisional_charts",
         "dream_oracle",
+        "family_charts",
         "jaimini_reading",
         "kp_table",
         "navatara_report",
@@ -41,9 +42,14 @@ describe("registry", () => {
     );
   });
 
-  it("defaults every flag to FREE, so nothing changes until an admin acts", () => {
-    for (const key of FEATURE_KEYS) expect(FEATURE_FLAGS[key].defaultMode).toBe("FREE");
-    expect(Object.values(defaultFeatureModes()).every((mode) => mode === "FREE")).toBe(true);
+  it("defaults every flag to FREE except the Premium-only Family charts", () => {
+    for (const key of FEATURE_KEYS) {
+      expect(FEATURE_FLAGS[key].defaultMode).toBe(key === "family_charts" ? "PREMIUM" : "FREE");
+    }
+    expect(defaultFeatureModes().family_charts).toBe("PREMIUM");
+    expect(
+      Object.entries(defaultFeatureModes()).every(([key, mode]) => key === "family_charts" || mode === "FREE"),
+    ).toBe(true);
   });
 
   it("gives every flag a label, description, known group and an allowed default", () => {
@@ -62,6 +68,7 @@ describe("registry", () => {
       (FEATURE_FLAGS[key] as FeatureFlagDefinition).platforms;
     expect(platforms("transit_chart")).toBeUndefined();
     expect(platforms("ai_assistant")).toEqual(["mobile"]);
+    expect(platforms("family_charts")).toEqual(["web"]);
     expect(platforms("navatara_report")).toBeUndefined();
   });
 });
@@ -165,8 +172,14 @@ describe("featureAccess", () => {
 describe("anyPremiumFeature", () => {
   it("is true only when some loaded flag is PREMIUM", () => {
     expect(anyPremiumFeature(null)).toBe(false);
-    expect(anyPremiumFeature(withNavatara("FREE"))).toBe(false);
-    expect(anyPremiumFeature(withNavatara("DISABLED"))).toBe(false);
-    expect(anyPremiumFeature(withNavatara("PREMIUM"))).toBe(true);
+    const noFamily = (mode: FeatureModes["navatara_report"]): FeatureModes => ({
+      ...withNavatara(mode),
+      family_charts: "FREE",
+    });
+    expect(anyPremiumFeature(noFamily("FREE"))).toBe(false);
+    expect(anyPremiumFeature(noFamily("DISABLED"))).toBe(false);
+    expect(anyPremiumFeature(noFamily("PREMIUM"))).toBe(true);
+    // Family charts is Premium by default, so a fresh install always needs the tier.
+    expect(anyPremiumFeature(withNavatara("FREE"))).toBe(true);
   });
 });

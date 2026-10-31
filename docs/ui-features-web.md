@@ -46,6 +46,7 @@ distinct design surface:
 | Coffee cup reader | `…/coffee-reader` | Cup grounds scanner, Rim/Body/Base zone grouping, symbol list w/ interpretations, AI oracle synthesis w/ current transits |
 | AI chat | *(removed)* | **No web chat** — removed per Amendment 7; mobile-only |
 | Dream interpreter | `/dashboard/dream` (top-level) | Swapna Prasna: dream text + date/time + location + context toggles → interpretation + collapsible "Vedic calculation details" (Yama, planets) |
+| Family charts | `/dashboard/family` (top-level, Premium by default via the `family_charts` flag) | Pick up to 4 saved charts (remembered per browser), see them side by side as North or South Indian; one row of D1-D60 chips switches every chart at once and each card has its own Chart select; per-card **Analyse** opens the large chart with a planets table (D1) or sign/house placements (other vargas), and **Full chart** links to the full chart page |
 
 ## Kundli management
 

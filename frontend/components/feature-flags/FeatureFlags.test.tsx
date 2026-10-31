@@ -56,7 +56,8 @@ beforeEach(() => {
 
 describe("FeatureFlagsProvider", () => {
   it("starts pending, then resolves the fetched mode", async () => {
-    route({ flags: flagsResponse("HIDDEN") });
+    // family_charts is Premium by default and would need the tier, so free it here.
+    route({ flags: () => ok({ flags: { navatara_report: "HIDDEN", family_charts: "FREE" } }) });
     renderProbe();
 
     expect(screen.getByTestId("probe")).toHaveTextContent("pending:none");

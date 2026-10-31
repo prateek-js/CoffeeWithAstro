@@ -209,6 +209,20 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 ---
 
+### TASK-051 — Family charts: up to 4 saved charts side by side, D1-D60 each (web DONE, uncommitted; mobile open)
+
+**Added:** 2026-10-31 · **Priority:** medium · **Scope:** web (`frontend/app/dashboard/family/`, `frontend/components/family/`, `frontend/lib/family-charts.ts`, `frontend/hooks/useFamilySelection.ts`); mobile open.
+
+**Why:** someone reading the charts of their family had to switch the active chart one at a time.
+
+**Built:** a **Family** tab (`/dashboard/family`) behind the new `family_charts` feature flag, **Premium by default** (the only flag that is not Free by default; admins count as Premium, an admin can set it Free/Disabled/Hidden, and a free user keeps the tab and sees the upgrade prompt). The user picks up to 4 of their own saved charts (chip picker; a fifth is blocked until one is removed; selection remembered in `localStorage`, defaulting to the active chart then the most recent). Each card loads its chart through the existing `/api/chart/[id]` (ownership already enforced there, so no new API) and shows North or South Indian (one global toggle). A row of 15 chips (D1..D60) switches every card at once; each card also has its own select, and the chip row shows nothing selected plus a note while cards differ. **Analyse** opens the large chart with the planet table (D1) or a sign/house table (other vargas); **Full chart** goes to `/dashboard/kundlis/[id]/chart`. Each card also shows Lagna, Moon and Sun sign for the chosen varga. Per-card loading and error states do not block the other cards.
+
+**Notes:** only the 15 vargas the backend computes are offered (D1, 2, 3, 4, 7, 9, 10, 12, 16, 20, 24, 30, 40, 45, 60), not every number 1-60. D1 uses the natal planets (real degrees, Placidus houses as on the Birth Chart tab); other vargas are whole sign from their own Ascendant. The varga table omits degrees, nakshatra and combustion because the backend places each varga planet at the start of its sign, so those values would be invented. Tests: 29 new (`lib/family-charts.test.ts`, `components/family/FamilyCharts.test.tsx`) plus updates to the dashboard-tabs, feature-flag, nav and admin-flag tests that assumed every flag defaults to Free; `tsc` clean; frontend jest 1128 pass, same 6 unrelated `plans`/`credit-packs` route failures as before. **Viewed in a real browser** (temporary auth-free fixture page with four real backend charts, since removed): 4 cards at 1360px and 390px, shared D9, South Indian, Analyse on D9, the 4-member cap, and an error card; no console errors. **Not checked:** the real dashboard shell with a signed-in session and the Premium lock for a free user (covered by unit tests only).
+
+**Open:** mobile parity; optional side-by-side Dasha comparison across members.
+
+---
+
 ### TASK-050 — Jaimini AI life reading (backend + web DONE uncommitted, mobile open)
 
 **Added:** 2026-10-27 · **Priority:** medium · **Scope:** backend (`routers/jaimini_reading.py`, `services/jaimini_reading_service.py`, `schemas/jaimini_reading.py`) + web (`components/chart/jaimini/JaiminiReading.tsx`, `hooks/useJaiminiReading.ts`, `app/api/jaimini/reading/`).

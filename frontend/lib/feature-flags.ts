@@ -99,6 +99,14 @@ export const FEATURE_FLAGS = {
     group: "Features",
     defaultMode: "FREE",
   },
+  family_charts: {
+    label: "Family charts",
+    description:
+      "The Family tab: view up to 4 saved charts side by side and switch every chart (or each one) through the divisional charts D1-D60.",
+    group: "Features",
+    defaultMode: "PREMIUM",
+    platforms: ["web"],
+  },
   predictions: {
     label: "Predictions",
     description: "The per-chart predictions page.",

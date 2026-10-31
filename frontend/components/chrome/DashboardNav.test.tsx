@@ -160,15 +160,35 @@ describe("DashboardNav feature flags (TASK-039)", () => {
     useSessionMock.mockReturnValue({ status: "authenticated" });
   });
 
-  it("drops the Dream Oracle tab when dream_oracle is hidden, keeping the other four", async () => {
+  it("drops the Dream Oracle tab when dream_oracle is hidden, keeping the other tabs", async () => {
     withFlags({ dream_oracle: "HIDDEN" });
     await waitFor(() => expect(screen.queryByRole("tab", { name: "Dream Oracle" })).toBeNull());
+    expect(await screen.findByRole("tab", { name: "Family" })).toBeInTheDocument();
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
       "Daily Brew",
       "Birth Chart",
       "Saved Charts",
+      "Family",
       "Upgrade & Credits",
     ]);
+  });
+
+  it("keeps the Family tab for a free user (Premium by default): the page explains the upgrade", async () => {
+    withFlags({});
+    expect(await screen.findByRole("tab", { name: "Family" })).toHaveAttribute("href", "/dashboard/family");
+  });
+
+  it("highlights the Family tab on its page", async () => {
+    usePathnameMock.mockReturnValue("/dashboard/family");
+    withFlags({});
+    const family = await screen.findByRole("tab", { name: "Family" });
+    expect(family).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("drops the Family tab when family_charts is hidden", async () => {
+    withFlags({ family_charts: "HIDDEN" });
+    expect(await screen.findByRole("tab", { name: "Dream Oracle" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Family" })).toBeNull();
   });
 
   it("does not flash the tab while flags are still loading", () => {
@@ -180,7 +200,8 @@ describe("DashboardNav feature flags (TASK-039)", () => {
   it.each(["FREE", "DISABLED"])("keeps the Dream Oracle tab when dream_oracle is %s", async (mode) => {
     withFlags({ dream_oracle: mode });
     expect(await screen.findByRole("tab", { name: "Dream Oracle" })).toHaveAttribute("href", "/dashboard/dream");
-    expect(screen.getAllByRole("tab")).toHaveLength(5);
+    expect(await screen.findByRole("tab", { name: "Family" })).toBeInTheDocument();
+    expect(screen.getAllByRole("tab")).toHaveLength(6);
   });
 
   it("falls back to the first tab as active when the current tab is hidden", async () => {

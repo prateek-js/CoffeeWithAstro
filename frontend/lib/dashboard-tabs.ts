@@ -21,6 +21,7 @@ export const DASHBOARD_TABS: DashboardTab[] = [
   { name: "Daily Brew", href: "/dashboard" },
   { name: "Birth Chart", href: "/dashboard/chart" },
   { name: "Saved Charts", href: "/dashboard/kundlis" },
+  { name: "Family", href: "/dashboard/family", feature: "family_charts" },
   { name: "Dream Oracle", href: "/dashboard/dream", feature: "dream_oracle" },
   { name: "Upgrade & Credits", href: "/dashboard/upgrade" },
 ];

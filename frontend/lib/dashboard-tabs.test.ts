@@ -13,11 +13,12 @@ import {
 } from "./dashboard-tabs";
 
 describe("dashboard-tabs (TASK-011 shared source of truth)", () => {
-  it("keeps the historical five tabs with stable hrefs", () => {
+  it("keeps the historical tabs with stable hrefs", () => {
     expect(DASHBOARD_TABS.map((t) => t.href)).toEqual([
       "/dashboard",
       "/dashboard/chart",
       "/dashboard/kundlis",
+      "/dashboard/family",
       "/dashboard/dream",
       "/dashboard/upgrade",
     ]);
@@ -57,6 +58,7 @@ describe("resolveActiveTabHref (BUG-016/017)", () => {
     ["/dashboard/kundlis/k1/coffee-reader", "/dashboard/chart"],
     ["/dashboard/kundlis/k1/run-rules", "/dashboard/chart"],
     ["/dashboard/dream", "/dashboard/dream"],
+    ["/dashboard/family", "/dashboard/family"],
   ])("%s -> %s", (pathname, expected) => {
     expect(resolveActiveTabHref(pathname, DASHBOARD_TABS)).toBe(expected);
   });
