@@ -4,6 +4,9 @@
 import "@testing-library/jest-dom";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 
+import { CommandPalette } from "@/components/command/CommandPalette";
+import { CommandProvider, useCommandPaletteOpen } from "@/components/command/CommandProvider";
+
 import { FamilyCharts } from "@/components/family/FamilyCharts";
 import type { FamilyKundli } from "@/components/family/FamilyChartCard";
 import { FAMILY_STORAGE_KEY } from "@/lib/family-charts";
@@ -72,6 +75,11 @@ const FIVE = [kundli("a", "Asha"), kundli("b", "Bharat"), kundli("c", "Chitra"),
 
 const cards = () => screen.getAllByTestId(/^family-card-/).map((el) => el.getAttribute("data-testid"));
 const select = (id: string) => screen.getByTestId(`family-varga-${id}`) as HTMLSelectElement;
+const shared = () => screen.getByTestId("family-shared-varga") as HTMLSelectElement;
+// Members live in a dropdown checklist: open it before touching an entry.
+function openMembers() {
+  if (!screen.queryByRole("menu")) fireEvent.click(screen.getByTestId("family-members-button"));
+}
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -82,15 +90,18 @@ describe("FamilyCharts", () => {
   it("opens with the active chart first and at most four members", () => {
     render(<FamilyCharts kundlis={FIVE} activeId="c" />);
     expect(cards()).toEqual(["family-card-c", "family-card-a", "family-card-b", "family-card-d"]);
-    expect(screen.getByTestId("family-count")).toHaveTextContent("4 of 4 selected");
+    expect(screen.getByTestId("family-count")).toHaveTextContent("4 of 4");
   });
 
   it("blocks a fifth member until one is removed, then adds it", () => {
     render(<FamilyCharts kundlis={FIVE} activeId={null} />);
+    openMembers();
     expect(screen.getByTestId("family-member-e")).toBeDisabled();
+    expect(screen.getByTestId("family-member-a")).toHaveAttribute("aria-checked", "true");
 
     fireEvent.click(screen.getByTestId("family-remove-b"));
     expect(cards()).toEqual(["family-card-a", "family-card-c", "family-card-d"]);
+    expect(screen.getByTestId("family-member-b")).toHaveAttribute("aria-checked", "false");
 
     fireEvent.click(screen.getByTestId("family-member-e"));
     expect(cards()).toEqual(["family-card-a", "family-card-c", "family-card-d", "family-card-e"]);
@@ -113,34 +124,36 @@ describe("FamilyCharts", () => {
     expect(screen.getByTestId("family-empty")).toHaveTextContent("Pick up to 4 saved charts");
   });
 
-  it("starts every card on D1 and switches them all from the shared row", () => {
+  it("starts every card on D1 and switches them all from the shared select", () => {
     render(<FamilyCharts kundlis={FIVE} activeId={null} />);
     for (const id of ["a", "b", "c", "d"]) expect(select(id).value).toBe("D1");
-    expect(screen.getByTestId("family-shared-varga-D1")).toHaveAttribute("aria-pressed", "true");
+    expect(shared().value).toBe("D1");
 
-    fireEvent.click(screen.getByTestId("family-shared-varga-D9"));
+    fireEvent.change(shared(), { target: { value: "D9" } });
     for (const id of ["a", "b", "c", "d"]) expect(select(id).value).toBe("D9");
-    expect(screen.getByTestId("family-shared-varga-D9")).toHaveAttribute("aria-pressed", "true");
+    expect(shared().value).toBe("D9");
   });
 
-  it("lets one member go to a different varga and flags the mix", () => {
+  it("lets one member go to a different varga and shows the mix", () => {
     render(<FamilyCharts kundlis={FIVE} activeId={null} />);
     fireEvent.change(select("b"), { target: { value: "D10" } });
 
     expect(select("a").value).toBe("D1");
     expect(select("b").value).toBe("D10");
-    expect(screen.getByTestId("family-mixed-note")).toBeInTheDocument();
-    expect(screen.getByTestId("family-shared-varga-D1")).toHaveAttribute("aria-pressed", "false");
+    expect(shared().value).toBe("mixed");
+    expect(within(shared()).getByRole("option", { name: "Mixed" })).toBeDisabled();
 
-    fireEvent.click(screen.getByTestId("family-shared-varga-D1"));
+    fireEvent.change(shared(), { target: { value: "D1" } });
     expect(select("b").value).toBe("D1");
-    expect(screen.queryByTestId("family-mixed-note")).toBeNull();
+    expect(shared().value).toBe("D1");
+    expect(within(shared()).queryByRole("option", { name: "Mixed" })).toBeNull();
   });
 
   it("offers the varga a new member joins with: the last shared choice", () => {
     render(<FamilyCharts kundlis={FIVE} activeId={null} />);
-    fireEvent.click(screen.getByTestId("family-shared-varga-D9"));
+    fireEvent.change(shared(), { target: { value: "D9" } });
     fireEvent.click(screen.getByTestId("family-remove-d"));
+    openMembers();
     fireEvent.click(screen.getByTestId("family-member-e"));
     expect(select("e").value).toBe("D9");
   });
@@ -150,7 +163,7 @@ describe("FamilyCharts", () => {
     expect(screen.getByTestId("family-signs-a")).toHaveTextContent(/Lagna\s*Aries/);
     expect(screen.getByTestId("family-signs-b")).toHaveTextContent(/Lagna\s*Taurus/);
 
-    fireEvent.click(screen.getByTestId("family-shared-varga-D9"));
+    fireEvent.change(shared(), { target: { value: "D9" } });
     expect(screen.getByTestId("family-signs-a")).toHaveTextContent(/Lagna\s*Leo/);
     expect(screen.getByTestId("family-signs-b")).toHaveTextContent(/Lagna\s*Virgo/);
   });
@@ -200,5 +213,100 @@ describe("FamilyCharts", () => {
     render(<FamilyCharts kundlis={FIVE} activeId={null} />);
     const link = within(screen.getByTestId("family-card-a")).getByRole("link", { name: "Full chart" });
     expect(link).toHaveAttribute("href", "/dashboard/kundlis/a/chart");
+  });
+});
+
+describe("FamilyCharts toolbar", () => {
+  it("keeps the members out of view until the dropdown is opened", () => {
+    render(<FamilyCharts kundlis={FIVE} activeId={null} />);
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.queryByTestId("family-member-a")).toBeNull();
+    expect(screen.getByTestId("family-toolbar")).toHaveClass("sticky");
+  });
+
+  it("stays open while ticking several members, and closes with Escape or an outside click", () => {
+    render(<FamilyCharts kundlis={FIVE} activeId={null} />);
+    openMembers();
+    fireEvent.click(screen.getByTestId("family-member-a"));
+    fireEvent.click(screen.getByTestId("family-member-b"));
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    expect(cards()).toEqual(["family-card-c", "family-card-d"]);
+
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.getByTestId("family-members-button")).toHaveFocus();
+
+    openMembers();
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("moves between members with the arrow keys, skipping the ones blocked by the limit", () => {
+    render(<FamilyCharts kundlis={FIVE} activeId={null} />);
+    openMembers();
+    expect(screen.getByTestId("family-member-a")).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "ArrowUp" });
+    expect(screen.getByTestId("family-member-d")).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "ArrowDown" });
+    expect(screen.getByTestId("family-member-a")).toHaveFocus();
+  });
+
+  it("links to adding a chart from the dropdown", () => {
+    render(<FamilyCharts kundlis={FIVE} activeId={null} />);
+    openMembers();
+    expect(within(screen.getByRole("menu")).getByRole("link", { name: "+ Add a chart" })).toHaveAttribute(
+      "href",
+      "/dashboard/kundlis/new",
+    );
+  });
+});
+
+describe("FamilyCharts palette commands", () => {
+  function OpenButton() {
+    const { setOpen } = useCommandPaletteOpen();
+    return <button type="button" data-testid="open-palette" onClick={() => setOpen(true)} />;
+  }
+
+  function renderWithPalette() {
+    render(
+      <CommandProvider>
+        <OpenButton />
+        <CommandPalette />
+        <FamilyCharts kundlis={FIVE} activeId={null} />
+      </CommandProvider>,
+    );
+    fireEvent.click(screen.getByTestId("open-palette"));
+  }
+  const search = (text: string) =>
+    fireEvent.change(screen.getByTestId("command-palette-input"), { target: { value: text } });
+  const choose = () => fireEvent.keyDown(screen.getByTestId("command-palette-input"), { key: "Enter" });
+
+  it("removes and adds members by name, and hides add-commands once the limit is reached", () => {
+    renderWithPalette();
+    expect(screen.queryByTestId("command-family:member:e")).toBeNull();
+    search("remove bharat");
+    choose();
+    expect(cards()).toEqual(["family-card-a", "family-card-c", "family-card-d"]);
+
+    fireEvent.click(screen.getByTestId("open-palette"));
+    search("add esha");
+    choose();
+    expect(cards()).toEqual(["family-card-a", "family-card-c", "family-card-d", "family-card-e"]);
+  });
+
+  it("switches everyone to a divisional chart by name, without listing all 15 up front", () => {
+    renderWithPalette();
+    expect(screen.queryByTestId("command-family:varga:D10")).toBeNull();
+    search("dasamsa");
+    choose();
+    for (const id of ["a", "b", "c", "d"]) expect(select(id).value).toBe("D10");
+    expect(shared().value).toBe("D10");
+  });
+
+  it("switches the chart style", () => {
+    renderWithPalette();
+    search("south");
+    choose();
+    expect(screen.getByTestId("family-style-south")).toHaveAttribute("aria-selected", "true");
   });
 });
