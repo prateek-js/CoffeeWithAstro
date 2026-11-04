@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ChartViewMenu, type ChartNavGroup, type ChartNavView } from "@/components/chart/ChartViewMenu";
 import { useCommands } from "@/components/command/CommandProvider";
+import { ArudhaPadas } from "@/components/chart/jaimini/ArudhaPadas";
 import { CharaDashaView } from "@/components/chart/jaimini/CharaDashaView";
 import { DashaTimeline } from "@/components/chart/DashaTimeline";
 import { JaiminiOverview } from "@/components/chart/jaimini/JaiminiOverview";
@@ -64,6 +65,7 @@ type ChartView =
   | "threeD"
   | "jaiminiChart"
   | "jaiminiKarakas"
+  | "jaiminiPadas"
   | "jaiminiDasha"
   | "jaiminiReading";
 
@@ -87,6 +89,7 @@ const CHART_VIEWS: { id: ChartView; label: string; title: string; feature?: Feat
 const JAIMINI_VIEWS: { id: ChartView; label: string; title: string; feature?: FeatureKey }[] = [
   { id: "jaiminiChart", label: "Chart", title: "Jaimini chart" },
   { id: "jaiminiKarakas", label: "Karakas", title: "Chara Karakas" },
+  { id: "jaiminiPadas", label: "Padas", title: "Arudha Padas" },
   { id: "jaiminiDasha", label: "Chara Dasha", title: "Chara Dasha" },
   { id: "jaiminiReading", label: "Reading", title: "Jaimini life reading", feature: "jaimini_reading" },
 ];
@@ -766,6 +769,12 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
           {jaimini && isView("jaiminiKarakas") && (
             <GlassCard className="p-6">
               <KarakaTable jaimini={jaimini} />
+            </GlassCard>
+          )}
+
+          {jaimini && isView("jaiminiPadas") && (
+            <GlassCard className="p-6">
+              <ArudhaPadas jaimini={jaimini} planets={jaiminiPlanets} />
             </GlassCard>
           )}
 

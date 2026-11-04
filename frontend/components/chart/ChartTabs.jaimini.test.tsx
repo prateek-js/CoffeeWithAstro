@@ -100,6 +100,7 @@ describe("ChartTabs astrology system switch", () => {
     openMenu();
     expect(screen.getByTestId("chart-tab-jaiminiChart")).toHaveAttribute("aria-checked", "true");
     expect(screen.getByTestId("chart-tab-jaiminiKarakas")).toBeInTheDocument();
+    expect(screen.getByTestId("chart-tab-jaiminiPadas")).toBeInTheDocument();
     expect(screen.queryByTestId("chart-tab-jaiminiDrishti")).not.toBeInTheDocument();
     expect(screen.getByTestId("chart-tab-jaiminiDasha")).toBeInTheDocument();
     expect(screen.getByTestId("chart-tab-jaiminiReading")).toBeInTheDocument();
@@ -110,6 +111,36 @@ describe("ChartTabs astrology system switch", () => {
     expect(screen.queryByTestId("chart-section-jaimini")).not.toBeInTheDocument();
     expect(screen.queryByTestId("house-system-select")).not.toBeInTheDocument();
     expect(screen.getByTestId("jaimini-house-note")).toHaveTextContent("Whole Sign");
+  });
+
+  it("shows the twelve arudha padas in the Padas tab", () => {
+    // Taurus Lagna; every graha one sign further than the Lagna's own, so lord placements are easy to follow.
+    mockChartData = {
+      ...baseChart,
+      planets: [
+        fixturePlanet("Sun", 1, "Taurus", 5),
+        fixturePlanet("Moon", 4, "Leo", 5),
+        fixturePlanet("Mars", 9, "Capricorn", 5),
+        fixturePlanet("Mercury", 2, "Gemini", 5),
+        fixturePlanet("Jupiter", 7, "Scorpio", 5),
+        fixturePlanet("Venus", 3, "Cancer", 5),
+        fixturePlanet("Saturn", 10, "Aquarius", 5),
+        fixturePlanet("Rahu", 5, "Virgo", 5),
+        fixturePlanet("Ketu", 11, "Pisces", 5),
+        fixturePlanet("Ascendant", 1, "Taurus", 10),
+      ],
+    };
+    openJaimini();
+    pickView("jaiminiPadas");
+
+    const table = screen.getByTestId("arudha-padas");
+    expect(within(table).getAllByTestId(/^arudha-row-A/)).toHaveLength(12);
+    // Taurus Lagna: Venus rules the 1st and sits in Cancer (house 3). 3 houses to the lord, 3 more = house 5.
+    const al = screen.getByTestId("arudha-row-A1");
+    expect(al).toHaveTextContent("A1 (AL)");
+    expect(al).toHaveTextContent("Venus");
+    expect(screen.getByTestId("arudha-lands-A1")).toHaveTextContent("House 5");
+    expect(screen.getByTestId("arudha-row-A12")).toHaveTextContent("A12 (UL)");
   });
 
   it("remembers the choice for the next visit", () => {
