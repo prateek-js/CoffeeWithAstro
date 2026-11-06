@@ -58,6 +58,7 @@ model User {
   payments     Payment[]
   threeDChartAccesses ThreeDChartAccess[]
   transitTimelineAccesses TransitTimelineAccess[]
+  agentGrants  AgentGrant[]
 
   @@map("users")
 }
@@ -494,4 +495,29 @@ model TransitTimelineAccess {
   @@unique([userId, kundliId])
   @@index([expiresAt])
   @@map("transit_timeline_access")
+}
+
+// ---------------------------------------------------------------------------
+// User-connected agents (TASK-053)
+// One row per (user, third-party agent client) authorisation. The FastAPI
+// backend reads it on EVERY agent request (agent tokens carry grantId), so
+// setting revokedAt invalidates all of the grant's tokens immediately.
+// `scopes` is space-separated ("chat charts:read readings:read").
+// dailyCreditCap null = no cap chosen yet (default + enforcement: Phase 3).
+// ---------------------------------------------------------------------------
+
+model AgentGrant {
+  id             String    @id @default(cuid())
+  userId         String
+  clientId       String
+  scopes         String
+  dailyCreditCap Int?
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([clientId])
+  @@map("agent_grants")
 }

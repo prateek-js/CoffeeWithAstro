@@ -20,12 +20,25 @@ _PLACEHOLDER_SECRET = "change-me-in-production"
 # Rejected in real deployments by the validator below, same as SECRET_KEY.
 _PLACEHOLDER_CHART_KEY = "Q0hBTkdFLU1FLUlOLVBST0RVQ1RJT04tMzJCWVRFUyE="
 
+# Sentinel default for AGENT_TOKEN_SECRET (TASK-053). Deliberately a different
+# string from _PLACEHOLDER_SECRET so that, even in dev/test, an agent token and
+# a web/mobile token are never signed with the same key. Rejected in real
+# deployments (DATABASE_URL set), exactly like SECRET_KEY.
+_PLACEHOLDER_AGENT_SECRET = "change-me-agent-token-secret-dev-only"
+
 
 class Settings(BaseSettings):
     DATABASE_URL: str = ""
     EPHE_PATH: str = "./ephe"
     ALLOWED_ORIGINS: str = "http://localhost:3000"
     SECRET_KEY: str = _PLACEHOLDER_SECRET
+
+    # HS256 key for third-party agent tokens (TASK-053, aud="cwa-agent").
+    # Separate from SECRET_KEY on purpose: a leaked/guessed agent key must not
+    # let anyone mint full web/mobile tokens, and a web/mobile token must never
+    # verify as an agent token. See backend/app/agent_auth.py. Must be declared
+    # after SECRET_KEY/DATABASE_URL (validators read earlier fields).
+    AGENT_TOKEN_SECRET: str = _PLACEHOLDER_AGENT_SECRET
 
     # AES-256-GCM key (base64, 32 raw bytes) for encrypting chart payloads
     # sent to web/mobile clients, so the response isn't plaintext-readable
@@ -59,6 +72,30 @@ class Settings(BaseSettings):
                 "knows the default. Set SECRET_KEY to a long random value "
                 "matching the frontend's AUTH_SECRET."
             )
+        return v
+
+    @field_validator("AGENT_TOKEN_SECRET")
+    @classmethod
+    def reject_bad_agent_secret_in_deployments(
+        cls, v: str, info: ValidationInfo
+    ) -> str:
+        # Never falls back to SECRET_KEY: in a deployment (DATABASE_URL set) it
+        # must be explicitly configured and must differ from SECRET_KEY.
+        is_deployment = bool(info.data.get("DATABASE_URL"))
+        if is_deployment:
+            if not v or v == _PLACEHOLDER_AGENT_SECRET:
+                raise ValueError(
+                    "AGENT_TOKEN_SECRET is unset or still the placeholder "
+                    f'("{_PLACEHOLDER_AGENT_SECRET}") while DATABASE_URL is '
+                    "configured. Refusing to boot: agent tokens would be "
+                    "verifiable by anyone who knows the default. Set it to a "
+                    "long random value distinct from SECRET_KEY."
+                )
+            if v == info.data.get("SECRET_KEY"):
+                raise ValueError(
+                    "AGENT_TOKEN_SECRET must differ from SECRET_KEY: agent "
+                    "tokens need their own signing key."
+                )
         return v
 
     @field_validator("CHART_PAYLOAD_KEY")

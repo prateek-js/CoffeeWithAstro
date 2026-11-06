@@ -5,6 +5,7 @@ Import all models here so that `Base.metadata` has them registered when
 creating tables or running Alembic migrations.
 """
 
+from app.models.agent_grant import AgentGrant  # noqa: F401
 from app.models.category import Category  # noqa: F401
 from app.models.chart_cache import ChartCache  # noqa: F401
 from app.models.condition_type import ConditionType  # noqa: F401
@@ -21,6 +22,7 @@ from app.models.transit_timeline_access import TransitTimelineAccess  # noqa: F4
 from app.models.transit_timeline_config import TransitTimelineConfig  # noqa: F401
 
 __all__ = [
+    "AgentGrant",
     "Category",
     "ChartCache",
     "ConditionType",

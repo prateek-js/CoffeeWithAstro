@@ -267,6 +267,45 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 **Open:** decide whether to keep the grouping before porting it (and the Jaimini views) to mobile; optionally fold the system switch and House system selector into the section row, or move the switch beside the kundli name. Not tried: the grouping inside the real dashboard shell with a signed-in session.
 
+### TASK-053 — User-connected agents: OAuth 2.1 + public chat API + MCP server (PLAN, Phase 1 built, uncommitted, awaiting review)
+
+**Added:** 2026-11-06 · **Priority:** medium · **Scope:** backend (`backend/app/auth.py`, new `agent_*` routers/services), web (OAuth server + consent + Connected apps), MCP mount in FastAPI. Audience: end users connecting their own agents (Claude Desktop, ChatGPT, generic MCP clients) who pay with their own credits. Not the business/API-key plan.
+
+**Why:** let a user connect their own AI agent to CoffeeWithAstro, sign in with Google, approve scopes, and ask about their own charts through our chat API or MCP tools.
+
+**Constraints found in the code:** `get_current_user` (`backend/app/auth.py`) accepts any HS256 token signed with the shared secret carrying `sub` + `role`, i.e. the full web/mobile token. An agent token must therefore be a different type (own `aud`, `scope`, `client_id`, short expiry) with its own dependency, and ideally its own signing key. `/ai/chat` (`routers/ai_chat.py`) is non-streaming and stateless (the client sends `conversation_history`); chat with `kundli_id` is premium-only, generic chat is free under the quota (`services/ai_quota.py`).
+
+**Phase 1 - agent tokens and scopes (backend)** - built: `backend/app/agent_auth.py`, `models/agent_grant.py`, migration `0013_agent_grants`, `tests/test_agent_auth.py`. Refresh-token rotation (item 1) is left for Phase 2, where the token endpoint lives.
+1. Agent token type: `aud="cwa-agent"`, `scope`, `client_id`, ~1h expiry, rotating refresh tokens; separate signing key setting. Add `get_agent_user(required_scope)` in `backend/app/auth.py`.
+2. Tests that `get_current_user` rejects agent tokens and that web/mobile tokens are rejected by `get_agent_user`.
+3. Scopes: `chat`, `charts:read`, `readings:read` (read-only, own charts only to start).
+4. `agent_grants` table (user, client, scopes, revoked_at, daily credit cap) + migration; checked on every request so revoking a grant kills its tokens at once.
+
+**Phase 2 - OAuth 2.1 authorization server (Next.js app)**
+5. `/.well-known/oauth-authorization-server` and `/.well-known/oauth-protected-resource`.
+6. Dynamic client registration, `/oauth/authorize`, `/oauth/token`: authorization code + PKCE only, exact-match redirect URIs, no implicit/password flows.
+7. Consent page behind the existing Google sign-in (client name, scopes, credit cap).
+8. Dashboard "Connected apps" page: list and revoke grants.
+
+**Phase 3 - public chat API**
+9. `POST /agent/v1/chat` wrapping `get_barista_reply`; own schema; per-grant rate limit and daily credit cap; stable error codes (`quota_exhausted`, `premium_required`, `cap_reached`).
+10. `GET /agent/v1/charts`, `GET /agent/v1/charts/{id}` (ownership enforced) plus Jaimini reading, prediction and transit forecast reads. Chart-scoped chat stays premium-only.
+11. Streaming: out of v1 (needs `chat_service` changes).
+
+**Phase 4 - MCP server**
+12. Streamable HTTP MCP server (Python MCP SDK) mounted at `/mcp`, authenticated by the agent token.
+13. Tools: `list_charts`, `get_chart`, `ask_astrologer`, `jaimini_reading`, `transit_forecast`, `get_credit_balance`.
+14. Tools call the same service functions as the REST routes, so scope and ownership checks live in one place.
+
+**Phase 5 - hardening and docs**
+15. Audit log per grant and call; abuse tests (cross-user chart IDs, expired/revoked tokens, scope escalation, replayed auth codes); developer page with connection steps.
+
+**Risks:** agents looping and draining credits (per-grant cap + rate limit, low default); prompt injection via tool output (return plain data only); one shared secret for all token types (use a separate agent key).
+
+**Open decisions:** chart-scoped chat for agents stays premium-only (assumed); default daily credit cap per grant (not chosen); authorization server lives in the Next.js app (assumed).
+
+**Done when (v1):** a user adds our MCP URL in Claude Desktop, signs in with Google, approves consent, asks about their own chart, sees credits deducted, and revoking the grant makes the next call fail.
+
 ---
 
 ## Completed

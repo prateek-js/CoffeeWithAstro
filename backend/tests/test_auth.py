@@ -219,6 +219,8 @@ class TestSecretKeyFailFast:
             # these SECRET_KEY/ALLOWED_ORIGINS tests aren't tripped up by the
             # CHART_PAYLOAD_KEY deployment-gate validator.
             "CHART_PAYLOAD_KEY": "wZ4o1s0m0c2e8yqzr3n2j0mZs+6MTd6WQPfL8+4t0zY=",
+            # Real, distinct agent-token key (TASK-053) for the same reason.
+            "AGENT_TOKEN_SECRET": "a-distinct-agent-token-secret-for-tests-9876543210",
             "ALLOWED_ORIGINS": "http://localhost:3000",
         }
         values.update(overrides)
