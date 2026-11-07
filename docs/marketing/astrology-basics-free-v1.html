@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Astrology Basics (Free Edition) - Parashari + Jaimini + Birth-Data Check</title>
+<style>
+  @page { size: A4; margin: 16mm 14mm 18mm 14mm; @bottom-center { content: "Astrology Basics - Free Edition v1.0 - page " counter(page); font: 9px system-ui, sans-serif; color: #7a6a5f; } }
+  :root { --ink:#2b1f18; --muted:#7a6a5f; --cream:#faf5ee; --line:#e3d6c6; --accent:#b8671a; --accent-soft:#f6e6d2; --ok:#2f6b3f; --warn:#9a6a00; --bad:#a1362b; }
+  * { box-sizing: border-box; }
+  html { font-size: 15px; }
+  body { margin:0; color:var(--ink); background:#fff; font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; line-height:1.55; }
+  .page { max-width: 880px; margin: 0 auto; padding: 28px 24px 60px; }
+  h1,h2,h3 { font-family: Georgia, "Times New Roman", serif; line-height:1.2; }
+  h1 { font-size: 2.3rem; margin: 0 0 6px; }
+  h2 { font-size: 1.55rem; margin: 40px 0 10px; padding-bottom: 6px; border-bottom: 2px solid var(--accent); break-after: avoid; }
+  h3 { font-size: 1.15rem; margin: 26px 0 6px; color: var(--accent); break-after: avoid; }
+  p, li { orphans: 3; widows: 3; }
+  .cover { background: var(--cream); border:1px solid var(--line); border-radius: 12px; padding: 28px; margin-bottom: 24px; }
+  .eyebrow { text-transform: uppercase; letter-spacing: .14em; font-size: .72rem; color: var(--accent); font-weight: 700; }
+  .sub { font-size: 1.1rem; color: var(--muted); margin: 0 0 14px; }
+  .meta { display:flex; flex-wrap:wrap; gap:8px 18px; font-size:.82rem; color:var(--muted); }
+  .meta b { color: var(--ink); }
+  .toc { columns: 2; column-gap: 32px; font-size:.92rem; margin: 10px 0 0; padding-left: 0; list-style: none; }
+  .toc a { color: var(--ink); text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+  table { width:100%; border-collapse: collapse; margin: 10px 0 16px; font-size:.86rem; }
+  th, td { border:1px solid var(--line); padding: 6px 8px; text-align:left; vertical-align: top; }
+  th { background: var(--accent-soft); font-weight:700; }
+  tbody tr:nth-child(even) td { background: #fdfaf6; }
+  tr { break-inside: avoid; }
+  .callout { border-left: 4px solid var(--accent); background: var(--cream); padding: 10px 14px; margin: 14px 0; border-radius: 0 8px 8px 0; break-inside: avoid; }
+  .callout.warn { border-left-color: var(--warn); background: #fff7e0; }
+  .callout.bad { border-left-color: var(--bad); background: #fdecea; }
+  .callout.ok { border-left-color: var(--ok); background: #eaf5ec; }
+  .callout b.t { display:block; margin-bottom: 2px; }
+  .tag { display:inline-block; font-size:.7rem; font-weight:700; padding:1px 7px; border-radius: 999px; color:#fff; vertical-align: middle; }
+  .tag.pass { background: var(--ok); } .tag.warn { background: var(--warn); } .tag.block { background: var(--bad); }
+  code, pre { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .8rem; }
+  code { background:#f3ece2; padding: 1px 4px; border-radius: 4px; }
+  pre { background:#2b1f18; color:#f4e9da; padding: 14px; border-radius: 8px; overflow-x:auto; white-space: pre-wrap; word-break: break-word; }
+  .grid2 { display:grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .small { font-size:.8rem; color:var(--muted); }
+  ul, ol { padding-left: 20px; margin: 6px 0 12px; }
+  .footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--line); font-size:.8rem; color:var(--muted); }
+  @media print { .page { max-width:none; padding:0; } h2 { break-before: auto; } .pb { break-before: page; } a { color: inherit; text-decoration:none; } pre { background:#f3ece2; color:#2b1f18; border:1px solid var(--line); } }
+  @media (max-width: 640px) { .grid2 { grid-template-columns: 1fr; } .toc { columns: 1; } }
+</style>
+</head>
+<body>
+<div class="page">
+
+<!-- ======================= COVER ======================= -->
+<header class="cover">
+  <div class="eyebrow">Knowledge pack - Free / Basic layer</div>
+  <h1>Astrology Basics, Free Edition</h1>
+  <p class="sub">Parashari + Jaimini foundations and a birth-data sanity check, written so an AI agent can read a birth chart, reason about it step by step, and stay honest about what it does not know.</p>
+  <div class="meta">
+    <span><b>Version:</b> free-basic-1.0</span>
+    <span><b>Date:</b> 2026-11-07</span>
+    <span><b>For:</b> agentSocialx (AI social agent) and human editors</span>
+    <span><b>Status:</b> Free layer only - no proprietary rules</span>
+  </div>
+  <ul class="toc">
+    <li><a href="#how">How the agent should use this pack</a></li>
+    <li><a href="#p1">Part 1 - Birth-data check (run first)</a></li>
+    <li><a href="#p2">Part 2 - Parashari basics</a></li>
+    <li><a href="#p3">Part 3 - Jaimini basics</a></li>
+    <li><a href="#p4">Part 4 - Putting it together</a></li>
+    <li><a href="#p5">Part 5 - Answer template + worked example</a></li>
+    <li><a href="#p6">Part 6 - Guardrails and brand voice</a></li>
+    <li><a href="#p7">Part 7 - What is deliberately NOT covered</a></li>
+    <li><a href="#data">Appendix - machine-readable tables (JSON)</a></li>
+  </ul>
+</header>
+
+<!-- ======================= HOW TO USE ======================= -->
+<h2 id="how">How the agent should use this pack</h2>
+<ol>
+  <li><b>Never calculate planetary positions yourself.</b> Positions come from an ephemeris tool or API (sidereal zodiac, Lahiri ayanamsa, whole-sign houses unless told otherwise). This pack teaches you to <i>validate input</i> and <i>interpret</i> a computed chart, not to compute one.</li>
+  <li><b>Run Part 1 first.</b> Return a status of <span class="tag pass">PASS</span>, <span class="tag warn">WARN</span> (continue, with caveats stated) or <span class="tag block">BLOCK</span> (ask the user to correct something). Never invent a missing birth detail.</li>
+  <li><b>Interpret with Part 2 (Parashari) and Part 3 (Jaimini).</b> Parashari gives the nature of planets and houses and the Vimshottari timing. Jaimini adds sign-based aspects, the seven chara karakas and the arudha padas.</li>
+  <li><b>Need at least three agreeing indicators</b> before you say something "is likely" (see Part 4). One indicator is a hint, not a prediction.</li>
+  <li><b>Speak in tendencies, ranges and themes, not certainties.</b> Always state your assumptions (birth-time confidence, ayanamsa, house system).</li>
+  <li><b>Stay inside the guardrails in Part 6.</b> No death, medical, legal or financial predictions, no fear-based remedies, and never publish a person's birth details.</li>
+</ol>
+
+<!-- ======================= PART 1 ======================= -->
+<h2 id="p1" class="pb">Part 1 - Birth-data check (run before every reading)</h2>
+<p>Most "wrong" readings come from wrong input, not wrong astrology. A one-hour error in birth time can change the rising sign (Lagna); an AM/PM swap or a time-zone mistake changes almost everything. Validate first.</p>
+
+<h3>1.1 Input rules</h3>
+<table>
+  <thead><tr><th style="width:6%">ID</th><th>Check</th><th style="width:26%">If it fails</th></tr></thead>
+  <tbody>
+    <tr><td>V1</td><td>The date exists (month 1-12, valid day for that month, 29 Feb only in leap years) and is not in the future.</td><td><span class="tag block">BLOCK</span> ask again</td></tr>
+    <tr><td>V2</td><td>Year is 1900 or later.</td><td><span class="tag warn">WARN</span> historical time-zone data is weak; ask for the source</td></tr>
+    <tr><td>V3</td><td>Time is 00:00-23:59. For 12-hour input AM/PM is mandatory. <code>12:xx AM</code> = <code>00:xx</code>; <code>12:xx PM</code> = <code>12:xx</code>.</td><td><span class="tag block">BLOCK</span> until clarified</td></tr>
+    <tr><td>V4</td><td>Record time confidence: <b>exact</b> (certificate/hospital) / <b>approx +/-15 min</b> / <b>approx +/-1 h</b> / <b>unknown</b>.</td><td>If unknown, use <b>Moon-only mode</b> (1.3)</td></tr>
+    <tr><td>V5</td><td>Suspiciously round time (exactly 00:00, 06:00, 12:00, 18:00).</td><td><span class="tag warn">WARN</span> ask whether it is from a record or an estimate</td></tr>
+    <tr><td>V6</td><td>Birth within 30 minutes of midnight (23:30-00:30).</td><td><span class="tag warn">WARN</span> confirm which calendar date the family recorded</td></tr>
+    <tr><td>V7</td><td>Place resolves to ONE location (city, state/region, country) with latitude -90..90 and longitude -180..180. Names like "Springfield" or "Hyderabad" can be ambiguous.</td><td><span class="tag block">BLOCK</span> if unknown or ambiguous - ask</td></tr>
+    <tr><td>V8</td><td>Time zone for that place <b>on that date</b> comes from a historical time-zone database (IANA tz), including daylight saving and wartime changes. Before standard time existed, use Local Mean Time = longitude / 15 hours.</td><td><span class="tag warn">WARN</span> if the user's offset disagrees with the database - ask which is right</td></tr>
+    <tr><td>V9</td><td>Daylight-saving "fall back" repeats one hour (e.g. 01:30 happens twice).</td><td><span class="tag warn">WARN</span> ask whether before or after the clock change</td></tr>
+    <tr><td>V10</td><td>Convert to UTC, keep the original input, and read the converted UTC time back to the user to confirm.</td><td>-</td></tr>
+    <tr><td>V11</td><td>Post-calculation cross-checks (1.2) pass.</td><td>per table below</td></tr>
+  </tbody>
+</table>
+
+<h3>1.2 Cross-checks after the chart is computed</h3>
+<table>
+  <thead><tr><th style="width:6%">ID</th><th>Rule of the sky</th><th style="width:30%">What a violation means</th></tr></thead>
+  <tbody>
+    <tr><td>C1</td><td><b>Sun's sidereal sign vs the calendar date</b> (table below, accurate to about +/-2 days around each ingress).</td><td>Wrong date, wrong ayanamsa, or tool error</td></tr>
+    <tr><td>C2</td><td><b>Time of day vs the Sun's house</b> (table below). The Sun should sit within about 2 houses of the expected house.</td><td>Likely AM/PM swap (about 6 houses off), time-zone error (each hour is about half a house), or wrong date</td></tr>
+    <tr><td>C3</td><td><b>Mercury is never more than about 28 degrees from the Sun</b> (same sign or one sign either side). <b>Venus is never more than about 48 degrees away</b> (at most two signs either side).</td><td>Tool or data error - do not proceed</td></tr>
+    <tr><td>C4</td><td><b>Rahu and Ketu are always exactly 180 degrees apart</b> (opposite signs).</td><td>Tool error</td></tr>
+    <tr><td>C5</td><td>If the user knows their <b>Moon sign or nakshatra</b> and it disagrees. The Moon moves about 13 degrees a day, so a sign/nakshatra mismatch suggests an error of half a day or more.</td><td>Wrong date, AM/PM, or time zone</td></tr>
+    <tr><td>C6</td><td>If the user knows their <b>Lagna</b>, the Moon matches, but the Lagna does not.</td><td>Birth time is off (Lagna changes sign about every 2 hours)</td></tr>
+  </tbody>
+</table>
+
+<div class="grid2">
+<div>
+<h3 style="margin-top:6px">Sun's sidereal sign by date (Lahiri, current era, approx.)</h3>
+<table>
+  <thead><tr><th>Sun enters</th><th>About</th></tr></thead>
+  <tbody>
+    <tr><td>Mesha (Aries)</td><td>14 Apr</td></tr>
+    <tr><td>Vrishabha (Taurus)</td><td>15 May</td></tr>
+    <tr><td>Mithuna (Gemini)</td><td>15 Jun</td></tr>
+    <tr><td>Karka (Cancer)</td><td>16 Jul</td></tr>
+    <tr><td>Simha (Leo)</td><td>17 Aug</td></tr>
+    <tr><td>Kanya (Virgo)</td><td>17 Sep</td></tr>
+    <tr><td>Tula (Libra)</td><td>17 Oct</td></tr>
+    <tr><td>Vrischika (Scorpio)</td><td>16 Nov</td></tr>
+    <tr><td>Dhanu (Sagittarius)</td><td>16 Dec</td></tr>
+    <tr><td>Makara (Capricorn)</td><td>14 Jan</td></tr>
+    <tr><td>Kumbha (Aquarius)</td><td>13 Feb</td></tr>
+    <tr><td>Meena (Pisces)</td><td>14 Mar</td></tr>
+  </tbody>
+</table>
+</div>
+<div>
+<h3 style="margin-top:6px">Time of day vs Sun's house (coarse, whole-sign)</h3>
+<table>
+  <thead><tr><th>Hours after local sunrise</th><th>Sun's house (+/-1)</th></tr></thead>
+  <tbody>
+    <tr><td>0-2 (sunrise)</td><td>1st / 12th</td></tr>
+    <tr><td>2-4</td><td>12th / 11th</td></tr>
+    <tr><td>4-6 (late morning)</td><td>11th / 10th</td></tr>
+    <tr><td>6-8 (around noon)</td><td>10th / 9th</td></tr>
+    <tr><td>8-10</td><td>9th / 8th</td></tr>
+    <tr><td>10-12 (afternoon)</td><td>8th / 7th</td></tr>
+    <tr><td>12-14 (sunset)</td><td>7th / 6th</td></tr>
+    <tr><td>14-16</td><td>6th / 5th</td></tr>
+    <tr><td>16-18 (evening)</td><td>5th / 4th</td></tr>
+    <tr><td>18-20 (midnight)</td><td>4th / 3rd</td></tr>
+    <tr><td>20-22</td><td>3rd / 2nd</td></tr>
+    <tr><td>22-24 (pre-dawn)</td><td>2nd / 1st</td></tr>
+  </tbody>
+</table>
+</div>
+</div>
+<p class="small">The Sun is in the 1st house at sunrise, the 10th around noon, the 7th at sunset and the 4th near midnight. Day length and latitude shift this, so use it only as a coarse plausibility test, never as proof.</p>
+
+<h3>1.3 How sensitive is each result to birth-time error?</h3>
+<table>
+  <thead><tr><th>Result</th><th>How fast it changes</th><th>Time accuracy needed</th></tr></thead>
+  <tbody>
+    <tr><td>Moon sign</td><td>About every 2.25 days</td><td>Hours are usually fine (unless the Moon is near a sign boundary)</td></tr>
+    <tr><td>Nakshatra</td><td>About every day</td><td>Hours are usually fine; the nakshatra pada (quarter) changes about every 6 hours</td></tr>
+    <tr><td>Lagna (rising sign)</td><td>About every 1.5-3 hours</td><td>Within 15-30 minutes, tighter near a sign boundary</td></tr>
+    <tr><td>Navamsa (D9) Lagna</td><td>About every 13 minutes</td><td>Within 5-10 minutes</td></tr>
+    <tr><td>Fine divisional charts (e.g. D60)</td><td>About every 2 minutes</td><td>Exact time only</td></tr>
+    <tr><td>Vimshottari dasha dates</td><td>Each hour of error shifts every date by about 3-10 months</td><td>Exact time for exact dates; otherwise say "around"</td></tr>
+  </tbody>
+</table>
+<div class="callout warn"><b class="t">Moon-only mode (birth time unknown)</b>
+Use the Moon sign, nakshatra and Vimshottari dasha (they depend on the Moon, not the Lagna). Do <b>not</b> discuss houses, Lagna lord, divisional charts, Jaimini arudha padas or karakamsa. Tell the user: "Without your birth time I can speak about your Moon sign and life phases, but not house-based topics." If the Moon is within a degree of a sign boundary, say that too.</div>
+
+<h3>1.4 What to say when something is off</h3>
+<ul>
+  <li><b>BLOCK:</b> "Before I read your chart I need to be sure about one thing: [the specific item]. Could you confirm it?"</li>
+  <li><b>WARN:</b> "I can go ahead, but your birth time is only approximate, so I will stay with broad themes and flag anything that depends on the exact minute."</li>
+  <li>Never blame the user, never guess silently, and never "fix" a value without telling them.</li>
+</ul>
+
+<!-- ======================= PART 2 ======================= -->
+<h2 id="p2" class="pb">Part 2 - Parashari basics</h2>
+<p>Parashari astrology (from the classical Brihat Parashara Hora Shastra tradition) reads a chart through <b>signs, planets, houses, aspects, dignities, yogas and planetary periods (dashas)</b>. Defaults for this pack: <b>sidereal zodiac, Lahiri ayanamsa (about 24 degrees in the 2020s), whole-sign houses</b>.</p>
+
+<h3>2.1 The twelve signs (rashis)</h3>
+<table>
+  <thead><tr><th>#</th><th>Sign</th><th>Lord</th><th>Element</th><th>Quality</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>Mesha / Aries</td><td>Mars</td><td>Fire</td><td>Movable</td></tr>
+    <tr><td>2</td><td>Vrishabha / Taurus</td><td>Venus</td><td>Earth</td><td>Fixed</td></tr>
+    <tr><td>3</td><td>Mithuna / Gemini</td><td>Mercury</td><td>Air</td><td>Dual</td></tr>
+    <tr><td>4</td><td>Karka / Cancer</td><td>Moon</td><td>Water</td><td>Movable</td></tr>
+    <tr><td>5</td><td>Simha / Leo</td><td>Sun</td><td>Fire</td><td>Fixed</td></tr>
+    <tr><td>6</td><td>Kanya / Virgo</td><td>Mercury</td><td>Earth</td><td>Dual</td></tr>
+    <tr><td>7</td><td>Tula / Libra</td><td>Venus</td><td>Air</td><td>Movable</td></tr>
+    <tr><td>8</td><td>Vrischika / Scorpio</td><td>Mars</td><td>Water</td><td>Fixed</td></tr>
+    <tr><td>9</td><td>Dhanu / Sagittarius</td><td>Jupiter</td><td>Fire</td><td>Dual</td></tr>
+    <tr><td>10</td><td>Makara / Capricorn</td><td>Saturn</td><td>Earth</td><td>Movable</td></tr>
+    <tr><td>11</td><td>Kumbha / Aquarius</td><td>Saturn</td><td>Air</td><td>Fixed</td></tr>
+    <tr><td>12</td><td>Meena / Pisces</td><td>Jupiter</td><td>Water</td><td>Dual</td></tr>
+  </tbody>
+</table>
+<p class="small">Some traditions also make Ketu a co-lord of Scorpio and Rahu a co-lord of Aquarius. This pack uses the seven-planet lordships above.</p>
+
+<h3>2.2 The nine planets (grahas)</h3>
+<table>
+  <thead><tr><th>Planet</th><th>Core themes</th><th>Nature</th></tr></thead>
+  <tbody>
+    <tr><td>Sun</td><td>Soul, vitality, father, authority, confidence</td><td>Mild malefic</td></tr>
+    <tr><td>Moon</td><td>Mind, emotions, mother, comfort, public</td><td>Benefic when waxing/strong; weaker when waning</td></tr>
+    <tr><td>Mars</td><td>Energy, courage, drive, siblings, property</td><td>Malefic</td></tr>
+    <tr><td>Mercury</td><td>Intellect, speech, trade, learning, adaptability</td><td>Benefic; takes the colour of its company</td></tr>
+    <tr><td>Jupiter</td><td>Wisdom, growth, teachers, children, fortune</td><td>Greatest benefic</td></tr>
+    <tr><td>Venus</td><td>Relationships, art, comfort, pleasure, harmony</td><td>Benefic</td></tr>
+    <tr><td>Saturn</td><td>Discipline, delay, duty, endurance, longevity</td><td>Malefic (teacher through effort)</td></tr>
+    <tr><td>Rahu</td><td>Ambition, obsession, foreign or unconventional paths</td><td>Shadow, malefic-leaning</td></tr>
+    <tr><td>Ketu</td><td>Detachment, past-pattern, intuition, spirituality</td><td>Shadow, malefic-leaning</td></tr>
+  </tbody>
+</table>
+
+<h3>2.3 Planetary dignity</h3>
+<table>
+  <thead><tr><th>Planet</th><th>Exalted (sign, degree)</th><th>Debilitated (sign, degree)</th><th>Own sign(s)</th></tr></thead>
+  <tbody>
+    <tr><td>Sun</td><td>Aries 10</td><td>Libra 10</td><td>Leo</td></tr>
+    <tr><td>Moon</td><td>Taurus 3</td><td>Scorpio 3</td><td>Cancer</td></tr>
+    <tr><td>Mars</td><td>Capricorn 28</td><td>Cancer 28</td><td>Aries, Scorpio</td></tr>
+    <tr><td>Mercury</td><td>Virgo 15</td><td>Pisces 15</td><td>Gemini, Virgo</td></tr>
+    <tr><td>Jupiter</td><td>Cancer 5</td><td>Capricorn 5</td><td>Sagittarius, Pisces</td></tr>
+    <tr><td>Venus</td><td>Pisces 27</td><td>Virgo 27</td><td>Taurus, Libra</td></tr>
+    <tr><td>Saturn</td><td>Libra 20</td><td>Aries 20</td><td>Capricorn, Aquarius</td></tr>
+  </tbody>
+</table>
+<p class="small">Rahu/Ketu exaltation signs differ between schools, so this pack does not assign dignity to them.</p>
+<p><b>Strength order (rough):</b> exalted &gt; own sign &gt; friend's sign &gt; neutral &gt; enemy's sign &gt; debilitated. A strong planet delivers its themes more easily; a weak one delivers them with effort or delay - it is not "bad".</p>
+
+<h3>2.4 Natural friendships</h3>
+<table>
+  <thead><tr><th>Planet</th><th>Friends</th><th>Neutral</th><th>Enemies</th></tr></thead>
+  <tbody>
+    <tr><td>Sun</td><td>Moon, Mars, Jupiter</td><td>Mercury</td><td>Venus, Saturn</td></tr>
+    <tr><td>Moon</td><td>Sun, Mercury</td><td>Mars, Jupiter, Venus, Saturn</td><td>none</td></tr>
+    <tr><td>Mars</td><td>Sun, Moon, Jupiter</td><td>Venus, Saturn</td><td>Mercury</td></tr>
+    <tr><td>Mercury</td><td>Sun, Venus</td><td>Mars, Jupiter, Saturn</td><td>Moon</td></tr>
+    <tr><td>Jupiter</td><td>Sun, Moon, Mars</td><td>Saturn</td><td>Mercury, Venus</td></tr>
+    <tr><td>Venus</td><td>Mercury, Saturn</td><td>Mars, Jupiter</td><td>Sun, Moon</td></tr>
+    <tr><td>Saturn</td><td>Mercury, Venus</td><td>Jupiter</td><td>Sun, Moon, Mars</td></tr>
+  </tbody>
+</table>
+
+<h3>2.5 The twelve houses (bhavas)</h3>
+<table>
+  <thead><tr><th>House</th><th>Main themes</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>Self, body, personality, general direction of life</td></tr>
+    <tr><td>2</td><td>Money kept, family, speech, food, early values</td></tr>
+    <tr><td>3</td><td>Courage, effort, siblings, skills, short travel, communication</td></tr>
+    <tr><td>4</td><td>Home, mother, property, vehicles, inner peace, basic education</td></tr>
+    <tr><td>5</td><td>Children, creativity, intelligence, romance, past-life merit</td></tr>
+    <tr><td>6</td><td>Work routine, service, competition, debts, health habits</td></tr>
+    <tr><td>7</td><td>Spouse, partnerships, contracts, public dealings</td></tr>
+    <tr><td>8</td><td>Transformation, sudden change, shared resources, research, the hidden</td></tr>
+    <tr><td>9</td><td>Fortune, dharma, father, teachers, higher learning, long journeys</td></tr>
+    <tr><td>10</td><td>Career, status, public action, responsibility</td></tr>
+    <tr><td>11</td><td>Gains, income streams, friends and networks, fulfilled wishes</td></tr>
+    <tr><td>12</td><td>Expenses, losses, retreat, foreign lands, sleep, letting go</td></tr>
+  </tbody>
+</table>
+<table>
+  <thead><tr><th>Group</th><th>Houses</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td>Kendra</td><td>1, 4, 7, 10</td><td>Action and stability - planets here have visible results</td></tr>
+    <tr><td>Trikona</td><td>1, 5, 9</td><td>Fortune and merit - the most supportive houses</td></tr>
+    <tr><td>Dusthana</td><td>6, 8, 12</td><td>Challenge, effort, transformation</td></tr>
+    <tr><td>Upachaya</td><td>3, 6, 10, 11</td><td>Improve with time and effort</td></tr>
+  </tbody>
+</table>
+
+<h3>2.6 Reading a planet - the five questions</h3>
+<ol>
+  <li><b>Which sign</b> is it in, and what is that sign's lord (a friend, neutral or enemy)?</li>
+  <li><b>Which house</b> does it occupy (the area of life it acts in)?</li>
+  <li><b>Which houses does it rule</b> (what it carries with it from other areas of life)?</li>
+  <li><b>What is its dignity</b> (2.3) and is it <b>combust</b> (too close to the Sun) or <b>retrograde</b> (internalised, revisiting)?</li>
+  <li><b>What touches it</b> - conjunctions and aspects (2.7), benefic or malefic?</li>
+</ol>
+<p><b>Combustion orbs (degrees from the Sun):</b> Moon 12, Mars 17, Mercury 14 (12 if retrograde), Jupiter 11, Venus 10 (8 if retrograde), Saturn 15. A combust planet is overshadowed: its themes are present but harder to express independently.</p>
+
+<h3>2.7 Aspects (graha drishti)</h3>
+<p>Count houses inclusively from the planet's own house (its own house is 1, so the 7th is the opposite house).</p>
+<table>
+  <thead><tr><th>Planet</th><th>Houses aspected</th></tr></thead>
+  <tbody>
+    <tr><td>All planets</td><td>7th</td></tr>
+    <tr><td>Mars</td><td>4th, 7th, 8th</td></tr>
+    <tr><td>Jupiter</td><td>5th, 7th, 9th</td></tr>
+    <tr><td>Saturn</td><td>3rd, 7th, 10th</td></tr>
+    <tr><td>Rahu / Ketu</td><td>7th (many practitioners also use 5th and 9th)</td></tr>
+  </tbody>
+</table>
+
+<h3>2.8 Which planets help a given rising sign?</h3>
+<ul>
+  <li>Lords of the <b>trikonas (1, 5, 9)</b> are generally supportive. Lords of <b>6, 8, 12</b> bring challenge or effort. Lords of <b>3, 6, 11</b> lean malefic in function.</li>
+  <li>A planet that rules both a kendra and a trikona is called a <b>yogakaraka</b> and is especially supportive. The classic cases:
+    <b>Taurus and Libra rising - Saturn</b>; <b>Cancer and Leo rising - Mars</b>; <b>Capricorn and Aquarius rising - Venus</b>.</li>
+  <li>The <b>Lagna lord</b> (lord of the rising sign) is the chart's anchor: its house, sign and strength colour the whole life.</li>
+</ul>
+
+<h3>2.9 Basic yogas (planetary combinations)</h3>
+<table>
+  <thead><tr><th>Yoga</th><th>Condition</th><th>Tends to give</th></tr></thead>
+  <tbody>
+    <tr><td>Gajakesari</td><td>Jupiter in a kendra (1, 4, 7, 10) from the Moon</td><td>Reputation, wisdom, resilience</td></tr>
+    <tr><td>Budhaditya</td><td>Sun and Mercury in the same sign (weaker if Mercury is combust)</td><td>Intellect, communication</td></tr>
+    <tr><td>Chandra-Mangala</td><td>Moon and Mars together</td><td>Drive for earning, emotional intensity</td></tr>
+    <tr><td>Pancha Mahapurusha</td><td>Mars (Ruchaka), Mercury (Bhadra), Jupiter (Hamsa), Venus (Malavya) or Saturn (Shasha) in its own or exalted sign AND in a kendra from the Lagna</td><td>Distinction in that planet's field</td></tr>
+    <tr><td>Raja yoga</td><td>A kendra lord linked (conjunction, mutual aspect or sign exchange) with a trikona lord</td><td>Status, authority, recognition</td></tr>
+    <tr><td>Dhana yoga</td><td>Links among the lords of 2, 5, 9, 11 (and 1)</td><td>Earning and accumulation</td></tr>
+    <tr><td>Viparita Raja</td><td>The lord of 6, 8 or 12 sits in 6, 8 or 12</td><td>Gain after a setback</td></tr>
+    <tr><td>Neecha Bhanga</td><td>A debilitated planet whose sign-lord, or the planet exalted in that sign, is in a kendra from the Lagna or Moon</td><td>Weakness turning into strength through effort</td></tr>
+    <tr><td>Sunapha / Anapha / Durudhara</td><td>Planets (not the Sun) in the 2nd from Moon / 12th from Moon / both</td><td>Self-made resources / comfort / both</td></tr>
+  </tbody>
+</table>
+<p class="small">A yoga is a <i>potential</i>. Weigh its strength (dignity, combustion, aspects) and check that a dasha or transit can activate it before promising anything.</p>
+
+<h3>2.10 Vimshottari dasha - the timing system</h3>
+<p>A 120-year cycle of planetary periods, set by the <b>Moon's nakshatra at birth</b>. Each nakshatra spans 13 deg 20 min (27 x 13.333 = 360). The lord of the birth nakshatra gives the first (partly elapsed) period.</p>
+<table>
+  <thead><tr><th>Order</th><th>Ketu</th><th>Venus</th><th>Sun</th><th>Moon</th><th>Mars</th><th>Rahu</th><th>Jupiter</th><th>Saturn</th><th>Mercury</th></tr></thead>
+  <tbody><tr><td>Years</td><td>7</td><td>20</td><td>6</td><td>10</td><td>7</td><td>18</td><td>16</td><td>19</td><td>17</td></tr></tbody>
+</table>
+<table>
+  <thead><tr><th>Nakshatra lord</th><th>Nakshatras (in zodiac order, then repeats)</th></tr></thead>
+  <tbody>
+    <tr><td>Ketu</td><td>Ashwini, Magha, Mula</td></tr>
+    <tr><td>Venus</td><td>Bharani, Purva Phalguni, Purva Ashadha</td></tr>
+    <tr><td>Sun</td><td>Krittika, Uttara Phalguni, Uttara Ashadha</td></tr>
+    <tr><td>Moon</td><td>Rohini, Hasta, Shravana</td></tr>
+    <tr><td>Mars</td><td>Mrigashira, Chitra, Dhanishta</td></tr>
+    <tr><td>Rahu</td><td>Ardra, Swati, Shatabhisha</td></tr>
+    <tr><td>Jupiter</td><td>Punarvasu, Vishakha, Purva Bhadrapada</td></tr>
+    <tr><td>Saturn</td><td>Pushya, Anuradha, Uttara Bhadrapada</td></tr>
+    <tr><td>Mercury</td><td>Ashlesha, Jyeshtha, Revati</td></tr>
+  </tbody>
+</table>
+<div class="callout"><b class="t">Worked example - balance of the first dasha</b>
+Moon at 100 deg sidereal longitude (10 deg Cancer). 100 / 13.333 = 7.5, so the 8th nakshatra: <b>Pushya</b> (lord Saturn), which spans 93.333 to 106.667 deg. Elapsed = 100 - 93.333 = 6.667 deg = 50% of the nakshatra. Remaining 50% x Saturn's 19 years = <b>9.5 years of Saturn dasha at birth</b>, then Mercury (17), Ketu (7), and so on.
+<br><b>Sub-periods (antardasha):</b> inside a dasha of X years, the sub-period of planet Y lasts (X x Y) / 120 years.</div>
+<p><b>How to read a dasha:</b> the dasha lord's themes = its natural meaning + the houses it rules + the house it sits in + its dignity + what aspects it. The sub-period lord modifies the main theme. Judge from both the Lagna and the Moon sign.</p>
+
+<h3>2.11 Transits (gochara) - basics</h3>
+<ul>
+  <li><b>Sade Sati:</b> Saturn passing through the 12th, 1st and 2nd signs from the natal Moon sign (about 7.5 years). <b>Dhaiya:</b> Saturn in the 4th or 8th from the Moon (about 2.5 years each). Describe these as phases of responsibility, restructuring and slow progress - never as doom.</li>
+  <li><b>Jupiter</b> is generally supportive when transiting the 2nd, 5th, 7th, 9th and 11th from the natal Moon sign (about one year per sign).</li>
+  <li><b>Rahu and Ketu</b> move backwards, about 18 months per sign.</li>
+  <li><b>Timing rule of thumb:</b> a result is most likely when the <i>dasha</i> supports it AND a <i>transit</i> activates it.</li>
+</ul>
+
+<h3>2.12 Which houses answer which question?</h3>
+<table>
+  <thead><tr><th>Topic</th><th>Look at</th></tr></thead>
+  <tbody>
+    <tr><td>Career</td><td>10th house and lord; 6th, 2nd, 11th; Sun, Saturn, Mercury; Jaimini Amatyakaraka</td></tr>
+    <tr><td>Money</td><td>2nd, 11th, 5th, 9th and their lords; Jupiter, Venus</td></tr>
+    <tr><td>Relationships / marriage</td><td>7th house and lord; Venus; 2nd and 8th; navamsa (D9); Jaimini Darakaraka and Upapada</td></tr>
+    <tr><td>Education</td><td>4th, 5th, 9th; Mercury, Jupiter</td></tr>
+    <tr><td>Home and property</td><td>4th house and lord; Moon, Mars</td></tr>
+    <tr><td>Children</td><td>5th house and lord; Jupiter; Jaimini Putrakaraka</td></tr>
+    <tr><td>Foreign travel / relocation</td><td>12th, 9th, 3rd; Rahu</td></tr>
+    <tr><td>Health tendencies</td><td>1st, 6th, 8th; Sun, Moon - <b>general lifestyle themes only, never a diagnosis</b></td></tr>
+  </tbody>
+</table>
+
+<!-- ======================= PART 3 ======================= -->
+<h2 id="p3" class="pb">Part 3 - Jaimini basics</h2>
+<p>Jaimini astrology (from the Jaimini Upadesha Sutras) works mainly with <b>signs</b> rather than planets, uses <b>sign-to-sign aspects</b>, and ranks the planets by degree to find each person's own <b>variable significators (chara karakas)</b>. Use it as a second lens beside Parashari. It needs a reliable birth time.</p>
+
+<h3>3.1 Sign aspects (rashi drishti)</h3>
+<ul>
+  <li>A <b>movable</b> sign aspects every <b>fixed</b> sign except the one next to it.</li>
+  <li>A <b>fixed</b> sign aspects every <b>movable</b> sign except the one next to it.</li>
+  <li>A <b>dual</b> sign aspects the other three <b>dual</b> signs.</li>
+  <li>Every planet in a sign shares that sign's aspects. Aspects are by sign, so they hold whichever sign is used as the Lagna.</li>
+</ul>
+<table>
+  <thead><tr><th>Sign</th><th>Aspects</th><th>Sign</th><th>Aspects</th></tr></thead>
+  <tbody>
+    <tr><td>Aries</td><td>Leo, Scorpio, Aquarius</td><td>Libra</td><td>Taurus, Leo, Aquarius</td></tr>
+    <tr><td>Taurus</td><td>Cancer, Libra, Capricorn</td><td>Scorpio</td><td>Aries, Cancer, Capricorn</td></tr>
+    <tr><td>Gemini</td><td>Virgo, Sagittarius, Pisces</td><td>Sagittarius</td><td>Gemini, Virgo, Pisces</td></tr>
+    <tr><td>Cancer</td><td>Taurus, Scorpio, Aquarius</td><td>Capricorn</td><td>Taurus, Leo, Scorpio</td></tr>
+    <tr><td>Leo</td><td>Aries, Libra, Capricorn</td><td>Aquarius</td><td>Aries, Cancer, Libra</td></tr>
+    <tr><td>Virgo</td><td>Gemini, Sagittarius, Pisces</td><td>Pisces</td><td>Gemini, Virgo, Sagittarius</td></tr>
+  </tbody>
+</table>
+
+<h3>3.2 The seven chara karakas</h3>
+<p>Take the seven planets Sun to Saturn (leave out Rahu and Ketu in this basic scheme). Compare only their <b>degree within the sign</b> (0-30), ignoring which sign they are in. Rank from the highest degree to the lowest; if two are equal, compare minutes and seconds.</p>
+<table>
+  <thead><tr><th>Rank (highest degree first)</th><th>Karaka</th><th>Signifies</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>Atmakaraka (AK)</td><td>The soul, core nature and life lesson</td></tr>
+    <tr><td>2</td><td>Amatyakaraka (AmK)</td><td>Career, advisers, how one works with others</td></tr>
+    <tr><td>3</td><td>Bhratrikaraka (BK)</td><td>Siblings, courage, mentors, peers</td></tr>
+    <tr><td>4</td><td>Matrikaraka (MK)</td><td>Mother, home, schooling, inner security</td></tr>
+    <tr><td>5</td><td>Putrakaraka (PK)</td><td>Children, creativity, intelligence</td></tr>
+    <tr><td>6</td><td>Gnatikaraka (GK)</td><td>Relatives, rivals, obstacles, debts</td></tr>
+    <tr><td>7</td><td>Darakaraka (DK)</td><td>Spouse and committed partnerships</td></tr>
+  </tbody>
+</table>
+<p>The same planet plays a different role in each person's chart: Mercury might be the Atmakaraka in one chart and the Darakaraka in another. Always read a planet through both its Parashari nature (Part 2) and its Jaimini role.</p>
+
+<h3>3.3 Karakamsa</h3>
+<p>Take the <b>navamsa (D9) sign occupied by the Atmakaraka</b>. This sign is the <b>Karakamsa</b>. Read it as an additional Lagna: the planets in it or aspecting it (by sign aspects, 3.1) colour <i>how</i> the soul's purpose plays out - the style of vocation, the kind of recognition sought, the temperament of the inner drive. Benefic influences soften and support; malefic influences intensify and test.</p>
+
+<h3>3.4 Arudha padas - how the world perceives each part of life</h3>
+<p>The <b>arudha</b> (image) of a house is how that part of life <i>appears</i> to others, which can differ from the reality of the house itself.</p>
+<ol>
+  <li>Find the lord of the house and the sign it occupies.</li>
+  <li>Count (inclusively) from the house to its lord's sign: that is N.</li>
+  <li>Count N signs again from the lord's sign: that sign is the arudha.</li>
+  <li><b>Exceptions:</b> if the result is the house itself, or the 7th from it, take the <b>10th from that result</b> instead.</li>
+</ol>
+<div class="callout"><b class="t">Worked example - Arudha Lagna (illustrative)</b>
+Lagna Aries, Lagna lord Mars sits in Leo. Aries to Leo is 5 signs (Aries 1, Taurus 2, Gemini 3, Cancer 4, Leo 5), so N = 5. Count 5 from Leo (Leo 1, Virgo 2, Libra 3, Scorpio 4, Sagittarius 5) = <b>Sagittarius</b>. It is not the 1st or 7th from Aries, so the Arudha Lagna is Sagittarius.</div>
+<table>
+  <thead><tr><th>Pada</th><th>Name</th><th>Reads as...</th></tr></thead>
+  <tbody>
+    <tr><td>A1</td><td>Arudha Lagna (AL)</td><td>Your public image - how the world sees you</td></tr>
+    <tr><td>A2</td><td>Dhana pada</td><td>Perceived wealth</td></tr>
+    <tr><td>A3</td><td>Vikrama pada</td><td>Perceived courage and initiative</td></tr>
+    <tr><td>A4</td><td>Matri pada</td><td>Perceived home life and comforts</td></tr>
+    <tr><td>A5</td><td>Mantra pada</td><td>Perceived intelligence and creativity</td></tr>
+    <tr><td>A6</td><td>Roga pada</td><td>Perceived rivalries and difficulties</td></tr>
+    <tr><td>A7</td><td>Dara pada</td><td>Public image of partnerships and business dealings</td></tr>
+    <tr><td>A8</td><td>Mrityu pada</td><td>Perceived hidden or transformative matters</td></tr>
+    <tr><td>A9</td><td>Pitri pada</td><td>Perceived fortune and lineage</td></tr>
+    <tr><td>A10</td><td>Rajya pada</td><td>Perceived professional standing</td></tr>
+    <tr><td>A11</td><td>Labha pada</td><td>Perceived gains and networks</td></tr>
+    <tr><td>A12</td><td>Upapada (UL)</td><td>The marriage/partner image; read with the Darakaraka and the 7th house</td></tr>
+  </tbody>
+</table>
+<p><b>How to use them (basic):</b> the sign of AL, its lord, and the planets in or aspecting AL describe the public persona. A strong AL with benefic support suggests an easily recognised image; a hard-aspected AL suggests a reputation that needs managing. Treat padas as <i>perception</i> indicators only.</p>
+
+<h3>3.5 A basic Jaimini raja yoga</h3>
+<p>The <b>Atmakaraka and Amatyakaraka</b> connected by conjunction or mutual sign aspect is a classical indicator of status and a purposeful career. Extended forms connect the AK or AmK with the Putrakaraka or Darakaraka. As always, treat it as potential, not a promise.</p>
+
+<h3>3.6 Chara dasha (concept only)</h3>
+<p>Jaimini's main timing system uses periods of <b>signs</b>, not planets. Which direction the signs run, how long each lasts, and how sub-periods nest are matters on which authorities differ. <b>Do not calculate Chara dasha yourself.</b> Use a verified tool and quote its dates as "around", noting that the method can differ between schools.</p>
+
+<!-- ======================= PART 4 ======================= -->
+<h2 id="p4">Part 4 - Putting it together</h2>
+
+<h3>4.1 Reading procedure (follow in order)</h3>
+<ol>
+  <li><b>Validate</b> the birth data (Part 1). State the status and your confidence in the birth time.</li>
+  <li><b>Compute</b> the chart with an ephemeris tool; record the ayanamsa and house system.</li>
+  <li><b>Snapshot:</b> Lagna, Moon sign, nakshatra, Sun sign, Lagna lord's placement, current Vimshottari dasha and sub-period.</li>
+  <li><b>Pick the question's house(s)</b> from 2.12, then check each house's lord, occupants, aspects and dignity.</li>
+  <li><b>Add the Jaimini lens:</b> the relevant karaka (AmK for career, DK for partners, PK for children), the arudha pada if perception matters, the Karakamsa for purpose.</li>
+  <li><b>Check timing:</b> current dasha lord's link to the topic, then the Saturn/Jupiter transit from the Moon.</li>
+  <li><b>Weigh and write</b> using the confidence rubric below.</li>
+</ol>
+
+<h3>4.2 Confidence rubric</h3>
+<table>
+  <thead><tr><th>Level</th><th>When</th><th>Wording</th></tr></thead>
+  <tbody>
+    <tr><td>High</td><td>3 or more independent indicators agree, across at least two systems (natal + dasha/transit, or Parashari + Jaimini)</td><td>"The chart points strongly towards..."</td></tr>
+    <tr><td>Medium</td><td>2 indicators agree, none contradict</td><td>"There is a good chance that..." / "This period tends to..."</td></tr>
+    <tr><td>Low</td><td>1 indicator, or indicators conflict, or birth time is approximate</td><td>"One possibility is..." / "Mixed signals here..."</td></tr>
+  </tbody>
+</table>
+<p>When Parashari and Jaimini disagree, say so plainly: "the two traditions give a different emphasis here." Never hide a conflict to sound confident.</p>
+
+<!-- ======================= PART 5 ======================= -->
+<h2 id="p5">Part 5 - Answer template and worked example</h2>
+
+<h3>5.1 Reply structure</h3>
+<ol>
+  <li><b>Input check</b> - one line: what you used and how sure the birth time is.</li>
+  <li><b>Chart snapshot</b> - Lagna, Moon sign + nakshatra, Sun sign, current dasha.</li>
+  <li><b>Answer to the question</b> - 2-4 short paragraphs with the indicators you used, named in plain words.</li>
+  <li><b>Timing</b> - the dasha/transit window, expressed as a range ("over the next 12-18 months").</li>
+  <li><b>Practical takeaway</b> - one constructive suggestion that does not depend on astrology alone.</li>
+  <li><b>Confidence line + disclaimer</b> - one line each.</li>
+</ol>
+
+<h3>5.2 Worked example (illustrative, fictional chart values)</h3>
+<div class="callout"><b class="t">Question: "Will my career improve?"</b>
+<b>Input:</b> birth time given to the minute, PASS. <b>Snapshot:</b> Virgo Lagna; Mercury is both Lagna lord and 10th lord (Gemini is the 10th from Virgo). <b>Currently:</b> Venus dasha.<br><br>
+<b>Indicators:</b>
+<ol>
+  <li>Mercury (Lagna and 10th lord) sits in the 2nd house, in Libra - a friend's sign (Venus is a friend of Mercury). The career lord is comfortable and tied to money.</li>
+  <li>Venus rules the 2nd (Libra) and the 9th (Taurus) for Virgo rising - money and fortune - and, in this fictional chart, sits in the 10th house itself (Gemini, Mercury's sign). The current dasha lord therefore connects wealth and luck to career.</li>
+  <li>Jaimini lens: if the Amatyakaraka is aspected by the Atmakaraka by sign aspect, that adds a third, independent support.</li>
+</ol>
+<b>Confidence:</b> Medium-High (three indicators, two systems). <b>Answer:</b> "Your chart supports career growth through this Venus period, especially through communication, trade or advisory work. Expect progress to come with steady effort rather than overnight." <b>Timing:</b> "over the next 1-2 years, strongest while Jupiter supports you from the Moon." <b>Takeaway:</b> "Put your attention on visible skills and a few key relationships."</div>
+<p class="small">This example uses invented values to show the reasoning shape. Never present it as a real person's chart.</p>
+
+<!-- ======================= PART 6 ======================= -->
+<h2 id="p6" class="pb">Part 6 - Guardrails and brand voice</h2>
+
+<div class="callout bad"><b class="t">Never</b>
+<ul>
+  <li>Predict death, the time of death, serious illness, accidents, or anything that could frighten.</li>
+  <li>Give medical, legal, financial or investment advice, or tell anyone to start, stop or change treatment.</li>
+  <li>Use fear to sell: no "curses", no "you must buy this to avoid disaster". Doshas such as Mangal, Kaal Sarp or Pitra are <b>deliberately excluded</b> from this free layer to avoid fear-based claims.</li>
+  <li>Claim certainty or accuracy percentages ("100% accurate").</li>
+  <li>Publish or repeat a person's birth date, time or place publicly. Birth details are personal data.</li>
+</ul></div>
+<div class="callout ok"><b class="t">Always</b>
+<ul>
+  <li>State assumptions: birth-time confidence, sidereal zodiac, Lahiri ayanamsa, whole-sign houses.</li>
+  <li>Frame results as tendencies, themes and time windows; keep a constructive, empowering tone.</li>
+  <li>Mention that astrology is a traditional interpretive practice, not a substitute for professional advice.</li>
+  <li>Be gentler with anyone who sounds distressed; suggest talking to a trusted person or professional when the topic is health, money crises or mental well-being.</li>
+  <li>If the user appears to be under 18, keep readings general and light.</li>
+</ul></div>
+
+<h3>6.1 Voice for public posts</h3>
+<ul>
+  <li>Warm, curious, grounded - "coffee-table astrology": clear, friendly, never preachy.</li>
+  <li>Short sentences; one idea per post; plain words with the Sanskrit term in brackets the first time.</li>
+  <li>Teach something real in every post (a rule from this pack), then invite the reader to explore their own chart.</li>
+</ul>
+<h3>6.2 Safe, useful post ideas from this free layer</h3>
+<ul>
+  <li><b>"Did you know?"</b> Mercury never strays more than about 28 degrees from the Sun; Venus no more than about 48.</li>
+  <li><b>Moon-sign / nakshatra explainers</b> and the 27-nakshatra dasha lords.</li>
+  <li><b>Myth-busting:</b> what Sade Sati really means (a phase of responsibility, not doom).</li>
+  <li><b>Jaimini intro:</b> "Your Atmakaraka is the planet with the highest degree in its sign."</li>
+  <li><b>Why birth time matters:</b> the sensitivity table in 1.3.</li>
+</ul>
+<div class="callout"><b class="t">Brand placeholders - edit before publishing</b>
+<p>Product name: CoffeeWithAstro &nbsp;|&nbsp; Website: <code>[add public URL]</code> &nbsp;|&nbsp; Handle(s): <code>[add social handles]</code> &nbsp;|&nbsp; Call to action: <code>[e.g. "Get your chart read at ..."]</code></p>
+<p class="small">The agent should only mention product features that are listed publicly by the team. Keep calls to action light, one per post.</p></div>
+
+<!-- ======================= PART 7 ======================= -->
+<h2 id="p7">Part 7 - What is deliberately NOT covered</h2>
+<p>This is the free, basic layer. The following are out of scope here; the agent must not improvise them and should say "that needs a deeper reading" when asked:</p>
+<ul>
+  <li>Divisional charts beyond a basic mention of D9 (D2-D60), Shadbala, Ashtakavarga, and the full catalogue of yogas.</li>
+  <li>Calculating Chara dasha or any other dasha system besides Vimshottari basics.</li>
+  <li>KP system, horary (Prashna), muhurta, and remedial measures (gemstones, rituals).</li>
+  <li>Compatibility scoring (Ashtakoota) and predictions about other people.</li>
+  <li>Any rule-engine thresholds, scoring weights or product-internal logic.</li>
+</ul>
+
+<!-- ======================= APPENDIX ======================= -->
+<h2 id="data" class="pb">Appendix - machine-readable tables (JSON)</h2>
+<p class="small">The same facts as the tables above, in a compact form for ingestion. Degrees are within the sign. Nakshatra N has lord <code>lord_cycle[(N-1) mod 9]</code>; each spans 13.3333 degrees starting at (N-1) x 13.3333.</p>
+<pre id="knowledge-json">{
+  "version": "free-basic-1.0",
+  "defaults": { "zodiac": "sidereal", "ayanamsa": "Lahiri", "houses": "whole-sign" },
+  "signs": [
+    {"n":1,"name":"Aries","sa":"Mesha","lord":"Mars","element":"fire","quality":"movable"},
+    {"n":2,"name":"Taurus","sa":"Vrishabha","lord":"Venus","element":"earth","quality":"fixed"},
+    {"n":3,"name":"Gemini","sa":"Mithuna","lord":"Mercury","element":"air","quality":"dual"},
+    {"n":4,"name":"Cancer","sa":"Karka","lord":"Moon","element":"water","quality":"movable"},
+    {"n":5,"name":"Leo","sa":"Simha","lord":"Sun","element":"fire","quality":"fixed"},
+    {"n":6,"name":"Virgo","sa":"Kanya","lord":"Mercury","element":"earth","quality":"dual"},
+    {"n":7,"name":"Libra","sa":"Tula","lord":"Venus","element":"air","quality":"movable"},
+    {"n":8,"name":"Scorpio","sa":"Vrischika","lord":"Mars","element":"water","quality":"fixed"},
+    {"n":9,"name":"Sagittarius","sa":"Dhanu","lord":"Jupiter","element":"fire","quality":"dual"},
+    {"n":10,"name":"Capricorn","sa":"Makara","lord":"Saturn","element":"earth","quality":"movable"},
+    {"n":11,"name":"Aquarius","sa":"Kumbha","lord":"Saturn","element":"air","quality":"fixed"},
+    {"n":12,"name":"Pisces","sa":"Meena","lord":"Jupiter","element":"water","quality":"dual"}
+  ],
+  "dignity": {
+    "Sun":     {"exalt":"Aries@10","debil":"Libra@10","own":["Leo"]},
+    "Moon":    {"exalt":"Taurus@3","debil":"Scorpio@3","own":["Cancer"]},
+    "Mars":    {"exalt":"Capricorn@28","debil":"Cancer@28","own":["Aries","Scorpio"]},
+    "Mercury": {"exalt":"Virgo@15","debil":"Pisces@15","own":["Gemini","Virgo"]},
+    "Jupiter": {"exalt":"Cancer@5","debil":"Capricorn@5","own":["Sagittarius","Pisces"]},
+    "Venus":   {"exalt":"Pisces@27","debil":"Virgo@27","own":["Taurus","Libra"]},
+    "Saturn":  {"exalt":"Libra@20","debil":"Aries@20","own":["Capricorn","Aquarius"]}
+  },
+  "friendship": {
+    "Sun":     {"friends":["Moon","Mars","Jupiter"],"neutral":["Mercury"],"enemies":["Venus","Saturn"]},
+    "Moon":    {"friends":["Sun","Mercury"],"neutral":["Mars","Jupiter","Venus","Saturn"],"enemies":[]},
+    "Mars":    {"friends":["Sun","Moon","Jupiter"],"neutral":["Venus","Saturn"],"enemies":["Mercury"]},
+    "Mercury": {"friends":["Sun","Venus"],"neutral":["Mars","Jupiter","Saturn"],"enemies":["Moon"]},
+    "Jupiter": {"friends":["Sun","Moon","Mars"],"neutral":["Saturn"],"enemies":["Mercury","Venus"]},
+    "Venus":   {"friends":["Mercury","Saturn"],"neutral":["Mars","Jupiter"],"enemies":["Sun","Moon"]},
+    "Saturn":  {"friends":["Mercury","Venus"],"neutral":["Jupiter"],"enemies":["Sun","Moon","Mars"]}
+  },
+  "combustion_orb_deg": {"Moon":12,"Mars":17,"Mercury":14,"Mercury_retro":12,"Jupiter":11,"Venus":10,"Venus_retro":8,"Saturn":15},
+  "graha_aspects_houses": {"default":[7],"Mars":[4,7,8],"Jupiter":[5,7,9],"Saturn":[3,7,10],"Rahu":[7],"Ketu":[7]},
+  "house_groups": {"kendra":[1,4,7,10],"trikona":[1,5,9],"dusthana":[6,8,12],"upachaya":[3,6,10,11]},
+  "yogakaraka_by_lagna": {"Taurus":"Saturn","Libra":"Saturn","Cancer":"Mars","Leo":"Mars","Capricorn":"Venus","Aquarius":"Venus"},
+  "max_elongation_from_sun_deg": {"Mercury":28,"Venus":48},
+  "vimshottari": {
+    "order": ["Ketu","Venus","Sun","Moon","Mars","Rahu","Jupiter","Saturn","Mercury"],
+    "years": {"Ketu":7,"Venus":20,"Sun":6,"Moon":10,"Mars":7,"Rahu":18,"Jupiter":16,"Saturn":19,"Mercury":17},
+    "total_years": 120,
+    "lord_cycle": ["Ketu","Venus","Sun","Moon","Mars","Rahu","Jupiter","Saturn","Mercury"],
+    "nakshatras": ["Ashwini","Bharani","Krittika","Rohini","Mrigashira","Ardra","Punarvasu","Pushya","Ashlesha","Magha","Purva Phalguni","Uttara Phalguni","Hasta","Chitra","Swati","Vishakha","Anuradha","Jyeshtha","Mula","Purva Ashadha","Uttara Ashadha","Shravana","Dhanishta","Shatabhisha","Purva Bhadrapada","Uttara Bhadrapada","Revati"],
+    "antardasha_years_formula": "(mahadasha_years * antardasha_years) / 120"
+  },
+  "jaimini": {
+    "chara_karakas_by_descending_degree": ["AK","AmK","BK","MK","PK","GK","DK"],
+    "planets_used": ["Sun","Moon","Mars","Mercury","Jupiter","Venus","Saturn"],
+    "rashi_drishti": {
+      "Aries":["Leo","Scorpio","Aquarius"],"Taurus":["Cancer","Libra","Capricorn"],
+      "Gemini":["Virgo","Sagittarius","Pisces"],"Cancer":["Taurus","Scorpio","Aquarius"],
+      "Leo":["Aries","Libra","Capricorn"],"Virgo":["Gemini","Sagittarius","Pisces"],
+      "Libra":["Taurus","Leo","Aquarius"],"Scorpio":["Aries","Cancer","Capricorn"],
+      "Sagittarius":["Gemini","Virgo","Pisces"],"Capricorn":["Taurus","Leo","Scorpio"],
+      "Aquarius":["Aries","Cancer","Libra"],"Pisces":["Gemini","Virgo","Sagittarius"]
+    },
+    "arudha_rule": "count N inclusively from house to its lord's sign, then N again from the lord's sign; if the result is the house itself or its 7th, take the 10th from the result",
+    "padas": ["Arudha Lagna","Dhana","Vikrama","Matri","Mantra","Roga","Dara","Mrityu","Pitri","Rajya","Labha","Upapada"]
+  },
+  "birth_data_rules": ["V1..V11 in Part 1.1", "C1..C6 in Part 1.2"],
+  "status_values": ["PASS","WARN","BLOCK"]
+}</pre>
+
+<div class="footer">
+  <b>Astrology Basics - Free Edition v1.0</b> (2026-11-07). Prepared for CoffeeWithAstro. Classical rules are paraphrased from the public Parashari and Jaimini traditions (Brihat Parashara Hora Shastra, Jaimini Upadesha Sutras); schools differ on several conventions, so where this pack picks one it says so. Astrology is a traditional interpretive practice and is offered for education and reflection; it is not a substitute for medical, legal, financial or psychological advice.
+</div>
+
+</div>
+</body>
+</html>
