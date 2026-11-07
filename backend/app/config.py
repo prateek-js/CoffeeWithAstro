@@ -40,6 +40,16 @@ class Settings(BaseSettings):
     # after SECRET_KEY/DATABASE_URL (validators read earlier fields).
     AGENT_TOKEN_SECRET: str = _PLACEHOLDER_AGENT_SECRET
 
+    # Public base URL of the web frontend (TASK-053). The MCP server's 401
+    # challenge points clients at the frontend's RFC 9728 protected-resource
+    # metadata document:
+    #   {PUBLIC_FRONTEND_BASE_URL}/.well-known/oauth-protected-resource
+    # (see frontend/app/.well-known/oauth-protected-resource/route.ts). The
+    # authorization server (OAuth 2.1 + consent) lives in the Next.js app, so
+    # MCP clients discover where to sign in from the frontend, not from this
+    # backend. Env-overridable per deployment; dev default is the local web app.
+    PUBLIC_FRONTEND_BASE_URL: str = "http://localhost:3000"
+
     # AES-256-GCM key (base64, 32 raw bytes) for encrypting chart payloads
     # sent to web/mobile clients, so the response isn't plaintext-readable
     # via DevTools' Network tab or a mobile network proxy. Deliberately a

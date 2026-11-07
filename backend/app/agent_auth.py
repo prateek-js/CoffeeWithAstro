@@ -115,6 +115,43 @@ def verify_agent_token(token: str) -> dict:
     return payload
 
 
+async def authenticate_agent_token(token: str, db: AsyncSession) -> AgentContext:
+    """
+    Authenticate ANY valid agent token WITHOUT demanding a specific scope —
+    the grant-row re-check (live, non-revoked, token scopes ⊆ grant scopes)
+    on every call, shared verbatim with `get_agent_user`.
+
+    Scope enforcement is the caller's job afterwards (the MCP server
+    authenticates once per HTTP request with this, then re-checks the
+    AgentContext.scopes per tool at call time). Raises HTTPException(401)
+    exactly like get_agent_user for anything invalid; NEVER 403s.
+    """
+    payload = verify_agent_token(token)
+    token_scopes = frozenset(str(payload["scope"]).split())
+
+    result = await db.execute(
+        select(AgentGrant).where(AgentGrant.id == payload["grant_id"])
+    )
+    grant = result.scalar_one_or_none()
+    if (
+        grant is None
+        or grant.user_id != payload["sub"]
+        or grant.client_id != payload["client_id"]
+    ):
+        raise _unauthorized("Grant not found")
+    if grant.revoked_at is not None:
+        raise _unauthorized("Grant revoked")
+    if not token_scopes <= grant.scope_set:
+        raise _unauthorized("Token scopes exceed grant")
+
+    return AgentContext(
+        user_id=payload["sub"],
+        client_id=payload["client_id"],
+        grant_id=payload["grant_id"],
+        scopes=token_scopes,
+    )
+
+
 def get_agent_user(required_scope: str):
     """
     Build a FastAPI dependency that authenticates an agent token and requires
@@ -132,35 +169,14 @@ def get_agent_user(required_scope: str):
         if credentials is None or not credentials.credentials:
             raise _unauthorized("Not authenticated")
 
-        payload = verify_agent_token(credentials.credentials)
-        token_scopes = frozenset(str(payload["scope"]).split())
-
-        if required_scope not in token_scopes:
+        if required_scope not in frozenset(
+            str(verify_agent_token(credentials.credentials)["scope"]).split()
+        ):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Token lacks required scope: {required_scope}",
             )
 
-        result = await db.execute(
-            select(AgentGrant).where(AgentGrant.id == payload["grant_id"])
-        )
-        grant = result.scalar_one_or_none()
-        if (
-            grant is None
-            or grant.user_id != payload["sub"]
-            or grant.client_id != payload["client_id"]
-        ):
-            raise _unauthorized("Grant not found")
-        if grant.revoked_at is not None:
-            raise _unauthorized("Grant revoked")
-        if not token_scopes <= grant.scope_set:
-            raise _unauthorized("Token scopes exceed grant")
-
-        return AgentContext(
-            user_id=payload["sub"],
-            client_id=payload["client_id"],
-            grant_id=payload["grant_id"],
-            scopes=token_scopes,
-        )
+        return await authenticate_agent_token(credentials.credentials, db)
 
     return _dependency

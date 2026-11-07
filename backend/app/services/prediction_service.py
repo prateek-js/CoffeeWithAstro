@@ -313,7 +313,8 @@ async def get_prediction(
         settings.GEMINI_PREMIUM_MODEL if is_premium else settings.GEMINI_MODEL
     )
     raw_reply = await generate_text(system_prompt, user_prompt, model=model)
-    if is_ai_failure(raw_reply):
+    ai_failed = is_ai_failure(raw_reply)
+    if ai_failed:
         # Provider degraded (canned fallback / empty) — the charge must
         # not stand; refund what Step 1 consumed.
         await refund_quota(
@@ -331,4 +332,8 @@ async def get_prediction(
         "free_questions_remaining": quota.free_questions_remaining,
         "token_balance": quota.token_balance,
         "sade_sati": sade_sati_analysis,
+        # TASK-053 Phase 4: marks the refund that happened above so an
+        # agent-cap caller (services/agent_tools.py) can refund the grant's
+        # daily-cap charge in lockstep. The app router does not read it.
+        "ai_failed": ai_failed,
     }

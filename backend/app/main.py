@@ -21,6 +21,7 @@ from app.routers.discount_codes import router as discount_codes_router
 from app.routers.dream import router as dream_router
 from app.routers.jaimini_reading import router as jaimini_reading_router
 from app.routers.evaluate import router as evaluate_router
+from app.routers.mcp import mount_mcp_into_app, mcp_lifespan
 from app.routers.payments import router as payments_router
 from app.routers.prediction import router as prediction_router
 from app.routers.rules import router as rules_router
@@ -71,7 +72,12 @@ async def lifespan(app: FastAPI):
     # Startup: verify database connectivity (non-fatal)
     await _check_db_connectivity()
 
-    yield
+    # TASK-053 Phase 4: the MCP transport's per-request tasks spawn from a
+    # task group that must be started (and torn down) with the app. A
+    # Starlette Mount does NOT forward lifespan to sub-apps, so the
+    # session manager runs inside the app's own lifespan here.
+    async with mcp_lifespan(app):
+        yield
 
     # Shutdown: close Swiss Ephemeris
     swe.close()
@@ -121,6 +127,13 @@ def create_app() -> FastAPI:
     app.include_router(transit_timeline_router)
     app.include_router(transit_snapshot_router)
     app.include_router(agent_router)
+
+    # TASK-053 Phase 4: the MCP server at /mcp. The mount is wrapped in the
+    # agent-token auth middleware INSIDE mount_mcp_into_app(), so /mcp is
+    # never reachable without a valid agent grant. CORS deliberately does
+    # not apply to it: MCP clients are not browsers and the auth middleware
+    # rejects every token-less request before anything else runs.
+    mount_mcp_into_app(app)
 
     return app
 

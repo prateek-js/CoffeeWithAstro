@@ -48,7 +48,7 @@ from app.ai_quota_config import (
     FEATURE_CHAT,
     get_agent_default_daily_credit_cap,
     get_credit_rate,
-)
+)  # noqa: F401  (FEATURE_CHAT re-exported for feature_credit_rate callers)
 from app.models.agent_daily_usage import AgentDailyUsage
 from app.models.agent_grant import AgentGrant
 
@@ -200,6 +200,20 @@ async def get_cap_state(
     )
 
 
+def feature_credit_rate(feature: str) -> int:
+    """
+    Credits per billed use of `feature` (the shared FEATURE_CREDIT_RATES,
+    read at consumption time so env overrides apply without code edits).
+
+    The agent cap bills every quota-consuming feature at ITS OWN rate:
+    chat at `chat_credit_rate()` (kept as the named case the Phase 3 router
+    uses), jaimini_reading and prediction at their own keys. A feature that
+    does not consume user credits (the deterministic transit forecast) must
+    never reach this — the cap counts only real charges.
+    """
+    return get_credit_rate(feature)
+
+
 def chat_credit_rate() -> int:
     """Credits per billed chat question (the shared FEATURE_CREDIT_RATES)."""
-    return get_credit_rate(FEATURE_CHAT)
+    return feature_credit_rate(FEATURE_CHAT)

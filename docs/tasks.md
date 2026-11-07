@@ -267,7 +267,7 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 **Open:** decide whether to keep the grouping before porting it (and the Jaimini views) to mobile; optionally fold the system switch and House system selector into the section row, or move the switch beside the kundli name. Not tried: the grouping inside the real dashboard shell with a signed-in session.
 
-### TASK-053 — User-connected agents: OAuth 2.1 + public chat API + MCP server (PLAN, Phases 1-3 built, uncommitted, awaiting review)
+### TASK-053 — User-connected agents: OAuth 2.1 + public chat API + MCP server (PLAN, Phases 1-4 built, uncommitted, awaiting review; Phase 4 = REST readings + /mcp MCP server + agent_tools module, uncommitted)
 
 **Added:** 2026-11-06 · **Priority:** medium · **Scope:** backend (`backend/app/auth.py`, new `agent_*` routers/services), web (OAuth server + consent + Connected apps), MCP mount in FastAPI. Audience: end users connecting their own agents (Claude Desktop, ChatGPT, generic MCP clients) who pay with their own credits. Not the business/API-key plan.
 
@@ -292,10 +292,7 @@ already shipped in TASK-031d is sufficient signal on its own.
 10. `GET /agent/v1/charts`, `GET /agent/v1/charts/{id}` (ownership enforced) plus Jaimini reading, prediction and transit forecast reads. Chart-scoped chat stays premium-only.
 11. Streaming: out of v1 (needs `chat_service` changes).
 
-**Phase 4 - MCP server**
-12. Streamable HTTP MCP server (Python MCP SDK) mounted at `/mcp`, authenticated by the agent token.
-13. Tools: `list_charts`, `get_chart`, `ask_astrologer`, `jaimini_reading`, `transit_forecast`, `get_credit_balance`.
-14. Tools call the same service functions as the REST routes, so scope and ownership checks live in one place.
+**Phase 4 - MCP server** - built (uncommitted, same review batch): `backend/app/routers/mcp.py` (FastMCP stateless Streamable HTTP at `/mcp`, agent-token auth middleware on every request with the RFC 9728 `resource_metadata` 401 challenge pointing at the frontend's `/.well-known/oauth-protected-resource` via new `PUBLIC_FRONTEND_BASE_URL` config), `backend/app/services/agent_tools.py` (ONE shared module for authorization, ownership, per-feature cap charging and the rate limit — the REST router and the MCP tools both call it), REST reading routes `GET|POST /agent/v1/charts/{id}/jaimini-reading|prediction|transit-forecast` (scope `readings:read`), and `authenticate_agent_token` in agent_auth (grant re-check without a demanded scope; `get_agent_user` delegates to it). Charging decision (user): jaimini_reading + prediction charge through the SAME per-grant daily cap as chat at their own `FEATURE_CREDIT_RATES` rates (env `AI_CREDIT_RATE_*`), refunded whenever the user-level quota is refunded (prediction_service now returns `ai_failed` so the cap refund keys off the same verdict); **transit_forecast is FREE of both quota and cap** (verified: neither transit_forecast.py nor astro/sade_sati.py touches ai_quota). 28 new tests (`tests/test_agent_mcp.py`); backend 1111 pass. venv rebuilt on Python 3.11 (was 3.9.6) because the MCP SDK requires >=3.10 — production Docker is 3.12. `mcp>=1.2,<2` (1.30.0) pinned in requirements.txt + pyproject. Not verified: a real MCP client (Claude Desktop / MCP Inspector) connecting; migration against real Postgres.
 
 **Phase 5 - hardening and docs**
 15. Audit log per grant and call; abuse tests (cross-user chart IDs, expired/revoked tokens, scope escalation, replayed auth codes); developer page with connection steps.

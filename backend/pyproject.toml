@@ -1,3 +1,33 @@
+[project]
+# requirements.txt is the install source (backend/Dockerfile pip-installs
+# it); this declaration exists so tooling that reads pyproject (and the
+# TASK-053 Phase 4 review) sees the dependency set, in particular the
+# pinned-major MCP SDK. Keep in sync with requirements.txt.
+name = "coffeewithastro-backend"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "mcp>=1.2,<2",
+    "pyswisseph",
+    "timezonefinder",
+    "asyncpg",
+    "sqlalchemy[asyncio]",
+    "pydantic",
+    "pydantic-settings",
+    "httpx",
+    "google-genai",
+    "python-dotenv",
+    "python-jose[cryptography]",
+    "cryptography",
+    "passlib",
+    "pytest",
+    "pytest-asyncio",
+    "aiosqlite",
+    "python-multipart",
+]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "strict"
@@ -26,4 +56,12 @@ filterwarnings = [
     # inside google-genai's import chain (see google-genai entry above for why
     # that matters under `error`).
     "ignore:urllib3 v2 only supports OpenSSL 1.1.1.*:Warning",
+    # TASK-053 Phase 4: import-time deprecations inside the MCP SDK's own
+    # import chain (mcp -> uvicorn -> websockets.legacy; the SDK client
+    # aliasing streamable_http_client). Not fixable from this repo —
+    # upstream (uvicorn/websockets/mcp) must address them.
+    "ignore:websockets.legacy is deprecated:DeprecationWarning",
+    "ignore:websockets.server.WebSocketServerProtocol is deprecated:DeprecationWarning",
+    "ignore:websockets.client.WebSocketClientProtocol is deprecated:DeprecationWarning",
+    "ignore:Use `streamable_http_client` instead.:DeprecationWarning",
 ]
