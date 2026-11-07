@@ -9,6 +9,7 @@ from sqlalchemy import text
 from app.config import settings
 from app.database import engine
 from app.routers.admin import router as admin_router
+from app.routers.agent import router as agent_router
 from app.routers.ai_chat import router as ai_chat_router
 from app.routers.categories import router as categories_router
 from app.routers.coffee_reading import router as coffee_reading_router
@@ -119,6 +120,7 @@ def create_app() -> FastAPI:
     app.include_router(three_d_chart_router)
     app.include_router(transit_timeline_router)
     app.include_router(transit_snapshot_router)
+    app.include_router(agent_router)
 
     return app
 

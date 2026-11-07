@@ -521,11 +521,32 @@ model AgentGrant {
   oauthClient        OauthClient         @relation(fields: [clientId], references: [id], onDelete: Cascade)
   oauthAuthCodes     OauthAuthCode[]
   oauthRefreshTokens OauthRefreshToken[]
+  dailyUsage         AgentDailyUsage[]
 
   @@unique([userId, clientId])
   @@index([userId])
   @@index([clientId])
   @@map("agent_grants")
+}
+
+// TASK-053 Phase 3: per-(grant, UTC day) credit tally backing the agent
+// API's daily cap. Written only via atomic conditional upserts from the
+// FastAPI backend (INSERT ... ON CONFLICT (grantId, day) DO UPDATE SET
+// creditsUsed = creditsUsed + rate WHERE creditsUsed + rate <= cap), so
+// concurrent requests for one grant cannot collectively exceed the cap.
+// The backend model mirrors this in backend/app/models/agent_daily_usage.py.
+model AgentDailyUsage {
+  id          String   @id @default(cuid())
+  grantId     String
+  day         DateTime @db.Date
+  creditsUsed Int
+  createdAt   DateTime @default(now())
+
+  grant AgentGrant @relation(fields: [grantId], references: [id], onDelete: Cascade)
+
+  @@unique([grantId, day])
+  @@index([grantId])
+  @@map("agent_daily_usage")
 }
 
 // ---------------------------------------------------------------------------

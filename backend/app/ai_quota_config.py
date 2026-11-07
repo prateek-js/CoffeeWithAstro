@@ -77,3 +77,31 @@ def get_credit_rate(feature: str) -> int:
     """
     default = _env_int(f"AI_CREDIT_RATE_{feature.upper()}", 1)
     return max(default, 1)
+
+
+# ---------------------------------------------------------------------------
+# TASK-053 Phase 3 — per-grant tunables for the /agent/v1 API.
+# Same discipline as above: env-overridable, read at consumption time (not
+# import time), bad values fall back to the built-in default.
+# ---------------------------------------------------------------------------
+
+def get_agent_default_daily_credit_cap() -> int:
+    """
+    The per-grant DAILY credit cap applied when an agent_grants row has no
+    cap of its own (dailyCreditCap IS NULL). Default 5 credits/day, env-
+    overridable via AGENT_DEFAULT_DAILY_CREDIT_CAP. Read dynamically so a
+    deployment can change it without code edits. An explicit 0 is honored
+    (all billed agent usage blocked for cap-less grants); a bad/missing
+    value falls back to 5 (fail-closed to a low default, never unlimited).
+    """
+    return _env_int("AGENT_DEFAULT_DAILY_CREDIT_CAP", 5)
+
+
+def get_agent_rate_limit_per_minute() -> int:
+    """
+    Per-grant request limit on /agent/v1/* (any scope), per rolling minute.
+    Default 30, env-overridable via AGENT_RATE_LIMIT_PER_MINUTE. Floored at
+    1 so a bad override can never fully wedge the endpoint (a 0-limit would
+    reject every request forever), and a bad value falls back to 30.
+    """
+    return max(_env_int("AGENT_RATE_LIMIT_PER_MINUTE", 30), 1)

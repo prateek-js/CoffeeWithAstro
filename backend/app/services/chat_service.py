@@ -401,7 +401,8 @@ async def get_barista_reply(
 
     model = settings.GEMINI_PREMIUM_MODEL if mode == "thinking" else settings.GEMINI_MODEL
     raw_reply = await generate_text(system_prompt, user_prompt, model=model)
-    if is_ai_failure(raw_reply):
+    ai_failed = is_ai_failure(raw_reply)
+    if ai_failed:
         # Provider degraded (canned fallback / empty) — the charge must
         # not stand; refund what Step 1 consumed.
         await refund_quota(user_id, db, is_admin=is_admin)
@@ -413,4 +414,8 @@ async def get_barista_reply(
         "persona": persona,
         "free_questions_remaining": quota.free_questions_remaining,
         "token_balance": quota.token_balance,
+        # TASK-053 Phase 3: lets the agent router refund the per-grant daily
+        # cap usage when the served turn was not a real AI answer (the
+        # user-level refund above only covers the app-side quota).
+        "ai_failed": ai_failed,
     }

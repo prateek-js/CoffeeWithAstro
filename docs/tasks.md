@@ -267,7 +267,7 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 **Open:** decide whether to keep the grouping before porting it (and the Jaimini views) to mobile; optionally fold the system switch and House system selector into the section row, or move the switch beside the kundli name. Not tried: the grouping inside the real dashboard shell with a signed-in session.
 
-### TASK-053 — User-connected agents: OAuth 2.1 + public chat API + MCP server (PLAN, Phases 1-2 built, uncommitted, awaiting review)
+### TASK-053 — User-connected agents: OAuth 2.1 + public chat API + MCP server (PLAN, Phases 1-3 built, uncommitted, awaiting review)
 
 **Added:** 2026-11-06 · **Priority:** medium · **Scope:** backend (`backend/app/auth.py`, new `agent_*` routers/services), web (OAuth server + consent + Connected apps), MCP mount in FastAPI. Audience: end users connecting their own agents (Claude Desktop, ChatGPT, generic MCP clients) who pay with their own credits. Not the business/API-key plan.
 
@@ -287,7 +287,7 @@ already shipped in TASK-031d is sufficient signal on its own.
 7. Consent page behind the existing Google sign-in (client name, scopes, credit cap).
 8. Dashboard "Connected apps" page: list and revoke grants.
 
-**Phase 3 - public chat API**
+**Phase 3 - public chat API** - built (uncommitted, same review batch): `backend/app/routers/agent.py` (`/agent/v1` chat + charts list/get, agent-token-only via `get_agent_user`, instant mode only), `services/agent_usage.py` (per-grant daily credit cap via an atomic conditional upsert on new `agent_daily_usage` table + migration `0015_agent_daily_usage`; default cap 5/day, env `AGENT_DEFAULT_DAILY_CREDIT_CAP`; grant's `dailyCreditCap` overrides), `services/agent_rate_limit.py` (in-memory 30 req/min per grant, env `AGENT_RATE_LIMIT_PER_MINUTE`), `schemas/agent.py`. Error codes: `quota_exhausted` 402, `premium_required` 403, `cap_reached` 429 (remaining=0 + reset time), `rate_limited` 429 (Retry-After); cap usage refunded when the AI call fails or the user quota is refunded. Jaimini reading / prediction / transit-forecast reads NOT exposed (all three charge AI credits inside their services — no clean free read; revisit in Phase 4 for MCP tools). Streaming out of v1.
 9. `POST /agent/v1/chat` wrapping `get_barista_reply`; own schema; per-grant rate limit and daily credit cap; stable error codes (`quota_exhausted`, `premium_required`, `cap_reached`).
 10. `GET /agent/v1/charts`, `GET /agent/v1/charts/{id}` (ownership enforced) plus Jaimini reading, prediction and transit forecast reads. Chart-scoped chat stays premium-only.
 11. Streaming: out of v1 (needs `chat_service` changes).
