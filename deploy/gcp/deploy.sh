@@ -71,8 +71,11 @@ if [[ "$TARGET" == "all" || "$TARGET" == "backend" ]]; then
   )
   # SECRET_KEY reads the same secret as the frontend's AUTH_SECRET — the JWT
   # signing key must be byte-identical on both sides (docs/bugs.md BUG-002).
+  # AGENT_TOKEN_SECRET (TASK-053) must differ from SECRET_KEY; the backend
+  # refuses to boot in a deployment where they are equal.
   secrets=(
     "SECRET_KEY=cwa-auth-secret:latest"
+    "AGENT_TOKEN_SECRET=cwa-agent-token-secret:latest"
     "DATABASE_URL=cwa-database-url-async:latest"
   )
   if secret_exists cwa-gemini-api-key; then
@@ -125,6 +128,7 @@ if [[ "$TARGET" == "all" || "$TARGET" == "frontend" ]]; then
 
   secrets=(
     "AUTH_SECRET=cwa-auth-secret:latest"
+    "AGENT_TOKEN_SECRET=cwa-agent-token-secret:latest"
     "AUTH_GOOGLE_SECRET=cwa-google-client-secret:latest"
     "DATABASE_URL=cwa-database-url:latest"
     "ADMIN_UI_PASSWORD_HASH=cwa-admin-ui-password-hash:latest"

@@ -21,13 +21,13 @@ enum Role {
 }
 
 model User {
-  id            String    @id @default(cuid())
-  name          String?
-  email         String    @unique
-  emailVerified DateTime?
-  image         String?
-  role          Role      @default(USER)
-  createdAt     DateTime  @default(now())
+  id                  String    @id @default(cuid())
+  name                String?
+  email               String    @unique
+  emailVerified       DateTime?
+  image               String?
+  role                Role      @default(USER)
+  createdAt           DateTime  @default(now())
   /// Nullable: `null` means no preference has been chosen yet, in which
   /// case callers fall back to `DEFAULT_THEME_NAME`
   /// (`frontend/lib/design-tokens.ts`). Set via
@@ -38,7 +38,7 @@ model User {
   /// set happens in application code (`lib/design-tokens.ts`'s
   /// `isThemeName`), not the schema, so adding a 5th theme later never
   /// requires a migration.
-  themePreference String?
+  themePreference     String?
   /// Nullable: `null` means no preference has been chosen yet, in which
   /// case sign-in lands on `/dashboard` as before (TASK-011). Stores the
   /// pathname of one of the dashboard tabs (e.g. "/dashboard/dream"); set
@@ -49,16 +49,18 @@ model User {
   /// a migration.
   defaultDashboardTab String?
 
-  accounts     Account[]
-  sessions     Session[]
-  kundlis      Kundli[]
-  rules        Rule[]
-  subscription Subscription?
-  refreshTokens RefreshToken[]
-  payments     Payment[]
-  threeDChartAccesses ThreeDChartAccess[]
+  accounts                Account[]
+  sessions                Session[]
+  kundlis                 Kundli[]
+  rules                   Rule[]
+  subscription            Subscription?
+  refreshTokens           RefreshToken[]
+  payments                Payment[]
+  threeDChartAccesses     ThreeDChartAccess[]
   transitTimelineAccesses TransitTimelineAccess[]
-  agentGrants  AgentGrant[]
+  agentGrants             AgentGrant[]
+  oauthClients            OauthClient[]
+  oauthAuthCodes          OauthAuthCode[]
 
   @@map("users")
 }
@@ -77,7 +79,7 @@ model Account {
   id_token          String? @db.Text
   session_state     String?
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([provider, providerAccountId])
   @@map("accounts")
@@ -119,9 +121,9 @@ model Kundli {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  chartCaches ChartCache[]
-  threeDChartAccesses ThreeDChartAccess[]
+  user                    User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chartCaches             ChartCache[]
+  threeDChartAccesses     ThreeDChartAccess[]
   transitTimelineAccesses TransitTimelineAccess[]
 
   @@map("kundlis")
@@ -332,15 +334,15 @@ enum PlanCadence {
 }
 
 model SubscriptionPlan {
-  id             String      @id @default(cuid())
-  slug           String      @unique
-  name           String
-  cadence        PlanCadence
-  durationDays   Int
-  priceInRupees  Int
-  active         Boolean     @default(true)
-  createdAt      DateTime    @default(now())
-  updatedAt      DateTime    @updatedAt
+  id            String      @id @default(cuid())
+  slug          String      @unique
+  name          String
+  cadence       PlanCadence
+  durationDays  Int
+  priceInRupees Int
+  active        Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
 
   @@map("subscription_plans")
 }
@@ -385,9 +387,9 @@ model DiscountCode {
 // ---------------------------------------------------------------------------
 
 model AppSettings {
-  id              String   @id @default("singleton")
-  maxFreeKundlis  Int      @default(5)
-  updatedAt       DateTime @updatedAt
+  id             String   @id @default("singleton")
+  maxFreeKundlis Int      @default(5)
+  updatedAt      DateTime @updatedAt
 
   @@map("app_settings")
 }
@@ -515,9 +517,90 @@ model AgentGrant {
   revokedAt      DateTime?
   createdAt      DateTime  @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  oauthClient        OauthClient         @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  oauthAuthCodes     OauthAuthCode[]
+  oauthRefreshTokens OauthRefreshToken[]
 
+  @@unique([userId, clientId])
   @@index([userId])
   @@index([clientId])
   @@map("agent_grants")
+}
+
+// ---------------------------------------------------------------------------
+// OAuth 2.1 authorization server (TASK-053, Phase 2)
+// Tables behind the Next.js-side server (/.well-known/…, /oauth/register,
+// /oauth/authorize, /oauth/token). AgentGrant stays the single
+// authorization record the FastAPI backend re-checks on every request;
+// these tables only carry the OAuth protocol state that leads to it.
+// ---------------------------------------------------------------------------
+
+// One registered MCP client (RFC 7591 dynamic registration). redirectUris
+// is a JSON array of exact strings — every element must be https://, or a
+// loopback http:// (RFC 8252 §7.3); the authorize endpoint compares the
+// request's redirect_uri against this list verbatim.
+model OauthClient {
+  id           String   @id @default(cuid())
+  name         String
+  redirectUris Json
+  createdAt    DateTime @default(now())
+
+  user      User?           @relation(fields: [registeredByUserId], references: [id], onDelete: SetNull)
+  grants    AgentGrant[]
+  authCodes OauthAuthCode[]
+
+  /// Always NULL for now: registration is open (anonymous, RFC 7591), so no
+  /// user owns a client. Kept nullable so an owner can be recorded later.
+  registeredByUserId String?
+
+  @@index([registeredByUserId])
+  @@map("oauth_clients")
+}
+
+// Single-use authorization codes. Only the SHA-256 hash of the code is
+// stored (the raw code exists solely in the authorize redirect); a used
+// code is marked consumed, and presenting a consumed code again revokes
+// the grant it produced (RFC 6749 §4.1.2 / OAuth 2.1 replay defense).
+model OauthAuthCode {
+  id            String    @id @default(cuid())
+  codeHash      String    @unique
+  clientId      String
+  userId        String
+  redirectUri   String
+  scope         String
+  codeChallenge String
+  /// The grant the code produced when it was exchanged (NULL until then);
+  /// a replay of a consumed code revokes the grant recorded here.
+  grantId       String?
+  expiresAt     DateTime
+  consumedAt    DateTime?
+  createdAt     DateTime  @default(now())
+
+  client OauthClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  grant  AgentGrant? @relation(fields: [grantId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([clientId])
+  @@map("oauth_auth_codes")
+}
+
+// Rotating refresh tokens (one row per issued refresh token). Only the
+// SHA-256 hash is stored; rotation marks the presented row revokedAt and
+// inserts a fresh row in the same transaction, so replaying a rotated
+// token revokes the whole grant (RFC 6749 §10.4 / OAuth 2.1).
+model OauthRefreshToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  grantId   String
+  scope     String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  grant AgentGrant @relation(fields: [grantId], references: [id], onDelete: Cascade)
+
+  @@index([grantId])
+  @@map("oauth_refresh_tokens")
 }

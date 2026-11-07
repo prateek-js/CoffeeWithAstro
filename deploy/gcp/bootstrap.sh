@@ -126,6 +126,7 @@ derive_async_url() {
 
 echo "==> Secrets (input is hidden)"
 prompt AUTH_SECRET             "AUTH_SECRET (npx auth secret; shared with backend SECRET_KEY)"
+prompt AGENT_TOKEN_SECRET      "AGENT_TOKEN_SECRET (agent-token signing key; must differ from AUTH_SECRET)"
 prompt AUTH_GOOGLE_SECRET      "AUTH_GOOGLE_SECRET (Google OAuth client secret)"
 prompt DATABASE_URL            "DATABASE_URL (Prisma form, postgresql://…)"
 prompt ADMIN_UI_PASSWORD_HASH  "ADMIN_UI_PASSWORD_HASH (bcrypt hash, not a password)"
@@ -134,6 +135,7 @@ prompt GEMINI_API_KEY          "GEMINI_API_KEY (blank = deterministic local fall
 DATABASE_URL_ASYNC="${DATABASE_URL_ASYNC:-$(derive_async_url "$DATABASE_URL")}"
 
 ensure_secret cwa-auth-secret            "$AUTH_SECRET"
+ensure_secret cwa-agent-token-secret     "$AGENT_TOKEN_SECRET"
 ensure_secret cwa-google-client-secret   "$AUTH_GOOGLE_SECRET"
 ensure_secret cwa-database-url           "$DATABASE_URL"
 ensure_secret cwa-database-url-async     "$DATABASE_URL_ASYNC"

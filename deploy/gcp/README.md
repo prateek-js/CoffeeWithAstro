@@ -39,10 +39,10 @@ PROJECT_ID=your-project ./deploy/gcp/bootstrap.sh        # APIs, IAM, secrets
 ```
 
 `bootstrap.sh` prompts for the secret values (`AUTH_SECRET`,
-`AUTH_GOOGLE_SECRET`, `DATABASE_URL`, `ADMIN_UI_PASSWORD_HASH`, optional
-`GEMINI_API_KEY`) and writes them to Secret Manager. Both scripts are
-idempotent; re-run `deploy.sh` (optionally `deploy.sh backend` /
-`deploy.sh frontend`) for every subsequent release.
+`AGENT_TOKEN_SECRET`, `AUTH_GOOGLE_SECRET`, `DATABASE_URL`,
+`ADMIN_UI_PASSWORD_HASH`, optional `GEMINI_API_KEY`) and writes them to
+Secret Manager. Both scripts are idempotent; re-run `deploy.sh` (optionally
+`deploy.sh backend` / `deploy.sh frontend`) for every subsequent release.
 
 Then, once, in the Google Cloud console → APIs & Services → Credentials, on the
 **web** OAuth client:
@@ -127,6 +127,10 @@ gcloud run services update-traffic cwa-frontend --region asia-south1 --to-revisi
 - **`AUTH_SECRET` and the backend's `SECRET_KEY` must be byte-identical.** Both
   read the single `cwa-auth-secret` secret for that reason; see `docs/bugs.md`
   BUG-002 for what drift looks like (401 on every authenticated call).
+- **`AGENT_TOKEN_SECRET` must differ from `AUTH_SECRET`/`SECRET_KEY`.** It signs
+  the scoped agent tokens (TASK-053); both the frontend (`lib/agent-token.ts`,
+  fails at mint time) and the backend (`app/config.py` validator, refuses to
+  boot) enforce the separation in a real deployment.
 - **The backend is deliberately public** (`--allow-unauthenticated`): the Expo
   app calls it directly, so it cannot sit behind Cloud Run IAM. Authorization is
   the in-app JWT check. Cloud Run IAM is not a substitute for fixing BUG-003.

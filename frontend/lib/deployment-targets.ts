@@ -23,6 +23,7 @@ export const DEPLOY_TARGETS: DeployTarget[] = [
       "EPHE_PATH",
       "ALLOWED_ORIGINS",
       "SECRET_KEY (= AUTH_SECRET, secret cwa-auth-secret)",
+      "AGENT_TOKEN_SECRET (secret cwa-agent-token-secret; must differ from SECRET_KEY)",
       "GEMINI_API_KEY (optional)",
       "GEMINI_MODEL / GEMINI_PREMIUM_MODEL",
     ],
@@ -41,7 +42,7 @@ export const DEPLOY_TARGETS: DeployTarget[] = [
     dashboardUrl: "https://console.cloud.google.com/run",
     envVars: [
       "DATABASE_URL (Prisma — secret cwa-database-url)",
-      "AUTH_SECRET / AUTH_GOOGLE_SECRET (secrets)",
+      "AUTH_SECRET / AGENT_TOKEN_SECRET / AUTH_GOOGLE_SECRET (secrets)",
       "AUTH_GOOGLE_ID, ADMIN_EMAIL, ADMIN_UI_USERNAME",
       "AUTH_TRUST_HOST=true (required off Vercel)",
       "NEXT_PUBLIC_API_URL (backend run.app URL, baked at build time)",

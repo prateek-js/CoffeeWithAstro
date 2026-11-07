@@ -4,7 +4,28 @@ import { CoffeeCupArt } from "@/components/ui/CoffeeCupArt";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { ThemeToggle } from "@/components/chrome/ThemeToggle";
 
-export default function SignInPage() {
+/**
+ * TASK-053 Phase 2: the OAuth consent flow sends the user here with a
+ * `callbackUrl` (the /oauth/authorize query preserved) so consent resumes
+ * after the Google redirect. Auth.js validates redirect targets against
+ * the configured origin (authConfig.trustHost), so an attacker-supplied
+ * callbackUrl to a foreign host is rejected by Auth.js itself; only same-
+ * app paths survive.
+ */
+export default async function SignInPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = await searchParams;
+  const rawCallback = Array.isArray(params.callbackUrl) ? params.callbackUrl[0] : params.callbackUrl;
+  // Same-origin relative path only: Auth.js re-validates, but never hand a
+  // foreign absolute URL to redirectTo in the first place.
+  const callbackUrl =
+    rawCallback && rawCallback.startsWith("/") && !rawCallback.startsWith("//")
+      ? rawCallback
+      : "/dashboard";
+
   return (
     <div className="relative z-10 flex min-h-screen flex-col justify-between p-4 sm:p-8">
       {/* Top Header Navigation */}
@@ -112,7 +133,7 @@ export default function SignInPage() {
               <form
                 action={async () => {
                   "use server";
-                  await signIn("google", { redirectTo: "/dashboard" });
+                  await signIn("google", { redirectTo: callbackUrl });
                 }}
                 className="w-full"
               >
