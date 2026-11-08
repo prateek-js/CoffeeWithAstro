@@ -13,6 +13,7 @@
 | [`docs/tasks.md`](tasks.md) | **Canonical Feature & Task Ledger** (TASK-001..020+) — Single source of truth for all tasks, roadmaps, and feature planning across the repo | **Mandatory for all agents.** Update before and in the SAME commit as the work it closes |
 | [`docs/ui-features-web.md`](ui-features-web.md) | Brief inventory of every Next.js web surface | When designing/building web UI |
 | [`docs/ui-features-mobile.md`](ui-features-mobile.md) | Brief inventory of every Expo mobile surface | When designing/building mobile UI |
+| [`docs/mcp-agent-connect.md`](mcp-agent-connect.md) | How users connect their own AI agent (MCP + OAuth login): steps, tools, limits, operator checklist, troubleshooting | Working on `/mcp`, `/oauth/*`, `/agent/v1`, or supporting a user connecting an agent |
 | [`docs/admin-runbook.md`](admin-runbook.md) | Admin panel: auth layers + network-exposure patterns (Vercel Firewall / Cloudflare / nginx) | Ops changes to `/admin` |
 | [`docs/3D_CHART_PLAN.md`](3D_CHART_PLAN.md) | 3D Celestial Chart Viewer spec & math reference | Reference only; tasks consolidated into `docs/tasks.md` (TASK-012..019) |
 | [`docs/history/`](history/) | Archived `.polaris/` build record + admin-scaffold prototype | Only when auditing the original build or mining admin-UX design ideas |
