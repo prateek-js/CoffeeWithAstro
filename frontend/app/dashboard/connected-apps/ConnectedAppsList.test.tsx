@@ -49,7 +49,7 @@ describe("ConnectedAppsList", () => {
     expect(screen.getByText("CLI tool")).toBeInTheDocument();
     expect(screen.getAllByText("Ask the AI astrologer questions on your behalf").length).toBe(2);
     expect(screen.getByText("See the birth charts you have saved")).toBeInTheDocument();
-    expect(screen.getByText("Daily credit cap: not set")).toBeInTheDocument();
+    expect(screen.getByText("Daily credit cap: standard limit applies")).toBeInTheDocument();
     expect(screen.getByText("Daily credit cap: 25")).toBeInTheDocument();
     expect(screen.getAllByTestId("connected-app-row")).toHaveLength(2);
   });

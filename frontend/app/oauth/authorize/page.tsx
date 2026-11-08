@@ -18,9 +18,9 @@ import { AuthorizeConsentForm } from "./AuthorizeConsentForm";
  * 2). The MCP client sends the user here (via /oauth/authorize) with the
  * standard query; the page validates the request (lib/oauth-authorize.ts
  * owns the rules), then — for a signed-in user — shows who is asking, what
- * each scope means in plain words, and the daily credit cap placeholder
- * (the cap column exists and is nullable; choosing/enforcing a default is
- * Phase 3).
+ * each scope means in plain words, and that a daily credit limit applies
+ * (the backend enforces the default; users cannot change it yet, so the
+ * copy must not promise that they can).
  *
  * Errors per RFC 6749 §4.1.2.1:
  *  - `fatal` (unknown client, redirect_uri mismatch) render a 400 page and
@@ -168,9 +168,9 @@ export default async function AuthorizePage({
               Usage limit
             </h2>
             <p className="mt-2 text-sm text-foreground/75">
-              AI questions this app asks count against your credits. A daily
-              credit cap for this connection can be set after it is connected
-              from the Connected apps page.
+              AI questions this app asks count against your credits, and each
+              connection has a daily credit limit that resets at 00:00 UTC.
+              You can revoke access at any time from the Connected apps page.
             </p>
           </div>
 

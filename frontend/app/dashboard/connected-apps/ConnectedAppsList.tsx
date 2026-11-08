@@ -101,7 +101,7 @@ export function ConnectedAppsList({ initialGrants }: { initialGrants: ConnectedA
               ))}
             </ul>
             <p className="text-[11px] text-foreground/50">
-              Daily credit cap: {grant.dailyCreditCap !== null ? grant.dailyCreditCap : "not set"}
+              Daily credit cap: {grant.dailyCreditCap !== null ? grant.dailyCreditCap : "standard limit applies"}
             </p>
           </div>
           <Button
