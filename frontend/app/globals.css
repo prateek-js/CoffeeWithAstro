@@ -427,6 +427,45 @@ body {
 }
 
 /*
+ * Yearly Report PDF export (YearlyReportPrint.tsx) — the Navatara
+ * pattern again: the printable copy is portaled to a direct child of
+ * <body> carrying both `.print-dossier` (revealed by the visibility
+ * rules above) and `.yearly-print-root`; `body.printing-yearly-report`
+ * removes every other body child from layout to avoid blank pages. The
+ * report is rebuilt from theme tokens, re-pointed at light, high-
+ * contrast values for paper. (Navatara's selectors are intentionally
+ * untouched — this is a parallel block.)
+ */
+@media print {
+  body.printing-yearly-report > *:not(.yearly-print-root) {
+    display: none !important;
+  }
+
+  .yearly-print-root {
+    position: static;
+    inset: auto;
+    padding: 0;
+    --background: #fff;
+    --foreground: #111827;
+    --surface: #fff;
+    --surface-muted: #f3f4f6;
+    --border: #d1d5db;
+    --primary: #7c2d12;
+    --primary-foreground: #fff;
+    --accent: #b45309;
+    --success: #166534;
+    --warning: #b45309;
+    --danger: #b91c1c;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .yearly-print-root .break-before-page {
+    break-before: page;
+  }
+}
+
+/*
  * Fidelity mode treatment (plan.md Task 37).
  *
  * `FidelityProvider` (lib/fidelity-provider.tsx) sets `data-fidelity` on
