@@ -1,0 +1,447 @@
+"""
+Tests for the Yearly Report service (YR-04) — pure, no I/O.
+
+Covers the deterministic facts builder (YR-04a): dasha windows clipped to
+the year, transit events with sign-based houses, transit segments incl.
+retrograde re-entries, Chara Dasha rows, gochar triggers, Sade Sati span,
+and every ValueError path.
+"""
+from __future__ import annotations
+
+import copy
+import json
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+
+from app.astro.constants import SIGN_NAMES
+from app.astro.jaimini import rashi_drishti_signs
+from app.services.yearly_report_service import (
+    build_yearly_facts,
+    framing_for_year,
+)
+
+NOW = datetime(2026, 10, 27, 9, 30, tzinfo=timezone.utc)
+
+KARAKAS = [
+    ("Atmakaraka", "AK", "Sun", 4),        # Leo
+    ("Amatyakaraka", "AmK", "Moon", 1),    # Taurus
+    ("Bhratrikaraka", "BK", "Mars", 9),    # Capricorn
+    ("Matrikaraka", "MK", "Mercury", 5),   # Sagittarius
+    ("Putrakaraka", "PK", "Jupiter", 8),   # Sagittarius
+    ("Gnatikaraka", "GK", "Venus", 11),    # Pisces
+    ("Darakaraka", "DK", "Saturn", 3),     # Cancer
+]
+
+
+def _chart() -> dict:
+    """A hand-built chart: Lagna Scorpio (7), Moon Cancer (3), dasha tree
+    and Chara Dasha tree covering 2026."""
+    karakas = [
+        {
+            "role": role,
+            "abbr": abbr,
+            "planet": planet,
+            "sign_index": sign,
+            "sign_name": SIGN_NAMES[sign],
+            "degree_in_sign": 20.0 - i,
+            "signifies": "x",
+            "aspects_signs": rashi_drishti_signs(sign),
+            "aspects_planets": [],
+        }
+        for i, (role, abbr, planet, sign) in enumerate(KARAKAS)
+    ]
+    return {
+        "natal_baselines": {"lagna_sign_id": 8, "moon_sign_id": 4},
+        "planets": [
+            {"name": "Ascendant", "sign_name": "Scorpio"},
+            {"name": "Moon", "sign_name": "Cancer", "nakshatra_name": "Pushya", "pada": 2},
+            {"name": "Sun", "sign_name": "Leo"},
+        ],
+        "dashas": {
+            "dashas": [
+                {
+                    "lord": "Ketu",
+                    "start_date": "1988-01-01",
+                    "end_date": "2026-06-15",
+                    "antardashas": [
+                        {
+                            "lord": "Mercury",
+                            "start_date": "2025-03-01",
+                            "end_date": "2026-06-15",
+                            "pratyantars": [
+                                {
+                                    "lord": "Saturn",
+                                    "start_date": "2026-02-10",
+                                    "end_date": "2026-05-11",
+                                },
+                                {
+                                    "lord": "Mercury",
+                                    "start_date": "2026-05-11",
+                                    "end_date": "2026-08-10",
+                                },
+                            ],
+                        },
+                        {
+                            "lord": "Ketu",
+                            "start_date": "2026-06-15",
+                            "end_date": "2027-02-01",
+                            "pratyantars": [
+                                {
+                                    "lord": "Venus",
+                                    "start_date": "2026-06-15",
+                                    "end_date": "2026-09-13",
+                                },
+                                {
+                                    "lord": "Sun",
+                                    "start_date": "2026-09-13",
+                                    "end_date": "2026-12-12",
+                                },
+                                {
+                                    "lord": "Moon",
+                                    "start_date": "2026-12-12",
+                                    "end_date": "2027-02-01",
+                                },
+                            ],
+                        },
+                    ],
+                },
+                {
+                    "lord": "Venus",
+                    "start_date": "2026-06-15",
+                    "end_date": "2046-06-15",
+                    "antardashas": [
+                        {
+                            "lord": "Sun",
+                            "start_date": "2026-06-15",
+                            "end_date": "2027-02-01",
+                            "pratyantars": [
+                                {
+                                    "lord": "Moon",
+                                    "start_date": "2026-06-15",
+                                    "end_date": "2026-08-14",
+                                }
+                            ],
+                        }
+                    ],
+                },
+            ]
+        },
+        "jaimini": {
+            "lagna_sign_index": 7,
+            "lagna_sign_name": "Scorpio",
+            "karakas": karakas,
+            "rashi_drishti": {
+                "sign_aspects": [rashi_drishti_signs(s) for s in range(12)],
+                "planets": [],
+            },
+            "chara_dasha": {
+                "dashas": [
+                    {
+                        "sign_index": 0,
+                        "sign": "Aries",
+                        "cycle": 1,
+                        "years": 4,
+                        "start_date": "2000-01-01",
+                        "end_date": "2004-01-01",
+                        "antardashas": [],
+                    },
+                    {
+                        "sign_index": 8,
+                        "sign": "Sagittarius",
+                        "cycle": 1,
+                        "years": 10,
+                        "start_date": "2024-06-25",
+                        "end_date": "2034-06-25",
+                        "antardashas": [
+                            {
+                                "sign_index": 1,
+                                "sign": "Taurus",
+                                "start_date": "2026-01-01",
+                                "end_date": "2027-01-01",
+                            }
+                        ],
+                    },
+                ]
+            },
+        },
+        "transit_planets": [],
+    }
+
+
+def _facts(year: int = 2026, rules_matches=None, **overrides) -> dict:
+    chart = copy.deepcopy(_chart())
+    for key, value in overrides.items():
+        if value is None:
+            chart.pop(key, None)
+        else:
+            chart[key] = value
+    return build_yearly_facts(chart, year, NOW, rules_matches=rules_matches)
+
+
+class TestFraming:
+    def test_past_current_future(self):
+        assert framing_for_year(2024, NOW) == "past"
+        assert framing_for_year(2026, NOW) == "current"
+        assert framing_for_year(2027, NOW) == "future"
+
+
+class TestIdentity:
+    def test_identity_block_comes_from_the_chart(self):
+        facts = _facts()
+
+        assert facts["identity"] == {
+            "rashi": "Cancer",
+            "nakshatra": "Pushya",
+            "pada": 2,
+            "lagna": "Scorpio",
+            "atmakaraka_planet": "Sun",
+            "atmakaraka_sign": "Leo",
+        }
+
+
+class TestVimshottariPeriods:
+    def test_windows_overlapping_the_year_are_clipped_to_it(self):
+        periods = _facts()["vimshottari"]["periods"]
+
+        maha = next(p for p in periods if p["level"] == "maha" and p["lord"] == "Ketu")
+        assert (maha["start"], maha["end"]) == ("2026-01-01", "2026-06-14")
+        venus = next(p for p in periods if p["level"] == "maha" and p["lord"] == "Venus")
+        assert (venus["start"], venus["end"]) == ("2026-06-15", "2026-12-31")
+        # The 2026-06-15 boundary belongs to the new antardasha.
+        antars = [p for p in periods if p["level"] == "antar"]
+        assert (antars[0]["start"], antars[0]["end"]) == ("2026-01-01", "2026-06-14")
+        assert (antars[1]["start"], antars[1]["end"]) == ("2026-06-15", "2026-12-31")
+
+    def test_pratyantars_inside_the_year_are_kept(self):
+        periods = [
+            p for p in _facts()["vimshottari"]["periods"]
+            if p["level"] == "pratyantar"
+        ]
+
+        lords = [p["lord"] for p in periods]
+        assert "Saturn" in lords      # 2026-02-10..05-11
+        assert "Mercury" in lords     # 2026-05-11..08-10 (clipped)
+        assert "Venus" in lords       # Venus maha first pratyantar
+        mercury = next(p for p in periods if p["lord"] == "Mercury")
+        assert (mercury["start"], mercury["end"]) == ("2026-05-11", "2026-08-09")
+
+    def test_facts_carry_the_transit_segments(self):
+        facts = _facts()
+
+        assert facts["segments"], "slow-planet segments are part of the facts"
+
+    def test_windows_outside_the_year_are_dropped(self):
+        periods = _facts(2025)["vimshottari"]["periods"]
+
+        assert all(p["start"].startswith("2025") for p in periods)
+        assert all(p["end"].startswith("2025") for p in periods)
+
+    def test_leap_year_end_is_respected(self):
+        periods = _facts(2024)["vimshottari"]["periods"]
+
+        venus_like = [p for p in periods if p["end"] == "2024-12-31"]
+        assert venus_like  # the last window clips to Dec 31 of a leap year
+
+    def test_missing_dasha_tree_raises_value_error(self):
+        with pytest.raises(ValueError, match="dasha tree"):
+            _facts(dashas=None)
+
+    def test_year_outside_the_tree_raises_value_error(self):
+        with pytest.raises(ValueError, match="does not cover 2100"):
+            _facts(2100)
+
+
+class TestTransitEvents:
+    def test_events_carry_sign_based_houses(self):
+        # Real ephemeris: Saturn → Aries on 2026-05-20-ish; regardless of
+        # exact date, houses must be inclusive-zodiacal from Lagna/Moon.
+        events = _facts()["transits"]
+
+        assert events, "2026 has Saturn/Jupiter/Rahu crossings"
+        for event in events:
+            assert 1 <= event["house_from_lagna"] <= 12
+            assert 1 <= event["house_from_moon"] <= 12
+            to_index = SIGN_NAMES.index(event["to_sign"])
+            assert event["house_from_lagna"] == (to_index - 7) % 12 + 1
+            assert event["house_from_moon"] == (to_index - 3) % 12 + 1
+
+    def test_known_2026_jupiter_ingress_is_present_with_houses(self):
+        """Jupiter enters sidereal Cancer on 2026-06-01 (UT, per the same
+        pyswisseph build the suite runs against)."""
+        facts = _facts()
+
+        jupiter = [
+            e for e in facts["transits"]
+            if e["planet"] == "Jupiter" and e["to_sign"] == "Cancer"
+        ]
+        assert jupiter and jupiter[0]["date"] == "2026-06-01"
+        # Cancer from Scorpio lagna = 9th; from Cancer Moon = 1st.
+        assert jupiter[0]["house_from_lagna"] == 9
+        assert jupiter[0]["house_from_moon"] == 1
+
+    def test_december_31_crossing_stays_in_the_year(self):
+        # A window ending exactly at the year end (the scanner is asked for
+        # one extra day) must not swallow a Dec-31-dated crossing.
+        events = _facts(2025)["transits"]
+
+        for event in events:
+            assert event["date"] <= "2025-12-31"
+
+
+class TestSegments:
+    def test_each_planet_gets_segments_covering_the_whole_year(self):
+        facts = _facts()
+
+        for planet in ("Jupiter", "Saturn", "Rahu", "Ketu"):
+            segments = [
+                s for s in facts["segments"] if s["planet"] == planet
+            ]
+            assert segments, planet
+            assert segments[0]["starts_on"] == "2026-01-01"
+            assert segments[-1]["ends_on"] == "2026-12-31"
+            for earlier, later in zip(segments, segments[1:]):
+                assert earlier["ends_on"] < later["starts_on"]
+
+    def test_segment_signs_follow_the_year_ingresses(self):
+        facts = _facts()
+
+        jupiter_segments = [
+            s for s in facts["segments"] if s["planet"] == "Jupiter"
+        ]
+        # Jupiter starts 2026 in Gemini and enters Cancer on 2026-06-01.
+        assert jupiter_segments[0]["sign"] == "Gemini"
+        crossed = [s for s in jupiter_segments if s["sign"] == "Cancer"]
+        assert crossed and crossed[0]["starts_on"] == "2026-06-01"
+
+    def test_a_zero_length_final_segment_is_not_emitted(self):
+        facts = _facts()
+
+        for planet in ("Jupiter", "Saturn", "Rahu", "Ketu"):
+            segments = [s for s in facts["segments"] if s["planet"] == planet]
+            for segment in segments:
+                assert segment["starts_on"] <= segment["ends_on"]
+
+
+class TestCharaDashaRows:
+    def test_overlapping_windows_with_house_from_lagna(self):
+        rows = _facts()["jaimini"]["chara_dasha"]
+
+        maha = next(r for r in rows if r["level"] == "maha")
+        assert maha["sign"] == "Sagittarius"
+        assert (maha["start"], maha["end"]) == ("2026-01-01", "2026-12-31")
+        # Sagittarius (8) from Scorpio (7) lagna = 2nd.
+        assert maha["house_from_lagna"] == 2
+        antar = next(r for r in rows if r["level"] == "antar")
+        assert antar["sign"] == "Taurus"
+        assert antar["house_from_lagna"] == 7
+
+    def test_missing_chara_dasha_raises_value_error(self):
+        with pytest.raises(ValueError, match="Chara Dasha"):
+            chart = copy.deepcopy(_chart())
+            chart["jaimini"]["chara_dasha"]["dashas"] = []
+            build_yearly_facts(chart, 2026, NOW)
+
+    def test_year_outside_chara_dasha_raises_value_error(self):
+        with pytest.raises(ValueError, match="does not cover 2050"):
+            _facts(2050)
+
+
+class TestGochar:
+    def test_triggers_reference_karakas_segments_and_kinds(self):
+        facts = _facts()
+
+        for trigger in facts["jaimini"]["gochar"]:
+            assert trigger["karaka"] in {"AK", "AmK", "BK", "MK", "PK", "GK", "DK"}
+            assert trigger["planet"] in {"Jupiter", "Saturn", "Rahu", "Ketu"}
+            assert trigger["kind"] == (
+                "success" if trigger["planet"] == "Jupiter" else "friction"
+            )
+            assert trigger["relation"] in {"occupies", "aspects"}
+            assert trigger["target"] in {"karaka sign", "dasha sign"}
+
+    def test_occupies_beats_aspects_and_never_both(self):
+        # Jupiter (PK) sits in Sagittarius and the 2026 Chara Dasha antar
+        # sign is Taurus... neither occupied; but Saturn (DK) sits in
+        # Cancer and transits Cancer from 2026-06-01 (Ketu's opposite
+        # crossing aside, Jupiter enters Cancer too) — the segment in
+        # Cancer must record "occupies" against DK's karaka sign.
+        facts = _facts()
+
+        occupying = [
+            t for t in facts["jaimini"]["gochar"]
+            if t["karaka"] == "DK"
+            and t["planet"] == "Jupiter"
+            and t["target"] == "karaka sign"
+        ]
+        assert occupying
+        assert all(t["relation"] == "occupies" and t["sign"] == "Cancer" for t in occupying)
+        # A planet in the target's own sign is never ALSO counted as
+        # aspecting that same target (the dasha-sign trigger above is a
+        # different target — Cancer aspects Taurus by rashi drishti).
+        aspects = [
+            t for t in facts["jaimini"]["gochar"]
+            if t["karaka"] == "DK"
+            and t["planet"] == "Jupiter"
+            and t["target"] == "karaka sign"
+        ]
+        assert all(t["relation"] == "occupies" for t in aspects)
+
+
+class TestSadeSati:
+    def test_span_carries_both_end_phases(self):
+        span = _facts()["sade_sati"]
+
+        assert set(span) == {"phase_at_start", "phase_at_end", "changed"}
+        assert span["phase_at_start"]
+        assert span["phase_at_end"]
+        assert isinstance(span["changed"], bool)
+
+
+class TestValueErrorPaths:
+    @pytest.mark.parametrize(
+        "mutate, message",
+        [
+            (lambda c: c.pop("planets"), "no Moon position"),
+            (lambda c: c["jaimini"].update(karakas=[]), "no Atmakaraka"),
+            (lambda c: c["jaimini"].pop("rashi_drishti"), "Rashi Drishti"),
+            (lambda c: c["jaimini"].pop("chara_dasha"), "Chara Dasha"),
+        ],
+    )
+    def test_missing_pieces_raise_value_error(self, mutate, message):
+        chart = copy.deepcopy(_chart())
+        mutate(chart)
+
+        with pytest.raises(ValueError, match=message):
+            build_yearly_facts(chart, 2026, NOW)
+
+    def test_missing_ascendant_raises_value_error(self):
+        chart = copy.deepcopy(_chart())
+        chart["planets"] = [p for p in chart["planets"] if p["name"] != "Ascendant"]
+
+        with pytest.raises(ValueError, match="Ascendant"):
+            build_yearly_facts(chart, 2026, NOW)
+
+
+class TestRulesPayload:
+    def test_rules_render_visible_fields_only(self):
+        class Rule:
+            name = "Gajakesari"
+            sentiment = "positive"
+            strength = 4
+            summary = "Jupiter conjunct Moon"
+            condition_tree = {"should": "never appear"}
+
+        facts = _facts(rules_matches=[Rule()])
+
+        assert facts["rules_matches"] == [
+            {
+                "name": "Gajakesari",
+                "sentiment": "positive",
+                "strength": 4,
+                "summary": "Jupiter conjunct Moon",
+            }
+        ]
+
+    def test_no_rules_means_empty_list(self):
+        assert _facts(rules_matches=None)["rules_matches"] == []
