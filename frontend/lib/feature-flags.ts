@@ -138,6 +138,14 @@ export const FEATURE_FLAGS = {
     defaultMode: "FREE",
     platforms: ["mobile"],
   },
+  yearly_report: {
+    label: "Yearly Report",
+    description:
+      "A plain-language yearly report combining the Parashari (dasha + transit) and Jaimini (Chara Dasha + karakas) lenses, with highlight cards and PDF download. Each report uses one AI question or token.",
+    group: "Features",
+    defaultMode: "FREE",
+    platforms: ["web"],
+  },
 } as const satisfies Record<string, FeatureFlagDefinition>;
 
 export type FeatureKey = keyof typeof FEATURE_FLAGS;

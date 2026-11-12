@@ -38,6 +38,7 @@ describe("registry", () => {
         "synastry",
         "three_d_chart",
         "transit_chart",
+        "yearly_report",
       ].sort(),
     );
   });
