@@ -23,6 +23,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi.testclient import TestClient
 
+from app.astro.constants import SIGN_NAMES
 from app.services.ai_quota import QuotaResult
 from app.services.transit_forecast import IngressEvent, find_upcoming_ingresses
 from tests.conftest import (
@@ -126,6 +127,67 @@ class TestFindUpcomingIngresses:
         assert find_upcoming_ingresses(
             {"planets": []}, date_cls(2025, 1, 10), date_cls(2025, 1, 10)
         ) == []
+
+
+# ---------------------------------------------------------------------------
+# slow_planet_signs_on — the yearly report's year-start seed (YR-02)
+# ---------------------------------------------------------------------------
+
+
+class TestSlowPlanetSignsOn:
+    def test_returns_exactly_the_four_scanned_bodies(self):
+        from datetime import date as date_cls
+
+        from app.services.transit_forecast import slow_planet_signs_on
+
+        signs = slow_planet_signs_on(date_cls(2025, 1, 1))
+
+        assert set(signs) == {"Jupiter", "Saturn", "Rahu", "Ketu"}
+        assert all(0 <= s <= 11 for s in signs.values())
+
+    def test_matches_known_positions_on_2025_01_01(self):
+        """Cross-checked against the same reference dates the ingress tests
+        use: on 2025-01-01 Saturn is still in Aquarius (it enters Pisces
+        2025-03-29) and Jupiter is still in Taurus (it enters Gemini
+        2025-05-14)."""
+        from datetime import date as date_cls
+
+        from app.services.transit_forecast import slow_planet_signs_on
+
+        signs = slow_planet_signs_on(date_cls(2025, 1, 1))
+
+        assert signs["Saturn"] == SIGN_NAMES.index("Aquarius")
+        assert signs["Jupiter"] == SIGN_NAMES.index("Taurus")
+
+    def test_is_the_scanner_seed_and_replays_to_the_year_end_sign(self):
+        """The consistency contract: seeding ``slow_planet_signs_on(d)`` and
+        replaying every ingress the scanner reports for ``d..d+365`` must
+        land exactly on ``slow_planet_signs_on(d+365)`` — the two helpers
+        share one sampling implementation with no seam."""
+        from datetime import date as date_cls, timedelta
+
+        from app.services.transit_forecast import (
+            find_upcoming_ingresses,
+            slow_planet_signs_on,
+        )
+
+        start = date_cls(2025, 1, 1)
+        end = start + timedelta(days=365)
+
+        replay = dict(slow_planet_signs_on(start))
+        for event in find_upcoming_ingresses({"planets": []}, start, end + timedelta(days=1)):
+            replay[event.planet] = SIGN_NAMES.index(event.to_sign)
+
+        assert replay == slow_planet_signs_on(end)
+
+    def test_rahu_and_ketu_stay_opposite(self):
+        from datetime import date as date_cls
+
+        from app.services.transit_forecast import slow_planet_signs_on
+
+        for day in (date_cls(2025, 1, 1), date_cls(2026, 6, 15)):
+            signs = slow_planet_signs_on(day)
+            assert (signs["Rahu"] + 6) % 12 == signs["Ketu"]
 
 
 # ---------------------------------------------------------------------------

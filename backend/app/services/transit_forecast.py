@@ -94,6 +94,40 @@ def _sidereal_sign_index(body_id: int, jd: float) -> int:
     return int(longitude / 30)
 
 
+def _sign_at_midnight(body_id: int, day: date) -> int:
+    """Sidereal sign index of ``body_id`` at 00:00 UT of ``day``.
+
+    Module-level (not a closure) so ``slow_planet_signs_on`` and the
+    ingress scanner share one sampling implementation — the same 00:00 UT
+    convention that published ingress-date quotes follow.
+    """
+    jd = get_julian_day(datetime(day.year, day.month, day.day, 0, 0, 0), 0.0, 0.0)
+    return _sidereal_sign_index(body_id, jd)
+
+
+def slow_planet_signs_on(day: date) -> Dict[str, int]:
+    """
+    Sidereal sign index [0, 11] of each slow body at 00:00 UT of ``day``.
+
+    Returns the four bodies the ingress scanner tracks: Jupiter, Saturn,
+    Rahu (True Node) and Ketu (Rahu + 180°, so its sign is always exactly
+    opposite Rahu's). Sampled with the identical ``_sign_at_midnight``
+    logic ``find_upcoming_ingresses`` starts from, so a caller can seed a
+    year's transit timeline from this and replay the scanner's events on
+    top of it without a seam.
+
+    Used by the yearly report (services/yearly_report_service.py) to know
+    each slow planet's sign on a year's first day — the ingress list only
+    reports *crossings*, not where each body sits when the year begins.
+    """
+    signs = {
+        name: _sign_at_midnight(body_id, day)
+        for name, body_id in _SCAN_PLANETS.items()
+    }
+    signs[_KETU] = (signs[_RAHU] + 6) % 12
+    return signs
+
+
 def find_upcoming_ingresses(
     natal_chart: Dict[str, Any],
     from_date: date,
@@ -123,10 +157,6 @@ def find_upcoming_ingresses(
         return []
 
     step = timedelta(days=1)
-
-    def _sign_at_midnight(body_id: int, day: date) -> int:
-        jd = get_julian_day(datetime(day.year, day.month, day.day, 0, 0, 0), 0.0, 0.0)
-        return _sidereal_sign_index(body_id, jd)
 
     # Current sign index per body sampled at the window start (00:00 UT).
     current_sign: Dict[str, int] = {
