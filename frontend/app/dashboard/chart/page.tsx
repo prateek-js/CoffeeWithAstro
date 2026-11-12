@@ -121,7 +121,38 @@ export default async function FlatChartPage() {
             Coffee Reader
           </Link>
         </FeatureEntry>
+        <FeatureEntry feature="yearly_report">
+          <Link
+            href={`/dashboard/kundlis/${kundli.id}/yearly-report`}
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            Yearly Report
+          </Link>
+        </FeatureEntry>
       </div>
+
+      <FeatureEntry feature="yearly_report">
+        <GlassCard glow interactive className="break-inside-avoid">
+          <Link
+            href={`/dashboard/kundlis/${kundli.id}/yearly-report`}
+            className="flex flex-col gap-1"
+            data-spec-id="yearly-report-callout"
+            data-spec-label="Yearly Report highlight"
+          >
+            <span className="text-xs font-medium uppercase tracking-widest text-primary">
+              Highlighted
+            </span>
+            <span className="font-serif text-lg font-semibold">
+              Your Year Ahead — and why last year felt the way it did
+            </span>
+            <span className="text-sm text-foreground/70">
+              A plain-language yearly report from both lenses of your chart (Parashari dashas and
+              Jaimini karakas). Pick any year, understand what happened and what to watch for —
+              download it as a PDF.
+            </span>
+          </Link>
+        </GlassCard>
+      </FeatureEntry>
 
       <ChartTabs kundliId={kundli.id} />
     </div>

@@ -57,6 +57,7 @@ describe("resolveActiveTabHref (BUG-016/017)", () => {
     ["/dashboard/kundlis/k1/chart", "/dashboard/chart"],
     ["/dashboard/kundlis/k1/coffee-reader", "/dashboard/chart"],
     ["/dashboard/kundlis/k1/run-rules", "/dashboard/chart"],
+    ["/dashboard/kundlis/k1/yearly-report", "/dashboard/chart"],
     ["/dashboard/dream", "/dashboard/dream"],
     ["/dashboard/family", "/dashboard/family"],
   ])("%s -> %s", (pathname, expected) => {

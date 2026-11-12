@@ -54,6 +54,7 @@ const KUNDLI_TOOL_TAB: Record<string, string> = {
   "coffee-reader": "/dashboard/chart",
   synastry: "/dashboard/chart",
   "run-rules": "/dashboard/chart",
+  "yearly-report": "/dashboard/chart",
 };
 
 /** Where a page's palette entry actually navigates (the stored href for Daily Brew is the bare route). */
