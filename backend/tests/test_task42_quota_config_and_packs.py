@@ -32,6 +32,7 @@ from app.ai_quota_config import (
     FEATURE_CHAT,
     FEATURE_COFFEE_READING,
     FEATURE_PREDICTION,
+    FEATURE_YEARLY_REPORT,
     get_credit_rate,
     get_free_questions_limit,
 )
@@ -130,6 +131,23 @@ class TestQuotaConfig:
         assert get_credit_rate(FEATURE_CHAT) == 1
         assert get_credit_rate(FEATURE_PREDICTION) == 1
         assert get_credit_rate(FEATURE_COFFEE_READING) == 1
+
+    def test_yearly_report_credit_rate_defaults_to_1_and_is_env_overridable(self, monkeypatch):
+        # YR-01: the yearly report bills under its own feature key with the
+        # same env-override + fail-closed discipline as every other feature.
+        monkeypatch.delenv("AI_CREDIT_RATE_YEARLY_REPORT", raising=False)
+        assert get_credit_rate(FEATURE_YEARLY_REPORT) == 1
+        assert get_credit_rate("yearly_report") == 1
+
+        monkeypatch.setenv("AI_CREDIT_RATE_YEARLY_REPORT", "3")
+        assert get_credit_rate(FEATURE_YEARLY_REPORT) == 3
+        # A different feature's rate is untouched.
+        monkeypatch.setenv("AI_CREDIT_RATE_CHAT", "2")
+        assert get_credit_rate(FEATURE_CHAT) == 2
+
+    def test_yearly_report_credit_rate_bad_override_fails_closed_to_1(self, monkeypatch):
+        monkeypatch.setenv("AI_CREDIT_RATE_YEARLY_REPORT", "not-a-number")
+        assert get_credit_rate(FEATURE_YEARLY_REPORT) == 1
 
     def test_credit_rate_env_overridable_per_feature(self, monkeypatch):
         monkeypatch.setenv("AI_CREDIT_RATE_CHAT", "2")
