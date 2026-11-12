@@ -445,3 +445,91 @@ class TestRulesPayload:
 
     def test_no_rules_means_empty_list(self):
         assert _facts(rules_matches=None)["rules_matches"] == []
+
+
+# ---------------------------------------------------------------------------
+# build_highlights (YR-04b)
+# ---------------------------------------------------------------------------
+
+from app.services.yearly_report_service import build_highlights
+
+
+class TestBuildHighlights:
+    def test_deterministic_same_facts_same_cards(self):
+        facts = _facts()
+
+        assert build_highlights(facts) == build_highlights(facts)
+
+    def test_at_most_five_cards_with_stable_ids(self):
+        cards = build_highlights(_facts())
+
+        assert 1 <= len(cards) <= 5
+        assert [c["id"] for c in cards] == [f"h{i+1}" for i in range(len(cards))]
+
+    def test_every_card_is_complete(self):
+        for card in build_highlights(_facts()):
+            assert card["title"]
+            assert card["when"]
+            assert card["driver"]
+            assert card["lens"] in {"parashari", "jaimini", "both"}
+            assert card["tag"] in {"strong", "moderate", "watchful"}
+            assert card["body"] is None  # AI layer fills this later
+
+    def test_quiet_year_still_yields_one_card(self):
+        # 2025: no dasha boundary inside the year in the fixture tree... but
+        # the fixture has a 2026-06-15 maha boundary, so use 2025 and check
+        # the fallback path instead by stripping events via a bare chart.
+        facts = _facts(2025)
+        facts["transits"] = []
+        facts["jaimini"]["gochar"] = []
+        facts["sade_sati"] = {
+            "phase_at_start": "Inactive",
+            "phase_at_end": "Inactive",
+            "changed": False,
+        }
+        facts["vimshottari"]["periods"] = [
+            p for p in facts["vimshottari"]["periods"] if p["start"] == "2025-01-01"
+        ]
+
+        cards = build_highlights(facts)
+
+        assert cards, "never an empty highlight list"
+
+    def test_sade_sati_change_outranks_other_events(self):
+        facts = _facts()
+        facts["sade_sati"] = {
+            "phase_at_start": "Rising",
+            "phase_at_end": "Peak",
+            "changed": True,
+        }
+
+        cards = build_highlights(facts)
+
+        assert any("Sade Sati" in c["title"] for c in cards)
+
+    def test_tag_follows_the_planet_table(self):
+        facts = _facts()
+
+        for card in build_highlights(facts):
+            driver = card["driver"]
+            if "Jupiter enters sidereal" in driver or "Jupiter occupies" in driver:
+                assert card["tag"] == "strong"
+            if driver.startswith(("Saturn enters", "Rahu enters", "Ketu occupies", "Ketu aspects")):
+                assert card["tag"] == "watchful"
+
+    def test_cards_are_ordered_by_date(self):
+        facts = _facts()
+
+        cards = build_highlights(facts)
+
+        dates = [c["when"].split(" → ")[0] for c in cards]
+        assert dates == sorted(dates)
+
+    def test_ketu_ingresses_do_not_duplicate_rahu_cards(self):
+        facts = _facts()
+
+        cards = build_highlights(facts)
+
+        assert not any(
+            c["driver"].startswith("Ketu enters") for c in cards
+        )

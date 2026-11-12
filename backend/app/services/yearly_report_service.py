@@ -498,3 +498,244 @@ def framing_for_year(year: int, now: datetime) -> str:
     if year > current:
         return "future"
     return "current"
+
+
+# ---------------------------------------------------------------------------
+# YR-04b — deterministic highlight skeleton
+# ---------------------------------------------------------------------------
+
+# Sort key per highlight rank: Sade Sati phase change > Mahadasha change >
+# Antardasha change > Jupiter/Saturn ingress over key houses > Jaimini
+# triggers on AK/AmK/DK > rules matches. Lower sorts first.
+_RANK = {
+    "sade_sati": 0,
+    "maha": 1,
+    "antar": 2,
+    "ingress": 3,
+    "gochar": 4,
+    "rule": 5,
+}
+
+# Houses whose sign-ingress counts as a headline event: the angles and the
+# money/family houses (1, 4, 7, 10) plus the growth/difficulty houses a
+# slow-planet crossing visibly marks (5, 6, 8, 9, 12).
+_KEY_HOUSES = frozenset({1, 4, 5, 6, 7, 8, 9, 10, 12})
+
+_KARAKA_DOMAINS = {
+    "AK": "soul and direction",
+    "AmK": "career and advisers",
+    "DK": "relationships and partnership",
+    "PK": "children and intellect",
+    "BK": "siblings and mentors",
+    "MK": "home and mother",
+    "GK": "obstacles and health",
+}
+
+# Plain-language topic per house-from-Moon for highlight titles.
+_HOUSE_TOPICS = {
+    1: "self and vitality",
+    4: "home and inner peace",
+    5: "children and creativity",
+    6: "health and daily grind",
+    7: "partnerships",
+    8: "transformation",
+    9: "fortune and learning",
+    10: "career and status",
+    12: "rest and letting go",
+}
+
+
+def _tag_for(planet: Optional[str]) -> str:
+    """Deterministic tag: Jupiter-led = strong, Saturn/Rahu/Ketu-led =
+    watchful, dasha-only/neutral = moderate."""
+    if planet == "Jupiter":
+        return "strong"
+    if planet in ("Saturn", "Rahu", "Ketu"):
+        return "watchful"
+    return "moderate"
+
+
+def _when_for(start: str, end: Optional[str] = None) -> str:
+    if end and end != start:
+        return f"{start} → {end}"
+    return start
+
+
+def build_highlights(facts: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """
+    The deterministic "Year at a Glance" cards (plan refinement R1).
+
+    Same facts in, same cards out — ordered by date, ranked by the table
+    above, capped at ``_HIGHLIGHT_CAP``. Every card carries a stable id
+    (``h1``..) the AI keys its optional bodies on; ``driver`` is a
+    template sentence from the facts so a degraded response still renders
+    useful cards. A quiet year still yields at least one card (the
+    running Mahadasha) — never an empty list.
+    """
+    year = facts["year"]
+    candidates: List[Dict[str, Any]] = []
+
+    # Sade Sati phase change — the year's headline if present.
+    sati = facts["sade_sati"]
+    if sati.get("changed"):
+        candidates.append(
+            {
+                "rank": _RANK["sade_sati"],
+                "date": f"{year}-12-31",
+                "title": "Your Sade Sati phase shifts this year",
+                "when": _when_for(sati["phase_at_start"], sati["phase_at_end"]),
+                "lens": "parashari",
+                "tag": "watchful",
+                "driver": (
+                    f"Saturn moves from your {sati['phase_at_start']} phase "
+                    f"to the {sati['phase_at_end']} phase across {year}"
+                ),
+            }
+        )
+
+    # Dasha changes: a Mahadasha boundary first, then Antardasha ones.
+    maha_periods = [p for p in facts["vimshottari"]["periods"] if p["level"] == "maha"]
+    antar_periods = [p for p in facts["vimshottari"]["periods"] if p["level"] == "antar"]
+    for period in maha_periods:
+        if period["start"] != f"{year}-01-01":
+            candidates.append(
+                {
+                    "rank": _RANK["maha"],
+                    "date": period["start"],
+                    "title": f"A new chapter begins: the {period['lord']} era starts",
+                    "when": period["start"],
+                    "lens": "parashari",
+                    "tag": "moderate",
+                    "driver": (
+                        f"{period['lord']} Mahadasha begins {period['start']} "
+                        f"(runs to {period['end']})"
+                    ),
+                }
+            )
+    for period in antar_periods:
+        if period["start"] != f"{year}-01-01":
+            candidates.append(
+                {
+                    "rank": _RANK["antar"],
+                    "date": period["start"],
+                    "title": f"The {period['lord']} sub-period changes the tone",
+                    "when": period["start"],
+                    "lens": "parashari",
+                    "tag": "moderate",
+                    "driver": (
+                        f"{period['lord']} Antardasha begins {period['start']} "
+                        f"inside the {maha_periods[-1]['lord']} Mahadasha"
+                        if maha_periods
+                        else f"{period['lord']} Antardasha begins {period['start']}"
+                    ),
+                }
+            )
+
+    # Slow-planet ingresses over key houses.
+    for event in facts["transits"]:
+        if event["planet"] == "Ketu" or event["house_from_moon"] not in _KEY_HOUSES:
+            # Rahu/Ketu cross together; Ketu's opposite crossing is the
+            # same story and would duplicate Rahu's card.
+            continue
+        if event["planet"] == "Rahu" and event["house_from_moon"] not in (6, 8, 12):
+            # Rahu only headlines over the difficulty houses.
+            continue
+        house = event["house_from_moon"]
+        candidates.append(
+            {
+                "rank": _RANK["ingress"],
+                "date": event["date"],
+                "title": (
+                    f"{event['planet']} enters your house of "
+                    f"{_HOUSE_TOPICS.get(house, 'focus')}"
+                ),
+                "when": event["date"],
+                "lens": "parashari",
+                "tag": _tag_for(event["planet"]),
+                "driver": (
+                    f"{event['planet']} enters sidereal {event['to_sign']} on "
+                    f"{event['date']} — house {house} from your Moon "
+                    f"({event['house_from_lagna']} from your Lagna)"
+                ),
+            }
+        )
+
+    # Jaimini gochar on the headline karakas (AK/AmK/DK).
+    for trigger in facts["jaimini"]["gochar"]:
+        if trigger["karaka"] not in ("AK", "AmK", "DK"):
+            continue
+        domain = _KARAKA_DOMAINS[trigger["karaka"]]
+        verb = "enters" if trigger["relation"] == "occupies" else "aspects"
+        candidates.append(
+            {
+                "rank": _RANK["gochar"],
+                "date": trigger["starts_on"],
+                "title": (
+                    f"{trigger['planet']} {verb} the sign tied to your "
+                    f"{domain} this {trigger['ends_on'] and ''}season"
+                ).replace("  ", " "),
+                "when": _when_for(trigger["starts_on"], trigger["ends_on"]),
+                "lens": "jaimini",
+                "tag": _tag_for(trigger["planet"]),
+                "driver": (
+                    f"{trigger['planet']} {trigger['relation']} the "
+                    f"{trigger['karaka']} ({domain}) {trigger['target']} "
+                    f"{trigger['sign']} {trigger['starts_on']}..{trigger['ends_on']}"
+                ),
+            }
+        )
+
+    # Rules matches — the deterministic engine's own findings, lowest rank.
+    for match in facts["rules_matches"]:
+        if not match.get("name"):
+            continue
+        candidates.append(
+            {
+                "rank": _RANK["rule"],
+                "date": f"{year}-01-01",
+                "title": match["name"].replace("_", " ").title(),
+                "when": f"throughout {year}",
+                "lens": "both",
+                "tag": "moderate",
+                "driver": match.get("summary") or match["name"],
+            }
+        )
+
+    # Selection: rank dominates (the plan's priority order decides which
+    # cards survive the cap), then date, then title for stability. The
+    # DISPLAY order is by date — the report reads chronologically even
+    # though the cap is ranked.
+    candidates.sort(key=lambda c: (c["rank"], c["date"], c["title"]))
+
+    if not candidates:
+        # A quiet year still gets one card: the running Mahadasha.
+        running = maha_periods[0] if maha_periods else None
+        if running:
+            candidates.append(
+                {
+                    "rank": _RANK["maha"],
+                    "date": f"{year}-01-01",
+                    "title": f"A steady year under the {running['lord']} era",
+                    "when": _when_for(running["start"], running["end"]),
+                    "lens": "parashari",
+                    "tag": "moderate",
+                    "driver": (
+                        f"{running['lord']} Mahadasha runs from "
+                        f"{running['start']} to {running['end']}"
+                    ),
+                }
+            )
+
+    selected = sorted(candidates[:_HIGHLIGHT_CAP], key=lambda c: (c["date"], c["rank"]))
+    return [
+        {
+            "id": f"h{index + 1}",
+            "title": card["title"],
+            "when": card["when"],
+            "lens": card["lens"],
+            "tag": card["tag"],
+            "driver": card["driver"],
+            "body": None,  # the AI layer fills this per id; never the model's tag/date
+        }
+        for index, card in enumerate(selected)
+    ]
