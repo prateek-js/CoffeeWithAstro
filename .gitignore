@@ -47,6 +47,8 @@ backend/ephe/*.swe
 
 .vercel
 .env*
+# Exception: the backend's placeholder template is documentation, not a secret.
+!backend/.env.example
 
 # GCP deploy settings (project id, admin email, OAuth client id). Real secrets
 # live in Secret Manager — see deploy/gcp/README.md.
