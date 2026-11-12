@@ -533,3 +533,128 @@ class TestBuildHighlights:
         assert not any(
             c["driver"].startswith("Ketu enters") for c in cards
         )
+
+
+# ---------------------------------------------------------------------------
+# Prompt + parser (YR-04c)
+# ---------------------------------------------------------------------------
+
+import json as _json
+
+from app.services.ai_provider import FALLBACK_MARKER
+from app.services.yearly_report_service import (
+    YEARLY_REPORT_SYSTEM_PROMPT,
+    build_user_payload,
+    parse_report,
+)
+
+
+class TestPrompt:
+    def test_prompt_carries_the_contract(self):
+        for marker in (
+            "does not know astrology",
+            "authoritative",
+            "Never invent positions",
+            "Parashari data only for the Parashari",
+            "rashi-drishti",
+            "tensions between the two lenses",
+            "guidance and tendencies, not fate",
+            "medical, legal or financial",
+            '"highlights"',
+            '"synthesis"',
+        ):
+            assert marker in YEARLY_REPORT_SYSTEM_PROMPT
+
+
+class TestBuildUserPayload:
+    def test_payload_carries_facts_highlight_ids_and_framing(self):
+        facts = _facts()
+        highlights = build_highlights(facts)
+
+        sent = _json.loads(build_user_payload(facts, highlights))
+
+        assert sent["identity"]["rashi"] == "Cancer"
+        assert sent["parashari"]["periods"], "dasha windows must reach the model"
+        assert sent["jaimini"]["gochar"], "gochar triggers must reach the model"
+        assert [h["id"] for h in sent["highlights"]] == [c["id"] for c in highlights]
+        # Houses are precomputed in the payload — the model never counts.
+        saturn_event = next(
+            (e for e in sent["parashari"]["transits"] if e["planet"] == "Jupiter"), None
+        )
+        assert saturn_event and saturn_event["house_from_moon"] == 1
+
+    @pytest.mark.parametrize(
+        "year, expected_line",
+        [
+            (2025, "looking BACK"),
+            (2026, "RUNNING year"),
+            (2032, "looks AHEAD"),
+        ],
+    )
+    def test_framing_line_matches_the_year(self, year, expected_line):
+        facts = _facts(year)
+
+        assert expected_line in _json.loads(build_user_payload(facts, []))["framing"]
+
+
+class TestParseReport:
+    _FULL = _json.dumps(
+        {
+            "highlights": {"h1": "Card one body.", "h9": "Unknown id body."},
+            "parashari": {"sections": [{"key": "dasha", "title": "Dasha", "body": "Para text."}]},
+            "jaimini": {"sections": [{"key": "ak", "title": "Soul", "body": "Soul text."}]},
+            "synthesis": "Why it happened.",
+        }
+    )
+
+    def _cards(self):
+        return [
+            {"id": "h1", "title": "t", "when": "w", "lens": "parashari", "tag": "moderate", "driver": "d", "body": None}
+        ]
+
+    def test_full_output_is_parsed_and_known_ids_survive(self):
+        narrative, degraded = parse_report(self._FULL, self._cards())
+
+        assert degraded is False
+        assert narrative["highlight_bodies"] == {"h1": "Card one body."}
+        assert narrative["parashari_sections"][0]["key"] == "dasha"
+        assert narrative["jaimini_sections"][0]["body"] == "Soul text."
+        assert narrative["synthesis"] == "Why it happened."
+
+    def test_unknown_highlight_ids_are_dropped(self):
+        narrative, degraded = parse_report(
+            _json.dumps({"highlights": {"h9": "Nope.", "h1": "Yes."}}), self._cards()
+        )
+
+        assert narrative["highlight_bodies"] == {"h1": "Yes."}
+        assert degraded is False
+
+    def test_partial_output_is_served_not_degraded(self):
+        narrative, degraded = parse_report(_json.dumps({"synthesis": "Only this."}), self._cards())
+
+        assert degraded is False
+        assert narrative["synthesis"] == "Only this."
+        assert narrative["parashari_sections"] == []
+
+    @pytest.mark.parametrize(
+        "raw",
+        [
+            "",
+            "not json at all",
+            "[1, 2]",
+            '"just a string"',
+            "{}",
+            _json.dumps({"highlights": {"h1": ""}}),
+            _json.dumps({"parashari": {"sections": [{"key": "x", "body": "  "}]}}, ),
+            FALLBACK_MARKER + '\n{"fallback": true}',
+            "  " + FALLBACK_MARKER,
+        ],
+    )
+    def test_unusable_output_degrades_to_facts_only(self, raw):
+        narrative, degraded = parse_report(raw, self._cards())
+
+        assert degraded is True
+        assert narrative["highlight_bodies"] == {}
+        assert narrative["parashari_sections"] == []
+        assert narrative["jaimini_sections"] == []
+        assert narrative["synthesis"] is None

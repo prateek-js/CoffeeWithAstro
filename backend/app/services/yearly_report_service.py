@@ -739,3 +739,171 @@ def build_highlights(facts: Dict[str, Any]) -> List[Dict[str, Any]]:
         }
         for index, card in enumerate(selected)
     ]
+
+
+# ---------------------------------------------------------------------------
+# YR-04c — prompt + lenient parser
+# ---------------------------------------------------------------------------
+
+_FRAMING_LINES = {
+    "past": (
+        "The person is looking BACK at {year}, so write in the past tense "
+        "and connect the report to what they lived through."
+    ),
+    "current": (
+        "The report covers the RUNNING year {year}: acknowledge what has "
+        "already passed this year and frame the rest as the road ahead."
+    ),
+    "future": (
+        "The report looks AHEAD to {year}, so write in the future tense as "
+        "guidance for what to expect and where to focus."
+    ),
+}
+
+_YEARLY_REPORT_SCHEMA_LINES = (
+    'Output format: respond with a single JSON object and nothing else:\n'
+    '{"highlights": {"h1": "<plain-language paragraph for card h1>", ...},\n'
+    ' "parashari": {"sections": [{"key": "<short-slug>", "title": "<reader-facing '
+    'title>", "body": "<paragraphs>"}]},\n'
+    ' "jaimini": {"sections": [{"key": "...", "title": "...", "body": "..."}]},\n'
+    ' "synthesis": "<the why-did-this-happen summary>"}. Every highlight id in '
+    "the payload should get a body; omit an id rather than inventing text for it."
+)
+
+YEARLY_REPORT_SYSTEM_PROMPT = (
+    "You are writing a Yearly Report for someone who does not know "
+    "astrology and wants to understand why things happened in their life. "
+    "You receive one payload with: their chart identity (rashi/nakshatra/"
+    "lagna/Atmakaraka), a Parashari lens (Vimshottari dasha windows, "
+    "slow-planet ingresses with houses, Sade Sati phases), a Jaimini lens "
+    "(Chara Dasha windows, rashi-drishti gochar triggers on the chara "
+    "karakas), the rules-engine findings, and a set of pre-built highlight "
+    "cards with stable ids h1..hN.\n\n"
+    "Hard rules:\n"
+    "- The payload's facts are authoritative. Never invent positions, dates "
+    "or houses, never recount houses or re-derive aspects — every number and "
+    "date you need is already computed. If a fact is absent, do not state it.\n"
+    "- Use the Parashari data only for the Parashari sections and the Jaimini "
+    "rashi-drishti data only for the Jaimini sections; do not mix the two "
+    "systems' techniques within a section.\n"
+    "- Write plain language first; put an astrological term in parentheses "
+    "only when it helps (e.g. 'a pressure-heavy stretch (Sade Sati peak)').\n"
+    "- The synthesis must name tensions between the two lenses honestly — "
+    "one lens may show growth while the other asks for patience. Explain how "
+    "they fit together instead of papering over the difference.\n"
+    "- Frame everything as guidance and tendencies, not fate, and never give "
+    "medical, legal or financial directives.\n"
+    "- Keep each section under ~180 words; the whole report should read in "
+    "about five minutes.\n\n"
+    + _YEARLY_REPORT_SCHEMA_LINES
+)
+
+
+def build_user_payload(facts: Dict[str, Any], highlights: List[Dict[str, Any]]) -> str:
+    """The JSON document sent to the model: the framing line, the facts,
+    and the highlight cards (ids included so bodies come back keyed)."""
+    framing_line = _FRAMING_LINES[facts["framing"]].format(year=facts["year"])
+    payload = {
+        "framing": framing_line,
+        "identity": facts["identity"],
+        "highlights": [
+            {"id": c["id"], "title": c["title"], "when": c["when"], "driver": c["driver"]}
+            for c in highlights
+        ],
+        "parashari": {
+            "periods": facts["vimshottari"]["periods"],
+            "transits": facts["transits"],
+            "sade_sati": facts["sade_sati"],
+        },
+        "jaimini": {
+            "karakas": facts["jaimini"]["karakas"],
+            "chara_dasha": facts["jaimini"]["chara_dasha"],
+            "gochar": facts["jaimini"]["gochar"],
+        },
+        "rules_matches": facts["rules_matches"],
+    }
+    return json.dumps(payload)
+
+
+def _section_list(value: Any) -> List[Dict[str, str]]:
+    """Sanitize a model-returned sections list; blank/odd entries are
+    skipped, non-string bodies are stringified when sane."""
+    sections: List[Dict[str, str]] = []
+    if not isinstance(value, list):
+        return sections
+    for entry in value:
+        if not isinstance(entry, dict):
+            continue
+        key = entry.get("key")
+        title = entry.get("title")
+        body = entry.get("body")
+        if not isinstance(key, str) or not key.strip():
+            continue
+        if not isinstance(body, str) or not body.strip():
+            continue
+        sections.append(
+            {
+                "key": key.strip(),
+                "title": (title.strip() if isinstance(title, str) and title.strip() else key.strip()),
+                "body": body.strip(),
+            }
+        )
+    return sections
+
+
+def parse_report(
+    raw_text: str, highlights: List[Dict[str, Any]]
+) -> Tuple[Dict[str, Any], bool]:
+    """
+    Extract ``(narrative, degraded)`` from the model's JSON-mode output.
+
+    Lenient by design (the ``parse_sections``/``_parse_narrative`` school):
+    canned fallback, empty, non-JSON and wrongly-typed responses degrade to
+    facts-only output. Known highlight ids get their model body; unknown
+    ids are dropped. ``degraded=True`` only when NOTHING usable survives —
+    no highlight bodies, no sections, no synthesis.
+    """
+    empty: Dict[str, Any] = {
+        "highlight_bodies": {},
+        "parashari_sections": [],
+        "jaimini_sections": [],
+        "synthesis": None,
+    }
+    if not raw_text or raw_text.lstrip().startswith(FALLBACK_MARKER):
+        return empty, True
+    try:
+        parsed = json.loads(raw_text)
+    except (json.JSONDecodeError, ValueError):
+        return empty, True
+    if not isinstance(parsed, dict):
+        return empty, True
+
+    known_ids = {card["id"] for card in highlights}
+    raw_bodies = parsed.get("highlights")
+    highlight_bodies: Dict[str, str] = {}
+    if isinstance(raw_bodies, dict):
+        for key, body in raw_bodies.items():
+            if (
+                isinstance(key, str)
+                and key in known_ids
+                and isinstance(body, str)
+                and body.strip()
+            ):
+                highlight_bodies[key] = body.strip()
+
+    parashari_sections = _section_list(parsed.get("parashari", {}).get("sections"))
+    jaimini_sections = _section_list(parsed.get("jaimini", {}).get("sections"))
+
+    synthesis = parsed.get("synthesis")
+    synthesis_text = synthesis.strip() if isinstance(synthesis, str) and synthesis.strip() else None
+
+    narrative = {
+        "highlight_bodies": highlight_bodies,
+        "parashari_sections": parashari_sections,
+        "jaimini_sections": jaimini_sections,
+        "synthesis": synthesis_text,
+    }
+    degraded = not (
+        highlight_bodies or parashari_sections or jaimini_sections or synthesis_text
+    )
+    return narrative, degraded
