@@ -1,9 +1,12 @@
 """
-FastAPI route handler for admin subscription management (Task 24).
+FastAPI route handler for admin subscription management (Task 24) and
+the AI provider status probe (Gemini key integration, 2026-11-12).
 
 Routes:
   PATCH /admin/users/{user_id}/subscription — set a user's subscription
                                                 tier (ADMIN only).
+  GET   /admin/ai-status                    — Gemini provider health
+                                              snapshot (ADMIN only).
 
 Auth dependency (`get_current_user`) is declared before the DB dependency
 in the endpoint signature, per the ordering established in Task 11 (see
@@ -23,11 +26,16 @@ app/services/subscription_service.py's docstring for why — the row is
 normally created by Auth.js's `signIn` event, which could race an admin's
 tier change for a brand-new user). This endpoint upserts rather than
 requiring a pre-existing row.
+
+The ai-status endpoint deliberately exposes NO key material (only a
+boolean) and is NOT part of /health — the public health check must not
+reveal provider configuration. Its counters are per-process and reset on
+restart (see ai_provider._FailureLedger).
 """
 from __future__ import annotations
 
 import uuid
-from typing import Literal
+from typing import Any, Dict, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -39,6 +47,7 @@ from app.database import get_db
 from app.models.subscription import Subscription
 from app.schemas.subscription import SubscriptionResponse
 from app.services import subscription_service
+from app.services.ai_provider import get_ai_status
 
 router = APIRouter(tags=["admin"])
 
@@ -95,3 +104,24 @@ async def update_user_subscription(
         free_questions_used=subscription.free_questions_used,
         free_questions_limit=get_free_questions_limit(),
     )
+
+
+@router.get("/admin/ai-status", response_model=None)
+async def get_admin_ai_status(
+    admin: UserContext = Depends(require_admin),
+) -> Dict[str, Any]:
+    """
+    Gemini provider health snapshot for operators. ADMIN only.
+
+    Returns whether GEMINI_API_KEY is configured (boolean only — never any
+    key material), the configured model ids, and the per-process failure
+    ledger (counts by reason, last success, last failure with its reason
+    and a truncated detail). A missing key, a revoked key, a retired model
+    id and a rate limit report as different reasons, so a silent
+    degradation becomes diagnosable from one call.
+
+    Note: counters live in one process's memory; they reset on restart and
+    multiple workers each keep their own snapshot (declared in the payload
+    as ``per_process: true``).
+    """
+    return get_ai_status()

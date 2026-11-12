@@ -144,3 +144,113 @@ class TestAdminUpdateSubscription:
             self._teardown()
 
         assert response.status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# GET /admin/ai-status (Gemini key integration Step 1.4)
+# ---------------------------------------------------------------------------
+
+
+class TestAdminAiStatus:
+    def _setup(self, role: str = "ADMIN"):
+        from app.auth import get_current_user
+        from app.main import app
+
+        app.dependency_overrides[get_current_user] = _override_user(role)
+        return app
+
+    def _teardown(self):
+        from app.main import app
+
+        app.dependency_overrides = {}
+
+    def test_returns_401_without_auth(self):
+        from unittest.mock import patch
+
+        from app.services import ai_provider
+        from fastapi.testclient import TestClient
+
+        from app.main import app
+
+        with patch.object(ai_provider.settings, "GEMINI_API_KEY", ""):
+            response = TestClient(app, raise_server_exceptions=False).get("/admin/ai-status")
+
+        assert response.status_code == 401
+
+    def test_returns_403_for_non_admin(self):
+        from fastapi.testclient import TestClient
+
+        from app.main import app
+
+        app = self._setup(role="USER")
+        try:
+            response = TestClient(app, raise_server_exceptions=False).get("/admin/ai-status")
+        finally:
+            self._teardown()
+
+        assert response.status_code == 403
+
+    def test_reports_key_configured_false_and_no_key_material(self):
+        from unittest.mock import patch
+
+        from app.services import ai_provider
+        from fastapi.testclient import TestClient
+
+        from app.main import app
+
+        app = self._setup(role="ADMIN")
+        try:
+            with patch.object(ai_provider.settings, "GEMINI_API_KEY", ""):
+                response = TestClient(app, raise_server_exceptions=False).get("/admin/ai-status")
+        finally:
+            self._teardown()
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["key_configured"] is False
+        assert body["models"]["free"] == ai_provider.settings.GEMINI_MODEL
+        assert body["models"]["premium"] == ai_provider.settings.GEMINI_PREMIUM_MODEL
+        assert body["last_failure"] is None
+        assert body["per_process"] is True
+
+    def test_reports_true_without_leaking_the_key(self):
+        from unittest.mock import patch
+
+        from app.services import ai_provider
+        from fastapi.testclient import TestClient
+
+        from app.main import app
+
+        app = self._setup(role="ADMIN")
+        try:
+            with patch.object(ai_provider.settings, "GEMINI_API_KEY", "AIzaSuperSecretValue123"):
+                response = TestClient(app, raise_server_exceptions=False).get("/admin/ai-status")
+        finally:
+            self._teardown()
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["key_configured"] is True
+        assert "AIzaSuperSecretValue123" not in response.text
+
+    def test_reflects_a_recorded_failure(self):
+        from unittest.mock import patch
+
+        from app.services import ai_provider
+        from fastapi.testclient import TestClient
+
+        from app.main import app
+
+        app = self._setup(role="ADMIN")
+        try:
+            with patch.object(ai_provider.settings, "GEMINI_API_KEY", "test-key"):
+                ai_provider._failure_ledger.record_failure("model_not_found", "RuntimeError: 404 not found")
+                response = TestClient(app, raise_server_exceptions=False).get("/admin/ai-status")
+        finally:
+            self._teardown()
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["last_failure"]["reason"] == "model_not_found"
+        assert "404" in body["last_failure"]["detail"]
+        assert body["counts"]["model_not_found"] >= 1
