@@ -22,6 +22,7 @@ from typing import FrozenSet
 
 from app.ai_quota_config import (
     FEATURE_CHAT,
+    FEATURE_COFFEE_READING,
     FEATURE_DREAM,
     FEATURE_JAIMINI_READING,
     FEATURE_PREDICTION,
@@ -32,7 +33,14 @@ _TRUTHY = frozenset({"1", "true", "yes", "on"})
 
 # Features that may use the cache unless AI_CACHE_FEATURES overrides it.
 _DEFAULT_FEATURES: FrozenSet[str] = frozenset(
-    {FEATURE_YEARLY_REPORT, FEATURE_JAIMINI_READING, FEATURE_PREDICTION}
+    {
+        FEATURE_YEARLY_REPORT,
+        FEATURE_JAIMINI_READING,
+        FEATURE_PREDICTION,
+        FEATURE_CHAT,
+        FEATURE_DREAM,
+        FEATURE_COFFEE_READING,
+    }
 )
 
 _HOUR = 3600
@@ -44,7 +52,8 @@ _DEFAULT_TTL_SECONDS = {
     FEATURE_JAIMINI_READING: 30 * _DAY,
     FEATURE_PREDICTION: _DAY,
     FEATURE_DREAM: _DAY,
-    FEATURE_CHAT: _HOUR,
+    FEATURE_CHAT: 6 * _HOUR,
+    FEATURE_COFFEE_READING: _DAY,
 }
 _FALLBACK_TTL_SECONDS = _DAY
 

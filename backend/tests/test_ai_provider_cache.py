@@ -91,8 +91,9 @@ class TestBypass:
         assert cache.stored == []
         assert ai_cache.cache_stats.snapshot()["misses"] == 0
 
-    async def test_feature_not_enabled_is_bypassed(self, provider, cache):
-        policy = CachePolicy.for_user("chat", "u1")  # chat is opt-in
+    async def test_feature_not_enabled_is_bypassed(self, provider, cache, monkeypatch):
+        monkeypatch.setenv("AI_CACHE_FEATURES", "prediction")
+        policy = CachePolicy.for_user("chat", "u1")  # excluded by the override
 
         await ai_provider.generate_text("s", "u", cache=policy)
         await ai_provider.generate_text("s", "u", cache=policy)
@@ -268,7 +269,14 @@ class TestAdminStatus:
         status = ai_provider.get_ai_status()["cache"]
 
         assert status["enabled"] is True
-        assert status["features"] == ["jaimini_reading", "prediction", "yearly_report"]
+        assert status["features"] == [
+            "chat",
+            "coffee_reading",
+            "dream",
+            "jaimini_reading",
+            "prediction",
+            "yearly_report",
+        ]
         assert {"hits", "misses", "stores", "errors", "skipped"} <= set(status)
 
     def test_status_reports_disabled_by_default(self, monkeypatch):

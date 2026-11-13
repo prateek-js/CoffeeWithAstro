@@ -122,15 +122,26 @@ class TestConfig:
 
         assert ai_cache_config.is_cache_enabled() is False
 
-    def test_default_features_exclude_chat_and_dream(self, monkeypatch):
+    def test_default_features_cover_every_text_feature(self, monkeypatch):
         monkeypatch.setenv("AI_CACHE_ENABLED", "1")
 
+        for feature in (
+            "yearly_report",
+            "jaimini_reading",
+            "prediction",
+            "chat",
+            "dream",
+            "coffee_reading",
+        ):
+            assert ai_cache_config.is_cache_active_for(feature), feature
+
+    def test_features_env_can_still_exclude_features(self, monkeypatch):
+        monkeypatch.setenv("AI_CACHE_ENABLED", "1")
+        monkeypatch.setenv("AI_CACHE_FEATURES", "yearly_report")
+
         assert ai_cache_config.is_cache_active_for("yearly_report")
-        assert ai_cache_config.is_cache_active_for("jaimini_reading")
-        assert ai_cache_config.is_cache_active_for("prediction")
         assert not ai_cache_config.is_cache_active_for("chat")
         assert not ai_cache_config.is_cache_active_for("dream")
-        assert not ai_cache_config.is_cache_active_for("coffee_reading")
 
     def test_features_env_overrides_the_default_list(self, monkeypatch):
         monkeypatch.setenv("AI_CACHE_ENABLED", "1")
@@ -143,7 +154,9 @@ class TestConfig:
     def test_default_ttls(self):
         assert ai_cache_config.get_ttl_seconds("yearly_report") == 30 * 86400
         assert ai_cache_config.get_ttl_seconds("prediction") == 86400
-        assert ai_cache_config.get_ttl_seconds("chat") == 3600
+        assert ai_cache_config.get_ttl_seconds("chat") == 6 * 3600
+        assert ai_cache_config.get_ttl_seconds("dream") == 86400
+        assert ai_cache_config.get_ttl_seconds("coffee_reading") == 86400
         assert ai_cache_config.get_ttl_seconds("something_new") == 86400
 
     def test_ttl_env_override_and_bad_value_fallback(self, monkeypatch):
@@ -151,7 +164,7 @@ class TestConfig:
         assert ai_cache_config.get_ttl_seconds("chat") == 120
 
         monkeypatch.setenv("AI_CACHE_TTL_CHAT_SECONDS", "soon")
-        assert ai_cache_config.get_ttl_seconds("chat") == 3600
+        assert ai_cache_config.get_ttl_seconds("chat") == 6 * 3600
 
     def test_zero_ttl_disables_a_feature(self, monkeypatch):
         monkeypatch.setenv("AI_CACHE_ENABLED", "1")

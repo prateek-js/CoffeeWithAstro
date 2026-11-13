@@ -388,6 +388,30 @@ async def _generate_text_uncached(
         return _CANNED_TEXT
 
 
+def _vision_cache_key(
+    system_prompt: str, user_prompt: str, image_bytes: bytes, mime_type: str
+) -> str:
+    """Hash for a vision request: the prompts plus the image itself (a
+    different photo must never be served the same reading)."""
+    payload = json.dumps(
+        [
+            ai_cache.CACHE_SCHEMA_VERSION,
+            settings.GEMINI_MODEL,
+            "shared",
+            system_prompt,
+            user_prompt,
+            mime_type,
+        ],
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    import hashlib
+
+    return hashlib.sha256(
+        payload.encode("utf-8") + b"\x00" + image_bytes
+    ).hexdigest()
+
+
 async def generate_vision(
     system_prompt: str,
     user_prompt: str,
@@ -398,8 +422,48 @@ async def generate_vision(
     Generate a vision (multimodal) completion over the given image bytes.
 
     Same graceful-degradation contract as generate_text. The image is
-    never persisted — it lives in memory only for the duration of the call.
+    never persisted — it lives in memory only for the duration of the call
+    (and inside the cache key's hash, never stored).
     """
+    # Exact-match cache for repeat uploads of the same image with the same
+    # prompts (coffee reading). Only when enabled for coffee_reading.
+    if ai_cache_config.is_cache_active_for("coffee_reading"):
+        vkey = _vision_cache_key(system_prompt, user_prompt, image_bytes, mime_type)
+        cached = await ai_cache.lookup(vkey)
+        if cached is not None:
+            ai_cache.cache_stats.record("hits")
+            logger.info("ai_cache feature=coffee_reading outcome=hit")
+            return cached
+        ai_cache.cache_stats.record("misses")
+        logger.info("ai_cache feature=coffee_reading outcome=miss")
+
+        async def _produce() -> str:
+            text = await _generate_vision_uncached(
+                system_prompt, user_prompt, image_bytes, mime_type
+            )
+            reason = _cache_skip_reason(text, CachePolicy.shared("coffee_reading"))
+            if reason is not None:
+                ai_cache.cache_stats.record_skip(reason)
+            elif await ai_cache.store(
+                vkey,
+                policy=CachePolicy.shared("coffee_reading"),
+                model=settings.GEMINI_MODEL,
+                response=text,
+                ttl_seconds=ai_cache_config.get_ttl_seconds("coffee_reading"),
+            ):
+                ai_cache.cache_stats.record("stores")
+            return text
+
+        return await ai_cache.run_single_flight(vkey, _produce)
+
+    return await _generate_vision_uncached(
+        system_prompt, user_prompt, image_bytes, mime_type
+    )
+
+
+async def _generate_vision_uncached(
+    system_prompt: str, user_prompt: str, image_bytes: bytes, mime_type: str
+) -> str:
     client = _get_client()
     if client is None:
         _log_and_record_failure("generate_vision", None, no_key=True)
