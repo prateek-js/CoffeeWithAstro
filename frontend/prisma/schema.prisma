@@ -61,6 +61,7 @@ model User {
   agentGrants             AgentGrant[]
   oauthClients            OauthClient[]
   oauthAuthCodes          OauthAuthCode[]
+  aiResponseCaches        AiResponseCache[]
 
   @@map("users")
 }
@@ -547,6 +548,35 @@ model AgentDailyUsage {
   @@unique([grantId, day])
   @@index([grantId])
   @@map("agent_daily_usage")
+}
+
+// ---------------------------------------------------------------------------
+// AI response cache (docs/ai-response-cache-design.md)
+// Stores the raw text of Gemini answers keyed by a hash of (model, system
+// prompt, user prompt, scope) so repeat requests skip the provider. Written
+// and read ONLY by the FastAPI backend (app/services/ai_cache.py). Prompts are
+// never stored, only their hash. `userId` is set for per-user scope so account
+// deletion removes the user's cached answers; NULL means shared scope.
+// ---------------------------------------------------------------------------
+
+model AiResponseCache {
+  key       String    @id
+  feature   String
+  scope     String
+  userId    String?
+  model     String
+  response  String
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  hitCount  Int       @default(0)
+  lastHitAt DateTime?
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@index([feature, createdAt])
+  @@index([userId])
+  @@map("ai_response_cache")
 }
 
 // ---------------------------------------------------------------------------

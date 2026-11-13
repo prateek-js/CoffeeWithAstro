@@ -34,7 +34,9 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import UserContext
+from app.services.ai_cache import CachePolicy, requires_json_key
 from app.services.ai_provider import generate_text, is_ai_failure
+from app.ai_quota_config import FEATURE_CHAT
 from app.services.ai_quota import check_and_consume_quota, refund_quota
 from app.services.chart_service import generate_chart
 from app.services.daily_brew_service import _current_dasha_lords
@@ -400,7 +402,12 @@ async def get_barista_reply(
     user_prompt = _build_user_prompt(message, conversation_history)
 
     model = settings.GEMINI_PREMIUM_MODEL if mode == "thinking" else settings.GEMINI_MODEL
-    raw_reply = await generate_text(system_prompt, user_prompt, model=model)
+    raw_reply = await generate_text(
+        system_prompt,
+        user_prompt,
+        model=model,
+        cache=CachePolicy.for_user(FEATURE_CHAT, user_id, requires_json_key("reply")),
+    )
     ai_failed = is_ai_failure(raw_reply)
     if ai_failed:
         # Provider degraded (canned fallback / empty) — the charge must

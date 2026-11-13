@@ -39,7 +39,10 @@ from datetime import datetime, timezone
 from threading import Lock
 from typing import Any, Dict, Optional
 
+from app import ai_cache_config
 from app.config import settings
+from app.services import ai_cache
+from app.services.ai_cache import CachePolicy
 
 logger = logging.getLogger(__name__)
 
@@ -235,6 +238,11 @@ def get_ai_status() -> Dict[str, Any]:
             "free": settings.GEMINI_MODEL,
             "premium": settings.GEMINI_PREMIUM_MODEL,
         },
+        "cache": {
+            "enabled": ai_cache_config.is_cache_enabled(),
+            "features": sorted(ai_cache_config.get_enabled_features()),
+            **ai_cache.cache_stats.snapshot(),
+        },
         "per_process": True,
         **_failure_ledger.snapshot(),
     }
@@ -276,10 +284,35 @@ def _extract_text(response) -> str:
     return ""
 
 
+def _cache_skip_reason(text: str, policy: CachePolicy) -> Optional[str]:
+    """Why ``text`` must NOT be stored, or None when it is safe to replay.
+
+    Never store a degraded answer (an outage or retired model would keep
+    being served after the fix), anything that is not a JSON object (every
+    feature requests JSON mode; prose or a truncated body is not worth
+    replaying), or an answer the caller's own parser rejects.
+    """
+    if is_ai_failure(text):
+        return "failure"
+    try:
+        if not isinstance(json.loads(text), dict):
+            return "invalid_json"
+    except (json.JSONDecodeError, ValueError):
+        return "invalid_json"
+    if policy.is_usable is not None:
+        try:
+            if not policy.is_usable(text):
+                return "unusable"
+        except Exception:
+            return "unusable"
+    return None
+
+
 async def generate_text(
     system_prompt: str,
     user_prompt: str,
     model: Optional[str] = None,
+    cache: Optional[CachePolicy] = None,
 ) -> str:
     """
     Generate a structured (JSON-mode) text completion.
@@ -289,10 +322,51 @@ async def generate_text(
     thinking model for PREMIUM-tier users and the default flash model for
     FREE-tier users. All other callers are unchanged (default None).
 
+    ``cache``: optional ``CachePolicy``. When the AI response cache is
+    enabled for the policy's feature, an identical earlier answer is
+    returned without calling the provider, and a fresh usable answer is
+    stored for next time (docs/ai-response-cache-design.md). Without a
+    policy, or with the cache off, behaviour is exactly the uncached path.
+
     Returns the model's text, or the deterministic canned fallback when
     GEMINI_API_KEY is unset (or the API call fails — failures are logged
-    and degraded rather than raised, mirroring server.ts).
+    and degraded rather than raised, mirroring server.ts). Canned
+    fallbacks are never cached.
     """
+    resolved_model = model or settings.GEMINI_MODEL
+    if cache is None or not ai_cache_config.is_cache_active_for(cache.feature):
+        return await _generate_text_uncached(system_prompt, user_prompt, resolved_model)
+
+    key = ai_cache.build_key(resolved_model, system_prompt, user_prompt, cache)
+    cached = await ai_cache.lookup(key)
+    if cached is not None:
+        ai_cache.cache_stats.record("hits")
+        logger.info("ai_cache feature=%s outcome=hit", cache.feature)
+        return cached
+    ai_cache.cache_stats.record("misses")
+    logger.info("ai_cache feature=%s outcome=miss", cache.feature)
+
+    async def _produce() -> str:
+        text = await _generate_text_uncached(system_prompt, user_prompt, resolved_model)
+        reason = _cache_skip_reason(text, cache)
+        if reason is not None:
+            ai_cache.cache_stats.record_skip(reason)
+        elif await ai_cache.store(
+            key,
+            policy=cache,
+            model=resolved_model,
+            response=text,
+            ttl_seconds=ai_cache_config.get_ttl_seconds(cache.feature),
+        ):
+            ai_cache.cache_stats.record("stores")
+        return text
+
+    return await ai_cache.run_single_flight(key, _produce)
+
+
+async def _generate_text_uncached(
+    system_prompt: str, user_prompt: str, model: str
+) -> str:
     client = _get_client()
     if client is None:
         _log_and_record_failure("generate_text", None, no_key=True)
@@ -300,7 +374,7 @@ async def generate_text(
 
     try:
         response = await client.aio.models.generate_content(
-            model=model or settings.GEMINI_MODEL,
+            model=model,
             contents=user_prompt,
             config={
                 "system_instruction": system_prompt,

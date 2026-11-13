@@ -35,6 +35,7 @@ from app.schemas.jaimini_reading import (
     JaiminiReadingSection,
 )
 from app.services import subscription_service
+from app.services.ai_cache import CachePolicy
 from app.services.ai_provider import generate_text, is_ai_failure
 from app.services.ai_quota import check_and_consume_quota, refund_quota
 from app.services.chart_service import generate_chart
@@ -103,7 +104,15 @@ async def post_jaimini_reading(
     )
 
     raw_text = await generate_text(
-        READING_SYSTEM_PROMPT, json.dumps(reading_input), model=model
+        READING_SYSTEM_PROMPT,
+        json.dumps(reading_input),
+        model=model,
+        # The prompt is built from chart data only (no free text), so any
+        # user with an identical prompt would get an identical reading.
+        cache=CachePolicy.shared(
+            FEATURE_JAIMINI_READING,
+            is_usable=lambda raw: not parse_sections(raw)[1],
+        ),
     )
     if is_ai_failure(raw_text):
         # Provider degraded (canned fallback / empty) — the charge must not stand.

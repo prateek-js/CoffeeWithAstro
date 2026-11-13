@@ -48,6 +48,7 @@ from app.services.jaimini_reading_service import (
     build_reading_input,
     parse_sections,
 )
+from app.services.ai_cache import CachePolicy
 from app.services.ai_provider import generate_text, is_ai_failure
 from app.services.ai_quota import QuotaResult
 from app.services.chart_service import generate_chart
@@ -471,7 +472,13 @@ async def jaimini_reading(
     import json
 
     raw_text = await generate_text(
-        _READING_SYSTEM_PROMPT, json.dumps(reading_input), model=model
+        _READING_SYSTEM_PROMPT,
+        json.dumps(reading_input),
+        model=model,
+        cache=CachePolicy.shared(
+            FEATURE_JAIMINI_READING,
+            is_usable=lambda raw: not parse_sections(raw)[1],
+        ),
     )
     refund = False
     if is_ai_failure(raw_text):

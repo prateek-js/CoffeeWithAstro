@@ -78,7 +78,7 @@ def _mixed_rules():
     ]
 
 
-async def _run_prediction(tier: str, monkeypatch=None):
+async def _run_prediction(tier: str, monkeypatch=None, question=None):
     """Call get_prediction with the provider/chart/quota mocked.
 
     Returns (result, mock_generate_text, mock_list_rules, mock_quota).
@@ -121,12 +121,28 @@ async def _run_prediction(tier: str, monkeypatch=None):
         result = await prediction_service.get_prediction(
             kundli_id="k-1",
             category="career",
-            question=None,
+            question=question,
             user_id="user-1",
             db=MagicMock(),
             now=None,
         )
     return result, mock_generate, mock_list_rules, mock_quota
+
+
+class TestCachePolicy:
+    async def test_category_only_prediction_is_cached_shared(self):
+        _, mock_generate, _, _ = await _run_prediction("FREE")
+
+        policy = mock_generate.await_args.kwargs["cache"]
+        assert (policy.feature, policy.scope, policy.user_id) == ("prediction", "shared", None)
+        assert policy.is_usable('{"narrative": "The reading"}') is True
+        assert policy.is_usable('{"highlights": ["a"]}') is False
+
+    async def test_free_text_question_is_cached_per_user(self):
+        _, mock_generate, _, _ = await _run_prediction("FREE", question="Should I move abroad?")
+
+        policy = mock_generate.await_args.kwargs["cache"]
+        assert (policy.feature, policy.scope, policy.user_id) == ("prediction", "user", "user-1")
 
 
 class TestTierModelSelection:

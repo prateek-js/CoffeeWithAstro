@@ -25,6 +25,7 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import UserContext
+from app.services.ai_cache import CachePolicy, requires_json_key
 from app.services.ai_provider import generate_text, is_ai_failure
 from app.ai_quota_config import FEATURE_PREDICTION
 from app.services.ai_quota import check_and_consume_quota, refund_quota
@@ -312,7 +313,16 @@ async def get_prediction(
     model = (
         settings.GEMINI_PREMIUM_MODEL if is_premium else settings.GEMINI_MODEL
     )
-    raw_reply = await generate_text(system_prompt, user_prompt, model=model)
+    # Category-only prompts hold just chart facts and rules, so they can be
+    # shared; a free-text question is user input and stays per-user.
+    cache_policy = (
+        CachePolicy.for_user(FEATURE_PREDICTION, user_id, requires_json_key("narrative"))
+        if question
+        else CachePolicy.shared(FEATURE_PREDICTION, requires_json_key("narrative"))
+    )
+    raw_reply = await generate_text(
+        system_prompt, user_prompt, model=model, cache=cache_policy
+    )
     ai_failed = is_ai_failure(raw_reply)
     if ai_failed:
         # Provider degraded (canned fallback / empty) — the charge must

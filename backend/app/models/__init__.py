@@ -7,6 +7,7 @@ creating tables or running Alembic migrations.
 
 from app.models.agent_daily_usage import AgentDailyUsage  # noqa: F401
 from app.models.agent_grant import AgentGrant  # noqa: F401
+from app.models.ai_response_cache import AiResponseCache  # noqa: F401
 from app.models.category import Category  # noqa: F401
 from app.models.chart_cache import ChartCache  # noqa: F401
 from app.models.condition_type import ConditionType  # noqa: F401
@@ -25,6 +26,7 @@ from app.models.transit_timeline_config import TransitTimelineConfig  # noqa: F4
 __all__ = [
     "AgentDailyUsage",
     "AgentGrant",
+    "AiResponseCache",
     "Category",
     "ChartCache",
     "ConditionType",

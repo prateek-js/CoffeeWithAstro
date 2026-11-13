@@ -454,6 +454,17 @@ class TestSuccessfulReport:
         assert kwargs["house_system"] == "P"
         assert kwargs["transit_date"] is None
 
+    def test_cache_policy_is_per_user_and_rejects_degraded_answers(self):
+        run = _Run()
+
+        policy = run.ai.await_args.kwargs["cache"]
+        assert (policy.feature, policy.scope) == ("yearly_report", "user")
+        assert policy.user_id == make_authenticated_user().user_id
+        assert policy.is_usable(FULL_REPLY) is True
+        # Answers the report parser would call degraded are never replayed.
+        assert policy.is_usable(json.dumps({"synthesis": ""})) is False
+        assert policy.is_usable("not json") is False
+
     def test_user_payload_carries_real_facts_and_precomputed_houses(self):
         run = _Run()
 

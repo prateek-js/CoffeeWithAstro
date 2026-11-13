@@ -130,6 +130,12 @@ class TestGetBaristaReply:
         # KP significators resolved from the real chart.
         assert "Sun, Mars" in system_prompt or "Sun, Mars" in str(system_prompt)
 
+        # Chat answers are per-user (the cache itself is opt-in for chat).
+        policy = mock_generate.await_args.kwargs["cache"]
+        assert (policy.feature, policy.scope, policy.user_id) == ("chat", "user", "test-user-id")
+        assert policy.is_usable('{"reply": "Hello"}') is True
+        assert policy.is_usable('{"other": "x"}') is False
+
     @pytest.mark.asyncio
     async def test_quota_exhausted_short_circuits_before_ai_call(self):
         from fastapi import HTTPException

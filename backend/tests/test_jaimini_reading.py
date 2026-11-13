@@ -560,6 +560,17 @@ class TestQuota:
         assert run.ai.await_count == 0
 
 
+class TestCachePolicy:
+    def test_reading_is_cached_shared_and_only_when_parseable(self):
+        run = _Run()
+
+        policy = run.ai.await_args.kwargs["cache"]
+        assert (policy.feature, policy.scope, policy.user_id) == ("jaimini_reading", "shared", None)
+        assert policy.is_usable(FULL_REPLY) is True
+        assert policy.is_usable("Sorry, I cannot help with that.") is False
+        assert policy.is_usable("{}") is False
+
+
 class TestSuccessfulReading:
     def test_response_matches_the_contract(self):
         run = _Run()

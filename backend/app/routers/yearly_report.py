@@ -50,6 +50,7 @@ from app.schemas.yearly_report import (
     YearlyReportResponse,
 )
 from app.services import rule_service, subscription_service
+from app.services.ai_cache import CachePolicy
 from app.services.ai_provider import generate_text, is_ai_failure
 from app.services.ai_quota import check_and_consume_quota, refund_quota
 from app.services.chart_service import generate_chart
@@ -188,6 +189,12 @@ async def post_yearly_report(
             YEARLY_REPORT_SYSTEM_PROMPT,
             build_user_payload(facts, highlights),
             model=model,
+            cache=CachePolicy.for_user(
+                FEATURE_YEARLY_REPORT,
+                user.user_id,
+                # Never replay an answer this very parser would call degraded.
+                is_usable=lambda raw: not parse_report(raw, highlights)[1],
+            ),
         )
 
         ai_failed = is_ai_failure(raw_text)

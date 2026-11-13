@@ -1,6 +1,9 @@
 # AI response cache - design
 
-> **Status:** proposed, not built. Written 2026-11-13.
+> **Status:** rollout steps 1-4 implemented behind `AI_CACHE_ENABLED` (default off); not yet
+> verified on a real Postgres (run `backend/scripts/ai_cache_smoke.py`). Written 2026-11-13.
+> Built with the design's recommended defaults: a hit still consumes credit, chat and dream
+> are off by default, `shared` scope only for Jaimini readings and category-only predictions.
 > **Goal:** stop paying Gemini (money and tokens) to regenerate an answer we already have, when
 > a user, or different users with identical chart data, ask for the same thing again.
 
@@ -8,6 +11,7 @@ Contents: [What the code does today](#what-the-code-does-today) - [Design](#desi
 [Per-feature policy](#per-feature-policy) - [Quota semantics](#quota-semantics) -
 [Failure and safety rules](#failure-and-safety-rules) - [Observability](#observability) -
 [Rollout](#rollout) - [Tests](#tests) - [Risks](#risks) - [Decisions needed](#decisions-needed) -
+[Phase 2](#phase-2---precomputed-results-and-semantic-cache-proposal) -
 [Alternatives](#alternatives-considered)
 
 ---
@@ -220,6 +224,134 @@ today's behaviour exactly.
 2. OK to use `shared` scope for category-only predictions and Jaimini readings?
 3. Chat and dream: leave off for v1 (recommended)?
 4. Default TTLs in the policy table - adjust?
+
+## Phase 2 - precomputed results and semantic cache (proposal)
+
+> **Status:** proposal only, nothing built. Everything above is Phase 1 (exact-match cache).
+
+Phase 1 helps reports, where the same chart and year give the same prompt. It will not help
+chat at scale: every question and conversation history is different, so exact matches are rare.
+Phase 2 is how the token savings extend to chat and to heavy per-chart content. Build it in the
+order below, and only after Phase 1 has produced real numbers.
+
+### 2.0 Measure tokens first (prerequisite)
+
+We cannot claim token savings without counting tokens. Record the provider's reported prompt and
+output token counts per call (the Gemini response carries usage metadata; confirm the field names
+for the pinned SDK) and add them to the `ai_cache` counters, split by feature and by hit/miss.
+A hit's saving is the tokens the same request would have used. Every later decision (is a
+semantic cache worth it, which feature to precompute) should be made from these numbers.
+
+### 2A. Precomputed results (build first)
+
+A durable, per-chart store, different from the Phase 1 cache in three ways: no TTL, keyed by
+chart and kind rather than by prompt hash, and invalidated by a change in inputs rather than by time.
+
+Table `ai_precomputed_result` (Prisma + SQLAlchemy mirror, same conventions as Phase 1):
+
+| column | notes |
+|---|---|
+| `id` | PK |
+| `kundliId` | FK `kundlis` ON DELETE CASCADE, so deleting a chart deletes its results |
+| `kind` | `yearly_report`, `jaimini_reading`, `chart_essence`, ... |
+| `variant` | e.g. the year for a yearly report; empty otherwise |
+| `inputsHash` | hash of everything the result depends on: chart data, matched rules text, prompt version, model |
+| `content` | the validated JSON answer |
+| `model`, `createdAt` | for debugging |
+
+Unique on `(kundliId, kind, variant, inputsHash)`. A request computes the current `inputsHash`:
+a row with that hash is served; otherwise the result is generated, validated with the same
+rules as Phase 1 (never store failures or unparseable output), and stored. Editing a chart, a
+rule, the prompt or the model changes the hash, so stale content is never served and old rows
+can be purged later.
+
+Kinds worth precomputing:
+- **Yearly report and Jaimini reading** - already generated per request today; storing them
+  durably per chart turns "regenerate every 30 days" into "regenerate when something changed".
+- **Chart essence** - a short plain-language summary of the chart (strengths, current stretch
+  of life, main themes). Chat then sends this instead of the long chart summary and rules text on
+  every turn, which cuts input tokens on every chat message.
+- **Periodic outlooks** (daily or monthly) - candidates for background generation.
+
+Generation timing is a decision (see below): lazily on first request is simplest; background
+generation after chart creation, nightly, or before a new year starts costs tokens for charts
+nobody reads, so it needs a budget cap. If the provider offers a cheaper batch mode, use it for
+non-urgent background work (check current pricing and limits before committing).
+
+Quota is unchanged: a user still spends a credit when they ask for a report; background
+generation is our cost, not theirs.
+
+### 2B. Cheaper chat without a vector database
+
+These need no new storage and likely save more per chat turn than a semantic cache:
+- **Rolling conversation summary:** keep the last few turns verbatim plus a short summary of
+  earlier ones, instead of resending the whole history.
+- **Stable prefix first:** order each prompt as static instructions, then the chart essence
+  (2A), then the conversation, so the provider's prefix caching and explicit context caching can
+  apply. Confirm minimum prefix sizes and pricing in the current docs before relying on it.
+- **Model routing:** the lite model for simple turns; the premium thinking model only where the
+  user asked for it (already the case through `mode`).
+
+### 2C. Semantic cache (last, and narrow)
+
+Embed the question and return a stored answer to a sufficiently similar earlier question.
+
+Why it is risky here: chat answers depend on the user's chart. "Will I get a promotion?" asked
+by two different people must never share an answer. So it is only safe in two shapes:
+1. **Non-personal questions** (general explanations that mention no chart). Needs a gate that
+   classifies a question as personal or generic; a wrong "generic" verdict is the failure mode.
+2. **Same user, same chart:** the user rephrases a question they already asked. Scope is
+   `user:<id>` plus the chart's `inputsHash`, never shared.
+
+Design points:
+- Table `ai_semantic_cache`: `id`, `feature`, `scopeKey`, `embedding vector(N)`, `answer`,
+  `createdAt`, `expiresAt`, `hitCount`, `userId` (FK cascade for per-user rows). Prefer storing
+  the embedding and answer only, not the question text; embeddings can still reveal content, so
+  per-user rows are deleted with the account like Phase 1 rows.
+- **Shadow mode before serving:** compute the nearest match and log it without using it, then
+  review a sample (human or judge model) to pick a similarity threshold that meets a precision
+  target. Enable serving only after that, per feature.
+- Embedding calls cost tokens too; the saving is only real when the avoided generation is much
+  larger than the embedding call. 2.0's counters show whether it is.
+
+### Where the data lives, and when to leave Postgres
+
+Start with the existing Postgres: the exact-match cache and the precomputed results are plain
+tables. For vectors, prefer the `pgvector` extension inside the same database if the managed
+Postgres supports it (verify on Railway; I have not checked). Move out only when measurements
+say so:
+- **Exact-match lookups slow or the table large** (p95 lookup latency, table size): put a Redis
+  in front for the exact-match path.
+- **Many embeddings or slow nearest-neighbour queries:** a dedicated vector store (Qdrant,
+  Pinecone, ...). Set the actual thresholds from measured latency and row counts, not guesses.
+
+Moving later is cheap because callers only see `ai_cache` and the lookup/store functions; the
+backing store can change behind them.
+
+### Phase 2 rollout
+
+1. 2.0 token accounting; run Phase 1 for a while and read the numbers.
+2. 2A precomputed results for yearly report and Jaimini reading, then chart essence for chat.
+3. 2B rolling summary and prompt ordering for chat.
+4. 2C shadow mode; serve only if the measured precision is acceptable.
+
+Each step is independently shippable and behind its own flag, like Phase 1.
+
+### Phase 2 risks
+- **Wrong answer from the semantic cache** shown to the wrong person. Mitigation: narrow scope,
+  shadow mode, per-feature enablement, an easy kill switch.
+- **Stale precomputed content.** The `inputsHash` must include every input (matched rules text,
+  prompt version, model). A missing input silently serves old content; test each kind for it.
+- **Background generation spend** on charts nobody reads. Mitigation: budget cap, lazy first.
+- **Privacy:** stored embeddings and answers are user data; scope per user, delete with the
+  account.
+- **Over-building:** each step is worth doing only if 2.0's numbers show a meaningful saving.
+
+### Phase 2 decisions needed
+1. Precompute lazily on first request (recommended) or eagerly in the background?
+2. Is it acceptable to store question embeddings (per-user scope, deleted with the account)?
+3. Chat history policy: how many recent turns stay verbatim, and what the summary may keep.
+4. Which comes first for chat: chart essence (2A) or rolling summary (2B)? Recommended: 2A.
 
 ## Alternatives considered
 

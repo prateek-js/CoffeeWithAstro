@@ -262,6 +262,16 @@ class TestSuccessfulInterpretation:
         assert yama["is_daytime"] is False
         assert yama["fallback"] is False
 
+    def test_cache_policy_is_per_user_and_requires_an_interpretation(self):
+        response, _, _, mock_ai, _ = self._run()
+
+        assert response.status_code == 200
+        policy = mock_ai.await_args.kwargs["cache"]
+        assert (policy.feature, policy.scope) == ("dream", "user")
+        assert policy.user_id
+        assert policy.is_usable('{"interpretation": "A rise in duty."}') is True
+        assert policy.is_usable('{"omens": ["x"]}') is False
+
     def test_prompt_carries_dream_text_yama_and_location(self):
         response, _, _, mock_ai, _ = self._run()
 
