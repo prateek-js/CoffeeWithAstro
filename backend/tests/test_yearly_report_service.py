@@ -505,17 +505,58 @@ class TestBuildHighlights:
 
         cards = build_highlights(facts)
 
-        assert any("Sade Sati" in c["title"] for c in cards)
+        assert any("demanding chapter" in c["title"] for c in cards)
 
     def test_tag_follows_the_planet_table(self):
+        from app.services.yearly_report_service import _tag_for
+
+        assert _tag_for("Jupiter") == "strong"
+        for planet in ("Saturn", "Rahu", "Ketu"):
+            assert _tag_for(planet) == "watchful"
+        assert _tag_for(None) == "moderate"
+
+    def test_ingress_card_tag_comes_from_the_moving_planet(self):
         facts = _facts()
+        facts["sade_sati"] = {"phase_at_start": "Inactive", "phase_at_end": "Inactive", "changed": False}
+        facts["jaimini"]["gochar"] = []
+        facts["vimshottari"]["periods"] = [
+            p for p in facts["vimshottari"]["periods"] if p["start"] == "2026-01-01"
+        ]
+        facts["transits"] = [
+            {"planet": "Jupiter", "date": "2026-03-01", "from_sign": "Gemini", "to_sign": "Cancer",
+             "house_from_lagna": 6, "house_from_moon": 1},
+            {"planet": "Saturn", "date": "2026-07-01", "from_sign": "Pisces", "to_sign": "Aries",
+             "house_from_lagna": 6, "house_from_moon": 10},
+        ]
+
+        by_when = {c["when"]: c for c in build_highlights(facts)}
+
+        assert by_when["2026-03-01"]["tag"] == "strong"
+        assert by_when["2026-07-01"]["tag"] == "watchful"
+
+    def test_card_text_is_free_of_astrological_jargon(self):
+        from app.services.yearly_report_service import find_jargon
+
+        facts = _facts()
+        facts["sade_sati"] = {"phase_at_start": "Rising", "phase_at_end": "Peak", "changed": True}
+        facts["rules_matches"] = [{"name": "gaja_kesari_yoga", "sentiment": "positive", "strength": 4,
+                                   "summary": "Jupiter conjunct Moon"}]
 
         for card in build_highlights(facts):
-            driver = card["driver"]
-            if "Jupiter enters sidereal" in driver or "Jupiter occupies" in driver:
-                assert card["tag"] == "strong"
-            if driver.startswith(("Saturn enters", "Rahu enters", "Ketu occupies", "Ketu aspects")):
-                assert card["tag"] == "watchful"
+            text = " ".join([card["title"], card["when"], card["driver"]])
+            assert find_jargon(text) == [], text
+            assert "yoga" not in text.lower() and "house" not in text.lower()
+
+    def test_card_timing_is_calendar_dates_only(self):
+        import re
+
+        facts = _facts()
+        facts["sade_sati"] = {"phase_at_start": "Rising", "phase_at_end": "Peak", "changed": True}
+
+        for card in build_highlights(facts):
+            assert card["when"].startswith("throughout") or re.match(
+                r"^\d{4}-\d{2}-\d{2}( → \d{4}-\d{2}-\d{2})?$", card["when"]
+            ), card["when"]
 
     def test_cards_are_ordered_by_date(self):
         facts = _facts()
@@ -527,12 +568,20 @@ class TestBuildHighlights:
 
     def test_ketu_ingresses_do_not_duplicate_rahu_cards(self):
         facts = _facts()
+        facts["sade_sati"] = {"phase_at_start": "Inactive", "phase_at_end": "Inactive", "changed": False}
+        facts["jaimini"]["gochar"] = []
+        facts["vimshottari"]["periods"] = [
+            p for p in facts["vimshottari"]["periods"] if p["start"] == "2026-01-01"
+        ]
+        facts["transits"] = [
+            {"planet": "Ketu", "date": "2026-05-01", "from_sign": "Leo", "to_sign": "Cancer",
+             "house_from_lagna": 6, "house_from_moon": 1},
+        ]
 
         cards = build_highlights(facts)
 
-        assert not any(
-            c["driver"].startswith("Ketu enters") for c in cards
-        )
+        # Only the quiet-year fallback card: the Ketu crossing made no card.
+        assert [c["title"] for c in cards] == ["A steady year"]
 
 
 # ---------------------------------------------------------------------------
@@ -552,18 +601,31 @@ from app.services.yearly_report_service import (
 class TestPrompt:
     def test_prompt_carries_the_contract(self):
         for marker in (
-            "does not know astrology",
+            "knows nothing about astrology",
             "authoritative",
             "Never invent positions",
-            "Parashari data only for the Parashari",
-            "rashi-drishti",
-            "tensions between the two lenses",
+            "Never use astrological vocabulary",
+            "Describe timing ONLY with the calendar",
+            "everyday topics",
+            "reread your text",
+            "internal labels",
+            "Name tensions honestly",
             "guidance and tendencies, not fate",
             "medical, legal or financial",
             '"highlights"',
             '"synthesis"',
         ):
-            assert marker in YEARLY_REPORT_SYSTEM_PROMPT
+            assert marker in YEARLY_REPORT_SYSTEM_PROMPT, marker
+
+    def test_prompt_forbids_the_jargon_the_guard_catches(self):
+        from app.services.yearly_report_service import _JARGON_RE  # noqa: F401
+
+        for term in ("dasha", "Sade Sati", "nakshatra", "karaka", "Saturn", "Jupiter", "Rahu", "Ketu"):
+            assert term in YEARLY_REPORT_SYSTEM_PROMPT, term
+
+    def test_prompt_no_longer_invites_parenthetical_jargon(self):
+        assert "in parentheses only when it helps" not in YEARLY_REPORT_SYSTEM_PROMPT
+        assert "(Sade Sati peak)" not in YEARLY_REPORT_SYSTEM_PROMPT
 
 
 class TestBuildUserPayload:
@@ -601,7 +663,7 @@ class TestParseReport:
     _FULL = _json.dumps(
         {
             "highlights": {"h1": "Card one body.", "h9": "Unknown id body."},
-            "parashari": {"sections": [{"key": "dasha", "title": "Dasha", "body": "Para text."}]},
+            "parashari": {"sections": [{"key": "dasha", "title": "Work and money", "body": "Para text."}]},
             "jaimini": {"sections": [{"key": "ak", "title": "Soul", "body": "Soul text."}]},
             "synthesis": "Why it happened.",
         }
@@ -620,6 +682,49 @@ class TestParseReport:
         assert narrative["parashari_sections"][0]["key"] == "dasha"
         assert narrative["jaimini_sections"][0]["body"] == "Soul text."
         assert narrative["synthesis"] == "Why it happened."
+
+    def test_items_with_astrological_jargon_are_dropped_not_shown(self, caplog):
+        raw = _json.dumps(
+            {
+                "highlights": {"h1": "Saturn presses on your career."},
+                "parashari": {
+                    "sections": [
+                        {"key": "a", "title": "Your dasha story", "body": "Plain body."},
+                        {"key": "b", "title": "Work and money", "body": "A Mahadasha begins in May."},
+                        {"key": "c", "title": "Relationships", "body": "Calm until mid-June."},
+                    ]
+                },
+                "jaimini": {"sections": [{"key": "d", "title": "Home", "body": "The Jupiter transit helps."}]},
+                "synthesis": "It is the Sade Sati that explains the year.",
+            }
+        )
+
+        with caplog.at_level("WARNING"):
+            narrative, degraded = parse_report(raw, self._cards())
+
+        assert narrative["highlight_bodies"] == {}
+        assert [s["key"] for s in narrative["parashari_sections"]] == ["c"]
+        assert narrative["jaimini_sections"] == []
+        assert narrative["synthesis"] is None
+        # Something clean survived, so the report is served, not degraded.
+        assert degraded is False
+        assert "dropped AI text containing astrological jargon" in caplog.text
+        assert "saturn" in caplog.text and "dasha" in caplog.text
+
+    def test_all_jargon_output_degrades_to_facts_only(self):
+        raw = _json.dumps({"synthesis": "Rahu and Ketu explain it all."})
+
+        narrative, degraded = parse_report(raw, self._cards())
+
+        assert degraded is True
+        assert narrative["synthesis"] is None
+
+    def test_everyday_words_are_not_flagged(self):
+        from app.services.yearly_report_service import find_jargon
+
+        text = "The sun is out, a full moon in March, cancer screening, leo the cat, a mercurial boss."
+        assert find_jargon(text) == []
+        assert find_jargon("Saturn and RAHU, the Mahadasha") == ["mahadasha", "rahu", "saturn"]
 
     def test_unknown_highlight_ids_are_dropped(self):
         narrative, degraded = parse_report(

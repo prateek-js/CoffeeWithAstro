@@ -6,6 +6,8 @@
  */
 import {
   FUTURE_YEARS,
+  type YearlyReportResult,
+  detailSections,
   formatWhen,
   framingLabel,
   reportFileName,
@@ -83,5 +85,25 @@ describe("reportFileName", () => {
   it("falls back to 'chart' for an empty name", () => {
     expect(reportFileName("", 2026)).toBe("yearly-report-chart-2026");
     expect(reportFileName("   ", 2025)).toBe("yearly-report-chart-2025");
+  });
+});
+
+describe("detailSections", () => {
+  const section = (key: string) => ({ key, title: key, body: key });
+
+  it("merges the written sections in reading order", () => {
+    const result = {
+      parashari: { sections: [section("a"), section("b")] },
+      jaimini: { sections: [section("c")] },
+    } as unknown as YearlyReportResult;
+    expect(detailSections(result).map((s) => s.key)).toEqual(["a", "b", "c"]);
+  });
+
+  it("is empty when neither block has sections (degraded)", () => {
+    const result = {
+      parashari: { sections: [] },
+      jaimini: { sections: [] },
+    } as unknown as YearlyReportResult;
+    expect(detailSections(result)).toEqual([]);
   });
 });

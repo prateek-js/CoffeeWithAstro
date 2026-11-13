@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -561,6 +562,15 @@ def _when_for(start: str, end: Optional[str] = None) -> str:
     return start
 
 
+def _focus_driver(tag: str, when_phrase: str, topic: str) -> str:
+    """Plain-language card sentence keyed on the deterministic tag."""
+    if tag == "strong":
+        return f"{when_phrase}, things tend to open up around {topic}."
+    if tag == "watchful":
+        return f"{when_phrase}, {topic} may feel tested — go steady and take care."
+    return f"{when_phrase}, {topic} moves into the foreground."
+
+
 def build_highlights(facts: Dict[str, Any]) -> List[Dict[str, Any]]:
     """
     The deterministic "Year at a Glance" cards (plan refinement R1).
@@ -575,25 +585,31 @@ def build_highlights(facts: Dict[str, Any]) -> List[Dict[str, Any]]:
     year = facts["year"]
     candidates: List[Dict[str, Any]] = []
 
-    # Sade Sati phase change — the year's headline if present.
+    # Card titles and drivers are shown to the reader verbatim (the driver is
+    # the fallback when the AI body is missing), so they must stay free of
+    # astrological vocabulary: no planet names, dasha/period labels, houses.
+
+    # A long-running demanding stretch changing character — the year's
+    # headline if present.
     sati = facts["sade_sati"]
     if sati.get("changed"):
         candidates.append(
             {
                 "rank": _RANK["sade_sati"],
                 "date": f"{year}-12-31",
-                "title": "Your Sade Sati phase shifts this year",
-                "when": _when_for(sati["phase_at_start"], sati["phase_at_end"]),
+                "title": "A demanding chapter of life shifts gear this year",
+                "when": f"throughout {year}",
                 "lens": "parashari",
                 "tag": "watchful",
                 "driver": (
-                    f"Saturn moves from your {sati['phase_at_start']} phase "
-                    f"to the {sati['phase_at_end']} phase across {year}"
+                    "A long-running stretch that tends to test patience and "
+                    f"resilience moves into a different stage during {year}, so "
+                    "the way pressure shows up may change as the year unfolds."
                 ),
             }
         )
 
-    # Dasha changes: a Mahadasha boundary first, then Antardasha ones.
+    # Period changes: a major boundary first, then the smaller ones.
     maha_periods = [p for p in facts["vimshottari"]["periods"] if p["level"] == "maha"]
     antar_periods = [p for p in facts["vimshottari"]["periods"] if p["level"] == "antar"]
     for period in maha_periods:
@@ -602,31 +618,31 @@ def build_highlights(facts: Dict[str, Any]) -> List[Dict[str, Any]]:
                 {
                     "rank": _RANK["maha"],
                     "date": period["start"],
-                    "title": f"A new chapter begins: the {period['lord']} era starts",
+                    "title": "A new chapter of life begins",
                     "when": period["start"],
                     "lens": "parashari",
                     "tag": "moderate",
                     "driver": (
-                        f"{period['lord']} Mahadasha begins {period['start']} "
-                        f"(runs to {period['end']})"
+                        f"A major new chapter begins on {period['start']} and shapes "
+                        "the years that follow, so your priorities may shift from here."
                     ),
                 }
             )
+    maha_start_dates = {p["start"] for p in maha_periods}
     for period in antar_periods:
-        if period["start"] != f"{year}-01-01":
+        # A sub-phase starting the day a new chapter begins adds nothing.
+        if period["start"] != f"{year}-01-01" and period["start"] not in maha_start_dates:
             candidates.append(
                 {
                     "rank": _RANK["antar"],
                     "date": period["start"],
-                    "title": f"The {period['lord']} sub-period changes the tone",
+                    "title": "The tone of the year shifts",
                     "when": period["start"],
                     "lens": "parashari",
                     "tag": "moderate",
                     "driver": (
-                        f"{period['lord']} Antardasha begins {period['start']} "
-                        f"inside the {maha_periods[-1]['lord']} Mahadasha"
-                        if maha_periods
-                        else f"{period['lord']} Antardasha begins {period['start']}"
+                        f"From {period['start']}, a new phase begins that changes what "
+                        "gets emphasis — expect a different rhythm from this date onward."
                     ),
                 }
             )
@@ -641,51 +657,45 @@ def build_highlights(facts: Dict[str, Any]) -> List[Dict[str, Any]]:
             # Rahu only headlines over the difficulty houses.
             continue
         house = event["house_from_moon"]
+        topic = _HOUSE_TOPICS.get(house, "focus")
+        tag = _tag_for(event["planet"])
         candidates.append(
             {
                 "rank": _RANK["ingress"],
                 "date": event["date"],
-                "title": (
-                    f"{event['planet']} enters your house of "
-                    f"{_HOUSE_TOPICS.get(house, 'focus')}"
-                ),
+                "title": f"Focus shifts toward {topic}",
                 "when": event["date"],
                 "lens": "parashari",
-                "tag": _tag_for(event["planet"]),
-                "driver": (
-                    f"{event['planet']} enters sidereal {event['to_sign']} on "
-                    f"{event['date']} — house {house} from your Moon "
-                    f"({event['house_from_lagna']} from your Lagna)"
-                ),
+                "tag": tag,
+                "driver": _focus_driver(tag, f"From {event['date']}", topic),
             }
         )
 
-    # Jaimini gochar on the headline karakas (AK/AmK/DK).
+    # Karaka contacts on the headline life areas (AK/AmK/DK).
     for trigger in facts["jaimini"]["gochar"]:
         if trigger["karaka"] not in ("AK", "AmK", "DK"):
             continue
         domain = _KARAKA_DOMAINS[trigger["karaka"]]
-        verb = "enters" if trigger["relation"] == "occupies" else "aspects"
+        tag = _tag_for(trigger["planet"])
         candidates.append(
             {
                 "rank": _RANK["gochar"],
                 "date": trigger["starts_on"],
-                "title": (
-                    f"{trigger['planet']} {verb} the sign tied to your "
-                    f"{domain} this {trigger['ends_on'] and ''}season"
-                ).replace("  ", " "),
+                "title": f"A season that touches your {domain}",
                 "when": _when_for(trigger["starts_on"], trigger["ends_on"]),
                 "lens": "jaimini",
-                "tag": _tag_for(trigger["planet"]),
-                "driver": (
-                    f"{trigger['planet']} {trigger['relation']} the "
-                    f"{trigger['karaka']} ({domain}) {trigger['target']} "
-                    f"{trigger['sign']} {trigger['starts_on']}..{trigger['ends_on']}"
+                "tag": tag,
+                "driver": _focus_driver(
+                    tag,
+                    f"Between {trigger['starts_on']} and {trigger['ends_on']}",
+                    f"your {domain}",
                 ),
             }
         )
 
     # Rules matches — the deterministic engine's own findings, lowest rank.
+    # Rule names and summaries are admin-authored and may be technical, so
+    # the card is deliberately generic; the AI body (or nothing) says more.
     for match in facts["rules_matches"]:
         if not match.get("name"):
             continue
@@ -693,11 +703,14 @@ def build_highlights(facts: Dict[str, Any]) -> List[Dict[str, Any]]:
             {
                 "rank": _RANK["rule"],
                 "date": f"{year}-01-01",
-                "title": match["name"].replace("_", " ").title(),
+                "title": "A pattern that runs through your year",
                 "when": f"throughout {year}",
                 "lens": "both",
                 "tag": "moderate",
-                "driver": match.get("summary") or match["name"],
+                "driver": (
+                    f"A pattern that stays active through the whole of {year} "
+                    "colours how the months unfold."
+                ),
             }
         )
 
@@ -707,6 +720,17 @@ def build_highlights(facts: Dict[str, Any]) -> List[Dict[str, Any]]:
     # though the cap is ranked.
     candidates.sort(key=lambda c: (c["rank"], c["date"], c["title"]))
 
+    # Plain titles no longer name the planet, so two events can read the
+    # same; show each (title, when) once.
+    seen: set = set()
+    unique: List[Dict[str, Any]] = []
+    for card in candidates:
+        marker = (card["title"], card["when"])
+        if marker not in seen:
+            seen.add(marker)
+            unique.append(card)
+    candidates = unique
+
     if not candidates:
         # A quiet year still gets one card: the running Mahadasha.
         running = maha_periods[0] if maha_periods else None
@@ -715,13 +739,13 @@ def build_highlights(facts: Dict[str, Any]) -> List[Dict[str, Any]]:
                 {
                     "rank": _RANK["maha"],
                     "date": f"{year}-01-01",
-                    "title": f"A steady year under the {running['lord']} era",
+                    "title": "A steady year",
                     "when": _when_for(running["start"], running["end"]),
                     "lens": "parashari",
                     "tag": "moderate",
                     "driver": (
-                        f"{running['lord']} Mahadasha runs from "
-                        f"{running['start']} to {running['end']}"
+                        "No major turning points stand out, so the year largely "
+                        "follows the direction already set."
                     ),
                 }
             )
@@ -771,32 +795,77 @@ _YEARLY_REPORT_SCHEMA_LINES = (
 )
 
 YEARLY_REPORT_SYSTEM_PROMPT = (
-    "You are writing a Yearly Report for someone who does not know "
-    "astrology and wants to understand why things happened in their life. "
-    "You receive one payload with: their chart identity (rashi/nakshatra/"
-    "lagna/Atmakaraka), a Parashari lens (Vimshottari dasha windows, "
-    "slow-planet ingresses with houses, Sade Sati phases), a Jaimini lens "
-    "(Chara Dasha windows, rashi-drishti gochar triggers on the chara "
-    "karakas), the rules-engine findings, and a set of pre-built highlight "
-    "cards with stable ids h1..hN.\n\n"
-    "Hard rules:\n"
+    "You are writing a Yearly Report for an ordinary reader who knows nothing "
+    "about astrology and must never be made aware of how the report was worked "
+    "out. Write the way a thoughtful, well-informed friend would explain the "
+    "year in everyday English: what the year brings (or brought), when, and "
+    "where to focus. The reader should finish it understanding their year, "
+    "with no idea what method produced it.\n\n"
+    "You receive one payload of source material for your own reasoning: the "
+    "person's identity facts, two blocks of timing data (\"parashari\" and "
+    "\"jaimini\"), rules-engine findings, and a set of pre-built cards with "
+    "stable ids h1..hN. All of it is raw material to interpret and translate. "
+    "None of its vocabulary may appear in what you write.\n\n"
+    "Language rules (the most important rules; the reader sees your text "
+    "verbatim):\n"
+    "- Never use astrological vocabulary or hint at the method. Do not name "
+    "planets (Saturn, Jupiter, Rahu, Ketu, Mars, Venus, Mercury, ...), "
+    "zodiac signs, houses, aspects, or any technical term such as dasha, "
+    "mahadasha, antardasha, Sade Sati, nakshatra, lagna, rashi, karaka, "
+    "Atmakaraka, gochar, drishti, transit, ingress, retrograde, Parashari, "
+    "Jaimini, Vimshottari, lens, astrology or horoscope. Do not explain "
+    "causes in terms of any of these, and do not put such terms in "
+    "parentheses or quotation marks.\n"
+    "- Describe timing ONLY with the calendar: dates, months and seasons "
+    "(\"from mid-March to late June\", \"in the second half of September\"). "
+    "Never name a period after anything else and never mention periods, "
+    "phases or cycles that carry a technical label. Use only dates given in "
+    "the payload; do not invent others.\n"
+    "- Describe effects in plain human terms: energy, focus, relationships, "
+    "work, money, health, home, learning, rest. Say what is likely to feel "
+    "easier or harder and when, not why in technical terms.\n"
+    "- Section titles are short everyday topics (for example \"Work and "
+    "money\", \"Relationships\", \"Health and energy\", \"Home and family\", "
+    "\"Learning and growth\"), never technical names.\n"
+    "- Before answering, reread your text and rewrite any sentence that "
+    "contains a term from the list above.\n\n"
+    "Content rules:\n"
     "- The payload's facts are authoritative. Never invent positions, dates "
-    "or houses, never recount houses or re-derive aspects — every number and "
-    "date you need is already computed. If a fact is absent, do not state it.\n"
-    "- Use the Parashari data only for the Parashari sections and the Jaimini "
-    "rashi-drishti data only for the Jaimini sections; do not mix the two "
-    "systems' techniques within a section.\n"
-    "- Write plain language first; put an astrological term in parentheses "
-    "only when it helps (e.g. 'a pressure-heavy stretch (Sade Sati peak)').\n"
-    "- The synthesis must name tensions between the two lenses honestly — "
-    "one lens may show growth while the other asks for patience. Explain how "
-    "they fit together instead of papering over the difference.\n"
+    "or placements, never recount houses or re-derive aspects — every number "
+    "and date you need is already computed. If a fact is absent, do not state "
+    "it.\n"
+    "- Sections under the \"parashari\" key may draw only on the payload's "
+    "\"parashari\" block, and sections under the \"jaimini\" key only on its "
+    "\"jaimini\" block. Those two keys are internal labels: write every "
+    "section in the same plain voice and say nothing about which part came "
+    "from where.\n"
+    "- The synthesis is the big picture: why the year felt (or will feel) the "
+    "way it does, in plain terms. Name tensions honestly — one area may be "
+    "growing while another asks for patience — and explain how they fit "
+    "together instead of papering over the difference.\n"
     "- Frame everything as guidance and tendencies, not fate, and never give "
     "medical, legal or financial directives.\n"
     "- Keep each section under ~180 words; the whole report should read in "
     "about five minutes.\n\n"
     + _YEARLY_REPORT_SCHEMA_LINES
 )
+
+# Words that must never reach the reader. The prompt forbids them; this is
+# the backstop for the model ignoring it. Planet names other than the Sun
+# and Moon (ordinary words) are included; zodiac sign names are left out
+# because several are everyday words ("cancer", "leo").
+_JARGON_RE = re.compile(
+    r"\b(?:\w*dasha\w*|pratyantar\w*|vimshottari|sade\s*sati|nakshatra\w*|"
+    r"lagna|rashi|\w*karaka\w*|drishti|gochar|parashari|jaimini|sidereal|"
+    r"ascendant|zodiac|astrolog\w*|planet\w*|retrograde|saturn|jupiter|"
+    r"rahu|ketu|mars|venus|mercury)\b",
+    re.IGNORECASE,
+)
+
+
+def find_jargon(text: str) -> List[str]:
+    """Astrological terms found in ``text`` (lowercased, de-duplicated)."""
+    return sorted({m.group(0).lower() for m in _JARGON_RE.finditer(text or "")})
 
 
 def build_user_payload(facts: Dict[str, Any], highlights: List[Dict[str, Any]]) -> str:
@@ -825,9 +894,11 @@ def build_user_payload(facts: Dict[str, Any], highlights: List[Dict[str, Any]]) 
     return json.dumps(payload)
 
 
-def _section_list(value: Any) -> List[Dict[str, str]]:
+def _section_list(value: Any, leaked: set) -> List[Dict[str, str]]:
     """Sanitize a model-returned sections list; blank/odd entries are
-    skipped, non-string bodies are stringified when sane."""
+    skipped, non-string bodies are stringified when sane. A section whose
+    title or body still contains astrological jargon is dropped and its
+    terms are added to ``leaked``."""
     sections: List[Dict[str, str]] = []
     if not isinstance(value, list):
         return sections
@@ -840,6 +911,10 @@ def _section_list(value: Any) -> List[Dict[str, str]]:
         if not isinstance(key, str) or not key.strip():
             continue
         if not isinstance(body, str) or not body.strip():
+            continue
+        found = find_jargon(f"{title if isinstance(title, str) else ''} {body}")
+        if found:
+            leaked.update(found)
             continue
         sections.append(
             {
@@ -878,6 +953,10 @@ def parse_report(
     if not isinstance(parsed, dict):
         return empty, True
 
+    # Jargon backstop: an AI item that still contains astrological terms is
+    # dropped (a card then shows its plain deterministic sentence instead).
+    leaked: set = set()
+
     known_ids = {card["id"] for card in highlights}
     raw_bodies = parsed.get("highlights")
     highlight_bodies: Dict[str, str] = {}
@@ -889,13 +968,28 @@ def parse_report(
                 and isinstance(body, str)
                 and body.strip()
             ):
+                found = find_jargon(body)
+                if found:
+                    leaked.update(found)
+                    continue
                 highlight_bodies[key] = body.strip()
 
-    parashari_sections = _section_list(parsed.get("parashari", {}).get("sections"))
-    jaimini_sections = _section_list(parsed.get("jaimini", {}).get("sections"))
+    parashari_sections = _section_list(parsed.get("parashari", {}).get("sections"), leaked)
+    jaimini_sections = _section_list(parsed.get("jaimini", {}).get("sections"), leaked)
 
     synthesis = parsed.get("synthesis")
     synthesis_text = synthesis.strip() if isinstance(synthesis, str) and synthesis.strip() else None
+    if synthesis_text:
+        found = find_jargon(synthesis_text)
+        if found:
+            leaked.update(found)
+            synthesis_text = None
+
+    if leaked:
+        logger.warning(
+            "yearly_report: dropped AI text containing astrological jargon: %s",
+            sorted(leaked),
+        )
 
     narrative = {
         "highlight_bodies": highlight_bodies,

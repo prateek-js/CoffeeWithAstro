@@ -43,7 +43,7 @@ export default async function YearlyReportPage({ params }: YearlyReportPageProps
     <div className="flex flex-col gap-6 pb-10">
       <SectionHeading
         title={`Yearly Report — ${kundli.name}`}
-        subtitle="Why things happened, in plain language — both lenses of your chart"
+        subtitle="Why things happened, in plain language"
         action={
           <Link
             href={`/dashboard/kundlis/${kundli.id}`}

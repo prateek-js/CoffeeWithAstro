@@ -12,11 +12,12 @@ import { SectionHeading } from "@/components/ui/SectionHeading";
 import { useYearlyReport } from "@/hooks/useYearlyReport";
 import {
   type YearlyReportResult,
+  detailSections,
   framingLabel,
   yearBounds,
 } from "@/lib/yearly-report";
+import { DetailSections } from "./DetailSections";
 import { HighlightCards } from "./HighlightCards";
-import { LensSection } from "./LensSection";
 import { SynthesisSection } from "./SynthesisSection";
 import { YearPicker } from "./YearPicker";
 import { YearlyReportPrint } from "./YearlyReportPrint";
@@ -135,7 +136,7 @@ export function YearlyReportView({ kundliId, kundliName, birthYear }: YearlyRepo
         <GlassCard glow className="p-2" data-testid="yearly-report-loading">
           <CosmicBrewLoader
             title={`Brewing Your ${year} Yearly Report...`}
-            subtitle="Aligning Parashari dashas, Jaimini karakas & slow planetary transits"
+            subtitle="Reading your chart and mapping out the year"
           />
         </GlassCard>
       )}
@@ -145,65 +146,18 @@ export function YearlyReportView({ kundliId, kundliName, birthYear }: YearlyRepo
           {result.degraded && (
             <GlassCard className="border-warning/40 bg-warning/5 p-4" data-testid="yearly-report-degraded-banner">
               <p className="text-sm text-warning">
-                AI narrative unavailable — you were not charged. The factual timeline below is
-                complete; try Regenerate for the written reading.
+                The written report is unavailable right now — you were not charged. The year at a
+                glance below is complete; try Regenerate for the full write-up.
               </p>
             </GlassCard>
           )}
 
-          {/* Editorial Almanac Masthead & Celestial Identity Strip */}
           <GlassCard glow className="p-5 sm:p-6">
-            <div className="border-b border-border/50 pb-4">
-              <SectionHeading
-                title={`Your Yearly Report — ${result.year}`}
-                subtitle={`${framingLabel(result.framing)} · chart for ${kundliName}`}
-                as="h2"
-              />
-            </div>
-
-            <div
-              className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
-              data-testid="yearly-report-identity"
-            >
-              <div className="rounded-xl border border-border/60 bg-surface-muted/50 px-3.5 py-2.5">
-                <span className="block text-[11px] uppercase tracking-wider text-foreground/55">
-                  Moon sign (Rashi):
-                </span>{" "}
-                <span className="mt-0.5 block font-serif text-base font-semibold text-foreground">
-                  {result.identity.rashi}
-                </span>
-              </div>
-
-              <div className="rounded-xl border border-border/60 bg-surface-muted/50 px-3.5 py-2.5">
-                <span className="block text-[11px] uppercase tracking-wider text-foreground/55">
-                  Birth star (Nakshatra):
-                </span>{" "}
-                <span className="mt-0.5 block font-serif text-base font-semibold text-foreground">
-                  {result.identity.nakshatra}{" "}
-                  <span className="font-mono text-xs font-normal text-foreground/70">
-                    (pada {result.identity.pada})
-                  </span>
-                </span>
-              </div>
-
-              <div className="rounded-xl border border-border/60 bg-surface-muted/50 px-3.5 py-2.5">
-                <span className="block text-[11px] uppercase tracking-wider text-foreground/55">
-                  Ascendant (Lagna):
-                </span>{" "}
-                <span className="mt-0.5 block font-serif text-base font-semibold text-foreground">
-                  {result.identity.lagna}
-                </span>
-              </div>
-
-              <div className="rounded-xl border border-border/60 bg-surface-muted/50 px-3.5 py-2.5">
-                <span className="block text-[11px] uppercase tracking-wider text-foreground/55">
-                  Soul planet (Atmakaraka):
-                </span>{" "}
-                <span className="mt-0.5 block font-serif text-base font-semibold text-foreground">
-                  {result.identity.atmakaraka_planet} in {result.identity.atmakaraka_sign}
-                </span>
-              </div>
-            </div>
+            <SectionHeading
+              title={`Your Yearly Report — ${result.year}`}
+              subtitle={`${framingLabel(result.framing)} · chart for ${kundliName}`}
+              as="h2"
+            />
           </GlassCard>
 
           <section>
@@ -213,48 +167,9 @@ export function YearlyReportView({ kundliId, kundliName, birthYear }: YearlyRepo
             </div>
           </section>
 
-          <LensSection
-            title="The Parashari lens"
-            subtitle="Dasha chapters, slow transits and Saturn's pressure"
-            parashari={result.parashari}
-          />
-
-          <LensSection
-            title="The Jaimini lens"
-            subtitle="Sign periods and contacts on your life points"
-            jaimini={result.jaimini}
-          />
+          <DetailSections sections={detailSections(result)} />
 
           <SynthesisSection body={result.synthesis?.body ?? null} />
-
-          {result.rules_matches.length > 0 && (
-            <section>
-              <SectionHeading title="Chart findings" subtitle="Patterns the rules engine matched" as="h3" />
-              <ul
-                className="mt-3 grid gap-3 sm:grid-cols-2"
-                data-testid="yearly-report-rules"
-              >
-                {result.rules_matches.map((match, index) => (
-                  <li
-                    key={`${match.name}-${index}`}
-                    className="rounded-xl border border-border/70 bg-surface/65 p-4 text-sm text-foreground/85"
-                  >
-                    <span className="font-serif text-base font-semibold text-foreground">
-                      {match.name}
-                    </span>
-                    {match.summary ? (
-                      <span className="mt-1 block text-xs leading-relaxed text-foreground/70">
-                        {" "}
-                        — {match.summary}
-                      </span>
-                    ) : (
-                      ""
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
         </div>
       )}
 

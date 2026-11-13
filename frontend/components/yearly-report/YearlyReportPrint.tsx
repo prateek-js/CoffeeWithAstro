@@ -4,9 +4,9 @@ import { createPortal } from "react-dom";
 import { useEffect, useState } from "react";
 
 import type { YearlyReportResult } from "@/lib/yearly-report";
-import { formatWhen, framingLabel, reportFileName } from "@/lib/yearly-report";
+import { detailSections, formatWhen, framingLabel, reportFileName } from "@/lib/yearly-report";
 import { buttonVariants } from "@/components/ui/Button";
-import { LensSection } from "./LensSection";
+import { DetailSections } from "./DetailSections";
 import { SynthesisSection } from "./SynthesisSection";
 
 /**
@@ -41,6 +41,7 @@ export interface YearlyReportPrintProps {
 export function YearlyReportPrint({ result, kundliName, disabled = false }: YearlyReportPrintProps) {
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  const sections = result ? detailSections(result) : [];
 
   function handleDownload() {
     if (!result) {
@@ -87,12 +88,6 @@ export function YearlyReportPrint({ result, kundliName, disabled = false }: Year
               <p className="mt-1 text-sm text-foreground/80">
                 {framingLabel(result.framing)} · Generated on {formatGenerated(new Date())}
               </p>
-              <p className="mt-1 text-sm text-foreground/80">
-                Moon sign (Rashi): {result.identity.rashi} · Birth star (Nakshatra):{" "}
-                {result.identity.nakshatra} (pada {result.identity.pada}) · Ascendant (Lagna):{" "}
-                {result.identity.lagna} · Soul planet (Atmakaraka):{" "}
-                {result.identity.atmakaraka_planet} in {result.identity.atmakaraka_sign}
-              </p>
             </header>
 
             {/* Year at a Glance */}
@@ -111,21 +106,11 @@ export function YearlyReportPrint({ result, kundliName, disabled = false }: Year
               </div>
             </section>
 
-            {/* Each lens starts a new page. */}
-            <section className="break-before-page">
-              <LensSection
-                title="The Parashari lens"
-                subtitle="Dasha chapters, slow transits and Saturn's pressure"
-                parashari={result.parashari}
-              />
-            </section>
-            <section className="break-before-page">
-              <LensSection
-                title="The Jaimini lens"
-                subtitle="Sign periods and contacts on your life points"
-                jaimini={result.jaimini}
-              />
-            </section>
+            {sections.length > 0 && (
+              <section className="break-before-page">
+                <DetailSections sections={sections} />
+              </section>
+            )}
 
             <section className="break-before-page">
               <SynthesisSection body={result.synthesis?.body ?? null} />

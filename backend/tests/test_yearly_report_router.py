@@ -171,10 +171,10 @@ def _chart() -> dict:
 
 FULL_REPLY = json.dumps(
     {
-        "highlights": {"h1": "The year opened under a long Ketu chapter.", "h2": "Mid-year, fortune expanded."},
+        "highlights": {"h1": "The year opened with a long, steady chapter.", "h2": "Mid-year, fortune expanded."},
         "parashari": {
             "sections": [
-                {"key": "dasha", "title": "Your dasha story", "body": "Venus took the wheel in June."}
+                {"key": "timing", "title": "Work and money", "body": "Things picked up speed in June."}
             ]
         },
         "jaimini": {
@@ -182,7 +182,7 @@ FULL_REPLY = json.dumps(
                 {"key": "ak", "title": "Soul & purpose", "body": "Your path steadied."}
             ]
         },
-        "synthesis": "Both lenses agree the year turned in June.",
+        "synthesis": "The year turned in June.",
     }
 )
 
@@ -422,7 +422,7 @@ class TestSuccessfulReport:
         assert data["engine"] == "free_lite"
         assert data["free_questions_remaining"] == 7
         assert data["token_balance"] == 42
-        assert data["synthesis"]["body"] == "Both lenses agree the year turned in June."
+        assert data["synthesis"]["body"] == "The year turned in June."
         assert run.refund.await_count == 0
 
     def test_highlight_bodies_merge_by_id_and_unknown_ids_are_ignored(self):
@@ -430,7 +430,7 @@ class TestSuccessfulReport:
 
         data = run.response.json()
         by_id = {h["id"]: h for h in data["highlights"]}
-        assert by_id["h1"]["body"] == "The year opened under a long Ketu chapter."
+        assert by_id["h1"]["body"] == "The year opened with a long, steady chapter."
         assert by_id["h2"]["body"] == "Mid-year, fortune expanded."
         # Deterministic fields survived untouched.
         assert by_id["h1"]["driver"]

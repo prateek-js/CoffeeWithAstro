@@ -206,3 +206,8 @@ export function reportFileName(kundliName: string, year: number): string {
     .replace(/^-+|-+$/g, "");
   return `yearly-report-${slug || "chart"}-${year}`;
 }
+
+/** The AI's written sections in reading order, merged across both internal blocks. */
+export function detailSections(result: YearlyReportResult): ReportSection[] {
+  return [...result.parashari.sections, ...result.jaimini.sections];
+}

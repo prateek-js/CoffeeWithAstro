@@ -137,18 +137,14 @@ export default async function FlatChartPage() {
             href={`/dashboard/kundlis/${kundli.id}/yearly-report`}
             className="flex flex-col gap-1"
             data-spec-id="yearly-report-callout"
-            data-spec-label="Yearly Report highlight"
+            data-spec-label="Yearly Report callout"
           >
-            <span className="text-xs font-medium uppercase tracking-widest text-primary">
-              Highlighted
-            </span>
             <span className="font-serif text-lg font-semibold">
               Your Year Ahead — and why last year felt the way it did
             </span>
             <span className="text-sm text-foreground/70">
-              A plain-language yearly report from both lenses of your chart (Parashari dashas and
-              Jaimini karakas). Pick any year, understand what happened and what to watch for —
-              download it as a PDF.
+              A plain-language look at your year ahead. Pick any year, see what happened and what
+              to watch for, and download it as a PDF.
             </span>
           </Link>
         </GlassCard>

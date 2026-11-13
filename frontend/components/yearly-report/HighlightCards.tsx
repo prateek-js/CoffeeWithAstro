@@ -28,12 +28,6 @@ const TAG_ACCENT_BORDER: Record<HighlightTag, string> = {
   moderate: "border-l-2 border-l-primary",
 };
 
-const LENS_LABEL: Record<string, string> = {
-  parashari: "Parashari",
-  jaimini: "Jaimini",
-  both: "Dual lens",
-};
-
 export function HighlightCards({ highlights }: HighlightCardsProps) {
   if (!highlights.length) {
     return null;
@@ -53,17 +47,12 @@ export function HighlightCards({ highlights }: HighlightCardsProps) {
           data-testid={`highlight-card-${card.id}`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 pb-2.5">
-            <div className="flex items-center gap-2">
-              <span
-                className={`rounded px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${tagStyle(card.tag)}`}
-                data-testid={`highlight-tag-${card.id}`}
-              >
-                {tagLabel(card.tag)}
-              </span>
-              <span className="text-[11px] font-medium text-foreground/50">
-                {LENS_LABEL[card.lens] ?? card.lens}
-              </span>
-            </div>
+            <span
+              className={`rounded px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${tagStyle(card.tag)}`}
+              data-testid={`highlight-tag-${card.id}`}
+            >
+              {tagLabel(card.tag)}
+            </span>
             <span
               className="font-mono text-xs tabular-nums text-foreground/65"
               data-testid={`highlight-when-${card.id}`}

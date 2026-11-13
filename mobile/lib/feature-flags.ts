@@ -127,7 +127,7 @@ export const FEATURE_FLAGS = {
   yearly_report: {
     label: "Yearly Report",
     description:
-      "A plain-language yearly report combining the Parashari (dasha + transit) and Jaimini (Chara Dasha + karakas) lenses, with highlight cards and PDF download. Each report uses one AI question or token.",
+      "A plain-language yearly report with a clear timeline of what to expect, plus PDF download. Each report uses one AI question or token.",
     group: "Features",
     defaultMode: "FREE",
     platforms: ["web"],
