@@ -66,7 +66,8 @@ type ChartView =
 
 /**
  * A view with `feature` set is governed by that runtime flag (TASK-039):
- * hidden/pending drops its tab, locked/disabled replaces its content with a
+ * hidden drops its tab (pending keeps it — see visibleViews), locked/disabled
+ * replaces its content with a
  * notice. `title` names the view in those notices. (Transit, Moon Transit and
  * Timeline are one dual-lens Transit tab on both platforms, under `transit_chart`.)
  */
@@ -162,10 +163,12 @@ export function ChartScreen({ kundliId }: { kundliId?: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const featureAccess = useFeatureAccess();
+  // "pending" keeps the tab listed: the flags poll briefly resolves
+  // pending, and dropping the tab then would eject the user from the view
+  // they are reading (Transit → North). A pending view's content stays
+  // gated by blockedFeature exactly like a locked one.
   const visibleViews = CHART_VIEWS.filter(
-    (view) =>
-      !view.feature ||
-      (featureAccess[view.feature] !== "hidden" && featureAccess[view.feature] !== "pending"),
+    (view) => !view.feature || featureAccess[view.feature] !== "hidden",
   );
   const [selectedView, setActiveView] = useState<ChartView>("north");
   // If the selected view's flag flips to hidden while it is open, fall back

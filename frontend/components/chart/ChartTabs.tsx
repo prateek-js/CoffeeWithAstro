@@ -71,7 +71,8 @@ type ChartView =
 
 /**
  * A view with `feature` set is governed by that runtime flag (TASK-039):
- * hidden/pending drops its tab, locked/disabled replaces its content with a
+ * hidden drops its tab (pending keeps it — see visibleViews), locked/disabled
+ * replaces its content with a
  * notice. `title` names the view in those notices.
  */
 const CHART_VIEWS: { id: ChartView; label: string; title: string; feature?: FeatureKey }[] = [
@@ -138,15 +139,17 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
   const [system, setSystem] = useAstrologySystem();
   const visibleViews: { id: ChartView; label: string; title: string; feature?: FeatureKey }[] = (
     system === "jaimini" ? JAIMINI_VIEWS : CHART_VIEWS
-  ).filter(
-    (view) =>
-      !view.feature ||
-      (featureAccess[view.feature] !== "hidden" && featureAccess[view.feature] !== "pending"),
-  );
+  ).filter((view) => !view.feature || featureAccess[view.feature] !== "hidden");
   const [selectedView, setActiveView] = useState<ChartView>("north");
   // If the selected view's flag flips to hidden (or the astrology system
   // changes) while it is open, fall back to the system's first view rather
   // than rendering a tab that no longer exists.
+  //
+  // "pending" deliberately keeps the tab listed AND the selection stable:
+  // flags poll every 60 s and on tab focus, and briefly resolving pending
+  // must not eject the user from the view they are reading (Transit →
+  // North Indian) nor remount its data hooks. A pending view's content
+  // stays gated by blockedFeature/isView exactly like a locked one.
   const activeView: ChartView = visibleViews.some((view) => view.id === selectedView)
     ? selectedView
     : visibleViews[0].id;

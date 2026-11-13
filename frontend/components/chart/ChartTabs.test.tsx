@@ -359,14 +359,23 @@ describe("ChartTabs", () => {
       ["threeD", "three_d_chart"],
     ];
 
-    it.each(FLAGGED_TABS)("drops the %s tab when %s is hidden or pending", (view, key) => {
-      for (const access of ["hidden", "pending"]) {
-        mockAccess = { [key]: access };
-        const { unmount } = render(<ChartTabs kundliId="k-1" />);
-        expectViewAbsent(view);
-        expect(screen.getByTestId("chart-tab-north")).toBeInTheDocument();
-        unmount();
-      }
+    it.each(FLAGGED_TABS)("drops the %s tab when %s is hidden", (view, key) => {
+      mockAccess = { [key]: "hidden" };
+      render(<ChartTabs kundliId="k-1" />);
+      expectViewAbsent(view);
+      expect(screen.getByTestId("chart-tab-north")).toBeInTheDocument();
+    });
+
+    it.each(FLAGGED_TABS)("keeps the %s tab while %s is pending (no ejection)", (view, key) => {
+      mockAccess = { [key]: "pending" };
+      render(<ChartTabs kundliId="k-1" />);
+      openMenu();
+      // The tab stays listed while the flag resolves...
+      expect(screen.getByTestId(`chart-tab-${view}`)).toBeInTheDocument();
+      // ...and selecting it does not snap back to North Indian.
+      fireEvent.click(screen.getByTestId(`chart-tab-${view}`));
+      expect(screen.queryByTestId("chart-tab-north")).not.toBeInTheDocument(); // menu closed
+      expect(currentView()).not.toHaveTextContent("North Indian");
     });
 
     it("leaves the core views (North, South, Dasha) ungoverned", () => {
