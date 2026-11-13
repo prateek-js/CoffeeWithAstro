@@ -130,7 +130,8 @@ Notes:
 | `ALLOWED_ORIGINS` | yes | Comma-separated CORS origins, e.g. `http://localhost:3000,https://<frontend>.vercel.app`. |
 | `EPHE_PATH` | no | Swiss Ephemeris directory; defaults to `./ephe` (relative to the backend working directory). |
 | `GEMINI_API_KEY` | optional | Google Gemini key for AI features (Barista chat, prediction narrative, coffee-cup reader). Unset → deterministic canned-response fallback. |
-| `GEMINI_MODEL` | no | Gemini model id; default `gemini-2.0-flash`. |
+| `GEMINI_MODEL` | no | Gemini model id for the free tier; default `gemini-3.5-flash-lite`. |
+| `GEMINI_PREMIUM_MODEL` | no | Gemini model id for premium (thinking) features; default `gemini-3.1-pro-preview`. |
 
 ### mobile/.env (Expo)
 

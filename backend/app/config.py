@@ -61,11 +61,11 @@ class Settings(BaseSettings):
     # AI provider falls back to a deterministic canned response so local
     # dev / CI never requires a live key.
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-2.0-flash"
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     # Task 46: tier-personalized prediction engine. GEMINI_MODEL remains the
     # free-tier "instant/lite" model; GEMINI_PREMIUM_MODEL is the thinking
     # model used for premium users' prediction reports.
-    GEMINI_PREMIUM_MODEL: str = "gemini-2.5-pro"
+    GEMINI_PREMIUM_MODEL: str = "gemini-3.1-pro-preview"
 
     @field_validator("SECRET_KEY")
     @classmethod

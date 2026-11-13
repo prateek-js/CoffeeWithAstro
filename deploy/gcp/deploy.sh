@@ -66,8 +66,8 @@ if [[ "$TARGET" == "all" || "$TARGET" == "backend" ]]; then
     # First-ever deploy: no frontend URL exists yet, so CORS temporarily allows
     # only local dev. The frontend step below reconciles this.
     "ALLOWED_ORIGINS=${origins:-http://localhost:3000}"
-    "GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.0-flash}"
-    "GEMINI_PREMIUM_MODEL=${GEMINI_PREMIUM_MODEL:-gemini-2.5-pro}"
+    "GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.5-flash-lite}"
+    "GEMINI_PREMIUM_MODEL=${GEMINI_PREMIUM_MODEL:-gemini-3.1-pro-preview}"
   )
   # SECRET_KEY reads the same secret as the frontend's AUTH_SECRET — the JWT
   # signing key must be byte-identical on both sides (docs/bugs.md BUG-002).
