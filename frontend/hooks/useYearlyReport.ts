@@ -60,7 +60,7 @@ export function useYearlyReport(kundliId: string): UseYearlyReportResult {
         const response = await fetch("/api/yearly-report", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ kundli_id: kundliId, year }),
+          body: JSON.stringify({ kundli_id: kundliId, year, regenerate: Boolean(opts?.force) }),
         });
 
         if (response.status === 402) {
