@@ -1,13 +1,14 @@
 "use client";
 
-import { Button } from "@/components/ui/Button";
 import type { ReportFraming } from "@/lib/yearly-report";
 import { framingLabel } from "@/lib/yearly-report";
 
 /**
- * Year picker for the Yearly Report (plan YR-10): stepper + select within
- * [min, max], defaulting to the current year. Past years read "Looking
- * back", future ones "Looking ahead"; disabled while a report generates.
+ * Year picker for the Yearly Report (plan YR-10): a large readable year
+ * flanked by step buttons, with the framing ("Looking back" / "This year" /
+ * "Looking ahead") as a small badge under it. Keyboard-accessible via
+ * prev/next buttons; the full year list remains available in a native
+ * select (visually hidden) for assistive tech and quick jumps.
  */
 
 export interface YearPickerProps {
@@ -25,54 +26,81 @@ export function YearPicker({ value, min, max, onChange, disabled = false }: Year
   const framingFor = (year: number): ReportFraming =>
     year < nowYear ? "past" : year > nowYear ? "future" : "current";
 
+  const framing = framingFor(value);
+
+  const stepButtonClasses =
+    "inline-flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-surface text-lg font-medium text-foreground/80 transition-colors hover:border-primary/60 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-border";
+
   return (
     <div
-      className="inline-flex items-center gap-1 rounded-xl border border-border bg-surface p-1 shadow-sm"
+      className="flex items-center gap-3"
       data-spec-id="yearly-report-year-picker"
       data-spec-label="Year picker"
     >
-      <Button
+      <button
         type="button"
-        variant="outline"
-        size="sm"
         onClick={() => onChange(clamp(value - 1))}
         disabled={disabled || value <= min}
         aria-label="Previous year"
-        className="h-9 w-9 border-transparent bg-transparent hover:bg-surface-muted"
+        className={stepButtonClasses}
         data-testid="yearly-report-year-down"
       >
-        −
-      </Button>
+        ‹
+      </button>
 
-      <label className="flex items-center">
-        <span className="sr-only">Report year</span>
+      <div className="relative flex w-28 flex-col items-center gap-1">
+        {/* Native select kept for accessibility and quick jumps; visually
+            overlaid so the big year remains the visible control. Clicking
+            the year opens the list. */}
         <select
           value={value}
           disabled={disabled}
           onChange={(event) => onChange(clamp(Number(event.target.value)))}
-          className="h-9 rounded-lg bg-surface-muted/70 px-3 font-serif text-base font-semibold tabular-nums text-foreground outline-none transition-colors hover:bg-surface-muted focus:ring-2 focus:ring-accent"
+          className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+          aria-label="Report year"
           data-testid="yearly-report-year-select"
         >
-          {Array.from({ length: Math.max(max - min + 1, 0) }, (_, index) => max - index).map((year) => (
-            <option key={year} value={year} className="bg-surface text-foreground">
-              {year} — {framingLabel(framingFor(year))}
-            </option>
-          ))}
+          {Array.from({ length: Math.max(max - min + 1, 0) }, (_, index) => max - index).map(
+            (yearOption) => (
+              <option key={yearOption} value={yearOption}>
+                {yearOption}
+              </option>
+            ),
+          )}
         </select>
-      </label>
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none font-serif text-3xl font-semibold tabular-nums leading-none transition-opacity ${
+            disabled ? "opacity-50" : ""
+          }`}
+          data-testid="yearly-report-year-value"
+        >
+          {value}
+        </span>
+        <span
+          className={`pointer-events-none rounded-full px-2 py-0.5 text-[11px] font-medium tracking-wide ${
+            framing === "past"
+              ? "bg-surface-muted text-foreground/70"
+              : framing === "future"
+                ? "bg-accent/15 text-accent"
+                : "bg-primary/15 text-primary"
+          }`}
+          data-testid="yearly-report-year-framing"
+        >
+          {framingLabel(framing)}
+        </span>
+      </div>
 
-      <Button
+      <button
         type="button"
-        variant="outline"
-        size="sm"
         onClick={() => onChange(clamp(value + 1))}
         disabled={disabled || value >= max}
         aria-label="Next year"
-        className="h-9 w-9 border-transparent bg-transparent hover:bg-surface-muted"
+        className={stepButtonClasses}
         data-testid="yearly-report-year-up"
       >
-        +
-      </Button>
+        ›
+      </button>
     </div>
   );
 }

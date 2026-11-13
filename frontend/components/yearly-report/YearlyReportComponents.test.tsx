@@ -8,6 +8,7 @@
  * plain-English guarantee (no astrology jargon rendered, web or print).
  */
 import "@testing-library/jest-dom";
+import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { DetailSections } from "./DetailSections";
@@ -106,11 +107,25 @@ function makeResult(overrides: Partial<YearlyReportResult> = {}): YearlyReportRe
 // --- YearPicker -------------------------------------------------------------
 
 describe("YearPicker", () => {
+  // Stateful harness: like production, the parent owns the year so a
+  // select change actually moves the visible value and framing badge.
   function setup(value: number, min: number, max: number) {
     const onChange = jest.fn();
-    const utils = render(
-      <YearPicker value={value} min={min} max={max} onChange={onChange} />,
-    );
+    function Harness() {
+      const [year, setYear] = React.useState(value);
+      return (
+        <YearPicker
+          value={year}
+          min={min}
+          max={max}
+          onChange={(next) => {
+            onChange(next);
+            setYear(next);
+          }}
+        />
+      );
+    }
+    const utils = render(<Harness />);
     return { onChange, ...utils };
   }
 
@@ -141,8 +156,21 @@ describe("YearPicker", () => {
 
   it("labels past and future years", () => {
     setup(2026, 1990, 2031);
-    expect(screen.getByText(/2024 — Looking back/)).toBeTruthy();
-    expect(screen.getByText(/2028 — Looking ahead/)).toBeTruthy();
+    // The visible badge mirrors the selected year's framing.
+    expect(screen.getByTestId("yearly-report-year-framing").textContent).toBe("This year");
+    fireEvent.change(screen.getByTestId("yearly-report-year-select"), {
+      target: { value: "2024" },
+    });
+    expect(screen.getByTestId("yearly-report-year-framing").textContent).toBe("Looking back");
+    fireEvent.change(screen.getByTestId("yearly-report-year-select"), {
+      target: { value: "2028" },
+    });
+    expect(screen.getByTestId("yearly-report-year-framing").textContent).toBe("Looking ahead");
+  });
+
+  it("shows the selected year as the visible value", () => {
+    setup(2026, 1990, 2031);
+    expect(screen.getByTestId("yearly-report-year-value").textContent).toBe("2026");
   });
 
   it("selecting an option reports the year", () => {

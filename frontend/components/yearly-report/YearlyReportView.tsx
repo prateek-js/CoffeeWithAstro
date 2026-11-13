@@ -79,8 +79,8 @@ export function YearlyReportView({ kundliId, kundliName, birthYear }: YearlyRepo
     <div data-spec-id="yearly-report" data-spec-label="Yearly Report" className="flex flex-col gap-6">
       {/* Control Toolbar */}
       <GlassCard className="p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <YearPicker
               value={year}
               min={bounds.min}
@@ -91,32 +91,30 @@ export function YearlyReportView({ kundliId, kundliName, birthYear }: YearlyRepo
               }}
               disabled={loading}
             />
-            <p className="text-xs text-foreground/65">
-              {framingLabel(
-                year < new Date().getFullYear() ? "past" : year > new Date().getFullYear() ? "future" : "current",
-              )}{" "}
-              — each new year&rsquo;s report uses one AI credit; revisiting a year you already generated is free.
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {hasCached && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleRegenerate}
+                  disabled={loading}
+                  data-testid="yearly-report-regenerate"
+                >
+                  {loading ? "Regenerating…" : "Regenerate (1 credit)"}
+                </Button>
+              )}
+              <YearlyReportPrint
+                result={result}
+                kundliName={kundliName}
+                disabled={!hasReport || loading}
+              />
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {hasCached && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handleRegenerate}
-                disabled={loading}
-                data-testid="yearly-report-regenerate"
-              >
-                {loading ? "Regenerating…" : "Regenerate (1 credit)"}
-              </Button>
-            )}
-            <YearlyReportPrint
-              result={result}
-              kundliName={kundliName}
-              disabled={!hasReport || loading}
-            />
-          </div>
+          <p className="text-xs text-foreground/60">
+            Each new year&rsquo;s report uses one AI credit; revisiting a year you already
+            generated is free.
+          </p>
         </div>
       </GlassCard>
 
