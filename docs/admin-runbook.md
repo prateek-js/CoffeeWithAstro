@@ -88,7 +88,52 @@ Vercel deployment as a staging surface without `ADMIN_EMAIL` set.
 - Do not store provider credentials in the app — the Deployment Hub is
   links + runbooks only.
 
-## 5. Deployment runbook
+## 5. Yearly Report: feature flag and credit rate
+
+The Yearly Report (`/dashboard/kundlis/[id]/yearly-report`, backend
+`POST /yearly-report`) is operated through one runtime flag and one backend
+env var. Nothing else needs configuring.
+
+**Feature flag `yearly_report`** (web only; admin page **Feature Flags**,
+`/admin/feature-flags`, group *Features*). Default **Free**. All four modes
+are allowed and take effect without a deploy (open clients pick the change
+up on their next flag refresh, currently a poll of about a minute):
+
+| Mode | What users see |
+|---|---|
+| Free | Report available to everyone (still metered by credits, below) |
+| Premium | Free-tier users keep the entry and get the upgrade prompt; Premium users and admins use it |
+| Disabled | Entry stays visible, page says it is temporarily unavailable (use as a kill switch) |
+| Hidden | Birth Chart button and callout disappear; the page shows a not-available notice |
+
+**Credit rate `AI_CREDIT_RATE_YEARLY_REPORT`** (backend env, Railway).
+Each report consumes one free question first (the shared allowance,
+`AI_FREE_QUESTIONS_LIMIT`, default 10), then tokens at this rate. Default
+`1`; a missing, non-numeric, zero or negative value falls back to `1`
+(never to free use). It is read on every request, so after changing the
+variable the new rate applies as soon as the service restarts with it.
+Admins are never charged. The rate is per report, so raise it if reports
+cost noticeably more than other AI features.
+
+**Which model answers:** `GEMINI_PREMIUM_MODEL` for Premium users and
+admins, `GEMINI_MODEL` for everyone else (both backend env vars, shared
+with the other AI features). If `GEMINI_API_KEY` is missing or the
+provider is failing, reports still load with the factual timeline and
+cards, show an "AI narrative unavailable, you were not charged" banner and
+refund the credit, so a provider outage costs users nothing and shows up as
+many degraded responses rather than errors.
+
+**Troubleshooting**
+
+| Symptom | Likely cause |
+|---|---|
+| Every report shows the "AI narrative unavailable" banner | `GEMINI_API_KEY` unset or invalid, or the provider is down; check the Railway logs for `ai_provider:` lines |
+| User gets "not enough tokens" | Free allowance used and token balance below the rate (402 `quota_exhausted`); they can buy tokens from the prompt |
+| "Year is before this chart's birth year" / "too far ahead" | Year outside birth year .. current year + 5 (422; no credit taken) |
+| "This chart has no …" or "… does not cover <year>" (422) | The chart lacks Jaimini, dasha or Moon / Ascendant data for that year; the credit is refunded |
+| Entry missing from the Birth Chart page | Flag is Hidden, or its state is still loading |
+
+## 6. Deployment runbook
 
 The env vars, migrations, and health-check runbook content is embedded in
 the **Deployment Hub** tab (`/admin/deployment`, source:
