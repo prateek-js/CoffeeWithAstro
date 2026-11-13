@@ -49,7 +49,7 @@ from app.schemas.yearly_report import (
     YearlyReportRequest,
     YearlyReportResponse,
 )
-from app.services import rule_service, subscription_service
+from app.services import precomputed_results, rule_service, subscription_service
 from app.services.ai_cache import CachePolicy
 from app.services.ai_provider import generate_text, is_ai_failure
 from app.services.ai_quota import check_and_consume_quota, refund_quota
@@ -124,6 +124,42 @@ async def post_yearly_report(
 
     now = datetime.now(timezone.utc)
     _validate_year(request.year, _birth_year(kundli), now)
+
+    # Free revisit (Phase 2A): an already-generated report for this chart
+    # and year whose inputs (algorithm version, model, birth data, rules)
+    # have not changed is served verbatim — no credit, no provider call.
+    # Regenerate skips it by definition; a degraded stored report is treated
+    # as absent so the caller gets a fresh attempt.
+    if not request.regenerate:
+        try:
+            stored = await precomputed_results.get_yearly_result(
+                db, request.kundli_id, request.year
+            )
+        except Exception:
+            # A lookup problem must never fail the request — regenerate.
+            logger.exception(
+                "yearly_report: stored-report lookup failed — regenerating"
+            )
+            stored = None
+        if stored is not None and not stored.content.get("degraded"):
+            response = YearlyReportResponse(**stored.content)
+            response.degraded = False
+            # Refresh the quota snapshot so the UI shows current balances
+            # (no consumption happened on this path).
+            snapshot = await subscription_service.get_subscription(db, user.user_id)
+            if snapshot is not None and not user.is_admin:
+                from app.ai_quota_config import get_free_questions_limit
+
+                response.free_questions_remaining = max(
+                    0, get_free_questions_limit() - snapshot.free_questions_used
+                )
+                response.token_balance = snapshot.token_balance
+            logger.info(
+                "yearly_report: serving stored report kundli=%s year=%s",
+                request.kundli_id,
+                request.year,
+            )
+            return response
 
     # Quota first — fail closed before computing the chart or calling the AI.
     quota = await check_and_consume_quota(
@@ -206,31 +242,26 @@ async def post_yearly_report(
             await _refund_once()
 
         # Merge the AI's highlight bodies onto the deterministic cards.
-        merged_highlights = [
-            YearlyHighlight(
-                **{
-                    **card,
-                    "body": narrative["highlight_bodies"].get(card["id"]),
-                }
-            )
-            for card in highlights
-        ]
-
-        return YearlyReportResponse(
+        response = YearlyReportResponse(
             year=request.year,
             framing=facts["framing"],
             identity=ReportIdentity(**facts["identity"]),
-            highlights=merged_highlights,
+            highlights=[
+                YearlyHighlight(
+                    **{
+                        **card,
+                        "body": narrative["highlight_bodies"].get(card["id"]),
+                    }
+                )
+                for card in highlights
+            ],
             parashari=ParashariLens(
                 periods=[DashaPeriod(**p) for p in facts["vimshottari"]["periods"]],
                 transits=[TransitEvent(**e) for e in facts["transits"]],
                 sade_sati=SadeSatiSpan(**facts["sade_sati"]),
                 sections=[
-                    section
-                    for section in (
-                        {"key": s["key"], "title": s["title"], "body": s["body"]}
-                        for s in narrative["parashari_sections"]
-                    )
+                    {"key": s["key"], "title": s["title"], "body": s["body"]}
+                    for s in narrative["parashari_sections"]
                 ],
             ),
             jaimini=JaiminiLens(
@@ -245,6 +276,23 @@ async def post_yearly_report(
             free_questions_remaining=quota.free_questions_remaining,
             token_balance=quota.token_balance,
         )
+
+        if not degraded:
+            # A served report becomes the chart's durable result: free
+            # revisits until the birth data, rules, model or algorithm
+            # changes. Stored only when not degraded, so a bad generation
+            # is never kept.
+            await precomputed_results.store_yearly_result(
+                db,
+                kundli_id=request.kundli_id,
+                year=request.year,
+                inputs_hash=await precomputed_results.yearly_inputs_hash(db, kundli, model),
+                content=response.model_dump(mode="json"),
+                engine=engine,
+                model=model,
+            )
+
+        return response
     except ValueError as exc:
         await _refund_once()
         raise HTTPException(status_code=422, detail=str(exc))

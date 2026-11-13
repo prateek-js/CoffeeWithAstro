@@ -27,6 +27,9 @@ class YearlyReportRequest(BaseModel):
     # Calendar year the report is cast for; validated against the kundli's
     # birth year and the current year + 5 in the router (422 before quota).
     year: int
+    # True = skip the free stored-report lookup and regenerate (the UI's
+    # "Regenerate" button); the fresh report overwrites the stored one.
+    regenerate: bool = False
 
 
 class ReportIdentity(BaseModel):

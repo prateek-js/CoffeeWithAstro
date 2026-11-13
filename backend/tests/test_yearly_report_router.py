@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 from contextlib import ExitStack
+from types import SimpleNamespace
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, patch
 
@@ -263,6 +264,183 @@ class _Run:
                 self.response = _post(client, body)
             finally:
                 _clear_overrides(app)
+
+
+class TestStoredReportRevisits:
+    """Phase 2A: a stored non-degraded report is served free (no quota, no
+    chart, no AI); `regenerate: true` skips it; stale/absent rows regenerate."""
+
+    def _stored(self, kundli_id="k-a", year=YEAR, degraded=False):
+        from types import SimpleNamespace
+
+        return SimpleNamespace(
+            kundli_id=kundli_id,
+            year=year,
+            content={
+                "year": year,
+                "framing": "current",
+                "identity": {"rashi": "Cancer", "nakshatra": "Pushya", "pada": 4,
+                             "lagna": "Scorpio", "atmakaraka_planet": "Sun",
+                             "atmakaraka_sign": "Leo"},
+                "highlights": [],
+                "parashari": {"periods": [], "transits": [], "sade_sati":
+                              {"phase_at_start": "Inactive", "phase_at_end": "Inactive",
+                               "changed": False}, "sections": []},
+                "jaimini": {"chara_dasha": [], "gochar": [], "sections": []},
+                "rules_matches": [],
+                "synthesis": None,
+                "degraded": degraded,
+                "engine": "free_lite",
+                "free_questions_remaining": 1,
+                "token_balance": 1,
+            },
+        )
+
+    def test_stored_report_is_served_free(self):
+        from app.services import precomputed_results
+
+        stored = self._stored()
+        from app.routers import yearly_report as yr_module
+
+        with (
+            patch.object(precomputed_results, "get_yearly_result", AsyncMock(return_value=stored)),
+            patch.object(precomputed_results, "store_yearly_result", AsyncMock()) as mock_store,
+            patch.object(
+                yr_module.subscription_service, "get_subscription",
+                AsyncMock(return_value=SimpleNamespace(free_questions_used=3, token_balance=42)),
+            ),
+        ):
+            run = _Run()
+
+        assert run.response.status_code == 200
+        data = run.response.json()
+        assert data["degraded"] is False
+        assert data["engine"] == "free_lite"
+        # No charge, no chart, no AI call.
+        assert run.quota.await_count == 0
+        assert run.chart.await_count == 0
+        assert run.ai.await_count == 0
+        assert run.refund.await_count == 0
+        assert mock_store.await_count == 0
+        # The quota snapshot was refreshed, not the stale stored values.
+        assert data["free_questions_remaining"] == 7
+        assert data["token_balance"] == 42
+
+    def test_stored_lookup_error_degrades_to_normal_generation(self):
+        from app.services import precomputed_results
+
+        from app.routers import yearly_report as yr_module
+
+        with (
+            patch.object(precomputed_results, "get_yearly_result", AsyncMock(side_effect=RuntimeError("db down"))),
+            patch.object(
+                yr_module.subscription_service, "get_subscription",
+                AsyncMock(return_value=SimpleNamespace(free_questions_used=3, token_balance=42)),
+            ),
+        ):
+            run = _Run()
+
+        assert run.response.status_code == 200
+        assert run.quota.await_count == 1
+        assert run.ai.await_count == 1
+
+    def test_regenerate_flag_skips_the_stored_report(self):
+        from app.services import precomputed_results
+
+        mock_get = AsyncMock(return_value=self._stored())
+        with (
+            patch.object(precomputed_results, "get_yearly_result", mock_get),
+            patch.object(precomputed_results, "store_yearly_result", AsyncMock()) as mock_store,
+        ):
+            run = _Run(body={"kundli_id": "k-a", "year": YEAR, "regenerate": True})
+
+        assert run.response.status_code == 200
+        mock_get.assert_not_awaited()
+        # The fresh report replaced the stored one.
+        assert mock_store.await_count == 1
+        assert run.quota.await_count == 1
+
+    def test_degraded_stored_report_is_treated_as_absent(self):
+        from app.services import precomputed_results
+
+        with (
+            patch.object(precomputed_results, "get_yearly_result", AsyncMock(return_value=self._stored(degraded=True))),
+            patch.object(precomputed_results, "store_yearly_result", AsyncMock()),
+        ):
+            run = _Run()
+
+        assert run.response.status_code == 200
+        assert run.quota.await_count == 1
+        assert run.ai.await_count == 1
+
+    def test_successful_generation_is_stored(self):
+        from app.services import precomputed_results
+
+        with (
+            patch.object(precomputed_results, "get_yearly_result", AsyncMock(return_value=None)),
+            patch.object(precomputed_results, "store_yearly_result", AsyncMock()) as mock_store,
+        ):
+            run = _Run()
+
+        assert run.response.status_code == 200
+        assert mock_store.await_count == 1
+        kwargs = mock_store.await_args.kwargs
+        assert kwargs["kundli_id"] == "k-a"
+        assert kwargs["year"] == YEAR
+        assert kwargs["inputs_hash"]
+        assert kwargs["content"]["degraded"] is False
+
+    def test_degraded_generation_is_not_stored(self):
+        from app.services import precomputed_results
+
+        with (
+            patch.object(precomputed_results, "get_yearly_result", AsyncMock(return_value=None)),
+            patch.object(precomputed_results, "store_yearly_result", AsyncMock()) as mock_store,
+        ):
+            run = _Run(raw=json.dumps({"synthesis": ""}))
+
+        assert run.response.status_code == 200
+        assert run.response.json()["degraded"] is True
+        assert mock_store.await_count == 0
+
+    def test_inputs_hash_covers_birth_data_rules_model_and_algo(self):
+        from types import SimpleNamespace
+
+        from app.services import precomputed_results as pr
+
+        async def _max_rules(_db):
+            return datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+        import asyncio
+
+        base = asyncio.run(_hash_with(SimpleNamespace(updated_at=datetime(2026, 5, 1, tzinfo=timezone.utc)), "m", _max_rules))
+        changed_birth = asyncio.run(_hash_with(SimpleNamespace(updated_at=datetime(2026, 6, 1, tzinfo=timezone.utc)), "m", _max_rules))
+        changed_model = asyncio.run(_hash_with(SimpleNamespace(updated_at=datetime(2026, 5, 1, tzinfo=timezone.utc)), "other", _max_rules))
+
+        async def _max_rules_later(_db):
+            return datetime(2026, 2, 1, tzinfo=timezone.utc)
+
+        changed_rules = asyncio.run(_hash_with(SimpleNamespace(updated_at=datetime(2026, 5, 1, tzinfo=timezone.utc)), "m", _max_rules_later))
+        same = asyncio.run(_hash_with(SimpleNamespace(updated_at=datetime(2026, 5, 1, tzinfo=timezone.utc)), "m", _max_rules))
+
+        assert len({base, changed_birth, changed_model, changed_rules}) == 4
+        assert base == same
+
+
+async def _hash_with(kundli, model, max_fn):
+    from unittest.mock import patch
+
+    from app.services import precomputed_results as pr
+
+    class _NoDB:
+        async def execute(self, *_a, **_k):  # never called; max_fn is patched
+            raise AssertionError("db should not be touched")
+
+    with patch.object(pr, "_max_rule_updated_at", max_fn):
+        return await pr.yearly_inputs_hash(_NoDB(), kundli, model)
+
+
+from unittest.mock import MagicMock  # noqa: E402
 
 
 class TestOwnership:

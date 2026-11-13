@@ -124,6 +124,7 @@ model Kundli {
 
   user                    User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
   chartCaches             ChartCache[]
+  aiPrecomputedResults    AiPrecomputedResult[]
   threeDChartAccesses     ThreeDChartAccess[]
   transitTimelineAccesses TransitTimelineAccess[]
 
@@ -558,6 +559,34 @@ model AgentDailyUsage {
 // never stored, only their hash. `userId` is set for per-user scope so account
 // deletion removes the user's cached answers; NULL means shared scope.
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// AI precomputed results (docs/ai-response-cache-design.md, Phase 2A)
+// One durable generated result per (chart, kind, variant), e.g. the yearly
+// report for one year. Unlike AiResponseCache there is no TTL: a stored
+// result is served until the chart's inputs change (`inputsHash`) or the user
+// asks to regenerate. Written and read ONLY by the FastAPI backend
+// (app/services/precomputed_results.py). Deleting a chart deletes its results.
+// ---------------------------------------------------------------------------
+
+model AiPrecomputedResult {
+  id         String   @id @default(cuid())
+  kundliId   String
+  kind       String
+  variant    String
+  inputsHash String
+  content    Json
+  engine     String
+  model      String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now())
+
+  kundli Kundli @relation(fields: [kundliId], references: [id], onDelete: Cascade)
+
+  @@unique([kundliId, kind, variant])
+  @@index([kundliId])
+  @@map("ai_precomputed_result")
+}
 
 model AiResponseCache {
   key       String    @id

@@ -1,6 +1,10 @@
 # AI response cache - design
 
 > **Status:** rollout steps 1-4 implemented behind `AI_CACHE_ENABLED` (default off); not yet
+> (2026-11-13, later) Phase 2A's first use is BUILT: yearly-report revisits are free via
+> `ai_precomputed_result` (migration `0017`) — see [2A](#2a-precomputed-results-build-first).
+> Chat, dream and coffee reading are now in the default `AI_CACHE_FEATURES` list; coffee
+> reading's key hashes the image bytes.
 > verified on a real Postgres (run `backend/scripts/ai_cache_smoke.py`). Written 2026-11-13.
 > Built with the design's recommended defaults: a hit still consumes credit, chat and dream
 > are off by default, `shared` scope only for Jaimini readings and category-only predictions.
