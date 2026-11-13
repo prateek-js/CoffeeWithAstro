@@ -5,6 +5,8 @@ import { PanchangCard } from "@/components/daily-brew/PanchangCard";
 import { EnergyBarometers } from "@/components/daily-brew/EnergyBarometers";
 import { BrewRitualCard } from "@/components/daily-brew/BrewRitualCard";
 import { Card } from "@/components/ui/Card";
+import { CosmicBrewLoader } from "@/components/ui/CosmicBrewLoader";
+import { GlassCard } from "@/components/ui/GlassCard";
 import { useDailyBrew } from "@/hooks/useDailyBrew";
 import { usePanchang } from "@/hooks/usePanchang";
 
@@ -40,7 +42,14 @@ export function DailyBrewView({ kundliId }: DailyBrewViewProps) {
 
   return (
     <div data-spec-id="daily-brew" data-spec-label="Daily Brew" className="flex flex-col gap-6">
-      {loading && <p className="text-sm text-foreground/70">Brewing today&rsquo;s profile and cosmic panchang…</p>}
+      {loading && (
+        <GlassCard glow className="p-2">
+          <CosmicBrewLoader
+            title="Brewing Today's Cosmic Roast..."
+            subtitle="Calculating daily panchang, planetary hora & lunar weather"
+          />
+        </GlassCard>
+      )}
       {brewError && <p className="text-sm text-danger">{brewError}</p>}
 
       {!loading && !brewError && brew && (

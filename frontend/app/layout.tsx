@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist } from "next/font/google";
+import { Fraunces, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
 
@@ -9,9 +9,22 @@ import { DEFAULT_THEME_NAME, isThemeName, type ThemeName } from "@/lib/design-to
 import { prisma } from "@/lib/prisma";
 import { ThemeProvider } from "@/lib/theme-provider";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const displayFont = Fraunces({
+  variable: "--font-display",
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+});
+
+const bodyFont = Plus_Jakarta_Sans({
+  variable: "--font-body",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+});
+
+const monoFont = JetBrains_Mono({
+  variable: "--font-code",
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
 });
 
 export const metadata: Metadata = {
@@ -107,7 +120,7 @@ export default async function RootLayout({
   return (
     <html lang="en" data-theme={initialTheme ?? DEFAULT_THEME_NAME}>
       <body
-        className={`${geistSans.variable} font-sans antialiased`}
+        className={`${displayFont.variable} ${bodyFont.variable} ${monoFont.variable} font-sans antialiased`}
       >
         <Providers>
           <ThemeProvider initialTheme={initialTheme}>

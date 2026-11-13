@@ -6,6 +6,9 @@ import { DreamOutput } from "@/components/dream/DreamOutput";
 import { QuotaCounter } from "@/components/ai/QuotaCounter";
 import { InsufficientTokensNotice } from "@/components/ai/InsufficientTokensNotice";
 import { TokenPurchaseModal } from "@/components/subscription/TokenPurchaseModal";
+import { Button } from "@/components/ui/Button";
+import { CosmicBrewLoader } from "@/components/ui/CosmicBrewLoader";
+import { GlassCard } from "@/components/ui/GlassCard";
 import { useDreamInterpret } from "@/hooks/useDreamInterpret";
 
 /**
@@ -116,9 +119,9 @@ export function DreamInterpreter({ kundliId }: DreamInterpreterProps) {
             rows={5}
             maxLength={5000}
             placeholder="Describe your dream — what happened, who appeared, how it felt. At least 20 characters."
-            className="rounded-lg border border-black/10 bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent dark:border-white/15"
+            className="rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground placeholder:text-foreground/45 outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-accent/30"
           />
-          <span className="text-xs text-foreground/50">
+          <span className="text-xs text-foreground/55">
             {textTooShort
               ? `${20 - dreamText.trim().length} more characters needed`
               : "Swapna Prasna reads the dream as an omen cast at the moment it occurred."}
@@ -135,7 +138,7 @@ export function DreamInterpreter({ kundliId }: DreamInterpreterProps) {
               type="datetime-local"
               value={dreamDatetime}
               onChange={(event) => setDreamDatetime(event.target.value)}
-              className="rounded-lg border border-black/10 bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent dark:border-white/15"
+              className="rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-accent/30"
             />
           </div>
           <div className="flex flex-col gap-1">
@@ -148,7 +151,7 @@ export function DreamInterpreter({ kundliId }: DreamInterpreterProps) {
               value={location}
               onChange={(event) => setLocation(event.target.value)}
               placeholder="e.g. Delhi, India"
-              className="rounded-lg border border-black/10 bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent dark:border-white/15"
+              className="rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground placeholder:text-foreground/45 outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-accent/30"
             />
           </div>
         </div>
@@ -189,30 +192,35 @@ export function DreamInterpreter({ kundliId }: DreamInterpreterProps) {
                   | "ruler_leader"
               )
             }
-            className="w-fit rounded-lg border border-black/10 bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent dark:border-white/15"
+            className="w-fit rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-accent/30"
           >
             {DREAMER_ROLES.map(({ value, label }) => (
-              <option key={value} value={value}>
+              <option key={value} value={value} className="bg-surface text-foreground">
                 {label}
               </option>
             ))}
           </select>
         </div>
 
-        <button
+        <Button
           type="submit"
           data-testid="dream-submit"
           disabled={loading || textTooShort || !location.trim()}
-          className="w-fit rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-50"
+          isLoading={loading}
+          className="w-fit"
         >
           {loading ? "Consulting the night…" : "Interpret my dream"}
-        </button>
+        </Button>
       </form>
 
       {loading && (
-        <p role="status" className="text-sm text-foreground/60">
-          Casting the Prasna chart for your dream moment…
-        </p>
+        <GlassCard glow className="p-2">
+          <CosmicBrewLoader
+            variant="compact"
+            title="Casting Your Dream Prasna..."
+            subtitle="Tracing lunar nakshatras and midnight omens"
+          />
+        </GlassCard>
       )}
 
       {insufficientTokens && (

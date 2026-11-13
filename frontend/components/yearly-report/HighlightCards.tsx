@@ -22,6 +22,18 @@ export interface HighlightCardsProps {
   }>;
 }
 
+const TAG_ACCENT_BORDER: Record<HighlightTag, string> = {
+  strong: "border-l-2 border-l-success",
+  watchful: "border-l-2 border-l-warning",
+  moderate: "border-l-2 border-l-primary",
+};
+
+const LENS_LABEL: Record<string, string> = {
+  parashari: "Parashari",
+  jaimini: "Jaimini",
+  both: "Dual lens",
+};
+
 export function HighlightCards({ highlights }: HighlightCardsProps) {
   if (!highlights.length) {
     return null;
@@ -35,20 +47,38 @@ export function HighlightCards({ highlights }: HighlightCardsProps) {
       data-testid="highlight-cards"
     >
       {highlights.map((card) => (
-        <GlassCard key={card.id} className="break-inside-avoid" data-testid={`highlight-card-${card.id}`}>
-          <div className="flex flex-wrap items-center gap-2">
+        <GlassCard
+          key={card.id}
+          className={`break-inside-avoid p-5 ${TAG_ACCENT_BORDER[card.tag]}`}
+          data-testid={`highlight-card-${card.id}`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 pb-2.5">
+            <div className="flex items-center gap-2">
+              <span
+                className={`rounded px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${tagStyle(card.tag)}`}
+                data-testid={`highlight-tag-${card.id}`}
+              >
+                {tagLabel(card.tag)}
+              </span>
+              <span className="text-[11px] font-medium text-foreground/50">
+                {LENS_LABEL[card.lens] ?? card.lens}
+              </span>
+            </div>
             <span
-              className={`rounded-full px-2 py-0.5 text-xs font-medium ${tagStyle(card.tag)}`}
-              data-testid={`highlight-tag-${card.id}`}
+              className="font-mono text-xs tabular-nums text-foreground/65"
+              data-testid={`highlight-when-${card.id}`}
             >
-              {tagLabel(card.tag)}
-            </span>
-            <span className="text-xs text-foreground/60" data-testid={`highlight-when-${card.id}`}>
               {formatWhen(card.when)}
             </span>
           </div>
-          <h4 className="mt-2 font-serif text-base font-semibold">{card.title}</h4>
-          <p className="mt-1 text-sm text-foreground/80" data-testid={`highlight-driver-${card.id}`}>
+
+          <h4 className="mt-3 font-serif text-lg font-semibold leading-snug text-foreground">
+            {card.title}
+          </h4>
+          <p
+            className="mt-2 text-sm leading-relaxed text-foreground/80"
+            data-testid={`highlight-driver-${card.id}`}
+          >
             {card.body ?? card.driver}
           </p>
         </GlassCard>

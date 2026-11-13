@@ -26,8 +26,11 @@ export function SynthesisSection({ body }: SynthesisSectionProps) {
         subtitle="Both lenses of your chart, read together"
         as="h2"
       />
-      <GlassCard className="mt-3">
-        <p className="whitespace-pre-line text-sm text-foreground/80" data-testid="synthesis-body">
+      <GlassCard glow className="mt-3 border-l-2 border-l-primary p-6">
+        <p
+          className="max-w-prose whitespace-pre-line text-[15px] leading-relaxed text-foreground/90"
+          data-testid="synthesis-body"
+        >
           {body}
         </p>
       </GlassCard>

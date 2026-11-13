@@ -5,6 +5,9 @@ import { useState } from "react";
 import { PredictionOutput } from "@/components/predictions/PredictionOutput";
 import { InsufficientTokensNotice } from "@/components/ai/InsufficientTokensNotice";
 import { TokenPurchaseModal } from "@/components/subscription/TokenPurchaseModal";
+import { Button } from "@/components/ui/Button";
+import { CosmicBrewLoader } from "@/components/ui/CosmicBrewLoader";
+import { GlassCard } from "@/components/ui/GlassCard";
 import { usePrediction } from "@/hooks/usePrediction";
 import { Tabs } from "@/components/ui/Tabs";
 
@@ -48,46 +51,59 @@ export function PredictionView({ kundliId }: PredictionViewProps) {
 
   return (
     <div data-spec-id="prediction-engine" data-spec-label="Prediction Engine" className="flex flex-col gap-6">
-      <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
-        <div className="flex flex-col gap-1">
-          <label className="text-sm font-medium mb-1">
-            Category
-          </label>
-          <Tabs
-            items={PREDICTION_CATEGORIES.map((option) => ({
-              id: option,
-              label: option.charAt(0).toUpperCase() + option.slice(1),
-            }))}
-            active={category}
-            onChange={setCategory}
-            size="sm"
-            className="mb-2 flex-wrap"
-          />
-        </div>
+      <GlassCard className="p-5 sm:p-6">
+        <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-semibold uppercase tracking-wider text-foreground/65">
+              Category
+            </label>
+            <Tabs
+              items={PREDICTION_CATEGORIES.map((option) => ({
+                id: option,
+                label: option.charAt(0).toUpperCase() + option.slice(1),
+              }))}
+              active={category}
+              onChange={setCategory}
+              size="sm"
+              className="flex-wrap"
+            />
+          </div>
 
-        <div className="flex flex-col gap-1">
-          <label htmlFor="prediction-question" className="text-sm font-medium">
-            Question <span className="text-foreground/60">(optional)</span>
-          </label>
-          <input
-            id="prediction-question"
-            type="text"
-            value={question}
-            maxLength={2000}
-            onChange={(event) => setQuestion(event.target.value)}
-            placeholder="e.g. Should I change jobs this year?"
-            className="rounded-lg border border-black/10 bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent dark:border-white/15"
-          />
-        </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="prediction-question" className="text-sm font-medium text-foreground">
+              Question <span className="text-foreground/55">(optional)</span>
+            </label>
+            <input
+              id="prediction-question"
+              type="text"
+              value={question}
+              maxLength={2000}
+              onChange={(event) => setQuestion(event.target.value)}
+              placeholder="e.g. Should I change jobs this year?"
+              className="rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground placeholder:text-foreground/45 outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-accent/30"
+            />
+          </div>
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="self-start rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-50"
-        >
-          {loading ? "Consulting the stars…" : "Get prediction"}
-        </button>
-      </form>
+          <Button
+            type="submit"
+            disabled={loading}
+            isLoading={loading}
+            className="self-start"
+          >
+            {loading ? "Consulting the stars…" : "Get prediction"}
+          </Button>
+        </form>
+      </GlassCard>
+
+      {loading && (
+        <GlassCard glow className="p-2">
+          <CosmicBrewLoader
+            variant="compact"
+            title="Consulting Planetary Transits..."
+            subtitle={`Weaving ${category} yogas, dasha lords & sidereal timing`}
+          />
+        </GlassCard>
+      )}
 
       {insufficientTokens && (
         <InsufficientTokensNotice onGetTokens={() => setIsPurchaseModalOpen(true)} />

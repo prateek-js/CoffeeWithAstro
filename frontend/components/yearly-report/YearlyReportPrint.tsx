@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 import type { YearlyReportResult } from "@/lib/yearly-report";
 import { formatWhen, framingLabel, reportFileName } from "@/lib/yearly-report";
-import { HighlightCards } from "./HighlightCards";
+import { buttonVariants } from "@/components/ui/Button";
 import { LensSection } from "./LensSection";
 import { SynthesisSection } from "./SynthesisSection";
 
@@ -64,7 +64,7 @@ export function YearlyReportPrint({ result, kundliName, disabled = false }: Year
         type="button"
         onClick={handleDownload}
         disabled={disabled || !result}
-        className="rounded-lg border border-border px-3 py-1.5 text-sm font-medium transition-colors hover:bg-foreground/5 disabled:opacity-50 print:hidden"
+        className={buttonVariants({ variant: "outline", size: "sm", className: "print:hidden" })}
         data-testid="yearly-report-download"
       >
         Download PDF

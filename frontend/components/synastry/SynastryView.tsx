@@ -3,6 +3,8 @@
 import { DualBlend } from "@/components/synastry/DualBlend";
 import { GunaBreakdown } from "@/components/synastry/GunaBreakdown";
 import { PartnerSelector } from "@/components/synastry/PartnerSelector";
+import { CosmicBrewLoader } from "@/components/ui/CosmicBrewLoader";
+import { GlassCard } from "@/components/ui/GlassCard";
 import { useSynastry } from "@/hooks/useSynastry";
 
 /**
@@ -35,7 +37,13 @@ export function SynastryView({ kundliId }: SynastryViewProps) {
   return (
     <div data-spec-id="synastry" data-spec-label="Synastry (Ashta Koota)" className="flex flex-col gap-6">
       {partnersLoading && (
-        <p className="text-sm text-foreground/70">Loading your kundlis…</p>
+        <GlassCard className="p-4">
+          <CosmicBrewLoader
+            variant="bar"
+            title="Loading your saved charts…"
+            subtitle="Gathering birth profiles for Dual Blend compatibility"
+          />
+        </GlassCard>
       )}
       {partnersError && <p className="text-sm text-danger">{partnersError}</p>}
 
@@ -48,6 +56,16 @@ export function SynastryView({ kundliId }: SynastryViewProps) {
           onSubmit={computeSynastry}
           loading={computing}
         />
+      )}
+
+      {computing && (
+        <GlassCard glow className="p-2">
+          <CosmicBrewLoader
+            variant="compact"
+            title="Brewing Dual Blend Compatibility..."
+            subtitle="Aligning Ashta Koota points & synastry resonance"
+          />
+        </GlassCard>
       )}
 
       {computeError && <p className="text-sm text-danger">{computeError}</p>}

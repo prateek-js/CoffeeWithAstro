@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where([data-theme="cosmic-dark"], [data-theme="cosmic-dark"] *));
+
 /*
  * Theme CSS variables (plan.md Task 25).
  *
@@ -25,16 +27,16 @@
  * `data-theme` attribute at all.
  */
 :root {
-  --background: #2a1c13;
-  --foreground: #f5e9dc;
-  --surface: #35251a;
-  --surface-muted: #402c1f;
-  --border: #4a3323;
+  --background: #130c08;
+  --foreground: #f7efe6;
+  --surface: #1d140e;
+  --surface-muted: #281c14;
+  --border: #3b291e;
   --primary: #d97706;
-  --primary-foreground: #ffffff;
-  --accent: #f59e0b;
-  --success: #84cc16;
-  --warning: #facc15;
+  --primary-foreground: #fffaf3;
+  --accent: #f5b041;
+  --success: #4ade80;
+  --warning: #fbbf24;
   --danger: #f87171;
   --radius-sm: 0.375rem;
   --radius-md: 0.75rem;
@@ -44,32 +46,32 @@
 
 [data-theme="cosmic-dark"] {
   color-scheme: dark;
-  --background: #2a1c13;
-  --foreground: #f5e9dc;
-  --surface: #35251a;
-  --surface-muted: #402c1f;
-  --border: #4a3323;
+  --background: #130c08;
+  --foreground: #f7efe6;
+  --surface: #1d140e;
+  --surface-muted: #281c14;
+  --border: #3b291e;
   --primary: #d97706;
-  --primary-foreground: #ffffff;
-  --accent: #f59e0b;
-  --success: #84cc16;
-  --warning: #facc15;
+  --primary-foreground: #fffaf3;
+  --accent: #f5b041;
+  --success: #4ade80;
+  --warning: #fbbf24;
   --danger: #f87171;
 }
 
 [data-theme="latte-light"] {
   color-scheme: light;
-  --background: #fbfaf8;
-  --foreground: #4a3626;
+  --background: #faf6f0;
+  --foreground: #2b1d14;
   --surface: #ffffff;
-  --surface-muted: #f2e9e2;
-  --border: #e6d9ce;
-  --primary: #c08497;
+  --surface-muted: #f2eadf;
+  --border: #dfd3c3;
+  --primary: #9a4e1c;
   --primary-foreground: #ffffff;
-  --accent: #f6ad55;
-  --success: #5fb3a5;
-  --warning: #d5bba1;
-  --danger: #f7a399;
+  --accent: #c8741e;
+  --success: #2f7d5b;
+  --warning: #b4690e;
+  --danger: #c0392b;
 }
 
 @theme inline {
@@ -84,9 +86,9 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-danger: var(--danger);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-sans);
-  --font-serif: var(--font-geist-sans);
+  --font-sans: var(--font-body);
+  --font-mono: var(--font-code);
+  --font-serif: var(--font-display);
 }
 
 html, body {
@@ -96,7 +98,7 @@ html, body {
 }
 
 body {
-  font-family: var(--font-sans), system-ui, sans-serif;
+  font-family: var(--font-body), system-ui, sans-serif;
   transition: background-color 0.3s ease, color 0.3s ease;
 }
 
@@ -223,6 +225,80 @@ body {
   animation: celestial-rotate 30s linear infinite;
 }
 
+/*
+ * Solar-system coffee brewing loader animations (CosmicBrewLoader).
+ * Each planetary ring spins smoothly at its own orbital cadence around
+ * the central steaming cup while the brew progress track sweeps gently.
+ */
+@keyframes solar-orbit-cw {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes solar-orbit-ccw {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes brew-progress-sweep {
+  0% {
+    transform: translateX(-65%);
+  }
+  50% {
+    transform: translateX(15%);
+  }
+  100% {
+    transform: translateX(115%);
+  }
+}
+
+@keyframes brew-liquid-rise {
+  0%, 100% {
+    transform: translateY(2px) scaleX(0.98);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translateY(-2px) scaleX(1.03);
+    opacity: 1;
+  }
+}
+
+.solar-orbit-1 {
+  animation: solar-orbit-cw 8s linear infinite;
+}
+
+.solar-orbit-2 {
+  animation: solar-orbit-cw 13s linear infinite;
+}
+
+.solar-orbit-3 {
+  animation: solar-orbit-cw 19s linear infinite;
+}
+
+.solar-orbit-4 {
+  animation: solar-orbit-cw 26s linear infinite;
+}
+
+.solar-orbit-nodes {
+  animation: solar-orbit-ccw 34s linear infinite;
+}
+
+.brew-progress-indeterminate {
+  animation: brew-progress-sweep 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.brew-liquid-simmer {
+  animation: brew-liquid-rise 2.4s ease-in-out infinite;
+}
+
 .cosmic-glow-gold {
   box-shadow: 0 0 25px -5px color-mix(in srgb, var(--primary) 30%, transparent);
 }
@@ -256,7 +332,14 @@ body {
   .animate-steam,
   .animate-steam-delayed,
   .animate-float,
-  .animate-spin-slow {
+  .animate-spin-slow,
+  .solar-orbit-1,
+  .solar-orbit-2,
+  .solar-orbit-3,
+  .solar-orbit-4,
+  .solar-orbit-nodes,
+  .brew-progress-indeterminate,
+  .brew-liquid-simmer {
     animation: none !important;
   }
 }
@@ -504,7 +587,7 @@ body {
   background: var(--surface-muted);
   color: var(--foreground);
   opacity: 0.75;
-  font-family: var(--font-geist-sans), sans-serif;
+  font-family: var(--font-body), sans-serif;
   font-size: 10px;
   line-height: 1.4;
   white-space: nowrap;

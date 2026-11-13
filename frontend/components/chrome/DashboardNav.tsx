@@ -1,0 +1,63 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+import { useFeatureAccess } from "@/components/feature-flags/FeatureFlagsProvider";
+import {
+  DAILY_BREW_STAY_HREF,
+  resolveActiveTabHref,
+  visibleDashboardTabs,
+} from "@/lib/dashboard-tabs";
+
+export function DashboardNav() {
+  const pathname = usePathname();
+  const featureAccess = useFeatureAccess();
+  const tabs = visibleDashboardTabs(featureAccess);
+  const activeHref = resolveActiveTabHref(pathname, tabs);
+
+  // Surface Moon Transit as a first-class destination alongside the core tabs.
+  const navItems = tabs.flatMap((tab) => {
+    if (tab.href === "/dashboard/chart") {
+      return [
+        tab,
+        { name: "Moon Transit", href: "/dashboard/transit" },
+      ];
+    }
+    return [tab];
+  });
+
+  const isMoonTransit = pathname.startsWith("/dashboard/transit");
+
+  return (
+    <nav
+      aria-label="Dashboard navigation"
+      className="border-b border-border/60 bg-background/60 backdrop-blur-md"
+    >
+      <div className="mx-auto flex max-w-6xl items-center gap-1 overflow-x-auto px-4 sm:px-8">
+        {navItems.map((item) => {
+          const href = item.href === "/dashboard" ? DAILY_BREW_STAY_HREF : item.href;
+          const active =
+            item.href === "/dashboard/transit"
+              ? isMoonTransit
+              : !isMoonTransit && item.href === activeHref;
+
+          return (
+            <Link
+              key={item.href}
+              href={href}
+              aria-current={active ? "page" : undefined}
+              className={`whitespace-nowrap border-b-2 px-3 py-2.5 text-xs sm:text-sm font-medium transition-colors ${
+                active
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-foreground/65 hover:border-border hover:text-foreground"
+              }`}
+            >
+              {item.name}
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}

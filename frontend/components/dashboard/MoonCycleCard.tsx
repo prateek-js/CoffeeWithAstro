@@ -1,6 +1,7 @@
 "use client";
 
 import { Card } from "@/components/ui/Card";
+import { CosmicBrewLoader } from "@/components/ui/CosmicBrewLoader";
 import { useMoonCycle } from "@/hooks/useMoonCycle";
 import { MoonGraphic } from "@/components/dashboard/MoonGraphic";
 
@@ -49,7 +50,11 @@ export function MoonCycleCard() {
   if (loading) {
     return (
       <Card data-testid="moon-cycle-card-loading" className="border-accent/40 bg-surface">
-        <p className="text-sm text-foreground/60">Reading the Moon cycle…</p>
+        <CosmicBrewLoader
+          variant="bar"
+          title="Reading the Moon cycle…"
+          subtitle="Aligning lunar illumination, paksha & upcoming nakshatras"
+        />
       </Card>
     );
   }

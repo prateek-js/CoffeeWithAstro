@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import { useFeature } from "@/components/feature-flags/FeatureFlagsProvider";
+import { CosmicBrewLoader } from "@/components/ui/CosmicBrewLoader";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { useTransitSnapshot } from "@/hooks/useTransitSnapshot";
 import {
@@ -81,7 +82,7 @@ export function CosmicSky({ kundliId, kundliName }: CosmicSkySectionProps) {
         </div>
         <span
           data-testid="ephemeris-status"
-          className="rounded-full bg-surface-muted px-3 py-1 text-xs font-mono text-foreground/80"
+          className="rounded-md border border-border bg-surface-muted/80 px-2.5 py-1 text-xs font-mono text-foreground/80"
         >
           Ephemeris: {pill}
         </span>
@@ -109,7 +110,13 @@ export function CosmicSky({ kundliId, kundliName }: CosmicSkySectionProps) {
               Personalised alerts are unavailable right now.
             </p>
           ) : alerts.length === 0 ? (
-            <p className="mt-3 text-xs text-foreground/70">Reading the sky for your chart…</p>
+            <div className="mt-3">
+              <CosmicBrewLoader
+                variant="bar"
+                title="Reading the sky for your chart…"
+                subtitle="Checking live Moon house & ingress triggers"
+              />
+            </div>
           ) : (
             <ul className="mt-3 flex flex-col gap-2">
               {alerts.map((alert) => (

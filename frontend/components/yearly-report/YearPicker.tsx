@@ -26,7 +26,11 @@ export function YearPicker({ value, min, max, onChange, disabled = false }: Year
     year < nowYear ? "past" : year > nowYear ? "future" : "current";
 
   return (
-    <div className="flex items-center gap-2" data-spec-id="yearly-report-year-picker" data-spec-label="Year picker">
+    <div
+      className="inline-flex items-center gap-1 rounded-xl border border-border bg-surface p-1 shadow-sm"
+      data-spec-id="yearly-report-year-picker"
+      data-spec-label="Year picker"
+    >
       <Button
         type="button"
         variant="outline"
@@ -34,22 +38,23 @@ export function YearPicker({ value, min, max, onChange, disabled = false }: Year
         onClick={() => onChange(clamp(value - 1))}
         disabled={disabled || value <= min}
         aria-label="Previous year"
+        className="h-9 w-9 border-transparent bg-transparent hover:bg-surface-muted"
         data-testid="yearly-report-year-down"
       >
         −
       </Button>
 
-      <label className="flex flex-col items-center gap-1">
+      <label className="flex items-center">
         <span className="sr-only">Report year</span>
         <select
           value={value}
           disabled={disabled}
           onChange={(event) => onChange(clamp(Number(event.target.value)))}
-          className="rounded-lg border border-black/10 bg-background px-3 py-2 font-serif text-lg font-semibold outline-none focus:ring-2 focus:ring-accent dark:border-white/15"
+          className="h-9 rounded-lg bg-surface-muted/70 px-3 font-serif text-base font-semibold tabular-nums text-foreground outline-none transition-colors hover:bg-surface-muted focus:ring-2 focus:ring-accent"
           data-testid="yearly-report-year-select"
         >
           {Array.from({ length: Math.max(max - min + 1, 0) }, (_, index) => max - index).map((year) => (
-            <option key={year} value={year}>
+            <option key={year} value={year} className="bg-surface text-foreground">
               {year} — {framingLabel(framingFor(year))}
             </option>
           ))}
@@ -63,6 +68,7 @@ export function YearPicker({ value, min, max, onChange, disabled = false }: Year
         onClick={() => onChange(clamp(value + 1))}
         disabled={disabled || value >= max}
         aria-label="Next year"
+        className="h-9 w-9 border-transparent bg-transparent hover:bg-surface-muted"
         data-testid="yearly-report-year-up"
       >
         +

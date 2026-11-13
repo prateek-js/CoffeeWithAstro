@@ -7,6 +7,9 @@ import { CoffeeReadingResult } from "@/components/coffee/CoffeeReadingResult";
 import { QuotaCounter } from "@/components/ai/QuotaCounter";
 import { InsufficientTokensNotice } from "@/components/ai/InsufficientTokensNotice";
 import { TokenPurchaseModal } from "@/components/subscription/TokenPurchaseModal";
+import { Button } from "@/components/ui/Button";
+import { CosmicBrewLoader } from "@/components/ui/CosmicBrewLoader";
+import { GlassCard } from "@/components/ui/GlassCard";
 import { useCoffeeReading } from "@/hooks/useCoffeeReading";
 
 /**
@@ -55,20 +58,25 @@ export function CoffeeReaderView({ kundliId }: CoffeeReaderViewProps) {
         onImageCleared={() => setImage(null)}
       />
 
-      <button
+      <Button
         type="button"
         data-testid="coffee-read-submit"
         onClick={() => void handleSubmit()}
         disabled={!image || loading}
-        className="w-fit rounded bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-50"
+        isLoading={loading}
+        className="w-fit"
       >
         {loading ? "Reading your cup…" : "Read my cup"}
-      </button>
+      </Button>
 
       {loading && (
-        <p role="status" className="text-sm text-foreground/60">
-          The reader is swirling the grounds…
-        </p>
+        <GlassCard glow className="p-2">
+          <CosmicBrewLoader
+            variant="compact"
+            title="Swirling the Coffee Grounds..."
+            subtitle="The reader is deciphering celestial symbols in the crema"
+          />
+        </GlassCard>
       )}
 
       {insufficientTokens && (

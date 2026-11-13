@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { CosmicAlertsBell } from "@/hooks/useTransitAlerts";
-import { ThemeSwitcher } from "@/components/chrome/ThemeSwitcher";
+import { DashboardNav } from "@/components/chrome/DashboardNav";
+import { ThemeToggle } from "@/components/chrome/ThemeToggle";
 import { CommandPalette } from "@/components/command/CommandPalette";
 import { CommandProvider } from "@/components/command/CommandProvider";
 import { CommandTrigger } from "@/components/command/CommandTrigger";
@@ -21,54 +22,61 @@ export default async function DashboardLayout({
     redirect("/signin");
   }
 
-  const initials = session.user.name 
-    ? session.user.name.substring(0, 2).toUpperCase() 
+  const initials = session.user.name
+    ? session.user.name.substring(0, 2).toUpperCase()
     : (session.user.email ? session.user.email.substring(0, 2).toUpperCase() : "U");
 
   return (
     <CommandProvider>
-    <div className="relative z-10 flex min-h-screen flex-col">
-      <GlobalCommands />
-      <CommandPalette />
-      <header className="relative z-40 flex items-center justify-between gap-4 border-b border-border bg-background/80 px-6 sm:px-8 py-3.5 backdrop-blur-md">
-        <Link href="/dashboard" className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-accent text-base shadow-sm">
-            ☕
-          </span>
-          <div className="hidden flex-col sm:flex">
-            <span className="font-serif text-xl font-bold tracking-tight text-foreground">
-              CoffeeWithAstro
-            </span>
-          </div>
-        </Link>
-        <CommandTrigger />
-        <div className="flex items-center gap-4 sm:gap-6">
-          <UserSubscriptionStatus />
-          <ThemeSwitcher />
-          <CosmicAlertsBell />
-          
-          <div className="h-6 w-px bg-border"></div>
-
-          <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-xs font-medium text-primary ring-1 ring-primary/20">
-              {initials}
-            </div>
-            <Link 
-              href="/signout" 
-              className="text-sm font-medium text-foreground/70 hover:text-foreground transition-colors"
-            >
-              Sign out
+      <div className="relative z-10 flex min-h-screen flex-col">
+        <GlobalCommands />
+        <CommandPalette />
+        <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur-xl">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-8">
+            <Link href="/dashboard" className="flex shrink-0 items-center gap-2.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-accent text-base shadow-sm">
+                ☕
+              </span>
+              <span className="hidden font-serif text-xl font-bold tracking-tight text-foreground sm:inline">
+                CoffeeWithAstro
+              </span>
             </Link>
-          </div>
-        </div>
-      </header>
 
-      <main className="flex-1 overflow-y-auto p-4 sm:p-8">
-        <div className="mx-auto max-w-5xl">
-          {children}
-        </div>
-      </main>
-    </div>
+            <CommandTrigger />
+
+            <div className="flex shrink-0 items-center gap-2.5 sm:gap-4">
+              <UserSubscriptionStatus />
+              <ThemeToggle />
+              <CosmicAlertsBell />
+
+              <div className="hidden h-5 w-px bg-border sm:block" />
+
+              <div className="flex items-center gap-2.5">
+                <div
+                  className="hidden h-8 w-8 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary ring-1 ring-primary/25 sm:flex"
+                  aria-hidden="true"
+                >
+                  {initials}
+                </div>
+                <Link
+                  href="/signout"
+                  className="text-xs sm:text-sm font-medium text-foreground/70 transition-colors hover:text-foreground"
+                >
+                  Sign out
+                </Link>
+              </div>
+            </div>
+          </div>
+
+          <DashboardNav />
+        </header>
+
+        <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-8 sm:py-8">
+          <div className="mx-auto max-w-6xl">
+            {children}
+          </div>
+        </main>
+      </div>
     </CommandProvider>
   );
 }

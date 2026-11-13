@@ -71,32 +71,31 @@ export default async function DashboardPage({
   return (
     <div className="flex flex-col gap-8 pb-12">
       {/* Top Welcome Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/50 pb-6">
+      <div className="flex flex-col justify-between gap-4 border-b border-border/50 pb-6 sm:flex-row sm:items-end">
         <div>
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-accent">
-            <span className="h-2 w-2 rounded-full bg-accent animate-pulse" />
-            <span>{currentDate} • Planetary Telemetry Live</span>
-          </div>
-          <h1 className="font-serif text-3xl sm:text-4xl font-semibold tracking-tight text-foreground mt-1">
+          <p className="text-xs font-semibold uppercase tracking-widest text-accent">
+            {currentDate} · Daily Transit &amp; Roast
+          </p>
+          <h1 className="mt-1.5 font-serif text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
             Welcome, {userName}.
           </h1>
-          <p className="text-sm text-foreground/75 mt-1">
-            Your celestial coordinates and daily roast are freshly brewed.
+          <p className="mt-1 text-sm text-foreground/75">
+            Your celestial coordinates and morning ritual are ready.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           {session.user.role === "ADMIN" && (
             <Link
               href="/admin"
-              className="rounded-xl bg-danger/10 px-3.5 py-2 text-xs font-semibold text-danger ring-1 ring-danger/30 transition-all hover:bg-danger/20"
+              className="rounded-lg border border-danger/30 bg-danger/10 px-3.5 py-2 text-xs font-semibold text-danger transition-colors hover:bg-danger/20"
             >
               Admin Suite
             </Link>
           )}
           <Link
             href="/dashboard/kundlis"
-            className="rounded-xl border border-border bg-surface px-4 py-2 text-xs font-semibold text-foreground/80 shadow-sm transition-all hover:border-primary/50 hover:bg-surface-muted hover:text-foreground"
+            className="rounded-lg border border-border bg-surface px-4 py-2 text-xs font-semibold text-foreground/85 shadow-sm transition-all hover:border-primary/50 hover:bg-surface-muted hover:text-foreground"
           >
             Manage Charts ({savedKundliCount} saved)
           </Link>
@@ -106,74 +105,70 @@ export default async function DashboardPage({
       {/* Hero Active Kundli Spotlight or Onboarding */}
       {kundli ? (
         <GlassCard glow className="p-6 sm:p-8">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-            <div className="md:col-span-8 flex flex-col gap-3">
-              <div className="flex items-center gap-2">
-                <span className="rounded-md bg-primary/15 px-2.5 py-1 text-xs font-bold text-primary ring-1 ring-primary/30">
+          <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-12">
+            <div className="flex flex-col gap-3 md:col-span-8">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="rounded border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-primary">
                   Active Birth Chart
                 </span>
-                <span className="text-xs text-foreground/60">
-                  Born {new Date(kundli.dateOfBirth).toLocaleDateString()} in {kundli.placeOfBirth}
+                <span className="font-mono text-xs text-foreground/60">
+                  Born {new Date(kundli.dateOfBirth).toLocaleDateString()} · {kundli.placeOfBirth}
                 </span>
               </div>
 
-              <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-foreground">
+              <h2 className="font-serif text-2xl font-semibold text-foreground sm:text-3xl">
                 {kundli.name}&rsquo;s Daily Coffee Transit
               </h2>
 
-              <p className="text-sm text-foreground/80 leading-relaxed">
-                The cosmic weather today favors focused creative execution. Transiting planetary horas indicate high resonance for communication and decisive strategic moves.
+              <p className="text-sm leading-relaxed text-foreground/80">
+                Open today&rsquo;s personalized Vedic panchang, planetary hora windows, and annual chart lenses tailored to this natal horoscope.
               </p>
 
-              {/* Auspicious Hour Snippet */}
-              <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
-                <div className="inline-flex items-center gap-1.5 rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 font-medium text-foreground">
-                  <span className="text-accent">⏳</span>
-                  <span>Auspicious Window: <strong>08:30 AM – 10:15 AM (Guru Hora)</strong></span>
-                </div>
-                <div className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-foreground/80">
-                  <span>☕</span>
-                  <span>Roast: <strong>Solar Velvet Espresso</strong></span>
-                </div>
-              </div>
-
               {/* Action Buttons */}
-              <div className="mt-4 flex flex-wrap items-center gap-3">
+              <div className="mt-2 flex flex-wrap items-center gap-3">
                 <FeatureEntry feature="daily_brew">
                   <Link
                     href={`/dashboard/kundlis/${kundli.id}/daily-brew`}
-                    className="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-md shadow-primary/25 transition-all hover:bg-primary/90"
+                    className="rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:bg-primary/90"
                   >
                     View Full Daily Brew →
                   </Link>
                 </FeatureEntry>
+                <FeatureEntry feature="yearly_report">
+                  <Link
+                    href={`/dashboard/kundlis/${kundli.id}/yearly-report`}
+                    className="rounded-lg border border-primary/40 bg-primary/10 px-4 py-2.5 text-sm font-medium text-foreground transition-all hover:bg-primary/20"
+                  >
+                    Yearly Report
+                  </Link>
+                </FeatureEntry>
                 <Link
                   href="/dashboard/chart"
-                  className="rounded-xl border border-border bg-surface px-4 py-2.5 text-sm font-medium text-foreground/80 hover:bg-surface-muted hover:text-foreground transition-all"
+                  className="rounded-lg border border-border bg-surface px-4 py-2.5 text-sm font-medium text-foreground/85 transition-all hover:bg-surface-muted hover:text-foreground"
                 >
                   Inspect Birth Chart
                 </Link>
               </div>
             </div>
 
-            <div className="md:col-span-4 flex items-center justify-center p-2">
+            <div className="flex items-center justify-center p-2 md:col-span-4">
               <CoffeeCupArt size="md" />
             </div>
           </div>
         </GlassCard>
       ) : (
         <GlassCard glow className="p-8 text-center sm:p-12">
-          <div className="mx-auto max-w-md flex flex-col items-center gap-4">
-            <span className="text-5xl">☕ 🪐</span>
-            <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-foreground">
+          <div className="mx-auto flex max-w-md flex-col items-center gap-4">
+            <CoffeeCupArt size="sm" />
+            <h2 className="font-serif text-2xl font-semibold text-foreground sm:text-3xl">
               Brew Your First Cosmic Chart
             </h2>
-            <p className="text-sm text-foreground/75 leading-relaxed">
+            <p className="text-sm leading-relaxed text-foreground/75">
               You haven&rsquo;t generated a birth chart yet. Enter your birth date, time, and location to discover your Vedic planetary placements and receive daily roast predictions.
             </p>
             <Link
               href="/dashboard/kundlis/new"
-              className="mt-2 inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/25 transition-all hover:-translate-y-0.5 hover:bg-primary/90"
+              className="mt-2 inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:-translate-y-0.5 hover:bg-primary/90"
             >
               <span>Create My Kundli Chart</span>
               <span>→</span>
@@ -187,39 +182,41 @@ export default async function DashboardPage({
 
       {/* 4 Cosmic Launchpad Tiles */}
       <div>
-        <h3 className="text-xs font-bold uppercase tracking-wider text-foreground/60 mb-4">
+        <h3 className="mb-3 text-xs font-bold uppercase tracking-widest text-foreground/60">
           Cosmic Café Launchpad
         </h3>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {/* Tile 1: Birth Chart */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Link
             href="/dashboard/chart"
-            className="group rounded-2xl border border-border/70 bg-surface/70 p-5 shadow-sm backdrop-blur-xl transition-all hover:-translate-y-1 hover:border-primary/50 hover:bg-surface"
+            className="group rounded-2xl border border-border/75 bg-surface/75 p-5 shadow-sm backdrop-blur-xl transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:bg-surface"
           >
-            <span className="text-2xl mb-3 block">🪐</span>
-            <h4 className="font-serif text-base font-semibold text-foreground group-hover:text-primary transition-colors">
+            <span className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border/70 bg-surface-muted text-lg">
+              🪐
+            </span>
+            <h4 className="font-serif text-base font-semibold text-foreground transition-colors group-hover:text-primary">
               Birth Chart (Kundli)
             </h4>
-            <p className="text-xs text-foreground/70 mt-1 leading-relaxed">
-              Explore your 12 Bhavas (houses), planetary degrees, and Vimshottari Mahadasha timeline.
+            <p className="mt-1 text-xs leading-relaxed text-foreground/70">
+              Explore your 12 Bhavas, planetary degrees, and Vimshottari Mahadasha timeline.
             </p>
             <span className="mt-3 inline-flex items-center text-xs font-semibold text-primary">
               Open Chart →
             </span>
           </Link>
 
-          {/* Tile 2: Coffee Reader */}
           <FeatureEntry feature="coffee_reader">
             <Link
               href={kundli ? `/dashboard/kundlis/${kundli.id}/coffee-reader` : "/dashboard/kundlis"}
-              className="group rounded-2xl border border-border/70 bg-surface/70 p-5 shadow-sm backdrop-blur-xl transition-all hover:-translate-y-1 hover:border-accent/50 hover:bg-surface"
+              className="group rounded-2xl border border-border/75 bg-surface/75 p-5 shadow-sm backdrop-blur-xl transition-all hover:-translate-y-0.5 hover:border-accent/50 hover:bg-surface"
             >
-              <span className="text-2xl mb-3 block">☕</span>
-              <h4 className="font-serif text-base font-semibold text-foreground group-hover:text-accent transition-colors">
+              <span className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border/70 bg-surface-muted text-lg">
+                ☕
+              </span>
+              <h4 className="font-serif text-base font-semibold text-foreground transition-colors group-hover:text-accent">
                 Coffee Reader AI
               </h4>
-              <p className="text-xs text-foreground/70 mt-1 leading-relaxed">
+              <p className="mt-1 text-xs leading-relaxed text-foreground/70">
                 Photograph your finished coffee cup grounds to reveal prophetic tasseography symbols.
               </p>
               <span className="mt-3 inline-flex items-center text-xs font-semibold text-accent">
@@ -228,17 +225,18 @@ export default async function DashboardPage({
             </Link>
           </FeatureEntry>
 
-          {/* Tile 3: Dream Oracle */}
           <FeatureEntry feature="dream_oracle">
             <Link
               href="/dashboard/dream"
-              className="group rounded-2xl border border-border/70 bg-surface/70 p-5 shadow-sm backdrop-blur-xl transition-all hover:-translate-y-1 hover:border-primary/50 hover:bg-surface"
+              className="group rounded-2xl border border-border/75 bg-surface/75 p-5 shadow-sm backdrop-blur-xl transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:bg-surface"
             >
-              <span className="text-2xl mb-3 block">🌙</span>
-              <h4 className="font-serif text-base font-semibold text-foreground group-hover:text-primary transition-colors">
+              <span className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border/70 bg-surface-muted text-lg">
+                🌙
+              </span>
+              <h4 className="font-serif text-base font-semibold text-foreground transition-colors group-hover:text-primary">
                 Dream Oracle
               </h4>
-              <p className="text-xs text-foreground/70 mt-1 leading-relaxed">
+              <p className="mt-1 text-xs leading-relaxed text-foreground/70">
                 Record nighttime dreams to decipher their cosmic message and Nakshatra correlation.
               </p>
               <span className="mt-3 inline-flex items-center text-xs font-semibold text-primary">
@@ -247,17 +245,18 @@ export default async function DashboardPage({
             </Link>
           </FeatureEntry>
 
-          {/* Tile 4: Synastry */}
           <FeatureEntry feature="synastry">
             <Link
               href={kundli ? `/dashboard/kundlis/${kundli.id}/synastry` : "/dashboard/kundlis"}
-              className="group rounded-2xl border border-border/70 bg-surface/70 p-5 shadow-sm backdrop-blur-xl transition-all hover:-translate-y-1 hover:border-accent/50 hover:bg-surface"
+              className="group rounded-2xl border border-border/75 bg-surface/75 p-5 shadow-sm backdrop-blur-xl transition-all hover:-translate-y-0.5 hover:border-accent/50 hover:bg-surface"
             >
-              <span className="text-2xl mb-3 block">☕🤝</span>
-              <h4 className="font-serif text-base font-semibold text-foreground group-hover:text-accent transition-colors">
+              <span className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border/70 bg-surface-muted text-lg">
+                ✨
+              </span>
+              <h4 className="font-serif text-base font-semibold text-foreground transition-colors group-hover:text-accent">
                 Dual Blend Synastry
               </h4>
-              <p className="text-xs text-foreground/70 mt-1 leading-relaxed">
+              <p className="mt-1 text-xs leading-relaxed text-foreground/70">
                 Compare your astrological profile with a partner to measure harmonic compatibility.
               </p>
               <span className="mt-3 inline-flex items-center text-xs font-semibold text-accent">

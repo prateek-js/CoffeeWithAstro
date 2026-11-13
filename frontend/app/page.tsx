@@ -153,14 +153,11 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="flex items-center gap-6 text-xs text-foreground/70">
-            <span className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-success animate-pulse" />
-              <span>Planetary Telemetry: Active</span>
-            </span>
-            <span>•</span>
-            <span>Ephemeris: Swiss Engine</span>
-            <span>•</span>
+          <div className="flex items-center gap-4 text-xs text-foreground/70">
+            <span>Swiss Ephemeris Precision</span>
+            <span aria-hidden="true">·</span>
+            <span>Daily Vedic Reflection</span>
+            <span aria-hidden="true">·</span>
             <span>© {new Date().getFullYear()} CoffeeWithAstro</span>
           </div>
         </div>

@@ -11,6 +11,8 @@ describe("CosmicBrewLoader", () => {
     render(<CosmicBrewLoader />);
 
     expect(screen.getByTestId("cosmic-brew-loader")).toBeInTheDocument();
+    expect(screen.getByTestId("cosmic-solar-system")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
     expect(screen.getByText("Brewing Celestial Chart...")).toBeInTheDocument();
     expect(
       screen.getByText("Reading planetary alignments and cosmic coffee grounds"),
@@ -27,5 +29,20 @@ describe("CosmicBrewLoader", () => {
 
     expect(screen.getByText("Custom Brewing Title")).toBeInTheDocument();
     expect(screen.getByText("Custom astrology subtitle")).toBeInTheDocument();
+  });
+
+  it("renders horizontal bar variant with optional progress value", () => {
+    render(
+      <CosmicBrewLoader
+        variant="bar"
+        title="Infusing Transit..."
+        subtitle="Reading Moon cycle"
+        progress={68}
+      />,
+    );
+
+    expect(screen.getByTestId("cosmic-brew-loader")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "68");
+    expect(screen.getByText("68%")).toBeInTheDocument();
   });
 });

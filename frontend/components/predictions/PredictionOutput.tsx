@@ -115,10 +115,18 @@ export function PredictionOutput({ result }: PredictionOutputProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold">
-          Forecast — <span className="capitalize">{result.category}</span>
-        </h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-serif text-xl font-semibold text-foreground">
+            Forecast — <span className="capitalize">{result.category}</span>
+          </h2>
+          <p
+            data-testid="prediction-engine-badge"
+            className="mt-0.5 text-xs font-medium text-foreground/60"
+          >
+            {ENGINE_LABELS[result.engine]}
+          </p>
+        </div>
         <QuotaCounter
           freeQuestionsRemaining={result.free_questions_remaining}
           tokenBalance={result.token_balance}
@@ -126,25 +134,18 @@ export function PredictionOutput({ result }: PredictionOutputProps) {
       </div>
 
       <div
-        data-testid="prediction-engine-badge"
-        className="rounded-full bg-surface-muted px-3 py-1 text-xs self-start"
-      >
-        {ENGINE_LABELS[result.engine]}
-      </div>
-
-      <div
         data-testid="prediction-narrative"
-        className="rounded-lg border border-black/10 p-4 text-sm leading-relaxed dark:border-white/15"
+        className="rounded-xl border border-border bg-surface/80 p-5 text-sm leading-relaxed text-foreground/90"
       >
         {result.narrative}
       </div>
 
       {result.highlights.length > 0 && (
-        <ul data-testid="prediction-highlights" className="flex flex-wrap gap-2">
+        <ul data-testid="prediction-highlights" className="grid gap-2 sm:grid-cols-2">
           {result.highlights.map((highlight, index) => (
             <li
               key={`${index}-${highlight}`}
-              className="rounded-full bg-surface-muted px-3 py-1 text-xs"
+              className="rounded-lg border border-border/70 border-l-2 border-l-accent bg-surface-muted/60 px-3 py-2 text-xs text-foreground/85"
             >
               {highlight}
             </li>
@@ -155,7 +156,9 @@ export function PredictionOutput({ result }: PredictionOutputProps) {
       {renderSadeSati()}
 
       <div className="flex flex-col gap-2">
-        <h3 className="text-sm font-semibold">Upcoming transits (next 12 months)</h3>
+        <h3 className="font-serif text-base font-semibold text-foreground">
+          Upcoming transits (next 12 months)
+        </h3>
         <TransitTimeline ingresses={result.ingresses} />
       </div>
     </div>
