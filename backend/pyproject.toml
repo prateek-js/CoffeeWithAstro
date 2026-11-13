@@ -17,7 +17,7 @@ dependencies = [
     "pydantic",
     "pydantic-settings",
     "httpx",
-    "google-genai",
+    "google-genai==1.47.0",
     "python-dotenv",
     "python-jose[cryptography]",
     "cryptography",

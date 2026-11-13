@@ -74,7 +74,7 @@ async def _json_mode_call(client, model_id: str) -> str | None:
                     "You are a smoke test. Always answer with a single JSON object."
                 ),
                 "response_mime_type": "application/json",
-                "max_output_tokens": 100,
+                "max_output_tokens": 2000,  # thinking models spend tokens before the JSON
             },
         )
         text = (getattr(response, "text", None) or "").strip()
@@ -105,7 +105,12 @@ async def main() -> int:
 
     from google import genai
 
-    client = genai.Client(api_key=key)
+    from google.genai import types
+
+    # Same API version as app/services/ai_provider.py, so this reflects production.
+    client = genai.Client(
+        api_key=key, http_options=types.HttpOptions(api_version="v1beta")
+    )
 
     # Step 1: what can this key actually see?
     names, list_error = await _list_available_models(client)

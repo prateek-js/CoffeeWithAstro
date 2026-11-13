@@ -247,8 +247,15 @@ def _get_client():
         return None
     if _client is None:
         from google import genai
+        from google.genai import types
 
-        _client = genai.Client(api_key=settings.GEMINI_API_KEY)
+        # Pinned explicitly: preview models (e.g. gemini-3.1-pro-preview) are
+        # only served on v1beta, and the SDK's default version differs
+        # between releases (requirements.txt does not pin google-genai).
+        _client = genai.Client(
+            api_key=settings.GEMINI_API_KEY,
+            http_options=types.HttpOptions(api_version="v1beta"),
+        )
     return _client
 
 
