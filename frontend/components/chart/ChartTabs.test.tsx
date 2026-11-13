@@ -248,6 +248,27 @@ describe("ChartTabs", () => {
     expect(screen.queryByRole("dialog", { name: "North Indian Birth Chart" })).not.toBeInTheDocument();
   });
 
+  it("switches to Transit when initialView arrives while already mounted", () => {
+    // The nav lives in the layout: clicking Moon Transit ON the chart page
+    // keeps ChartTabs mounted and only changes the prop.
+    const { rerender } = render(<ChartTabs kundliId="k-1" />);
+    expect(currentView()).toHaveTextContent("North Indian");
+
+    rerender(<ChartTabs kundliId="k-1" initialView="transit" />);
+
+    expect(currentView()).toHaveTextContent("Transit");
+    expect(screen.getByTestId("mock-transit-chart")).toBeInTheDocument();
+  });
+
+  it("returns to North Indian when the view param is removed while mounted", () => {
+    const { rerender } = render(<ChartTabs kundliId="k-1" initialView="transit" />);
+    expect(currentView()).toHaveTextContent("Transit");
+
+    rerender(<ChartTabs kundliId="k-1" />);
+
+    expect(currentView()).toHaveTextContent("North Indian");
+  });
+
   it("opens the Transit view when initialView is passed (?view=transit)", () => {
     render(<ChartTabs kundliId="k-1" initialView="transit" />);
 

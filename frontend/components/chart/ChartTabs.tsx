@@ -142,11 +142,22 @@ export function ChartTabs({ kundliId, kundliName, initialView }: ChartTabsProps)
   const visibleViews: { id: ChartView; label: string; title: string; feature?: FeatureKey }[] = (
     system === "jaimini" ? JAIMINI_VIEWS : CHART_VIEWS
   ).filter((view) => !view.feature || featureAccess[view.feature] !== "hidden");
-  const [selectedView, setActiveView] = useState<ChartView>(() =>
-    [...CHART_VIEWS, ...JAIMINI_VIEWS].some((view) => view.id === initialView)
-      ? (initialView as ChartView)
-      : "north",
-  );
+  // The URL (?view=transit) is a live instruction, not just an initial
+  // value: the nav sits in the layout, so clicking Moon Transit while
+  // ALREADY on the chart page keeps ChartTabs mounted and only changes
+  // this prop — a useState initializer would never re-run. Sync the
+  // selection to the (validated) prop whenever it changes. An absent or
+  // unknown view resolves to "north", so clicking plain "Birth Chart"
+  // after ?view=transit also lands back on the birth chart.
+  const initialResolved: ChartView = [...CHART_VIEWS, ...JAIMINI_VIEWS].some(
+    (view) => view.id === initialView,
+  )
+    ? (initialView as ChartView)
+    : "north";
+  const [selectedView, setActiveView] = useState<ChartView>(initialResolved);
+  useEffect(() => {
+    setActiveView(initialResolved);
+  }, [initialResolved]);
   // If the selected view's flag flips to hidden (or the astrology system
   // changes) while it is open, fall back to the system's first view rather
   // than rendering a tab that no longer exists.
