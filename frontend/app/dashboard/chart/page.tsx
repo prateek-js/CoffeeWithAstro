@@ -135,16 +135,35 @@ export default async function FlatChartPage() {
         <GlassCard glow interactive className="break-inside-avoid">
           <Link
             href={`/dashboard/kundlis/${kundli.id}/yearly-report`}
-            className="flex flex-col gap-1"
+            className="group flex flex-col gap-4 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:flex-row sm:items-center sm:justify-between"
             data-spec-id="yearly-report-callout"
             data-spec-label="Yearly Report callout"
           >
-            <span className="font-serif text-lg font-semibold">
-              Your Year Ahead — and why last year felt the way it did
+            <span className="flex flex-col gap-1.5">
+              <span className="font-serif text-lg font-semibold">Your Year Ahead Report</span>
+              <span className="text-sm text-foreground/70">
+                See what the year holds, and why last year felt the way it did, in plain language.
+                Pick any year and download it as a PDF.
+              </span>
+              <span className="text-xs text-foreground/60">
+                Uses 1 AI credit for each year you generate.
+              </span>
             </span>
-            <span className="text-sm text-foreground/70">
-              A plain-language look at your year ahead. Pick any year, see what happened and what
-              to watch for, and download it as a PDF.
+            <span
+              className={buttonVariants({
+                variant: "primary",
+                size: "md",
+                className:
+                  "shrink-0 gap-2 group-hover:-translate-y-0.5 group-hover:opacity-90 group-hover:shadow-md",
+              })}
+            >
+              Generate my report
+              <span
+                aria-hidden="true"
+                className="transition-transform group-hover:translate-x-1"
+              >
+                →
+              </span>
             </span>
           </Link>
         </GlassCard>
