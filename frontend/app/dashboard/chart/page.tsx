@@ -11,7 +11,12 @@ import { buttonVariants } from "@/components/ui/Button";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { DeleteKundliButton } from "@/components/kundli/DeleteKundliButton";
 
-export default async function FlatChartPage() {
+export default async function FlatChartPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string }>;
+}) {
+  const { view } = await searchParams;
   const session = await auth();
   if (!session?.user?.id) {
     redirect("/signin");
@@ -169,7 +174,7 @@ export default async function FlatChartPage() {
         </GlassCard>
       </FeatureEntry>
 
-      <ChartTabs kundliId={kundli.id} />
+      <ChartTabs kundliId={kundli.id} initialView={view} />
     </div>
   );
 }

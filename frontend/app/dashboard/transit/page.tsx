@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
 export default function MoonTransitPage() {
-  redirect("/dashboard/chart");
+  redirect("/dashboard/chart?view=transit");
 }
 

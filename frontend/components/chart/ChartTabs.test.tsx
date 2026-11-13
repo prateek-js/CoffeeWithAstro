@@ -248,6 +248,26 @@ describe("ChartTabs", () => {
     expect(screen.queryByRole("dialog", { name: "North Indian Birth Chart" })).not.toBeInTheDocument();
   });
 
+  it("opens the Transit view when initialView is passed (?view=transit)", () => {
+    render(<ChartTabs kundliId="k-1" initialView="transit" />);
+
+    expect(currentView()).toHaveTextContent("Transit");
+    expect(screen.getByTestId("mock-transit-chart")).toBeInTheDocument();
+  });
+
+  it("ignores an unknown initialView and opens North Indian", () => {
+    render(<ChartTabs kundliId="k-1" initialView="nonsense" />);
+
+    expect(currentView()).toHaveTextContent("North Indian");
+  });
+
+  it("falls back to the first visible view when initialView's flag is hidden", () => {
+    mockAccess = { transit_chart: "hidden" };
+    render(<ChartTabs kundliId="k-1" initialView="transit" />);
+
+    expect(currentView()).toHaveTextContent("North Indian");
+  });
+
   it("renders the merged Transit chart with the natal chart and kundli id when the Transit tab is clicked", () => {
     render(<ChartTabs kundliId="k-1" />);
 

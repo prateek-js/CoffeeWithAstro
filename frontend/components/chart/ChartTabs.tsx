@@ -125,9 +125,11 @@ const HOUSE_KARAKAS: Record<number, { title: string; karaka: string; significati
 export interface ChartTabsProps {
   kundliId: string;
   kundliName?: string;
+  /** View id from the URL (?view=transit); ignored when unknown. */
+  initialView?: string;
 }
 
-export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
+export function ChartTabs({ kundliId, kundliName, initialView }: ChartTabsProps) {
   const { chart, loading, error, houseSystem, setHouseSystem } =
     useChart(kundliId);
   // Today's transit chart, consumed by the Navatara report (the merged
@@ -140,7 +142,11 @@ export function ChartTabs({ kundliId, kundliName }: ChartTabsProps) {
   const visibleViews: { id: ChartView; label: string; title: string; feature?: FeatureKey }[] = (
     system === "jaimini" ? JAIMINI_VIEWS : CHART_VIEWS
   ).filter((view) => !view.feature || featureAccess[view.feature] !== "hidden");
-  const [selectedView, setActiveView] = useState<ChartView>("north");
+  const [selectedView, setActiveView] = useState<ChartView>(() =>
+    [...CHART_VIEWS, ...JAIMINI_VIEWS].some((view) => view.id === initialView)
+      ? (initialView as ChartView)
+      : "north",
+  );
   // If the selected view's flag flips to hidden (or the astrology system
   // changes) while it is open, fall back to the system's first view rather
   // than rendering a tab that no longer exists.

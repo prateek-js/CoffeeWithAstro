@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 
 import { useFeatureAccess } from "@/components/feature-flags/FeatureFlagsProvider";
 import {
@@ -21,13 +21,16 @@ export function DashboardNav() {
     if (tab.href === "/dashboard/chart") {
       return [
         tab,
-        { name: "Moon Transit", href: "/dashboard/transit" },
+        { name: "Moon Transit", href: "/dashboard/chart?view=transit" },
       ];
     }
     return [tab];
   });
 
-  const isMoonTransit = pathname.startsWith("/dashboard/transit");
+  const searchParams = useSearchParams();
+  const isMoonTransit =
+    pathname.startsWith("/dashboard/transit") ||
+    (pathname === "/dashboard/chart" && searchParams.get("view") === "transit");
 
   return (
     <nav
