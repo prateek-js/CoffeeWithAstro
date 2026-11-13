@@ -28,6 +28,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
@@ -110,6 +111,10 @@ async def store_yearly_result(
     logged and swallowed — storing is an optimisation, never a requirement."""
     try:
         stmt = pg_insert(AiPrecomputedResult).values(
+            # The PK has no DB default: Prisma's @default(cuid()) only fires
+            # on Prisma writes, and this table is written via SQLAlchemy —
+            # so generate the id here (same as services/agent_usage.py).
+            id=str(uuid.uuid4()),
             kundli_id=kundli_id,
             kind=KIND_YEARLY_REPORT,
             variant=str(year),
