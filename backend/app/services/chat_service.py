@@ -31,6 +31,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import UserContext
@@ -41,8 +42,9 @@ from app.services.ai_quota import check_and_consume_quota, refund_quota
 from app.services.chart_service import generate_chart
 from app.services.daily_brew_service import _current_dasha_lords
 from app.services.evaluator import evaluate_rules
-from app.services import rule_service
+from app.services import precomputed_results, rule_service
 from app.config import settings
+from app.models.kundli import Kundli
 
 logger = logging.getLogger(__name__)
 
@@ -179,10 +181,102 @@ def _summarize_chart(chart: Dict[str, Any], now: datetime) -> str:
     return "\n".join(lines)
 
 
+async def _chart_essence_for_chat(
+    kundli_id: str,
+    chart: Dict[str, Any],
+    db: AsyncSession,
+    now: datetime,
+    user_id: str,
+    tier: str,
+) -> Optional[str]:
+    """
+    The chart's stored plain-language essence, generating and storing it on
+    the first chart-scoped turn (Phase 2A). Returns None whenever the
+    essence is unavailable — the caller falls back to the full technical
+    chart summary, so chat NEVER breaks because of this.
+    """
+    try:
+        model = (
+            settings.GEMINI_PREMIUM_MODEL if tier == "PREMIUM" else settings.GEMINI_MODEL
+        )
+        # The premium model's essence would differ from the lite model's;
+        # both are fine, but churn between them on tier changes would keep
+        # regenerating. Generate with the lite model always (cheap), and
+        # key the hash on the lite model id only.
+        essence_model = settings.GEMINI_MODEL
+        kundli = (
+            await db.execute(select(Kundli).where(Kundli.id == kundli_id))
+        ).scalar_one_or_none()
+        if kundli is None:
+            return None
+        stored = await precomputed_results.get_chart_essence(db, kundli_id)
+        inputs_hash = await precomputed_results.essence_inputs_hash(
+            db, kundli, essence_model
+        )
+        if (
+            stored is not None
+            and stored.inputs_hash == inputs_hash
+            and isinstance(stored.content, dict)
+        ):
+            essence = stored.content.get("essence")
+            if isinstance(essence, str) and essence.strip():
+                return essence.strip()
+
+        # Miss or stale: regenerate once. The chart summary grounds the
+        # model in real positions; the essence is stored keyed to the
+        # current inputs. A failure here is logged and chat proceeds.
+        summary = _summarize_chart(chart, now)
+        raw = await generate_text(
+            precomputed_results.CHART_ESSENCE_SYSTEM_PROMPT,
+            summary,
+            model=essence_model,
+        )
+        essence = precomputed_results.parse_essence(raw)
+        if essence is None:
+            logger.info(
+                "chart_essence: unusable generation for kundli=%s — "
+                "serving chat with the chart summary",
+                kundli_id,
+            )
+            return None
+        await precomputed_results.store_chart_essence(
+            db,
+            kundli_id=kundli_id,
+            inputs_hash=inputs_hash,
+            essence=essence,
+            model=essence_model,
+        )
+        return essence
+    except Exception:
+        logger.exception(
+            "chart_essence: lookup/generation failed for kundli=%s — "
+            "serving chat with the chart summary",
+            kundli_id,
+        )
+        return None
+
+
+def _current_dasha_line(chart: Dict[str, Any], now: datetime) -> str:
+    """The 'current period' sentence chat appends to the essence; the
+    essence itself is stored without one (it would go stale)."""
+    dashas = (chart.get("dashas") or {}).get("dashas", [])
+    mahadasha, antardasha = (
+        _current_dasha_lords(dashas, now) if dashas else (None, None)
+    )
+    if mahadasha:
+        return (
+            f"The customer's current long-term period is the "
+            f"{mahadasha} {antardasha} stretch (as of today)."
+        )
+    return "The customer's current long-term period is not available."
+
+
 def build_system_prompt(
     chart_summary: Optional[str],
     rules_context: Optional[str] = None,
     persona: str = "holistic",
+    chart_essence: Optional[str] = None,
+    current_period_line: Optional[str] = None,
 ) -> str:
     """Combine the barista persona with the real chart summary.
 
@@ -202,7 +296,15 @@ def build_system_prompt(
     """
     framing = PERSONA_FRAMINGS.get(persona, PERSONA_FRAMINGS["holistic"])
     prompt = f"{BARISTA_SYSTEM_PERSONA}\n\n{framing}\n\n"
-    if chart_summary is not None:
+    if chart_essence is not None:
+        prompt += (
+            "About this customer (a private briefing derived from their "
+            "birth chart — do not quote it verbatim, weave it into your "
+            f"answers):\n{chart_essence}\n\n"
+        )
+        if current_period_line:
+            prompt += f"{current_period_line}\n\n"
+    elif chart_summary is not None:
         prompt += (
             "Here is the customer's birth chart (computed, real data):\n"
             f"{chart_summary}\n\n"
@@ -376,9 +478,21 @@ async def get_barista_reply(
         persona = "holistic"
 
     # Step 3: chart summary for the prompt (None when there's no chart).
+    # Phase 2A chart essence: when the chart has a stored plain-language
+    # brief, chat sends it instead of the full technical summary — the
+    # brief is much shorter, cutting input tokens on every turn. The
+    # time-dependent dasha line is NOT stored; it is appended fresh each
+    # turn (see _essence_with_current_dasha) so the brief never goes stale.
     if now is None:
         now = datetime.now(timezone.utc)
     chart_summary = _summarize_chart(chart, now) if chart is not None else None
+    chart_essence: Optional[str] = None
+    if chart is not None and kundli_id is not None:
+        chart_essence = await _chart_essence_for_chat(
+            kundli_id, chart, db, now, user_id, tier
+        )
+    if chart_essence:
+        chart_summary = None  # the essence replaces the technical summary
 
     # Step 4: Thinking mode prompt augmentation (rules context) — only
     # meaningful when a chart is present to evaluate rules against.
@@ -398,7 +512,15 @@ async def get_barista_reply(
             )
             rules_context = None
 
-    system_prompt = build_system_prompt(chart_summary, rules_context, persona)
+    system_prompt = build_system_prompt(
+        chart_summary,
+        rules_context,
+        persona,
+        chart_essence=chart_essence,
+        current_period_line=(
+            _current_dasha_line(chart, now) if chart is not None else None
+        ),
+    )
     user_prompt = _build_user_prompt(message, conversation_history)
 
     model = settings.GEMINI_PREMIUM_MODEL if mode == "thinking" else settings.GEMINI_MODEL
