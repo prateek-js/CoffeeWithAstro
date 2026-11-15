@@ -8,6 +8,7 @@ import { SectionHeading } from "@/components/ui/SectionHeading";
 import { prisma } from "@/lib/prisma";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { getMaxFreeKundlis } from "@/lib/app-settings";
+import { loadFeatureModes } from "@/lib/feature-flags-server";
 
 export default async function KundliListPage() {
   const session = await auth();
@@ -15,7 +16,7 @@ export default async function KundliListPage() {
     redirect("/signin");
   }
 
-  const [kundlis, subscription] = await Promise.all([
+  const [kundlis, subscription, featureModes] = await Promise.all([
     prisma.kundli.findMany({
       where: { userId: session.user.id },
       orderBy: { createdAt: "desc" },
@@ -23,8 +24,12 @@ export default async function KundliListPage() {
     prisma.subscription.findUnique({
       where: { userId: session.user.id },
     }),
+    loadFeatureModes(),
   ]);
 
+  const showUpgrade =
+    featureModes.upgrade_premium !== "HIDDEN" &&
+    featureModes.upgrade_premium !== "DISABLED";
   const isPremium =
     session.user.role === "ADMIN" || subscription?.tier === "PREMIUM";
   const maxFreeKundlis = isPremium ? null : await getMaxFreeKundlis();
@@ -59,16 +64,18 @@ export default async function KundliListPage() {
             </span>
           )}
 
-          <Link
-            href={isAtLimit ? "/dashboard/upgrade?reason=kundli_limit" : "/dashboard/kundlis/new"}
-            className={buttonVariants({
-              className: isAtLimit
-                ? "bg-gradient-to-r from-primary to-accent text-white hover:brightness-110"
-                : "",
-            })}
-          >
-            {isAtLimit ? "Upgrade to Add More" : "New chart"}
-          </Link>
+          {(!isAtLimit || showUpgrade) && (
+            <Link
+              href={isAtLimit ? "/dashboard/upgrade?reason=kundli_limit" : "/dashboard/kundlis/new"}
+              className={buttonVariants({
+                className: isAtLimit
+                  ? "bg-gradient-to-r from-primary to-accent text-white hover:brightness-110"
+                  : "",
+              })}
+            >
+              {isAtLimit ? "Upgrade to Add More" : "New chart"}
+            </Link>
+          )}
         </div>
       </div>
 
@@ -85,21 +92,23 @@ export default async function KundliListPage() {
                 Free-Tier Limit Reached ({kundlis.length} of {maxFreeKundlis} Charts)
               </p>
               <p className="mt-0.5 text-xs text-foreground/80">
-                You have reached the maximum free saved birth charts. You can
-                upgrade to Premium for unlimited charts, or delete an older chart
-                below to free up a slot.
+                {showUpgrade
+                  ? "You have reached the maximum free saved birth charts. You can upgrade to Premium for unlimited charts, or delete an older chart below to free up a slot."
+                  : "You have reached the maximum free saved birth charts. Delete an older chart below to free up a slot."}
               </p>
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <Link
-              href="/dashboard/upgrade?reason=kundli_limit"
-              className="rounded-xl bg-gradient-to-r from-primary to-accent px-4 py-2 text-xs font-semibold text-white shadow-sm transition-all hover:brightness-110"
-            >
-              ⭐ Upgrade to Premium
-            </Link>
-          </div>
+          {showUpgrade && (
+            <div className="flex shrink-0 items-center gap-2">
+              <Link
+                href="/dashboard/upgrade?reason=kundli_limit"
+                className="rounded-xl bg-gradient-to-r from-primary to-accent px-4 py-2 text-xs font-semibold text-white shadow-sm transition-all hover:brightness-110"
+              >
+                ⭐ Upgrade to Premium
+              </Link>
+            </div>
+          )}
         </div>
       )}
 

@@ -19,4 +19,13 @@ const config: Config = {
   setupFiles: ["<rootDir>/jest.setup.ts"],
 };
 
-export default createJestConfig(config);
+const buildJestConfig = createJestConfig(config);
+
+export default async function jestConfig() {
+  const resolved = await buildJestConfig();
+  resolved.transformIgnorePatterns = [
+    "/node_modules/(?!(?:\\.bun/[^/]+/node_modules/)?jose/)",
+    "^.+\\.module\\.(css|sass|scss)$",
+  ];
+  return resolved;
+}

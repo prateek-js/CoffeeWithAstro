@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { TokenPurchaseModal } from "@/components/subscription/TokenPurchaseModal";
+import { useFeature } from "@/components/feature-flags/FeatureFlagsProvider";
 
 /**
  * Header plan/credits widget — collapsed into a single chip (e.g. "⭐
@@ -28,6 +29,8 @@ interface SubscriptionData {
 }
 
 export function UserSubscriptionStatus() {
+  const { access: upgradeAccess } = useFeature("upgrade_premium");
+  const showUpgrade = upgradeAccess === "available";
   const [subscription, setSubscription] = useState<SubscriptionData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isOpen, setIsOpen] = useState(false);
@@ -148,13 +151,15 @@ export function UserSubscriptionStatus() {
               >
                 Buy credits
               </Button>
-              <Link
-                href="/dashboard/upgrade"
-                onClick={() => setIsOpen(false)}
-                className="inline-flex items-center justify-center gap-1 rounded-lg bg-gradient-to-r from-primary to-accent px-3 py-1.5 text-xs font-semibold text-white shadow-sm shadow-primary/20 transition-all hover:brightness-110"
-              >
-                ✨ {isPremium ? "Manage plan" : "Upgrade"}
-              </Link>
+              {showUpgrade && (
+                <Link
+                  href="/dashboard/upgrade"
+                  onClick={() => setIsOpen(false)}
+                  className="inline-flex items-center justify-center gap-1 rounded-lg bg-gradient-to-r from-primary to-accent px-3 py-1.5 text-xs font-semibold text-white shadow-sm shadow-primary/20 transition-all hover:brightness-110"
+                >
+                  ✨ {isPremium ? "Manage plan" : "Upgrade"}
+                </Link>
+              )}
             </div>
           </div>
         </div>

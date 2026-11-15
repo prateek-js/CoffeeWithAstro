@@ -4,8 +4,12 @@
 import "@testing-library/jest-dom";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
+let mockUpgradeAccess = "hidden";
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ push: jest.fn() }),
+}));
+jest.mock("@/components/feature-flags/FeatureFlagsProvider", () => ({
+  useFeature: () => ({ access: mockUpgradeAccess, mode: mockUpgradeAccess === "available" ? "FREE" : "HIDDEN" }),
 }));
 
 import { UserSubscriptionStatus } from "./UserSubscriptionStatus";
@@ -15,6 +19,7 @@ describe("UserSubscriptionStatus", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockUpgradeAccess = "hidden";
     mockedFetch = jest.fn();
     global.fetch = mockedFetch as unknown as typeof fetch;
   });
@@ -72,7 +77,7 @@ describe("UserSubscriptionStatus", () => {
     expect(trigger).toHaveTextContent("Buy credits");
   });
 
-  it("expands a dropdown with plan detail, credit balance, and actions on click", async () => {
+  it("expands a dropdown with plan detail, credit balance, and hides Upgrade when upgrade_premium is hidden", async () => {
     mockedFetch.mockResolvedValueOnce({
       ok: true,
       json: async () => ({
@@ -93,6 +98,26 @@ describe("UserSubscriptionStatus", () => {
     expect(panel).toHaveTextContent("Free plan");
     expect(panel).toHaveTextContent("2/10 free Qs used");
     expect(panel).toHaveTextContent("42");
+    expect(screen.queryByRole("link", { name: /Upgrade/ })).not.toBeInTheDocument();
+  });
+
+  it("shows the Upgrade link when upgrade_premium is enabled", async () => {
+    mockUpgradeAccess = "available";
+    mockedFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        tier: "FREE",
+        tokenBalance: 42,
+        freeQuestionsUsed: 2,
+        freeQuestionsLimit: 10,
+      }),
+    });
+
+    render(<UserSubscriptionStatus />);
+
+    const trigger = await screen.findByRole("button", { name: "Plan and credits" });
+    fireEvent.click(trigger);
+
     expect(screen.getByRole("link", { name: /Upgrade/ })).toHaveAttribute(
       "href",
       "/dashboard/upgrade",

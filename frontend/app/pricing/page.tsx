@@ -1,12 +1,81 @@
 import Link from "next/link";
 import { PricingCards } from "@/components/subscription/PricingCards";
 import { ThemeToggle } from "@/components/chrome/ThemeToggle";
+import { loadFeatureModes } from "@/lib/feature-flags-server";
+
+export const dynamic = "force-dynamic";
 
 /**
  * Public pricing page — not behind `middleware.ts`'s `/dashboard` or `/admin`
  * auth guard, so it's reachable without signing in first.
  */
-export default function PricingPage() {
+export default async function PricingPage() {
+  const featureModes = await loadFeatureModes();
+  const mode = featureModes.pricing_page;
+
+  if (mode === "HIDDEN" || mode === "DISABLED") {
+    return (
+      <div className="relative z-10 flex min-h-screen flex-col">
+        <header className="sticky top-0 z-50 border-b border-border/60 bg-background/85 px-6 py-4 backdrop-blur-xl sm:px-10">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
+            <Link href="/" className="flex items-center gap-2.5 shrink-0">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-accent text-lg shadow-md shadow-primary/20">
+                ☕
+              </span>
+              <span className="font-serif text-xl font-bold tracking-tight text-foreground whitespace-nowrap">
+                CoffeeWithAstro
+              </span>
+            </Link>
+            <div className="flex items-center gap-3 shrink-0">
+              <ThemeToggle />
+              <Link
+                href="/contact-us"
+                className="rounded-xl border border-border bg-surface px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-surface-muted"
+              >
+                Contact Us
+              </Link>
+              <Link
+                href="/"
+                className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+              >
+                Home
+              </Link>
+            </div>
+          </div>
+        </header>
+
+        <main className="flex flex-1 items-center justify-center px-6 py-16">
+          <div className="w-full max-w-lg rounded-2xl border border-border bg-surface p-8 text-center">
+            <h1 className="font-serif text-2xl font-semibold text-foreground">
+              {mode === "DISABLED"
+                ? "Pricing is temporarily unavailable"
+                : "This page isn't available right now"}
+            </h1>
+            <p className="mt-2 text-sm text-foreground/70">
+              {mode === "DISABLED"
+                ? "Platform plans have been switched off for now. Please check back soon or reach out for personal consultations."
+                : "Platform subscription pricing is currently hidden. You can still explore personal 1-on-1 consultations on our Contact Us page."}
+            </p>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              <Link
+                href="/contact-us"
+                className="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+              >
+                Go to Contact Us
+              </Link>
+              <Link
+                href="/"
+                className="rounded-xl border border-border px-5 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-surface-muted"
+              >
+                Back Home
+              </Link>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="relative z-10 flex min-h-screen flex-col">
       {/* Top Navigation */}
@@ -237,6 +306,9 @@ export default function PricingPage() {
             </Link>
             <Link href="/pricing" className="hover:text-foreground">
               Pricing
+            </Link>
+            <Link href="/contact-us" className="hover:text-foreground">
+              Contact Us
             </Link>
             <Link href="/dashboard" className="hover:text-foreground">
               Dashboard

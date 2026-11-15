@@ -237,14 +237,26 @@ describe("FeatureGate", () => {
     expect(await screen.findByText("secret content")).toBeInTheDocument();
   });
 
-  it("renders an upgrade prompt, not the content, when locked", async () => {
-    route({ flags: flagsResponse("PREMIUM"), subscription: () => ok({ tier: "FREE" }) });
+  it("renders an upgrade prompt with plan link when upgrade_premium is enabled", async () => {
+    route({
+      flags: () => ok({ flags: { navatara_report: "PREMIUM", upgrade_premium: "FREE" } }),
+      subscription: () => ok({ tier: "FREE" }),
+    });
     gated();
     expect(await screen.findByTestId("feature-locked-navatara_report")).toHaveTextContent(
       "Navatara Chakra is a Premium feature",
     );
     expect(screen.getByRole("link", { name: "See Premium plans" })).toHaveAttribute("href", "/dashboard/upgrade");
     expect(screen.queryByText("secret content")).not.toBeInTheDocument();
+  });
+
+  it("hides the See Premium plans link when upgrade_premium is HIDDEN", async () => {
+    route({ flags: flagsResponse("PREMIUM"), subscription: () => ok({ tier: "FREE" }) });
+    gated();
+    expect(await screen.findByTestId("feature-locked-navatara_report")).toHaveTextContent(
+      "Navatara Chakra is a Premium feature",
+    );
+    expect(screen.queryByRole("link", { name: "See Premium plans" })).not.toBeInTheDocument();
   });
 
   it("renders an unavailable notice, not the content, when disabled", async () => {

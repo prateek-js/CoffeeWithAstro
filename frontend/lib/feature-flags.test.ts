@@ -34,23 +34,30 @@ describe("registry", () => {
         "kp_table",
         "navatara_report",
         "predictions",
+        "pricing_page",
         "rule_engine",
         "synastry",
         "three_d_chart",
         "transit_chart",
+        "upgrade_premium",
         "yearly_report",
       ].sort(),
     );
   });
 
-  it("defaults every flag to FREE except the Premium-only Family charts", () => {
+  it("defaults flags to FREE except Premium-only Family charts and hidden Pricing/Upgrade flags", () => {
     for (const key of FEATURE_KEYS) {
-      expect(FEATURE_FLAGS[key].defaultMode).toBe(key === "family_charts" ? "PREMIUM" : "FREE");
+      const expected =
+        key === "family_charts"
+          ? "PREMIUM"
+          : key === "pricing_page" || key === "upgrade_premium"
+            ? "HIDDEN"
+            : "FREE";
+      expect(FEATURE_FLAGS[key].defaultMode).toBe(expected);
     }
     expect(defaultFeatureModes().family_charts).toBe("PREMIUM");
-    expect(
-      Object.entries(defaultFeatureModes()).every(([key, mode]) => key === "family_charts" || mode === "FREE"),
-    ).toBe(true);
+    expect(defaultFeatureModes().pricing_page).toBe("HIDDEN");
+    expect(defaultFeatureModes().upgrade_premium).toBe("HIDDEN");
   });
 
   it("gives every flag a label, description, known group and an allowed default", () => {
@@ -80,8 +87,8 @@ describe("allowed modes", () => {
     expect(isModeAllowed("navatara_report", "PREMIUM")).toBe(true);
   });
 
-  it.each(["three_d_chart"] as const)(
-    "does not offer Premium-only for %s (it sells its own access)",
+  it.each(["three_d_chart", "pricing_page", "upgrade_premium"] as const)(
+    "does not offer Premium-only for %s",
     (key) => {
       expect(allowedModes(key)).toEqual(["FREE", "DISABLED", "HIDDEN"]);
       expect(isModeAllowed(key, "PREMIUM")).toBe(false);

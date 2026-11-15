@@ -23,7 +23,7 @@ export const DASHBOARD_TABS: DashboardTab[] = [
   { name: "Saved Charts", href: "/dashboard/kundlis" },
   { name: "Family", href: "/dashboard/family", feature: "family_charts" },
   { name: "Dream Oracle", href: "/dashboard/dream", feature: "dream_oracle" },
-  { name: "Upgrade & Credits", href: "/dashboard/upgrade" },
+  { name: "Upgrade & Credits", href: "/dashboard/upgrade", feature: "upgrade_premium" },
 ];
 
 /** The sign-in landing when no preference is stored. */

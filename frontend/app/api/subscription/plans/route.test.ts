@@ -14,6 +14,7 @@ describe("GET /api/subscription/plans", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockedFetch = jest.fn().mockResolvedValue({
+      ok: true,
       status: 200,
       json: async () => [
         {
@@ -37,28 +38,36 @@ describe("GET /api/subscription/plans", () => {
     expect(response.status).toBe(200);
     expect(mockedFetch).toHaveBeenCalledWith(
       expect.stringContaining("/subscription/plans"),
+      { cache: "no-store" },
     );
     expect(body).toEqual([
       expect.objectContaining({ slug: "monthly", cadence: "MONTHLY" }),
     ]);
   });
 
-  it("returns 502 when FastAPI is unreachable", async () => {
+  it("falls back to default plans when FastAPI is unreachable", async () => {
     mockedFetch.mockRejectedValue(new Error("network error"));
 
     const response = await GET();
+    const body = await response.json();
 
-    expect(response.status).toBe(502);
+    expect(response.status).toBe(200);
+    expect(Array.isArray(body)).toBe(true);
+    expect(body.length).toBeGreaterThan(0);
   });
 
-  it("passes through the upstream status code", async () => {
+  it("falls back to default plans when upstream returns non-OK status", async () => {
     mockedFetch.mockResolvedValue({
+      ok: false,
       status: 503,
       json: async () => ({ error: "service_unavailable" }),
     });
 
     const response = await GET();
+    const body = await response.json();
 
-    expect(response.status).toBe(503);
+    expect(response.status).toBe(200);
+    expect(Array.isArray(body)).toBe(true);
+    expect(body.length).toBeGreaterThan(0);
   });
 });

@@ -146,6 +146,23 @@ export const FEATURE_FLAGS = {
     defaultMode: "FREE",
     platforms: ["web"],
   },
+  pricing_page: {
+    label: "Pricing page",
+    description: "The public /pricing page and Pricing links in navigation and footers.",
+    group: "Features",
+    defaultMode: "HIDDEN",
+    modes: NO_PREMIUM_MODE,
+    platforms: ["web"],
+  },
+  upgrade_premium: {
+    label: "Upgrade & Premium",
+    description:
+      "The /dashboard/upgrade page, Upgrade & Credits navigation tab, and Upgrade to Premium prompts.",
+    group: "Features",
+    defaultMode: "HIDDEN",
+    modes: NO_PREMIUM_MODE,
+    platforms: ["web"],
+  },
 } as const satisfies Record<string, FeatureFlagDefinition>;
 
 export type FeatureKey = keyof typeof FEATURE_FLAGS;

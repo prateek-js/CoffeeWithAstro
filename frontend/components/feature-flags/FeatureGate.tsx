@@ -28,6 +28,7 @@ export interface FeatureGateProps {
  */
 export function FeatureGate({ feature, title, whenHidden = "nothing", children }: FeatureGateProps) {
   const { access } = useFeature(feature);
+  const { access: upgradeAccess } = useFeature("upgrade_premium");
 
   if (access === "available") return <>{children}</>;
 
@@ -38,10 +39,16 @@ export function FeatureGate({ feature, title, whenHidden = "nothing", children }
         data-testid={`feature-locked-${feature}`}
       >
         <h3 className="font-serif text-lg font-bold text-foreground">{title} is a Premium feature</h3>
-        <p className="text-sm text-foreground/70">Upgrade to Premium to unlock it.</p>
-        <Link href="/dashboard/upgrade" className={buttonVariants({ variant: "primary", size: "sm" })}>
-          See Premium plans
-        </Link>
+        <p className="text-sm text-foreground/70">
+          {upgradeAccess === "available"
+            ? "Upgrade to Premium to unlock it."
+            : "This feature is reserved for Premium access."}
+        </p>
+        {upgradeAccess === "available" && (
+          <Link href="/dashboard/upgrade" className={buttonVariants({ variant: "primary", size: "sm" })}>
+            See Premium plans
+          </Link>
+        )}
       </div>
     );
   }

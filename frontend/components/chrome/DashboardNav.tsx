@@ -41,7 +41,7 @@ export function DashboardNav() {
         {navItems.map((item) => {
           const href = item.href === "/dashboard" ? DAILY_BREW_STAY_HREF : item.href;
           const active =
-            item.href === "/dashboard/transit"
+            item.href === "/dashboard/chart?view=transit"
               ? isMoonTransit
               : !isMoonTransit && item.href === activeHref;
 

@@ -5,7 +5,10 @@ import { auth } from "@/auth";
 import { PricingCards } from "@/components/subscription/PricingCards";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { getMaxFreeKundlis } from "@/lib/app-settings";
+import { loadFeatureModes } from "@/lib/feature-flags-server";
 import { prisma } from "@/lib/prisma";
+
+export const dynamic = "force-dynamic";
 
 function kundliLimitExplanation(limit: number): string {
   return `You've reached the free-tier limit of ${limit} birth charts. Upgrade to Premium for unlimited charts, or delete older charts to free up slots.`;
@@ -26,6 +29,39 @@ export default async function UpgradePage({ searchParams }: UpgradePageProps) {
   const session = await auth();
   if (!session?.user?.id) {
     redirect("/signin");
+  }
+
+  const featureModes = await loadFeatureModes();
+  const upgradeMode = featureModes.upgrade_premium;
+  if (upgradeMode === "HIDDEN" || upgradeMode === "DISABLED") {
+    return (
+      <div className="rounded-2xl border border-border bg-surface p-6">
+        <h1 className="font-serif text-xl font-semibold text-foreground">
+          {upgradeMode === "DISABLED"
+            ? "Upgrade & Credits is temporarily unavailable"
+            : "This page isn't available right now"}
+        </h1>
+        <p className="mt-2 text-sm text-foreground/70">
+          {upgradeMode === "DISABLED"
+            ? "Subscription upgrades have been switched off for now. Please check back soon."
+            : "Subscription upgrades are currently turned off. Please reach out on our Contact Us page for personal consultations."}
+        </p>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Link
+            href="/dashboard"
+            className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+          >
+            Back to Dashboard
+          </Link>
+          <Link
+            href="/contact-us"
+            className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-surface-muted"
+          >
+            Contact Us
+          </Link>
+        </div>
+      </div>
+    );
   }
 
   const { reason: requestedReason, tab } = await searchParams;

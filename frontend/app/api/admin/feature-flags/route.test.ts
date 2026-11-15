@@ -87,8 +87,13 @@ describe("/api/admin/feature-flags", () => {
       expect(body.groups).toEqual(["Chart views", "Features"]);
       expect(body.flags).toHaveLength(FEATURE_KEYS.length);
       for (const flag of body.flags) {
-        // Family charts is the one Premium-by-default feature.
-        const mode = flag.key === "family_charts" ? "PREMIUM" : "FREE";
+        // Family charts defaults to PREMIUM; pricing_page and upgrade_premium default to HIDDEN.
+        const mode =
+          flag.key === "family_charts"
+            ? "PREMIUM"
+            : flag.key === "pricing_page" || flag.key === "upgrade_premium"
+              ? "HIDDEN"
+              : "FREE";
         expect(flag).toMatchObject({ defaultMode: mode, mode, overridden: false, updatedAt: null });
       }
       expect(flagOf(body, "navatara_report")).toMatchObject({

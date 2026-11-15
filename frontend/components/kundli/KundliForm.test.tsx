@@ -17,6 +17,10 @@ jest.mock("next/navigation", () => ({
   useRouter: () => ({ push }),
 }));
 
+jest.mock("next-auth/react", () => ({
+  useSession: () => ({ status: "authenticated" }),
+}));
+
 jest.mock("@/components/kundli/LocationAutocomplete", () => ({
   LocationAutocomplete: ({
     id,

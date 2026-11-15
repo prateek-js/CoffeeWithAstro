@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
@@ -68,7 +68,13 @@ export default async function DashboardLayout({
             </div>
           </div>
 
-          <DashboardNav />
+          <Suspense
+            fallback={
+              <div className="h-[42px] border-b border-border/60 bg-background/60 backdrop-blur-md" />
+            }
+          >
+            <DashboardNav />
+          </Suspense>
         </header>
 
         <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-8 sm:py-8">

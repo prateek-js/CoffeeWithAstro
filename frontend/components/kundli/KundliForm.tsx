@@ -6,6 +6,7 @@ import { useState, type ChangeEvent, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { FeatureEntry } from "@/components/feature-flags/FeatureGate";
 import { LocationAutocomplete } from "@/components/kundli/LocationAutocomplete";
 import {
   validateKundliInput,
@@ -184,12 +185,14 @@ export function KundliForm({ mode, kundliId, initialValues }: KundliFormProps) {
           </div>
 
           <div className="flex flex-wrap items-center gap-3 pt-1">
-            <Link
-              href="/dashboard/upgrade?reason=kundli_limit"
-              className="rounded-lg bg-gradient-to-r from-primary to-accent px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-all hover:brightness-110"
-            >
-              ⭐ Upgrade to Premium
-            </Link>
+            <FeatureEntry feature="upgrade_premium">
+              <Link
+                href="/dashboard/upgrade?reason=kundli_limit"
+                className="rounded-lg bg-gradient-to-r from-primary to-accent px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-all hover:brightness-110"
+              >
+                ⭐ Upgrade to Premium
+              </Link>
+            </FeatureEntry>
             <Link
               href="/dashboard/kundlis"
               className="text-xs font-semibold text-accent underline underline-offset-4 hover:text-primary transition-colors"
