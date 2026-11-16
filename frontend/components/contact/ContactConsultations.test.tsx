@@ -4,7 +4,34 @@
 import "@testing-library/jest-dom";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { ContactConsultations } from "@/components/contact/ContactConsultations";
-import { CONTACT_INFO, getContactInfo } from "@/lib/contact-config";
+import {
+  CONTACT_INFO,
+  getContactInfo,
+  type ConsultationPackage,
+} from "@/lib/contact-config";
+
+const CUSTOM_PACKAGES: ConsultationPackage[] = [
+  {
+    id: "quick-chat",
+    index: "01",
+    title: "Quick Chat",
+    priceInr: 275,
+    duration: "10 min",
+    scope: "One question",
+    summary: "A short call.",
+    includes: ["Call"],
+  },
+  {
+    id: "long-chat",
+    index: "02",
+    title: "Long Chat",
+    priceInr: 100000,
+    duration: "60 min",
+    scope: "Everything",
+    summary: "A long call.",
+    includes: ["Call", "Notes"],
+  },
+];
 
 describe("ContactConsultations", () => {
   it("renders all five consultation pricing tiers and direct contact channels", () => {
@@ -75,6 +102,53 @@ describe("ContactConsultations", () => {
       "Family Analysis (Up to 4 Members)",
     );
     expect(decodeURIComponent(mailtoHref)).toContain("₹2,005");
+  });
+
+  it("renders the packages it is given, with edited prices in the booking links", () => {
+    render(<ContactConsultations packages={CUSTOM_PACKAGES} />);
+
+    expect(screen.getAllByText("₹275").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("₹1,00,000")).toBeInTheDocument();
+    expect(screen.queryByText(/General Consultation on Phone/i)).not.toBeInTheDocument();
+
+    const whatsappHref =
+      screen.getByRole("link", { name: /Connect on WhatsApp/i }).getAttribute("href") ?? "";
+    expect(decodeURIComponent(whatsappHref)).toContain("Quick Chat (₹275)");
+  });
+
+  it("shows an empty state and still lists contact channels when there are no packages", () => {
+    render(<ContactConsultations packages={[]} />);
+
+    expect(
+      screen.getByText(/No consultation sessions are available right now/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Connect on WhatsApp/i })).not.toBeInTheDocument();
+    expect(screen.getByText(CONTACT_INFO.email)).toHaveAttribute(
+      "href",
+      `mailto:${CONTACT_INFO.email}`,
+    );
+    expect(screen.getByRole("link", { name: /Chat Now/i }).getAttribute("href")).toBe(
+      `https://wa.me/${CONTACT_INFO.whatsappDigits}`,
+    );
+  });
+
+  it("falls back to the first card when initialPackageId no longer exists", () => {
+    render(<ContactConsultations packages={CUSTOM_PACKAGES} initialPackageId="deleted-id" />);
+
+    expect(screen.getByRole("radio", { name: /Quick Chat/i })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+  });
+
+  it("selects the card named by initialPackageId", () => {
+    render(<ContactConsultations packages={CUSTOM_PACKAGES} initialPackageId="long-chat" />);
+
+    expect(screen.getByRole("radio", { name: /Long Chat/i })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
   });
 
   it("resolves Vercel CONTACT_* and NEXT_PUBLIC_* env vars dynamically", () => {

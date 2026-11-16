@@ -12,6 +12,7 @@ from app.models.ai_response_cache import AiResponseCache  # noqa: F401
 from app.models.category import Category  # noqa: F401
 from app.models.chart_cache import ChartCache  # noqa: F401
 from app.models.condition_type import ConditionType  # noqa: F401
+from app.models.consultation_package import ConsultationPackage  # noqa: F401
 from app.models.credit_pack import CreditPack  # noqa: F401
 from app.models.discount_code import DiscountCode  # noqa: F401
 from app.models.kundli import Kundli  # noqa: F401

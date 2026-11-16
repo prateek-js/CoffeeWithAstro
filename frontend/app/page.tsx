@@ -3,11 +3,11 @@ import { ThemeToggle } from "@/components/chrome/ThemeToggle";
 import { CosmicHeroBrew } from "@/components/home/CosmicHeroBrew";
 import { GlassCard } from "@/components/ui/GlassCard";
 import {
-  CONSULTATION_PACKAGES,
   buildWhatsAppUrl,
   formatInr,
   getContactInfo,
 } from "@/lib/contact-config";
+import { loadConsultationPackages } from "@/lib/consultation-packages-server";
 import { loadFeatureModes } from "@/lib/feature-flags-server";
 
 export const dynamic = "force-dynamic";
@@ -16,11 +16,10 @@ export default async function Home() {
   const contactInfo = getContactInfo();
   const featureModes = await loadFeatureModes();
   const showPricing = featureModes.pricing_page !== "HIDDEN";
-  const defaultWhatsAppUrl = buildWhatsAppUrl(
-    CONSULTATION_PACKAGES[0],
-    undefined,
-    contactInfo,
-  );
+  const packages = await loadConsultationPackages();
+  const defaultWhatsAppUrl = packages[0]
+    ? buildWhatsAppUrl(packages[0], undefined, contactInfo)
+    : `https://wa.me/${contactInfo.whatsappDigits}`;
 
   return (
     <div className="relative z-10 flex min-h-screen flex-col">
@@ -219,7 +218,14 @@ export default async function Home() {
             <div className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
               {/* Pricing List */}
               <div className="lg:col-span-7 divide-y divide-border/70 rounded-2xl border border-border bg-surface/75">
-                {CONSULTATION_PACKAGES.map((pkg) => (
+                {packages.length === 0 && (
+                  <p className="px-5 py-4 text-sm text-foreground/75">
+                    No consultation sessions are available right now. Reach out
+                    through any of the contact channels and we will get back to
+                    you.
+                  </p>
+                )}
+                {packages.map((pkg) => (
                   <Link
                     key={pkg.id}
                     href={`/contact-us?plan=${pkg.id}`}

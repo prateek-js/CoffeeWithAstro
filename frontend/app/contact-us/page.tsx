@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ThemeToggle } from "@/components/chrome/ThemeToggle";
 import { ContactConsultations } from "@/components/contact/ContactConsultations";
 import { getContactInfo } from "@/lib/contact-config";
+import { loadConsultationPackages } from "@/lib/consultation-packages-server";
 import { loadFeatureModes } from "@/lib/feature-flags-server";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +22,7 @@ export default async function ContactUsPage({
   const resolvedSearchParams = await searchParams;
   const contactInfo = getContactInfo();
   const featureModes = await loadFeatureModes();
+  const packages = await loadConsultationPackages();
   const showPricing = featureModes.pricing_page !== "HIDDEN";
 
   return (
@@ -98,6 +100,7 @@ export default async function ContactUsPage({
           <ContactConsultations
             initialPackageId={resolvedSearchParams?.plan}
             contactInfo={contactInfo}
+            packages={packages}
           />
         </div>
       </main>

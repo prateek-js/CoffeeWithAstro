@@ -31,6 +31,7 @@ const NAV_LINKS = [
   { href: "/admin/users", label: "Users" },
   { href: "/admin/subscription-plans", label: "Subscription Plans" },
   { href: "/admin/credit-packs", label: "Credit Packs" },
+  { href: "/admin/consultation-packages", label: "Consultations" },
   { href: "/admin/discount-codes", label: "Discount Codes" },
   { href: "/admin/settings", label: "Settings" },
   { href: "/admin/feature-flags", label: "Feature Flags" },

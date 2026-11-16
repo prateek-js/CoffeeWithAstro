@@ -434,6 +434,21 @@ model CreditPack {
   @@map("credit_packs")
 }
 
+model ConsultationPackage {
+  id        String   @id
+  title     String
+  priceInr  Int
+  sortOrder Int
+  duration  String
+  scope     String
+  summary   String
+  includes  String[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("consultation_packages")
+}
+
 // ---------------------------------------------------------------------------
 // 3D Celestial Birth Chart Reader (TASK-012)
 // Dual-mirrored (Prisma + SQLAlchemy) singleton pricing config, read by the

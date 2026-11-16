@@ -14,27 +14,26 @@ import {
 interface ContactConsultationsProps {
   initialPackageId?: string;
   contactInfo?: ContactInfo;
+  packages?: ConsultationPackage[];
 }
 
 export function ContactConsultations({
   initialPackageId,
   contactInfo = CONTACT_INFO,
+  packages = CONSULTATION_PACKAGES,
 }: ContactConsultationsProps) {
   const defaultPkg =
-    CONSULTATION_PACKAGES.find((item) => item.id === initialPackageId) ??
-    CONSULTATION_PACKAGES[0];
+    packages.find((item) => item.id === initialPackageId) ?? packages[0];
 
-  const [selectedId, setSelectedId] = useState<string>(defaultPkg.id);
+  const [selectedId, setSelectedId] = useState<string | undefined>(defaultPkg?.id);
   const [callerName, setCallerName] = useState("");
   const [preferredSlot, setPreferredSlot] = useState("");
   const [topicOrBirthDetails, setTopicOrBirthDetails] = useState("");
   const [copiedField, setCopiedField] = useState<"email" | "phone" | null>(null);
 
-  const selectedPackage: ConsultationPackage = useMemo(
-    () =>
-      CONSULTATION_PACKAGES.find((item) => item.id === selectedId) ??
-      CONSULTATION_PACKAGES[0],
-    [selectedId],
+  const selectedPackage: ConsultationPackage | undefined = useMemo(
+    () => packages.find((item) => item.id === selectedId) ?? packages[0],
+    [packages, selectedId],
   );
 
   const inquiryNotes = useMemo(
@@ -47,12 +46,18 @@ export function ContactConsultations({
   );
 
   const whatsappUrl = useMemo(
-    () => buildWhatsAppUrl(selectedPackage, inquiryNotes, contactInfo),
+    () =>
+      selectedPackage
+        ? buildWhatsAppUrl(selectedPackage, inquiryNotes, contactInfo)
+        : `https://wa.me/${contactInfo.whatsappDigits}`,
     [selectedPackage, inquiryNotes, contactInfo],
   );
 
   const mailtoUrl = useMemo(
-    () => buildMailtoUrl(selectedPackage, inquiryNotes, contactInfo),
+    () =>
+      selectedPackage
+        ? buildMailtoUrl(selectedPackage, inquiryNotes, contactInfo)
+        : `mailto:${contactInfo.email}`,
     [selectedPackage, inquiryNotes, contactInfo],
   );
 
@@ -91,9 +96,16 @@ export function ContactConsultations({
           </span>
         </div>
 
+        {packages.length === 0 && (
+          <p className="rounded-2xl border border-border/80 bg-surface/65 p-5 text-sm text-foreground/75">
+            No consultation sessions are available right now. Reach out through
+            any of the contact channels and we will get back to you.
+          </p>
+        )}
+
         <div className="flex flex-col gap-3.5" role="radiogroup" aria-label="Consultation Packages">
-          {CONSULTATION_PACKAGES.map((pkg) => {
-            const isSelected = pkg.id === selectedPackage.id;
+          {packages.map((pkg) => {
+            const isSelected = pkg.id === selectedPackage?.id;
             return (
               <button
                 key={pkg.id}
@@ -155,99 +167,101 @@ export function ContactConsultations({
       {/* Right 5 columns: Direct Connect Channels & Pre-filled Inquiry */}
       <aside className="lg:col-span-5 lg:sticky lg:top-24 flex flex-col gap-5">
         {/* Selected Consultation Action Panel */}
-        <div className="rounded-2xl border border-border bg-surface p-6">
-          <div className="border-b border-border/70 pb-4">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
-              Book Selected Session
-            </p>
-            <div className="mt-2 flex items-baseline justify-between gap-3">
-              <h3 className="font-serif text-xl font-semibold text-foreground">
-                {selectedPackage.title}
-              </h3>
-              <span className="font-mono text-2xl font-bold text-foreground tabular-nums shrink-0">
-                {formatInr(selectedPackage.priceInr)}
-              </span>
+        {selectedPackage && (
+          <div className="rounded-2xl border border-border bg-surface p-6">
+            <div className="border-b border-border/70 pb-4">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
+                Book Selected Session
+              </p>
+              <div className="mt-2 flex items-baseline justify-between gap-3">
+                <h3 className="font-serif text-xl font-semibold text-foreground">
+                  {selectedPackage.title}
+                </h3>
+                <span className="font-mono text-2xl font-bold text-foreground tabular-nums shrink-0">
+                  {formatInr(selectedPackage.priceInr)}
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-foreground/65">
+                {selectedPackage.duration} · {selectedPackage.scope}
+              </p>
             </div>
-            <p className="mt-1 text-xs text-foreground/65">
-              {selectedPackage.duration} · {selectedPackage.scope}
-            </p>
-          </div>
 
-          {/* Optional context fields that enrich WhatsApp & Email */}
-          <div className="mt-4 flex flex-col gap-3">
-            <div>
-              <label
-                htmlFor="contact-caller-name"
-                className="block text-xs font-medium text-foreground/80"
+            {/* Optional context fields that enrich WhatsApp & Email */}
+            <div className="mt-4 flex flex-col gap-3">
+              <div>
+                <label
+                  htmlFor="contact-caller-name"
+                  className="block text-xs font-medium text-foreground/80"
+                >
+                  Your Name (optional)
+                </label>
+                <input
+                  id="contact-caller-name"
+                  type="text"
+                  value={callerName}
+                  onChange={(e) => setCallerName(e.target.value)}
+                  placeholder="e.g., Aarav Mehta"
+                  className="mt-1 w-full rounded-xl border border-border bg-background/60 px-3.5 py-2 text-sm text-foreground placeholder:text-foreground/40 focus:border-primary focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="contact-preferred-slot"
+                  className="block text-xs font-medium text-foreground/80"
+                >
+                  Preferred Day / Time Window (optional)
+                </label>
+                <input
+                  id="contact-preferred-slot"
+                  type="text"
+                  value={preferredSlot}
+                  onChange={(e) => setPreferredSlot(e.target.value)}
+                  placeholder="e.g., Weekday evenings after 6 PM IST"
+                  className="mt-1 w-full rounded-xl border border-border bg-background/60 px-3.5 py-2 text-sm text-foreground placeholder:text-foreground/40 focus:border-primary focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="contact-notes"
+                  className="block text-xs font-medium text-foreground/80"
+                >
+                  Topic or Birth Details Note (optional)
+                </label>
+                <textarea
+                  id="contact-notes"
+                  rows={3}
+                  value={topicOrBirthDetails}
+                  onChange={(e) => setTopicOrBirthDetails(e.target.value)}
+                  placeholder="Date, time, city of birth, or specific questions..."
+                  className="mt-1 w-full resize-none rounded-xl border border-border bg-background/60 px-3.5 py-2 text-sm text-foreground placeholder:text-foreground/40 focus:border-primary focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Primary WhatsApp Connect CTA + Secondary Email CTA */}
+            <div className="mt-5 flex flex-col gap-2.5">
+              <a
+                href={whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex w-full items-center justify-center gap-2.5 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
               >
-                Your Name (optional)
-              </label>
-              <input
-                id="contact-caller-name"
-                type="text"
-                value={callerName}
-                onChange={(e) => setCallerName(e.target.value)}
-                placeholder="e.g., Aarav Mehta"
-                className="mt-1 w-full rounded-xl border border-border bg-background/60 px-3.5 py-2 text-sm text-foreground placeholder:text-foreground/40 focus:border-primary focus:outline-none"
-              />
-            </div>
+                <WhatsAppIcon />
+                <span>Connect on WhatsApp</span>
+              </a>
 
-            <div>
-              <label
-                htmlFor="contact-preferred-slot"
-                className="block text-xs font-medium text-foreground/80"
+              <a
+                href={mailtoUrl}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-surface-muted/60 px-4 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-surface-muted"
               >
-                Preferred Day / Time Window (optional)
-              </label>
-              <input
-                id="contact-preferred-slot"
-                type="text"
-                value={preferredSlot}
-                onChange={(e) => setPreferredSlot(e.target.value)}
-                placeholder="e.g., Weekday evenings after 6 PM IST"
-                className="mt-1 w-full rounded-xl border border-border bg-background/60 px-3.5 py-2 text-sm text-foreground placeholder:text-foreground/40 focus:border-primary focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="contact-notes"
-                className="block text-xs font-medium text-foreground/80"
-              >
-                Topic or Birth Details Note (optional)
-              </label>
-              <textarea
-                id="contact-notes"
-                rows={3}
-                value={topicOrBirthDetails}
-                onChange={(e) => setTopicOrBirthDetails(e.target.value)}
-                placeholder="Date, time, city of birth, or specific questions..."
-                className="mt-1 w-full resize-none rounded-xl border border-border bg-background/60 px-3.5 py-2 text-sm text-foreground placeholder:text-foreground/40 focus:border-primary focus:outline-none"
-              />
+                <MailIcon />
+                <span>Send Email Inquiry</span>
+              </a>
             </div>
           </div>
-
-          {/* Primary WhatsApp Connect CTA + Secondary Email CTA */}
-          <div className="mt-5 flex flex-col gap-2.5">
-            <a
-              href={whatsappUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex w-full items-center justify-center gap-2.5 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
-            >
-              <WhatsAppIcon />
-              <span>Connect on WhatsApp</span>
-            </a>
-
-            <a
-              href={mailtoUrl}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-surface-muted/60 px-4 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-surface-muted"
-            >
-              <MailIcon />
-              <span>Send Email Inquiry</span>
-            </a>
-          </div>
-        </div>
+        )}
 
         {/* Direct Contact Channels Card */}
         <div className="rounded-2xl border border-border bg-surface p-6">
