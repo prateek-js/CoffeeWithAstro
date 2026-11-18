@@ -189,13 +189,83 @@ const KUNDLI_TOOL_AUDIENCES: Record<string, ProfileAudience> = {
   predictions: "both",
 };
 
+/** Admin-editable classification target: a page or per-kundli tool. */
+export interface ProfilePageEntry extends ProfilePage {
+  /**
+   * The override-table key. Top-level pages use their href
+   * ("/dashboard/chart"); per-kundli tools use the bare tool segment
+   * ("chart", "synastry", …) since every /dashboard/kundlis/<id>/<tool>
+   * URL shares one classification.
+   */
+  overrideKey: string;
+}
+
+/**
+ * Every admin-editable classification in one list: the top-level pages
+ * followed by the per-kundli tools (keyed by their URL segment). The
+ * admin legend renders from this; the override table stores these keys.
+ */
+export const PROFILE_PAGE_ENTRIES: ProfilePageEntry[] = [
+  ...PROFILE_PAGES.map((page) => ({ ...page, overrideKey: page.href })),
+  ...Object.entries(KUNDLI_TOOL_AUDIENCES).map(([tool, audience]) => ({
+    href: `/dashboard/kundlis/[id]/${tool}`,
+    label: `Chart tool: ${tool}`,
+    audience,
+    description: `Per-kundli ${tool} page (all saved charts share its classification).`,
+    overrideKey: tool,
+  })),
+];
+
+export function isProfileAudience(value: unknown): value is ProfileAudience {
+  return (
+    typeof value === "string" && (PROFILE_AUDIENCES as readonly string[]).includes(value)
+  );
+}
+
+/** The registry default for an override key; null for an unknown key. */
+export function defaultAudienceForKey(key: string): ProfileAudience | null {
+  const entry = PROFILE_PAGE_ENTRIES.find((entry) => entry.overrideKey === key);
+  return entry?.audience ?? null;
+}
+
+/**
+ * Validate an override payload: untrusted rows (the DB or a network body)
+ * may only set known keys to known audiences. Unknown keys are dropped,
+ * never stored — a page reclassified away in code stops honoring its
+ * stale override automatically (same discipline as feature flags).
+ */
+export function resolveAudienceOverrides(overrides: unknown): Record<string, ProfileAudience> {
+  if (overrides === null || typeof overrides !== "object") return {};
+  const resolved: Record<string, ProfileAudience> = {};
+  for (const [key, audience] of Object.entries(overrides as Record<string, unknown>)) {
+    if (isProfileAudience(audience) && defaultAudienceForKey(key) !== null) {
+      resolved[key] = audience;
+    }
+  }
+  return resolved;
+}
+
 /** A pathname outside the dashboard is never this registry's business. */
 export function isDashboardPathname(pathname: string): boolean {
   return pathname === "/dashboard" || pathname.startsWith("/dashboard/");
 }
 
-/** Classify a dashboard pathname (any profile: the whole URL space). */
+/** Classify a dashboard pathname from the pure registry (no overrides). */
 export function profileAudienceForPathname(pathname: string): ProfileAudience {
+  return profileAudienceForPathnameWith(pathname, {});
+}
+
+/**
+ * Override-aware classification: `overrides` maps an overrideKey (a
+ * PROFILE_PAGES href or a per-kundli tool segment) to an audience and
+ * wins over the registry default. Callers without overrides loaded
+ * (chrome before the fetch resolves, tests) use the pure registry —
+ * the safe defaults.
+ */
+export function profileAudienceForPathnameWith(
+  pathname: string,
+  overrides: Record<string, ProfileAudience>,
+): ProfileAudience {
   // Strip any query/hash so "/dashboard/chart?view=transit" classifies as
   // "/dashboard/chart". Callers currently pass clean pathnames, but the
   // stored-tab redirect and chrome hrefs make that easy to regress.
@@ -204,7 +274,7 @@ export function profileAudienceForPathname(pathname: string): ProfileAudience {
 
   // Per-kundli tool pages: /dashboard/kundlis/<id>/<tool>[/...]
   const tool = path.match(/^\/dashboard\/kundlis\/[^/]+\/([^/]+)/)?.[1];
-  if (tool) return KUNDLI_TOOL_AUDIENCES[tool] ?? "both";
+  if (tool) return overrides[tool] ?? KUNDLI_TOOL_AUDIENCES[tool] ?? "both";
 
   // Longest registered href wins, so /dashboard/rules/new falls under /dashboard/rules.
   const page = [...PROFILE_PAGES]
@@ -214,7 +284,25 @@ export function profileAudienceForPathname(pathname: string): ProfileAudience {
         path === page.href ||
         path.startsWith(page.href === "/dashboard" ? "/dashboard/" : `${page.href}/`),
     );
-  return page?.audience ?? "both";
+  return (page && (overrides[page.href] ?? page.audience)) ?? "both";
+}
+
+/**
+ * Override-aware variant of profileCanAccessPathname. An override moves a
+ * page between "astrologer" and "general"; "both" (default or overridden)
+ * passes for everyone.
+ */
+export function profileCanAccessPathnameWith(
+  profile: UserProfile,
+  pathname: string,
+  overrides: Record<string, ProfileAudience>,
+): boolean {
+  const audience = profileAudienceForPathnameWith(pathname, overrides);
+  if (audience === "both") return true;
+  return (
+    (audience === "astrologer" && profile === "ASTROLOGER") ||
+    (audience === "general" && profile === "GENERAL")
+  );
 }
 
 /**
@@ -223,12 +311,7 @@ export function profileAudienceForPathname(pathname: string): ProfileAudience {
  * exactly one place.
  */
 export function profileCanAccessPathname(profile: UserProfile, pathname: string): boolean {
-  const audience = profileAudienceForPathname(pathname);
-  if (audience === "both") return true;
-  return (
-    (audience === "astrologer" && profile === "ASTROLOGER") ||
-    (audience === "general" && profile === "GENERAL")
-  );
+  return profileCanAccessPathnameWith(profile, pathname, {});
 }
 
 /**

@@ -7,12 +7,18 @@ import {
   DEFAULT_SIGNUP_PROFILE,
   LEGACY_PROFILE,
   PROFILE_PAGES,
+  PROFILE_PAGE_ENTRIES,
   USER_PROFILES,
+  defaultAudienceForKey,
   defaultProfileFor,
   isDashboardPathname,
+  isProfileAudience,
   isUserProfile,
   profileAudienceForPathname,
+  profileAudienceForPathnameWith,
   profileCanAccessPathname,
+  profileCanAccessPathnameWith,
+  resolveAudienceOverrides,
 } from "./user-profile";
 
 describe("user-profile registry (TASK-055)", () => {
@@ -138,6 +144,82 @@ describe("profileAudienceForPathname", () => {
     expect(profileAudienceForPathname("/dashboard/chart?view=transit")).toBe("astrologer");
     expect(profileAudienceForPathname("/dashboard?stay=1")).toBe("both");
     expect(profileAudienceForPathname("/dashboard/kundlis/k1/chart#section")).toBe("astrologer");
+  });
+});
+
+describe("admin-editable page entries and override helpers (follow-up)", () => {
+  it("PROFILE_PAGE_ENTRIES covers every top-level page and every kundli tool with unique keys", () => {
+    const keys = PROFILE_PAGE_ENTRIES.map((entry) => entry.overrideKey);
+    expect(new Set(keys).size).toBe(keys.length);
+    // Top-level pages key by href; tools key by their URL segment.
+    expect(keys).toContain("/dashboard/chart");
+    expect(keys).toContain("synastry");
+    for (const entry of PROFILE_PAGE_ENTRIES) {
+      expect(entry.label.length).toBeGreaterThan(0);
+      expect(["astrologer", "general", "both"]).toContain(entry.audience);
+    }
+  });
+
+  it("defaultAudienceForKey resolves registry defaults and rejects unknown keys", () => {
+    expect(defaultAudienceForKey("/dashboard/chart")).toBe("astrologer");
+    expect(defaultAudienceForKey("run-rules")).toBe("astrologer");
+    expect(defaultAudienceForKey("/dashboard")).toBe("both");
+    expect(defaultAudienceForKey("/dashboard/nope")).toBeNull();
+    expect(defaultAudienceForKey("../../etc")).toBeNull();
+  });
+
+  it("isProfileAudience accepts exactly the three audiences", () => {
+    expect(isProfileAudience("astrologer")).toBe(true);
+    expect(isProfileAudience("general")).toBe(true);
+    expect(isProfileAudience("both")).toBe(true);
+    expect(isProfileAudience("ASTROLOGER")).toBe(false);
+    expect(isProfileAudience("hidden")).toBe(false);
+    expect(isProfileAudience(null)).toBe(false);
+  });
+
+  it("resolveAudienceOverrides keeps only known keys with known audiences", () => {
+    expect(
+      resolveAudienceOverrides({
+        "/dashboard/chart": "both",
+        "synastry": "general",
+        "/dashboard/nope": "both", // unknown key → dropped
+        "/dashboard/dream": "WIZARD", // unknown audience → dropped
+        "junk": 42, // wrong type → dropped
+      }),
+    ).toEqual({ "/dashboard/chart": "both", synastry: "general" });
+    expect(resolveAudienceOverrides(null)).toEqual({});
+    expect(resolveAudienceOverrides("nonsense")).toEqual({});
+  });
+
+  it("profileAudienceForPathnameWith lets overrides win over registry defaults", () => {
+    expect(
+      profileAudienceForPathnameWith("/dashboard/chart", { "/dashboard/chart": "both" }),
+    ).toBe("both");
+    expect(
+      profileAudienceForPathnameWith("/dashboard/kundlis/k1/synastry", { synastry: "general" }),
+    ).toBe("general");
+    // Un-overridden pages keep their defaults.
+    expect(
+      profileAudienceForPathnameWith("/dashboard/family", { "/dashboard/chart": "both" }),
+    ).toBe("astrologer");
+    // Empty overrides == the pure registry.
+    expect(profileAudienceForPathnameWith("/dashboard/chart", {})).toBe("astrologer");
+  });
+
+  it("profileCanAccessPathnameWith honors overrides in both directions", () => {
+    // GENERAL user opens the chart page once an admin overrides it to both.
+    expect(
+      profileCanAccessPathnameWith("GENERAL", "/dashboard/chart", { "/dashboard/chart": "both" }),
+    ).toBe(true);
+    // ASTROLOGER user is blocked from a tool overridden to general-only.
+    expect(
+      profileCanAccessPathnameWith("ASTROLOGER", "/dashboard/kundlis/k1/daily-brew", {
+        "daily-brew": "general",
+      }),
+    ).toBe(false);
+    // No overrides: identical to the pure helper.
+    expect(profileCanAccessPathnameWith("GENERAL", "/dashboard/chart", {})).toBe(false);
+    expect(profileCanAccessPathname("GENERAL", "/dashboard/chart")).toBe(false);
   });
 });
 

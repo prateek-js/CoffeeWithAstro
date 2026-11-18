@@ -440,6 +440,25 @@ model FeatureFlag {
 }
 
 // ---------------------------------------------------------------------------
+// Profile page audience overrides (TASK-055 follow-up)
+// Admin OVERRIDES only, mirroring FeatureFlag's pattern exactly: the page
+// registry (lib/user-profile.ts: PROFILE_PAGES + KUNDLI_TOOL_AUDIENCES)
+// owns which pages exist and their default audience; a key with no row uses
+// its registry default. `audience` is plain TEXT validated app-side
+// (astrologer | general | both), so a page reclassified in code stops
+// honoring a stale override key automatically. The key is either a
+// PROFILE_PAGES href ("/dashboard/chart") or a per-kundli tool segment
+// ("chart", "synastry", ...) — the readers disambiguate by shape.
+// ---------------------------------------------------------------------------
+model ProfilePageOverride {
+  key       String   @id
+  audience  String
+  updatedAt DateTime @updatedAt
+
+  @@map("profile_page_overrides")
+}
+
+// ---------------------------------------------------------------------------
 // Credit Packs (Task G)
 // Admin-configurable catalog of purchasable token packs. The `id` doubles
 // as the payment `reference_id`, so the 3 seeded rows keep their legacy

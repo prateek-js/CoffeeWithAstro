@@ -4,7 +4,16 @@ import { useEffect, useState } from "react";
 
 import type { AdminUserSummary } from "@/types/admin";
 import { SectionHeading } from "@/components/ui/SectionHeading";
-import { PROFILE_PAGES } from "@/lib/user-profile";
+
+interface LegendPage {
+  key: string;
+  href: string;
+  label: string;
+  description: string;
+  defaultAudience: "astrologer" | "general" | "both";
+  audience: "astrologer" | "general" | "both";
+  overridden: boolean;
+}
 
 /**
  * Admin user-management view (Task 24; profile switcher added TASK-055).
@@ -39,6 +48,10 @@ export default function AdminUsersPage() {
   const [error, setError] = useState<string | null>(null);
   const [savingUserId, setSavingUserId] = useState<string | null>(null);
   const [rowError, setRowError] = useState<string | null>(null);
+  const [legendPages, setLegendPages] = useState<LegendPage[]>([]);
+  const [legendLoading, setLegendLoading] = useState(true);
+  const [legendError, setLegendError] = useState<string | null>(null);
+  const [savingLegendKey, setSavingLegendKey] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -66,6 +79,94 @@ export default function AdminUsersPage() {
       cancelled = true;
     };
   }, []);
+
+  // The editable page-profile legend: registry defaults + admin overrides,
+  // from the same API the legend PATCHes/DELETEs against.
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadLegend() {
+      try {
+        const response = await fetch("/api/admin/profile-pages");
+        if (!response.ok) {
+          if (!cancelled) setLegendError("Failed to load page profiles.");
+          return;
+        }
+        const data = (await response.json()) as { pages: LegendPage[] };
+        if (!cancelled) setLegendPages(data.pages);
+      } catch {
+        if (!cancelled) setLegendError("Failed to load page profiles.");
+      } finally {
+        if (!cancelled) setLegendLoading(false);
+      }
+    }
+
+    loadLegend();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function handleLegendChange(
+    key: string,
+    audience: "astrologer" | "general" | "both",
+  ) {
+    setSavingLegendKey(key);
+    setLegendError(null);
+
+    try {
+      const response = await fetch("/api/admin/profile-pages", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key, audience }),
+      });
+
+      if (!response.ok) {
+        setLegendError("Failed to update the page profile.");
+        return;
+      }
+
+      setLegendPages((current) =>
+        current.map((page) =>
+          page.key === key
+            ? { ...page, audience, overridden: audience !== page.defaultAudience }
+            : page,
+        ),
+      );
+    } catch {
+      setLegendError("Failed to update the page profile.");
+    } finally {
+      setSavingLegendKey(null);
+    }
+  }
+
+  async function handleLegendReset(key: string) {
+    setSavingLegendKey(key);
+    setLegendError(null);
+
+    try {
+      const response = await fetch(`/api/admin/profile-pages?key=${encodeURIComponent(key)}`, {
+        method: "DELETE",
+      });
+
+      if (!response.ok) {
+        setLegendError("Failed to reset the page profile.");
+        return;
+      }
+
+      setLegendPages((current) =>
+        current.map((page) =>
+          page.key === key
+            ? { ...page, audience: page.defaultAudience, overridden: false }
+            : page,
+        ),
+      );
+    } catch {
+      setLegendError("Failed to reset the page profile.");
+    } finally {
+      setSavingLegendKey(null);
+    }
+  }
 
   async function handleTierChange(userId: string, tier: "FREE" | "PREMIUM") {
     setSavingUserId(userId);
@@ -190,42 +291,77 @@ export default function AdminUsersPage() {
         </table>
       )}
 
-      {/* Live legend of the profile framework (TASK-055): which page serves
-          which experience. Sourced from lib/user-profile.ts's registry, the
-          same list the dashboard gate enforces. */}
+      {/* Live, EDITABLE legend of the profile framework (TASK-055 + follow-up):
+          which page serves which experience. Loaded from
+          /api/admin/profile-pages (registry defaults + admin overrides);
+          changing a row PATCHes the override and DELETE resets to the
+          default — the dashboard gate re-reads per render, so changes apply
+          on the user's next navigation. */}
       <div className="flex flex-col gap-2 rounded-xl border border-border/70 bg-surface/60 p-4">
         <h3 className="text-xs font-bold uppercase tracking-widest text-foreground/60">
-          Experience profiles (live)
+          Page profiles (live)
         </h3>
         <p className="text-xs text-foreground/70">
           New sign-ups join with the <strong>GENERAL</strong> profile (plain-language
           astrology). Switch a user to <strong>ASTROLOGER</strong> to give them the full
-          practitioner dashboard. The change applies on the user&rsquo;s next page
-          navigation — no sign-out needed.
+          practitioner dashboard. Below, choose which experience each page or
+          chart tool serves — <strong>astrologer</strong> (practitioner-only),{" "}
+          <strong>general</strong> (plain-language-only) or <strong>both</strong>.
+          Changes apply on users&rsquo; next navigation; &ldquo;Reset&rdquo; restores the
+          built-in default.
         </p>
-        <ul className="mt-1 flex flex-col gap-1.5" data-testid="profile-pages-legend">
-          {PROFILE_PAGES.map((page) => (
-            <li key={page.href} className="flex flex-wrap items-baseline gap-x-2 text-xs">
-              <span className="font-mono text-foreground/80">{page.href}</span>
-              <span
-                className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
-                  page.audience === "astrologer"
-                    ? "border border-primary/30 bg-primary/10 text-primary"
-                    : page.audience === "general"
-                      ? "border border-accent/30 bg-accent/10 text-accent"
-                      : "border border-border bg-surface-muted text-foreground/70"
-                }`}
-              >
-                {page.audience}
-              </span>
-              <span className="text-foreground/70">
-                <strong className="font-semibold text-foreground/90">{page.label}</strong>
-                {" — "}
-                {page.description}
-              </span>
-            </li>
-          ))}
-        </ul>
+        {legendError && <p className="text-xs text-red-600">{legendError}</p>}
+        {legendLoading && <p className="text-xs text-foreground/60">Loading page profiles...</p>}
+        {/* The list stays mounted on a failed save: the error banner shows
+            above while the rows keep their last-known-good values, mirroring
+            the user table's optimistic-on-success pattern. */}
+        {!legendLoading && (
+          <ul className="mt-1 flex flex-col gap-1.5" data-testid="profile-pages-legend">
+            {legendPages.map((page) => (
+              <li key={page.key} className="flex flex-wrap items-baseline gap-x-2 text-xs">
+                <span className="font-mono text-foreground/80">{page.href}</span>
+                <select
+                  aria-label={`Audience for ${page.href}`}
+                  value={page.audience}
+                  disabled={savingLegendKey === page.key}
+                  onChange={(event) =>
+                    handleLegendChange(
+                      page.key,
+                      event.target.value as "astrologer" | "general" | "both",
+                    )
+                  }
+                  className="rounded border border-black/10 bg-background px-2 py-1 text-xs dark:border-white/15"
+                  data-testid={`legend-select-${page.key}`}
+                >
+                  <option value="astrologer">astrologer</option>
+                  <option value="general">general</option>
+                  <option value="both">both</option>
+                </select>
+                {page.overridden && (
+                  <button
+                    type="button"
+                    onClick={() => handleLegendReset(page.key)}
+                    disabled={savingLegendKey === page.key}
+                    className="text-[10px] text-foreground/60 underline underline-offset-2 hover:text-foreground"
+                    data-testid={`legend-reset-${page.key}`}
+                  >
+                    Reset
+                  </button>
+                )}
+                <span className="text-foreground/70">
+                  <strong className="font-semibold text-foreground/90">{page.label}</strong>
+                  {" — "}
+                  {page.description}
+                  {page.overridden && (
+                    <em className="ml-1 text-[10px] not-italic text-accent">
+                      (overridden — default: {page.defaultAudience})
+                    </em>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </div>
   );

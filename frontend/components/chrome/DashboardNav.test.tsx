@@ -23,6 +23,13 @@ let mockProfile: "ASTROLOGER" | "GENERAL" | null = null;
 
 jest.mock("@/components/profile/ProfileProvider", () => ({
   useProfile: () => mockProfile ?? "ASTROLOGER",
+  // Delegate to the real registry so the nav's filter is exercised against
+  // the same classification the server gate uses (no overrides in these
+  // tests — the override-aware path is covered in lib/user-profile.test.ts).
+  useProfileCanAccess: () => {
+    const { profileCanAccessPathname } = jest.requireActual("@/lib/user-profile");
+    return (href: string) => profileCanAccessPathname(mockProfile ?? "ASTROLOGER", href);
+  },
 }));
 
 describe("DashboardNav", () => {

@@ -4,20 +4,19 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 
 import { useFeatureAccess } from "@/components/feature-flags/FeatureFlagsProvider";
-import { useProfile } from "@/components/profile/ProfileProvider";
+import { useProfileCanAccess } from "@/components/profile/ProfileProvider";
 import {
   DAILY_BREW_STAY_HREF,
   resolveActiveTabHref,
   visibleDashboardTabs,
 } from "@/lib/dashboard-tabs";
-import { profileCanAccessPathname } from "@/lib/user-profile";
 
 export function DashboardNav() {
   const pathname = usePathname();
   const featureAccess = useFeatureAccess();
-  const profile = useProfile();
+  const canAccess = useProfileCanAccess();
   const tabs = visibleDashboardTabs(featureAccess).filter((tab) =>
-    profileCanAccessPathname(profile, tab.href),
+    canAccess(tab.href),
   );
   const activeHref = resolveActiveTabHref(pathname, tabs);
 

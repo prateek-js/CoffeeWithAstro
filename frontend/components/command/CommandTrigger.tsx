@@ -5,9 +5,8 @@ import { useSyncExternalStore } from "react";
 
 import { useCommandPaletteOpen } from "@/components/command/CommandProvider";
 import { useFeatureAccess } from "@/components/feature-flags/FeatureFlagsProvider";
-import { useProfile } from "@/components/profile/ProfileProvider";
+import { useProfileCanAccess } from "@/components/profile/ProfileProvider";
 import { resolveActiveTabHref, visibleDashboardTabs } from "@/lib/dashboard-tabs";
-import { profileCanAccessPathname } from "@/lib/user-profile";
 
 const subscribeNever = () => () => {};
 // Server and first paint show the Mac key; non-Mac browsers switch right after hydration.
@@ -18,11 +17,11 @@ export function CommandTrigger() {
   const { setOpen } = useCommandPaletteOpen();
   const pathname = usePathname();
   const featureAccess = useFeatureAccess();
-  const profile = useProfile();
+  const canAccess = useProfileCanAccess();
   const isMac = useSyncExternalStore(subscribeNever, isMacSnapshot, () => true);
 
   const tabs = visibleDashboardTabs(featureAccess).filter((tab) =>
-    profileCanAccessPathname(profile, tab.href),
+    canAccess(tab.href),
   );
   const current = tabs.find((tab) => tab.href === resolveActiveTabHref(pathname, tabs));
 
