@@ -27,11 +27,12 @@
  *      the admin API and the page gates never hand-write defaults or
  *      validation.
  *
- * The framework ships with the registry and gates in place; today every
- * page is classified `both` (the safe default for anything not yet
- * listed), so flipping a user's profile changes nothing until the
- * GENERAL surfaces themselves are built (TASK-056+, tracked in
- * docs/tasks.md). Reclassifying a page is then a one-line registry edit.
+ * The framework ships with the registry and gates in place. Astrology-
+ * heavy surfaces are already classified `astrologer` (the gate redirects
+ * GENERAL-profile users away from deep-chart URLs today); the rest are
+ * `both` — the safe default for anything not listed — until the GENERAL
+ * surfaces themselves are built (TASK-056+, tracked in docs/tasks.md).
+ * Reclassifying a page is then a one-line registry edit.
  *
  * Pure and dependency-free (like lib/feature-flags.ts) so both server
  * routes and client components import it without pulling Prisma in.
