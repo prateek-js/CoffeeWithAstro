@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { ChartTabs } from "@/components/chart/ChartTabs";
 import { prisma } from "@/lib/prisma";
+import { assertProfileAccess } from "@/lib/profile-guard";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 
 interface ChartPageProps {
@@ -24,6 +25,10 @@ export default async function ChartPage({ params }: ChartPageProps) {
   if (!session?.user?.id) {
     redirect("/signin");
   }
+
+  // TASK-055: astrologer-only surface (chart). A GENERAL-profile user is
+  // redirected to the dashboard home.
+  await assertProfileAccess(session.user.id, "/dashboard/kundlis/[id]/chart");
 
   const { id } = await params;
   const kundli = await prisma.kundli.findUnique({ where: { id } });

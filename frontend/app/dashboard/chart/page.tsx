@@ -6,6 +6,7 @@ import { ChartTabs } from "@/components/chart/ChartTabs";
 import { FeatureEntry } from "@/components/feature-flags/FeatureGate";
 import { prisma } from "@/lib/prisma";
 import { getActiveKundliId } from "@/lib/active-kundli";
+import { assertProfileAccess } from "@/lib/profile-guard";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { buttonVariants } from "@/components/ui/Button";
 import { SectionHeading } from "@/components/ui/SectionHeading";
@@ -21,6 +22,11 @@ export default async function FlatChartPage({
   if (!session?.user?.id) {
     redirect("/signin");
   }
+
+  // TASK-055: astrologer-only surface (deep charts). A GENERAL-profile
+  // user is redirected to the dashboard home; the profile is also read
+  // fresh from the DB, so an admin flip applies on the next navigation.
+  await assertProfileAccess(session.user.id, "/dashboard/chart");
 
   const activeId = await getActiveKundliId();
 

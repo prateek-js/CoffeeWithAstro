@@ -5,6 +5,7 @@ import { auth } from "@/auth";
 import { FeatureGate } from "@/components/feature-flags/FeatureGate";
 import { RunRulesForm } from "@/components/rules/RunRulesForm";
 import { prisma } from "@/lib/prisma";
+import { assertProfileAccess } from "@/lib/profile-guard";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 
 interface RunRulesPageProps {
@@ -24,6 +25,10 @@ export default async function RunRulesPage({ params }: RunRulesPageProps) {
   if (!session?.user?.id) {
     redirect("/signin");
   }
+
+  // TASK-055: astrologer-only surface (run-rules). A GENERAL-profile user is
+  // redirected to the dashboard home.
+  await assertProfileAccess(session.user.id, "/dashboard/kundlis/[id]/run-rules");
 
   const { id } = await params;
   const kundli = await prisma.kundli.findUnique({ where: { id } });

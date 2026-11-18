@@ -101,7 +101,7 @@ describe("GET /api/admin/users", () => {
     ]);
   });
 
-  it("queries Prisma with the subscription tier included", async () => {
+  it("queries Prisma with the subscription tier and experience profile included", async () => {
     await GET();
 
     expect(mockedFindMany).toHaveBeenCalledWith({
@@ -109,6 +109,7 @@ describe("GET /api/admin/users", () => {
         id: true,
         email: true,
         role: true,
+        profileType: true,
         subscription: { select: { tier: true } },
       },
       orderBy: { email: "asc" },

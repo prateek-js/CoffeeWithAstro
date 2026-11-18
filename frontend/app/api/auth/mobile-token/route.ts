@@ -44,6 +44,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { mintBackendTokenForUser, mintRefreshTokenForUser } from "@/lib/backend-token";
 import { prisma } from "@/lib/prisma";
+import { DEFAULT_SIGNUP_PROFILE } from "@/lib/user-profile";
 import { assertSameOrigin } from "@/lib/same-origin";
 
 interface GoogleTokenInfo {
@@ -163,6 +164,12 @@ export async function POST(request: NextRequest) {
         name: info.name ?? null,
         image: info.picture ?? null,
         role: isAdminEmail(email) ? "ADMIN" : "USER",
+        // TASK-055: new accounts join with the GENERAL (plain-language)
+        // experience, exactly like `auth.ts`'s createUser hook for web
+        // sign-ups. The column's DB default remains ASTROLOGER (migration
+        // 0019) so pre-profile rows were never backfilled; explicit here
+        // because this create names its columns.
+        profileType: DEFAULT_SIGNUP_PROFILE,
         emailVerified: new Date(),
       },
     });

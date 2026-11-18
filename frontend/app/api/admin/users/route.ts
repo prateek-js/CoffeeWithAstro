@@ -1,5 +1,5 @@
 /**
- * Admin user-list route (Task 24).
+ * Admin user-list route (Task 24; profileType added in TASK-055).
  *
  * GET /api/admin/users — not in plan.md's literal Task 24 file list (which
  * only lists the page, the `[id]/subscription` PATCH proxy, and the FastAPI
@@ -10,6 +10,11 @@
  * `app/admin/rules/page.tsx`, `app/admin/categories/page.tsx`) — added here
  * for consistency with that established convention rather than diverging
  * to a server-component-direct-Prisma pattern for just this one page.
+ *
+ * TASK-055: the summary now also carries `profileType` (the user's
+ * experience profile) and the page's per-row switcher PATCHes it via
+ * `PATCH /api/admin/users/[id]/profile` — Prisma-direct, same as this
+ * listing.
  *
  * Queries Prisma directly (not FastAPI) for the listing itself: there is no
  * backend `User` model to ask (see `backend/app/routers/admin.py`'s
@@ -41,6 +46,7 @@ export async function GET() {
       id: true,
       email: true,
       role: true,
+      profileType: true,
       subscription: { select: { tier: true } },
     },
     orderBy: { email: "asc" },
@@ -50,6 +56,7 @@ export async function GET() {
     id: user.id,
     email: user.email,
     role: user.role,
+    profileType: user.profileType,
     tier: user.role === "ADMIN" ? "PREMIUM" : (user.subscription?.tier ?? "FREE"),
   }));
 

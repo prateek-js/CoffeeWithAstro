@@ -20,14 +20,27 @@ enum Role {
   ADMIN
 }
 
+// ---------------------------------------------------------------------------
+// UserProfile (TASK-055) — which experience the user sees, independent of
+// the ADMIN access Role. `ASTROLOGER` = the full practitioner UI (charts,
+// divisionals, rules engine — everything that shipped before TASK-055);
+// `GENERAL` = the plain-language experience (decoded astrology, no deep
+// charts). Profile is orthogonal to Role: an ADMIN keeps their role and the
+// profile only decides which dashboard screens render.
+// ---------------------------------------------------------------------------
+enum UserProfile {
+  ASTROLOGER
+  GENERAL
+}
+
 model User {
-  id                  String    @id @default(cuid())
+  id                  String      @id @default(cuid())
   name                String?
-  email               String    @unique
+  email               String      @unique
   emailVerified       DateTime?
   image               String?
-  role                Role      @default(USER)
-  createdAt           DateTime  @default(now())
+  role                Role        @default(USER)
+  createdAt           DateTime    @default(now())
   /// Nullable: `null` means no preference has been chosen yet, in which
   /// case callers fall back to `DEFAULT_THEME_NAME`
   /// (`frontend/lib/design-tokens.ts`). Set via
@@ -48,6 +61,21 @@ model User {
   /// lives in `DashboardNav`'s TABS list and may rename/add tabs without
   /// a migration.
   defaultDashboardTab String?
+  /// Which experience this user sees (TASK-055): `ASTROLOGER` renders the
+  /// full practitioner dashboard (charts, divisionals, rules engine);
+  /// `GENERAL` renders the plain-language experience. NOT a nullable
+  /// preference like `themePreference`: the column is NOT NULL with a
+  /// server default (`ASTROLOGER`, set by migration 0019) so every
+  /// pre-TASK-055 row and every reader keeps deterministic behavior with
+  /// zero backfill — existing users see no change, and sign-up defaults
+  /// newcomers to `GENERAL` in `auth.ts` (Task: "when user joins lets mark
+  /// the user as general user"). An ASTROLOGER profile is granted via the
+  /// admin panel (`/admin/users`, `PATCH /api/admin/users/[id]/profile`),
+  /// never automatically. A Postgres enum (unlike those two preferences)
+  /// because the two values are a product-level identity fork, not a
+  /// growing display-options list; adding a third experience later is a
+  /// normal additive migration.
+  profileType         UserProfile @default(ASTROLOGER)
 
   accounts                Account[]
   sessions                Session[]

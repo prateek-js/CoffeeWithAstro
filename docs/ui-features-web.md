@@ -12,7 +12,7 @@
 > - **Key invariants for any new UI:** theme tokens only (never hardcode
 >   hex), z-50+ for overlays without intercepting background clicks,
 >   every mutating route self-guards (no middleware dependency).
-> - Last updated: 2026-09-09.
+> - Last updated: 2026-11-18 (TASK-055 experience profiles).
 
 ## App shell & chrome
 
@@ -70,7 +70,29 @@ All under `/admin`, login at `/admin/login`, guarded pages in
 
 - Dashboard, Rules (all users'), Condition types, Categories, Users,
   **Rule Verification**, **Deployment Hub**.
+- **Users** carries the live experience-profile switcher (TASK-055):
+  per-row ASTROLOGER/GENERAL dropdown + a legend of every dashboard page
+  and the profile(s) it serves, sourced from `lib/user-profile.ts`.
+  New sign-ups join as GENERAL; flipping to ASTROLOGER applies on the
+  user's next navigation.
 - Ops restrictions + exposure patterns: see `docs/admin-runbook.md`.
+
+## Experience profiles (TASK-055)
+
+Every dashboard page serves one of two experiences, classified in
+`frontend/lib/user-profile.ts` (`PROFILE_PAGES`): **ASTROLOGER** (the full
+practitioner UI — charts, divisionals, rules engine; everything shipped
+before TASK-055), **GENERAL** (plain-language astrology; surfaces still
+being built), or **both**. Enforcement is server-side per page
+(`lib/profile-guard.ts` → redirect to `/dashboard` when blocked), with the
+dashboard nav and command palette filtering their entries through the same
+registry. Profile is independent of the ADMIN role. Today: `/dashboard`,
+`/dashboard/daily-brew`, `/dashboard/kundlis`, `/dashboard/dream`,
+`/dashboard/upgrade`, `/dashboard/connected-apps` and the per-kundli
+`edit` / `daily-brew` / `yearly-report` / `predictions` tools are
+**both**; `/dashboard/chart`, `/dashboard/family`, `/dashboard/rules`(+new
+/edit), `/dashboard/transit` and the per-kundli `chart` / `coffee-reader` /
+`synastry` / `run-rules` / `results` tools are **astrologer**-only.
 
 ## Subscription surface
 

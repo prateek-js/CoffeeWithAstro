@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useCommandPaletteOpen, useCommands } from "@/components/command/CommandProvider";
 import { useFeatureAccess } from "@/components/feature-flags/FeatureFlagsProvider";
+import { useProfile } from "@/components/profile/ProfileProvider";
 import { useToast } from "@/components/ui/ToastProvider";
 import type { Command } from "@/lib/command-palette";
 import {
@@ -14,6 +15,7 @@ import {
   resolveActiveTabHref,
   visibleDashboardTabs,
 } from "@/lib/dashboard-tabs";
+import { profileCanAccessPathname } from "@/lib/user-profile";
 
 interface KundliSummary {
   id: string;
@@ -33,12 +35,18 @@ export function GlobalCommands() {
   const pathname = usePathname();
   const { status } = useSession();
   const featureAccess = useFeatureAccess();
+  const profile = useProfile();
   const { open } = useCommandPaletteOpen();
   const { showToast } = useToast();
   const [kundlis, setKundlis] = useState<KundliSummary[] | null>(null);
   const requested = useRef(false);
 
-  const visibleTabs = visibleDashboardTabs(featureAccess);
+  // TASK-055: the palette offers only pages the user's profile may open —
+  // same filter DashboardNav applies, so neither chrome offers a page the
+  // server gate would bounce.
+  const visibleTabs = visibleDashboardTabs(featureAccess).filter((tab) =>
+    profileCanAccessPathname(profile, tab.href),
+  );
   const activeHref = resolveActiveTabHref(pathname, visibleTabs);
   const tabsKey = visibleTabs.map((tab) => tab.href).join("|");
 

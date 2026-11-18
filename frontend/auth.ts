@@ -5,6 +5,7 @@ import { PrismaAdapter } from "@auth/prisma-adapter";
 import { authConfig } from "@/auth.config";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/app/generated/prisma/client";
+import { DEFAULT_SIGNUP_PROFILE, LEGACY_PROFILE } from "@/lib/user-profile";
 
 /**
  * Case-insensitive match against `ADMIN_EMAIL` -- Google account emails can
@@ -66,7 +67,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: [Google],
   events: {
     async createUser({ user }) {
-      if (user.id && isAdminEmail(user.email)) {
+      if (!user.id) return;
+      // TASK-055: new accounts join with the GENERAL (plain-language)
+      // experience; an ASTROLOGER profile is granted afterwards via the
+      // admin panel. The admin keeps that path too — being ADMIN is about
+      // access, not about which dashboard renders.
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { profileType: DEFAULT_SIGNUP_PROFILE },
+      });
+      if (isAdminEmail(user.email)) {
         await prisma.user.update({
           where: { id: user.id },
           data: { role: "ADMIN" },
@@ -120,6 +130,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         });
         token.sub = user.id;
         token.role = dbUser?.role ?? "USER";
+        // TASK-055: carry the experience profile in the JWT the same way
+        // role travels. Informational — dashboard pages re-read the row
+        // per render so an admin flip applies without a new sign-in.
+        token.profileType = dbUser?.profileType ?? LEGACY_PROFILE;
       }
       return token;
     },

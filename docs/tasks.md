@@ -13,7 +13,7 @@
 > - When done, move the item to [Completed](#completed) with the date, commit/suite results, and a resolution note. Never delete entries.
 > - When adding an item, assign the next sequential ID (`TASK-###`). Never reuse an ID. Fill every field — Scope, Acceptance Criteria, and Done-when are mandatory.
 >
-> Last updated: 2026-10-19 (TASK-043..047 shipped; still open: TASK-032, TASK-040, TASK-041). Previously 2026-10-01 (TASK-019 parent CLOSED — all four sub-items (031a-d) shipped 2026-09-26; 2026-10-01 Playwright re-verification of the bundled asset confirmed rendering + bridge schema live, with the 60-FPS device criterion and headless tap-test quirk honestly recorded in the entry. Open items remaining: TASK-032 push-infra placeholder ONLY).
+> Last updated: 2026-11-18 (TASK-055 framework shipped — GENERAL/ASTROLOGER experience profiles, migration 0019, admin live switcher; GENERAL surfaces themselves open). Previously 2026-10-19 (TASK-043..047 shipped; still open: TASK-032, TASK-040, TASK-041).
 
 ---
 
@@ -331,6 +331,31 @@ already shipped in TASK-031d is sufficient signal on its own.
 **Known follow-up:** while the AI is down, switching to a degraded year calls the endpoint again each time (no charge, because it is refunded, but a wasted request). Remember degraded years for the session with a manual "try again". Also: `year` accepts a numeric string (e.g. `"2026"`), consistent with the other request models.
 
 **Open:** mobile screen (year picker + share-as-PDF); agent / MCP exposure (`/agent/v1` and `/mcp` expose the Jaimini reading but not this report, and would need their own scope, per-grant cap wiring and refund plumbing); server-side branded PDF if the print-to-PDF result proves inadequate.
+
+---
+
+### TASK-055 — Experience profiles: GENERAL vs ASTROLOGER — framework, DB enum, admin live switcher (web framework DONE; GENERAL surfaces open)
+
+**Added:** 2026-11-18 · **Priority:** high · **Scope:** web (`frontend/prisma/schema.prisma`, `frontend/lib/user-profile.ts`, `frontend/lib/profile-guard.ts`, `frontend/components/profile/ProfileProvider.tsx`, `frontend/auth.ts`, `frontend/auth.config.ts`, `frontend/types/next-auth.d.ts`, `frontend/app/dashboard/layout.tsx`, dashboard pages, `frontend/app/api/admin/users/`, `frontend/app/api/auth/mobile-token/`, `frontend/app/admin/(panel)/users/`) + mobile (open — profile travels in the session/user payloads already).
+
+**Why:** product pivot — when a user joins they should see plain, human-language astrology, not deep charts they cannot read. The current screens are right for astrologers; a GENERAL user needs different screens. Prateek must be able to flip any user between the two experiences live from the admin panel.
+
+**What it does:**
+- **DB:** new `UserProfile` Postgres enum (`ASTROLOGER` | `GENERAL`) + NOT NULL `users.profileType` column defaulting to `ASTROLOGER` (migration `0019_user_profile_type`, no backfill). Existing users (and the admin) keep the exact experience they had; **new sign-ups default to GENERAL** — enforced in `auth.ts`'s `createUser` hook and the mobile sign-up path (`POST /api/auth/mobile-token`). Profile is orthogonal to `Role` (USER/ADMIN): role stays access control, profile is presentation.
+- **Registry (single source of truth):** `lib/user-profile.ts` — the two profile values, the sign-up default, and `PROFILE_PAGES`: every dashboard surface classified `astrologer` / `general` / `both`, plus per-kundli tool classification (`chart`, `coffee-reader`, `synastry`, `run-rules`, `results` = astrologer; `edit`, `daily-brew`, `yearly-report`, `predictions` = both). Unregistered dashboard paths default to `both` (safe). Reclassifying a page is a one-line registry edit.
+- **Server gate:** `lib/profile-guard.ts` — `getProfileForSession` (React `cache()`-deduped single-row read, so layout + page share one query per navigation) and `assertProfileAccess`, called right after each page's existing auth redirect. A blocked user is **redirected to `/dashboard`**, never 403/404. Wired into the astrologer pages now: `/dashboard/chart`, `/dashboard/family`, `/dashboard/rules` (+ `new`/`[id]/edit`), `/dashboard/transit`, and the five per-kundli astrologer tools. Deliberately NOT middleware (no middleware.ts exists — Vercel lost two deploys to Next 15.5 edge middleware; every route self-guards by convention).
+- **Client chrome:** the dashboard layout resolves the profile server-side and publishes it through `ProfileProvider`; `DashboardNav`, `GlobalCommands` (palette) and `CommandTrigger` filter their entries with the same registry decision, so no chrome entry leads to a page the gate would bounce. `/dashboard`'s stored `defaultDashboardTab` redirect also skips a tab the profile cannot open (prevents a redirect loop after a live flip).
+- **Admin (live switch):** `/admin/users` gets a per-row Profile `<select>` (next to tier) PATCHing `PATCH /api/admin/users/[id]/profile` — Prisma-direct, same layering as every `/api/admin/*` route (same-origin CSRF → Auth.js session → ADMIN role → admin-UI password session; 401 before 403). The dashboard gate re-reads `profileType` from the DB on every render, so a flip applies on the user's next navigation — no sign-out needed. The page also renders the live profile-pages legend from the registry (page → audience badge → description) so the admin can see what a flip changes.
+- **Session/JWT:** `profileType` travels in the Auth.js session/JWT like `role` (`types/next-auth.d.ts` augmentation, `auth.config.ts` session callback, `auth.ts` jwt callback) — informational only; pages still read the DB per render so flips are live.
+
+**Framework-first, by design:** every shipped page is classified `both` or `astrologer`; no GENERAL-specific surface exists yet, so flipping a user today hides the astrologer-only pages and shows the plain-language ones that already exist (Daily Brew, Dream Oracle, Saved Charts, Upgrade). The GENERAL screen set (decoded astrology home, plain-language readings) is the follow-up task this framework exists to enable.
+
+**Verification:**
+- *Automated:* frontend 1478 jest tests pass (34 new: registry 17, server gate 8, admin profile PATCH route 8, admin users page switcher 4, ProfileProvider 4, DashboardNav profile filtering +2, mobile-token sign-up default +1 — all net-new counts overlap; suites: `lib/user-profile.test.ts`, `lib/profile-guard.test.ts`, `app/api/admin/users/[id]/profile/route.test.ts`, `app/admin/(panel)/users/page.test.tsx`, `components/profile/ProfileProvider.test.tsx`); `npx tsc --noEmit` clean; admin route-group structure test still green. The pre-existing `GET /api/admin/users` select-shape test was updated for the new `profileType` field.
+- *Migration:* SQL generated via `prisma migrate diff` between the pre/post schemas and byte-matched into `0019_user_profile_type`; `prisma generate` succeeds and the generated client exports `UserProfile`. NOT applied to any database (no local Postgres/Docker in this environment) — `scripts/migrate-deploy.js` runs it on the next Vercel build, and Railway needs no change (`users` is a Prisma-owned table the backend reads only via raw `SELECT role FROM users`).
+- *Not verified live:* the flip end-to-end in a browser against a real DB (admin select → Prisma row → next page render redirected), and the mobile behavior of a GENERAL user (no mobile screens exist yet; the profile already flows in `POST /api/auth/mobile-token`'s response and the refresh route's user payload).
+
+**Open:** the GENERAL screen set itself (plain-language decoded astrology home + readings — the actual pivot UX); mobile profile handling (honor `profileType` in mobile navigation once mobile surfaces fork); reclassify `predictions` and `daily-brew` if the GENERAL versions replace them; consider a "both profiles" preview mode for the admin.
 
 ---
 

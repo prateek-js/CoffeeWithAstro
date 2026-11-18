@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { RuleEditorPage } from "@/components/rule-builder/RuleEditorPage";
 import { SectionHeading } from "@/components/ui/SectionHeading";
+import { assertProfileAccess } from "@/lib/profile-guard";
 
 interface EditRulePageProps {
   params: Promise<{ id: string }>;
@@ -23,6 +24,10 @@ export default async function EditRulePage({ params }: EditRulePageProps) {
   if (!session?.user?.id) {
     redirect("/signin");
   }
+
+  // TASK-055: astrologer-only surface (the rules engine is a practitioner
+  // tool); sub-routes of /dashboard/rules.
+  await assertProfileAccess(session.user.id, "/dashboard/rules");
 
   const { id } = await params;
 

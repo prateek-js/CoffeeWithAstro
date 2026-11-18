@@ -28,6 +28,12 @@ export const authConfig: NextAuthConfig = {
       if (session.user) {
         session.user.id = token.sub ?? "";
         session.user.role = (token.role as "USER" | "ADMIN") ?? "USER";
+        // TASK-055: the experience profile travels with the session the
+        // same way role does (auth.ts's jwt callback sets it at sign-in).
+        // Informational only — pages re-resolve it from the DB per render
+        // (lib/profile-guard.ts) so an admin flip doesn't wait for a new
+        // sign-in.
+        session.user.profileType = (token.profileType as "ASTROLOGER" | "GENERAL") ?? "ASTROLOGER";
       }
       return session;
     },

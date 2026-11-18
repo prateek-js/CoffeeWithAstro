@@ -10,6 +10,8 @@ import { CosmicSky } from "@/components/dashboard/CosmicSky";
 import { prisma } from "@/lib/prisma";
 import { getActiveKundliId } from "@/lib/active-kundli";
 import { isDashboardTabHref } from "@/lib/dashboard-tabs";
+import { getProfileForSession } from "@/lib/profile-guard";
+import { profileCanAccessPathname } from "@/lib/user-profile";
 
 export default async function DashboardPage({
   searchParams,
@@ -22,6 +24,14 @@ export default async function DashboardPage({
     redirect("/signin");
   }
 
+  // TASK-055: resolve the experience profile (shared with the layout's
+  // read via React cache). The home page itself serves both profiles, so
+  // there is nothing to gate here — but the stored-tab redirect below
+  // must never send a GENERAL-profile user to an astrologer-only page:
+  // that page's gate would bounce them straight back here, redirecting
+  // forever.
+  const profile = await getProfileForSession(session.user.id);
+
   // TASK-011: honor the user's stored default dashboard tab. The
   // preference is validated against DASHBOARD_TABS at write time; the
   // isDashboardTabHref re-check here also degrades gracefully if the
@@ -29,13 +39,20 @@ export default async function DashboardPage({
   // stale redirect to a dead route). `?stay=1` opts out — "Daily Brew"
   // must stay reachable even when another tab is the default (the
   // DashboardNav's "Daily Brew" tab links here with the flag).
+  // TASK-055 adds the profile check to the same guard: a stored tab the
+  // profile may not open is skipped (the admin may have flipped the user
+  // after they saved the preference).
   const { stay } = await searchParams;
   if (stay !== "1") {
     const user = await prisma.user.findUnique({
       where: { id: session.user.id },
       select: { defaultDashboardTab: true },
     });
-    if (isDashboardTabHref(user?.defaultDashboardTab) && user!.defaultDashboardTab !== "/dashboard") {
+    if (
+      isDashboardTabHref(user?.defaultDashboardTab) &&
+      user!.defaultDashboardTab !== "/dashboard" &&
+      profileCanAccessPathname(profile, user!.defaultDashboardTab)
+    ) {
       redirect(user!.defaultDashboardTab);
     }
   }

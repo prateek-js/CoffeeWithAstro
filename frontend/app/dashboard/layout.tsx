@@ -11,6 +11,8 @@ import { CommandProvider } from "@/components/command/CommandProvider";
 import { CommandTrigger } from "@/components/command/CommandTrigger";
 import { GlobalCommands } from "@/components/command/GlobalCommands";
 import { UserSubscriptionStatus } from "@/components/subscription/UserSubscriptionStatus";
+import { ProfileProvider } from "@/components/profile/ProfileProvider";
+import { getProfileForSession } from "@/lib/profile-guard";
 
 export default async function DashboardLayout({
   children,
@@ -22,12 +24,20 @@ export default async function DashboardLayout({
     redirect("/signin");
   }
 
+  // TASK-055: resolve the experience profile once per navigation and hand
+  // it to the client chrome (nav + command palette filter their entries
+  // with it). Per-page enforcement lives in each page's own guard
+  // (assertProfileAccess) — the layout only feeds the context, it cannot
+  // know which page (or per-kundli tool) is about to render.
+  const profile = await getProfileForSession(session.user.id);
+
   const initials = session.user.name
     ? session.user.name.substring(0, 2).toUpperCase()
     : (session.user.email ? session.user.email.substring(0, 2).toUpperCase() : "U");
 
   return (
     <CommandProvider>
+      <ProfileProvider profile={profile}>
       <div className="relative z-10 flex min-h-screen flex-col">
         <GlobalCommands />
         <CommandPalette />
@@ -83,6 +93,7 @@ export default async function DashboardLayout({
           </div>
         </main>
       </div>
+      </ProfileProvider>
     </CommandProvider>
   );
 }

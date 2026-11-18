@@ -4,21 +4,34 @@ import { useEffect, useState } from "react";
 
 import type { AdminUserSummary } from "@/types/admin";
 import { SectionHeading } from "@/components/ui/SectionHeading";
+import { PROFILE_PAGES } from "@/lib/user-profile";
 
 /**
- * Admin user-management view (Task 24).
+ * Admin user-management view (Task 24; profile switcher added TASK-055).
  *
  * Fetches `GET /api/admin/users` (Prisma-backed list of every user, their
- * role, and current subscription tier) and renders a table with a
- * per-row tier `<select>`. Changing a row's tier immediately PATCHes
- * `/api/admin/users/[id]/subscription` and, on success, updates that row's
- * local state — mirroring the optimistic-on-success (not optimistic-before)
- * update style used by `app/admin/categories/page.tsx`'s inline actions.
+ * role, experience profile, and current subscription tier) and renders a
+ * table with per-row tier and profile `<select>`s. Changing either
+ * immediately PATCHes the matching route (`/[id]/subscription`,
+ * `/[id]/profile`) and, on success, updates that row's local state —
+ * mirroring the optimistic-on-success (not optimistic-before) update
+ * style used by `app/admin/categories/page.tsx`'s inline actions.
  *
- * No user-list refetch after a PATCH: the backend response body doesn't
- * echo `user_id`, only `tier`/`token_balance`/`free_questions_used` (see
- * `SubscriptionResponse`), so the row being edited is tracked by its own
- * id from the click handler's closure instead.
+ * The profile switch is live, not a sign-in-time default: the dashboard
+ * pages resolve `User.profileType` from the database on every render
+ * (lib/profile-guard.ts), so a flip reaches the user's open tab on its
+ * next navigation. New sign-ups already default to GENERAL (auth.ts's
+ * createUser hook); this switcher is how an account becomes ASTROLOGER.
+ *
+ * Below the table, the profile-pages legend (from
+ * lib/user-profile.ts's PROFILE_PAGES registry) shows which pages serve
+ * which profile, so the admin can see what a flip actually changes.
+ *
+ * No user-list refetch after a PATCH: the subscription response body
+ * doesn't echo `user_id` (see `SubscriptionResponse`), so the row being
+ * edited is tracked by its own id from the click handler's closure
+ * instead. The profile route does echo the user — both handlers still
+ * patch by closure id, keeping one pattern.
  */
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<AdminUserSummary[]>([]);
@@ -80,11 +93,40 @@ export default function AdminUsersPage() {
     }
   }
 
+  async function handleProfileChange(
+    userId: string,
+    profile: "ASTROLOGER" | "GENERAL",
+  ) {
+    setSavingUserId(userId);
+    setRowError(null);
+
+    try {
+      const response = await fetch(`/api/admin/users/${userId}/profile`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profile }),
+      });
+
+      if (!response.ok) {
+        setRowError("Failed to update experience profile.");
+        return;
+      }
+
+      setUsers((current) =>
+        current.map((user) => (user.id === userId ? { ...user, profileType: profile } : user)),
+      );
+    } catch {
+      setRowError("Failed to update experience profile.");
+    } finally {
+      setSavingUserId(null);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <SectionHeading
         title="Users"
-        subtitle="Every registered user, their role, and their current subscription tier. Change a tier with the dropdown in the last column."
+        subtitle="Every registered user, their role, experience profile, and current subscription tier. Change a tier or profile with the dropdowns."
       />
 
       {isLoading && <p className="text-sm text-foreground/60">Loading...</p>}
@@ -101,6 +143,7 @@ export default function AdminUsersPage() {
             <tr className="border-b border-black/10 dark:border-white/15">
               <th className="py-2 pr-4">Email</th>
               <th className="py-2 pr-4">Role</th>
+              <th className="py-2 pr-4">Profile</th>
               <th className="py-2 pr-4">Tier</th>
             </tr>
           </thead>
@@ -109,6 +152,24 @@ export default function AdminUsersPage() {
               <tr key={user.id} className="border-b border-black/5 dark:border-white/10">
                 <td className="py-2 pr-4">{user.email}</td>
                 <td className="py-2 pr-4">{user.role}</td>
+                <td className="py-2 pr-4">
+                  <select
+                    aria-label={`Experience profile for ${user.email}`}
+                    value={user.profileType}
+                    disabled={savingUserId === user.id}
+                    onChange={(event) =>
+                      handleProfileChange(
+                        user.id,
+                        event.target.value as "ASTROLOGER" | "GENERAL",
+                      )
+                    }
+                    className="rounded border border-black/10 bg-background px-2 py-1 dark:border-white/15"
+                    data-testid={`profile-select-${user.email}`}
+                  >
+                    <option value="ASTROLOGER">ASTROLOGER</option>
+                    <option value="GENERAL">GENERAL</option>
+                  </select>
+                </td>
                 <td className="py-2 pr-4">
                   <select
                     aria-label={`Subscription tier for ${user.email}`}
@@ -128,6 +189,44 @@ export default function AdminUsersPage() {
           </tbody>
         </table>
       )}
+
+      {/* Live legend of the profile framework (TASK-055): which page serves
+          which experience. Sourced from lib/user-profile.ts's registry, the
+          same list the dashboard gate enforces. */}
+      <div className="flex flex-col gap-2 rounded-xl border border-border/70 bg-surface/60 p-4">
+        <h3 className="text-xs font-bold uppercase tracking-widest text-foreground/60">
+          Experience profiles (live)
+        </h3>
+        <p className="text-xs text-foreground/70">
+          New sign-ups join with the <strong>GENERAL</strong> profile (plain-language
+          astrology). Switch a user to <strong>ASTROLOGER</strong> to give them the full
+          practitioner dashboard. The change applies on the user&rsquo;s next page
+          navigation — no sign-out needed.
+        </p>
+        <ul className="mt-1 flex flex-col gap-1.5" data-testid="profile-pages-legend">
+          {PROFILE_PAGES.map((page) => (
+            <li key={page.href} className="flex flex-wrap items-baseline gap-x-2 text-xs">
+              <span className="font-mono text-foreground/80">{page.href}</span>
+              <span
+                className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                  page.audience === "astrologer"
+                    ? "border border-primary/30 bg-primary/10 text-primary"
+                    : page.audience === "general"
+                      ? "border border-accent/30 bg-accent/10 text-accent"
+                      : "border border-border bg-surface-muted text-foreground/70"
+                }`}
+              >
+                {page.audience}
+              </span>
+              <span className="text-foreground/70">
+                <strong className="font-semibold text-foreground/90">{page.label}</strong>
+                {" — "}
+                {page.description}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }

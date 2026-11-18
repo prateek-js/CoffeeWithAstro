@@ -36,11 +36,16 @@ export interface AdminRuleSummary {
  * yet, see `app/services/subscription_service.py`'s docstring for why),
  * defaulting to "FREE" the same way the backend's
  * `subscription_service.get_subscription_tier` does when no row exists.
+ *
+ * TASK-055: `profileType` is the user's experience profile
+ * (ASTROLOGER = full practitioner UI, GENERAL = plain-language), changed
+ * live via `PATCH /api/admin/users/[id]/profile`.
  */
 export interface AdminUserSummary {
   id: string;
   email: string;
   role: "USER" | "ADMIN";
+  profileType: "ASTROLOGER" | "GENERAL";
   tier: "FREE" | "PREMIUM";
 }
 

@@ -5,6 +5,7 @@ import { FeatureGate } from "@/components/feature-flags/FeatureGate";
 import { FamilyCharts } from "@/components/family/FamilyCharts";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { getActiveKundliId } from "@/lib/active-kundli";
+import { assertProfileAccess } from "@/lib/profile-guard";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -18,6 +19,9 @@ export default async function FamilyPage() {
   if (!session?.user?.id) {
     redirect("/signin");
   }
+
+  // TASK-055: astrologer-only (divisional-chart comparison surface).
+  await assertProfileAccess(session.user.id, "/dashboard/family");
 
   const [kundlis, activeId] = await Promise.all([
     prisma.kundli.findMany({

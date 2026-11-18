@@ -5,6 +5,7 @@ import { auth } from "@/auth";
 import { FeatureGate } from "@/components/feature-flags/FeatureGate";
 import { ResultsView } from "@/components/rules/ResultsView";
 import { prisma } from "@/lib/prisma";
+import { assertProfileAccess } from "@/lib/profile-guard";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 
 interface ResultsPageProps {
@@ -23,6 +24,10 @@ export default async function ResultsPage({ params }: ResultsPageProps) {
   if (!session?.user?.id) {
     redirect("/signin");
   }
+
+  // TASK-055: astrologer-only surface (results). A GENERAL-profile user is
+  // redirected to the dashboard home.
+  await assertProfileAccess(session.user.id, "/dashboard/kundlis/[id]/results");
 
   const { id } = await params;
   const kundli = await prisma.kundli.findUnique({ where: { id } });

@@ -5,6 +5,7 @@ import { auth } from "@/auth";
 import { FeatureGate } from "@/components/feature-flags/FeatureGate";
 import { SynastryView } from "@/components/synastry/SynastryView";
 import { prisma } from "@/lib/prisma";
+import { assertProfileAccess } from "@/lib/profile-guard";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 
 interface SynastryPageProps {
@@ -26,6 +27,10 @@ export default async function SynastryPage({ params }: SynastryPageProps) {
   if (!session?.user?.id) {
     redirect("/signin");
   }
+
+  // TASK-055: astrologer-only surface (synastry). A GENERAL-profile user is
+  // redirected to the dashboard home.
+  await assertProfileAccess(session.user.id, "/dashboard/kundlis/[id]/synastry");
 
   const { id } = await params;
   const kundli = await prisma.kundli.findUnique({ where: { id } });

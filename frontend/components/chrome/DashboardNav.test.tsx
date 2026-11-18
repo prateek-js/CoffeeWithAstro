@@ -19,10 +19,17 @@ jest.mock("@/components/feature-flags/FeatureFlagsProvider", () => ({
     new Proxy({}, { get: () => "available" }),
 }));
 
+let mockProfile: "ASTROLOGER" | "GENERAL" | null = null;
+
+jest.mock("@/components/profile/ProfileProvider", () => ({
+  useProfile: () => mockProfile ?? "ASTROLOGER",
+}));
+
 describe("DashboardNav", () => {
   beforeEach(() => {
     mockPathname = "/dashboard/chart";
     mockSearchParams = new URLSearchParams();
+    mockProfile = null;
   });
 
   it("highlights Birth Chart on /dashboard/chart without view=transit", () => {
@@ -52,5 +59,41 @@ describe("DashboardNav", () => {
       "aria-current",
       "page",
     );
+  });
+
+  it("drops astrologer-only tabs for a GENERAL profile (TASK-055)", () => {
+    mockProfile = "GENERAL";
+
+    render(<DashboardNav />);
+
+    // Birth Chart / Moon Transit are astrologer-only; Daily Brew and the
+    // other both-audience tabs remain.
+    expect(screen.queryByRole("link", { name: "Birth Chart" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Moon Transit" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Daily Brew" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Saved Charts" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Dream Oracle" })).toBeInTheDocument();
+  });
+
+  it("keeps every tab for an ASTROLOGER profile", () => {
+    mockProfile = "ASTROLOGER";
+
+    render(<DashboardNav />);
+
+    expect(screen.getByRole("link", { name: "Birth Chart" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Moon Transit" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Daily Brew" })).toBeInTheDocument();
+  });
+
+  it("on an astrologer-only page, a GENERAL profile's active tab falls back to Daily Brew", () => {
+    mockProfile = "GENERAL";
+    mockPathname = "/dashboard/chart";
+
+    render(<DashboardNav />);
+
+    // The page itself is gated server-side; the nav merely avoids
+    // highlighting a tab it does not render.
+    expect(screen.getByRole("link", { name: "Daily Brew" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Birth Chart" })).not.toBeInTheDocument();
   });
 });

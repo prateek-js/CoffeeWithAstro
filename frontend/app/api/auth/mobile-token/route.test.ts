@@ -168,6 +168,8 @@ describe("POST /api/auth/mobile-token", () => {
         data: expect.objectContaining({
           email: "new.user@example.com",
           role: "USER",
+          // TASK-055: new accounts join with the GENERAL experience.
+          profileType: "GENERAL",
         }),
       }),
     );
