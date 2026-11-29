@@ -13,7 +13,7 @@
 > - When done, move the item to [Completed](#completed) with the date, commit/suite results, and a resolution note. Never delete entries.
 > - When adding an item, assign the next sequential ID (`TASK-###`). Never reuse an ID. Fill every field — Scope, Acceptance Criteria, and Done-when are mandatory.
 >
-> Last updated: 2026-11-18 (TASK-055 framework shipped — GENERAL/ASTROLOGER experience profiles, migration 0019, admin live switcher; GENERAL surfaces themselves open). Previously 2026-10-19 (TASK-043..047 shipped; still open: TASK-032, TASK-040, TASK-041).
+> Last updated: 2026-11-29 (TASK-057 Chart Lab planned, design draft only). Previously 2026-11-18 (TASK-055 framework shipped — GENERAL/ASTROLOGER experience profiles, migration 0019, admin live switcher; GENERAL surfaces themselves open). Previously 2026-10-19 (TASK-043..047 shipped; still open: TASK-032, TASK-040, TASK-041).
 
 ---
 
@@ -358,6 +358,28 @@ already shipped in TASK-031d is sufficient signal on its own.
 **Open:** the GENERAL screen set itself (plain-language decoded astrology home + readings — the actual pivot UX); mobile profile handling (honor `profileType` in mobile navigation once mobile surfaces fork); reclassify `predictions` and `daily-brew` if the GENERAL versions replace them; consider a "both profiles" preview mode for the admin.
 
 **Follow-up (2026-11-18, admin-editable page audiences):** Prateek asked for per-page audience switching in the admin panel, not just the read-only legend. Shipped: `profile_page_overrides` table (migration 0020, `FeatureFlag`-pattern: registry defaults + DB overrides only), `PROFILE_PAGE_ENTRIES` (pages **and** per-kundli tools, keyed by href or tool segment) in `lib/user-profile.ts`, `resolveAudienceOverrides` validation (unknown keys/audiences dropped, stale keys ignored), fail-safe `loadAudienceOverrides()` (mirrors `feature-flags-server.ts`), override-aware `profileAudienceForPathnameWith`/`profileCanAccessPathnameWith` threaded through the gate (`assertProfileAccess` now returns `{profile, overrides}` from one cached read shared with the layout) and the stored-tab redirect. Admin: `GET/PATCH/DELETE /api/admin/profile-pages` (upsert + reset-to-default, full guard layering, 400 `invalid_key`/`invalid_profile`), public read twin `GET /api/profile-pages` (mirrors `/api/feature-flags`), and `/admin/users`' legend is now EDITABLE per-row selects (astrologer/general/both) with a Reset button on overridden rows and an "(overridden — default: …)" marker. Client chrome (`ProfileProvider`) polls the public endpoint every 60s (last-known-good on failure) and `DashboardNav`/palette/trigger filter with the override-aware predicate — a legend change reaches open tabs within a minute. Also fixed en route: the error banner used to unmount the legend list (kept last-known-good rows visible now), and `useProfileCanAccess` became a stable-predicate hook to avoid calling hooks in a filter loop. Tests 1511 pass (40 new/updated); tsc clean; migration 0020 SQL byte-matched against `prisma migrate diff`. Not verified live: legend edit → override row → gate redirect in a browser against a real DB.
+
+### TASK-057 — Chart Lab: blank practice chart + chart for any moment (Prashna / past / future) (PLAN ONLY, design draft; nothing built)
+
+**Added:** 2026-11-29 · **Priority:** medium · **Scope:** web first (`frontend/app/dashboard/chart-lab/`, `frontend/components/chart-lab/`, `frontend/lib/user-profile.ts`, `frontend/lib/feature-flags.ts`), backend (a stateless moment-chart endpoint in `backend/app/routers/chart.py` + `chart_service.py`). Mobile is a follow-up. Design draft: `docs/superpowers/specs/2026-11-29-chart-lab-design.md`.
+
+**Why:** Prateek wants both kinds of user (GENERAL and ASTROLOGER) to be able to (1) make a **practice chart by typing a sentence** such as "Aries ascendant, Moon in 2nd house, Rahu in 4th house" instead of working through pickers, and (2) generate a chart for a **specific date, time and place** to see where the planets were or will be (Prashna, or a past/future simulation). Both views show the ascendant, Moon sign, planets (sign, house, nakshatra) and the dasha. **No predictions** on either. Today every chart needs a saved birth kundli, and the existing transit view only overlays transits on a saved natal chart.
+
+**Plan (draft, open decisions listed in the design doc):**
+- **Practice chart:** one text box, rule-based parser in the browser (recommended) with a live "what I understood" preview, whole-sign houses from the ascendant, unmentioned planets left unplaced (or "fill the rest"). Dasha shown when the Moon's nakshatra is given. No backend call for the chart.
+- **Moment chart:** date, time and place (existing geocode) to a stateless backend endpoint that returns the existing `ChartResponse` shape with the Vimshottari tree, because `generate_chart` is bound to a saved `Kundli` row. Nothing is saved.
+- **Shared result view:** North/South chart, ascendant, Moon sign and nakshatra, planet table, dasha block.
+- **Audience:** `both`, registered explicitly in `PROFILE_PAGES`; GENERAL users get plain-language labels. Optional `chart_lab` feature flag.
+
+**Acceptance criteria (draft):**
+1. A signed-in user of either profile can open Chart Lab from the dashboard nav.
+2. Practice: the example sentences in the design doc produce the right chart in North and South Indian layouts; unrecognised text, missing ascendant and conflicting placements are reported to the user instead of guessed; no network call is made for the chart.
+3. Practice dasha agrees with the backend's `compute_vimshottari_dasha` for the same Moon position.
+4. Moment: for a given date, time and place the ascendant, planet signs, nakshatras and dasha match what a saved kundli with the same data shows; past, present and future dates work; the place and time zone used are shown.
+5. Neither tab shows predictions, readings or rule results.
+6. GENERAL profile sees plain-language labels; ASTROLOGER sees classical terms.
+
+**Done-when:** design doc approved and its open decisions answered, then tasks broken down and built behind the flag; backend chart tests still pass unchanged; web verified in a browser at 1360 px and 390 px in both themes, for both profiles.
 
 ---
 
