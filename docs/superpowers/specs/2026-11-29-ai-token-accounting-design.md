@@ -1,6 +1,6 @@
 # AI token accounting
 
-Date: 2026-11-29. Status: DRAFT, not approved. Ledger entry: TASK-062 in `docs/tasks.md`. Prerequisite for TASK-063 (enable the AI cache), TASK-064 (rolling chat summary) and Part 2 of TASK-061 (knowledge grounding). It is "2.0 Measure tokens first" from `docs/ai-response-cache-design.md`, made its own task.
+Date: 2026-11-29. Status: **Approved by Prateek 2026-11-29.** Implementation plan: `docs/superpowers/plans/2026-11-29-ai-token-accounting.md`. Ledger entry: TASK-062 in `docs/tasks.md`. Prerequisite for TASK-063 (enable the AI cache), TASK-064 (rolling chat summary) and Part 2 of TASK-061 (knowledge grounding). It is "2.0 Measure tokens first" from `docs/ai-response-cache-design.md`, made its own task.
 
 ## Intent
 Prateek wants fewer AI tokens in chat and predictions. Today nothing in the backend counts tokens (a search of `backend/app` for provider usage fields found nothing), so no saving can be proved and no change can be judged. This task records tokens per call, persists them, and shows them to the admin.
@@ -40,7 +40,7 @@ Prateek wants fewer AI tokens in chat and predictions. Today nothing in the back
 ### Storage
 - A Prisma model and migration for `ai_token_usage_daily`: `day` (date, UTC), `feature`, `model`, `outcome` (`call` or `hit`), `arm` (`plain`, `grounded`, or `na`), and counters `calls`, `input_tokens`, `output_tokens`, `thinking_tokens`, `saved_input_tokens`, `saved_output_tokens`, `unknown_calls`. Unique on the first five columns.
 - The backend upserts with `INSERT ... ON CONFLICT DO UPDATE SET counter = counter + excluded.counter`, so concurrent workers do not lose counts. To limit writes, events are batched in memory and flushed every few seconds and on shutdown; a lost batch on a crash is acceptable.
-- The backend writes the table (as it does `ai_response_cache`); the admin page reads it through Prisma.
+- The backend writes the table (as it does `ai_response_cache`). The admin page reads it through a FastAPI admin endpoint and a Next proxy route, following the consultation-packages admin pattern (corrected while planning; the page does not read the table through Prisma).
 
 ### Admin view
 - A new admin page `/admin/ai-usage` (same guard chain as the other admin pages): a date range, totals by feature and model, hit rate, tokens saved, and an estimated cost when `AI_PRICE_<MODEL>_INPUT_PER_MILLION` and `..._OUTPUT_PER_MILLION` environment values are set (otherwise tokens only). The existing `/admin/ai-status` page links to it.

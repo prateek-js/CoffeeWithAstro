@@ -1,6 +1,6 @@
 # Rolling chat summary
 
-Date: 2026-11-29. Status: DRAFT, not approved. Ledger entry: TASK-064 in `docs/tasks.md`. Needs TASK-062 (token accounting) to be measured. This is "2B" from `docs/ai-response-cache-design.md`, specified.
+Date: 2026-11-29. Status: **Approved by Prateek 2026-11-29.** Implementation plan: `docs/superpowers/plans/2026-11-29-chat-rolling-summary.md`. Planning refined two points: the hard cap and truncation for old clients are also behind `CHAT_SUMMARY_ENABLED` (off means byte-identical to today), and the response field names are `conversation_summary` and `history_folded`. Ledger entry: TASK-064 in `docs/tasks.md`. Needs TASK-062 (token accounting) to be measured. This is "2B" from `docs/ai-response-cache-design.md`, specified.
 
 ## Intent
 Every chat turn resends the whole conversation, so the input tokens of a chat grow with each turn and the cost of a long chat grows much faster than its length. Keep the last few turns word for word, and replace everything older with a short summary, so the cost of a turn stops growing.

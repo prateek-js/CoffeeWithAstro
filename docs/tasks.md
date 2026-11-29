@@ -13,7 +13,7 @@
 > - When done, move the item to [Completed](#completed) with the date, commit/suite results, and a resolution note. Never delete entries.
 > - When adding an item, assign the next sequential ID (`TASK-###`). Never reuse an ID. Fill every field — Scope, Acceptance Criteria, and Done-when are mandatory.
 >
-> Last updated: 2026-11-29 (TASK-057 Chart Lab, TASK-058 Research Lab and TASK-059 landing Live Sky: designs approved, implementation plans written, nothing built; TASK-060 Living Sky motion layer: approved and planned; TASK-061 Knowledge memory, TASK-062 token accounting and TASK-064 rolling chat summary: design drafts only; TASK-063 cache rollout: rollout plan only). Previously 2026-11-18 (TASK-055 framework shipped — GENERAL/ASTROLOGER experience profiles, migration 0019, admin live switcher; GENERAL surfaces themselves open). Previously 2026-10-19 (TASK-043..047 shipped; still open: TASK-032, TASK-040, TASK-041).
+> Last updated: 2026-11-29 (TASK-057 Chart Lab, TASK-058 Research Lab and TASK-059 landing Live Sky: designs approved, implementation plans written, nothing built; TASK-060 Living Sky motion layer: approved and planned; TASK-061 Knowledge memory: design draft only; TASK-062 token accounting, TASK-063 cache rollout and TASK-064 rolling chat summary: approved and planned, nothing built). Previously 2026-11-18 (TASK-055 framework shipped — GENERAL/ASTROLOGER experience profiles, migration 0019, admin live switcher; GENERAL surfaces themselves open). Previously 2026-10-19 (TASK-043..047 shipped; still open: TASK-032, TASK-040, TASK-041).
 
 ---
 
@@ -466,7 +466,9 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 **Done-when:** design approved with its open decisions answered, an implementation plan written, built and verified; the decision on whether to enable grounding is made from measured numbers. **Depends on TASK-062** (token accounting), which was split out of this task because three tasks need it.
 
-### TASK-062 — AI token accounting (PLAN ONLY, design draft; nothing built; prerequisite for TASK-063, 064 and TASK-061 part 2)
+### TASK-062 — AI token accounting (PLANNED: design approved 2026-11-29; nothing built; prerequisite for measuring TASK-063, 064 and TASK-061 part 2)
+
+**Implementation plan:** `docs/superpowers/plans/2026-11-29-ai-token-accounting.md`. Tasks: [ ] 1 migration and models (ships and deploys first); [ ] 2 `ai_usage` recorder; [ ] 3 capture usage in the provider and cache (tokens saved on hits); [ ] 4 label all 8 call sites, AST-checked; [ ] 5 admin endpoint, proxy and `/admin/ai-usage` page; [ ] 6 verification, deploy order, ledger.
 
 **Added:** 2026-11-29 · **Priority:** high (it unblocks measuring everything else) · **Scope:** backend (`backend/app/services/ai_provider.py`, a new `ai_usage` module, `ai_cache` columns), web admin (`/admin/ai-usage`, Prisma migration). Design draft: `docs/superpowers/specs/2026-11-29-ai-token-accounting-design.md`.
 
@@ -481,7 +483,9 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 **Done-when:** design approved, plan written, built and verified; one week of real totals visible in production.
 
-### TASK-063 — Switch on the AI response cache, safely (PLAN ONLY; rollout, mostly operational)
+### TASK-063 — Switch on the AI response cache, safely (PLANNED: runbook approved 2026-11-29; nothing done yet)
+
+**Implementation plan:** `docs/superpowers/plans/2026-11-29-ai-cache-rollout.md`. Tasks: [ ] 1 pin per-feature scope and the enable-switch behaviour in tests; [ ] 2 **[Prateek]** verify production migrations; [ ] 3 smoke test on a real Postgres, including the degrade path; [ ] 4 **[Prateek]** confirm the four defaults; [ ] 5 **[Prateek]** staged enable (jaimini_reading, then yearly_report, then prediction); [ ] 6 week-one review. **Gotcha found while planning:** `AI_CACHE_ENABLED=true` with `AI_CACHE_FEATURES` unset activates all six features including chat, dream and coffee reading (the built-in default list), contrary to the design's "chat and dream off in v1", so the runbook always sets the list explicitly.
 
 **Added:** 2026-11-29 · **Priority:** high · **Scope:** operations plus small code checks. The cache itself is built (`backend/app/services/ai_cache.py`, `ai_response_cache` table, `AI_CACHE_ENABLED`, `AI_CACHE_FEATURES`; see `docs/ai-response-cache-design.md`), default off, and its own status note says it has not been verified on a real Postgres.
 
@@ -503,7 +507,9 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 **Done-when:** all three features enabled in production and the week-one numbers recorded. **Depends on TASK-062** for the numbers; steps 1 to 4 can be done before it.
 
-### TASK-064 — Rolling chat summary (PLAN ONLY, design draft; nothing built)
+### TASK-064 — Rolling chat summary (PLANNED: design approved 2026-11-29; nothing built)
+
+**Implementation plan:** `docs/superpowers/plans/2026-11-29-chat-rolling-summary.md`. Tasks: [ ] 1 configuration and pure helpers; [ ] 2 request/response fields and prompt shape (unchanged when unused); [ ] 3 folding and chat service wiring behind `CHAT_SUMMARY_ENABLED`; [ ] 4 mobile client (`conversation-memory`, API, two screens); [ ] 5 replay measurement, quality review and rollout.
 
 **Added:** 2026-11-29 · **Priority:** medium · **Scope:** backend (`backend/app/schemas/ai_chat.py`, `backend/app/services/chat_service.py`), mobile (`mobile/lib/api.ts`, `mobile/app/(tabs)/assistant/index.tsx`, `mobile/app/(tabs)/kundlis/[id]/ai-chat.tsx`). Design draft: `docs/superpowers/specs/2026-11-29-chat-rolling-summary-design.md`.
 
