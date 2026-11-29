@@ -1,6 +1,6 @@
 # Landing page: Live Sky section and consolidated "Get started" band
 
-Date: 2026-11-29. Status: approach approved by Prateek in conversation ("go with defaults"). Accuracy handling decided the same day: hard gate first. Smaller gaps raised by the design review are settled below and marked "my call". Awaiting Prateek's read of the whole document.
+Date: 2026-11-29. Status: approach approved by Prateek in conversation ("go with defaults"). Accuracy handling decided the same day: hard gate first. Smaller gaps raised by the design review are settled below and marked "my call". **Approved by Prateek 2026-11-29.** Implementation plan: `docs/superpowers/plans/2026-11-29-landing-live-sky.md`. Ledger: TASK-059.
 
 ## Intent
 The public home page (`frontend/app/page.tsx`) feels like three different pages. The bottom half is the Consultations block (package list plus contact card), which `/contact-us` repeats with the same packages, and the nav sends visitors out to `/pricing` and `/contact-us`. Visitors see little that is alive or specific to today. Prateek wants the home page to be more intuitive and interactive, and to show the sky as it is right now: where the Moon is (rashi, nakshatra, illumination) and where the other grahas are, in a moving solar-system style view.

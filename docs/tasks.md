@@ -13,7 +13,7 @@
 > - When done, move the item to [Completed](#completed) with the date, commit/suite results, and a resolution note. Never delete entries.
 > - When adding an item, assign the next sequential ID (`TASK-###`). Never reuse an ID. Fill every field — Scope, Acceptance Criteria, and Done-when are mandatory.
 >
-> Last updated: 2026-11-29 (TASK-057 Chart Lab and TASK-058 Research Lab planned, design drafts only). Previously 2026-11-18 (TASK-055 framework shipped — GENERAL/ASTROLOGER experience profiles, migration 0019, admin live switcher; GENERAL surfaces themselves open). Previously 2026-10-19 (TASK-043..047 shipped; still open: TASK-032, TASK-040, TASK-041).
+> Last updated: 2026-11-29 (TASK-057 Chart Lab, TASK-058 Research Lab and TASK-059 landing Live Sky: designs approved, implementation plans written, nothing built). Previously 2026-11-18 (TASK-055 framework shipped — GENERAL/ASTROLOGER experience profiles, migration 0019, admin live switcher; GENERAL surfaces themselves open). Previously 2026-10-19 (TASK-043..047 shipped; still open: TASK-032, TASK-040, TASK-041).
 
 ---
 
@@ -359,7 +359,9 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 **Follow-up (2026-11-18, admin-editable page audiences):** Prateek asked for per-page audience switching in the admin panel, not just the read-only legend. Shipped: `profile_page_overrides` table (migration 0020, `FeatureFlag`-pattern: registry defaults + DB overrides only), `PROFILE_PAGE_ENTRIES` (pages **and** per-kundli tools, keyed by href or tool segment) in `lib/user-profile.ts`, `resolveAudienceOverrides` validation (unknown keys/audiences dropped, stale keys ignored), fail-safe `loadAudienceOverrides()` (mirrors `feature-flags-server.ts`), override-aware `profileAudienceForPathnameWith`/`profileCanAccessPathnameWith` threaded through the gate (`assertProfileAccess` now returns `{profile, overrides}` from one cached read shared with the layout) and the stored-tab redirect. Admin: `GET/PATCH/DELETE /api/admin/profile-pages` (upsert + reset-to-default, full guard layering, 400 `invalid_key`/`invalid_profile`), public read twin `GET /api/profile-pages` (mirrors `/api/feature-flags`), and `/admin/users`' legend is now EDITABLE per-row selects (astrologer/general/both) with a Reset button on overridden rows and an "(overridden — default: …)" marker. Client chrome (`ProfileProvider`) polls the public endpoint every 60s (last-known-good on failure) and `DashboardNav`/palette/trigger filter with the override-aware predicate — a legend change reaches open tabs within a minute. Also fixed en route: the error banner used to unmount the legend list (kept last-known-good rows visible now), and `useProfileCanAccess` became a stable-predicate hook to avoid calling hooks in a filter loop. Tests 1511 pass (40 new/updated); tsc clean; migration 0020 SQL byte-matched against `prisma migrate diff`. Not verified live: legend edit → override row → gate redirect in a browser against a real DB.
 
-### TASK-057 — Chart Lab: blank practice chart + chart for any moment (Prashna / past / future) (PLAN ONLY, design draft; nothing built)
+### TASK-057 — Chart Lab: blank practice chart + chart for any moment (Prashna / past / future) (PLANNED: design approved 2026-11-29; nothing built)
+
+**Implementation plan:** `docs/superpowers/plans/2026-11-29-chart-lab.md`. Tasks: [ ] 1 extract `build_chart_payload` behind a golden test; [ ] 2 `POST /chart/moment`; [ ] 3 browser Vimshottari checked against backend fixtures; [ ] 4 plain-text parser; [ ] 5 placements to chart planets and fill the rest; [ ] 6 labels and shared result view; [ ] 7 Practice tab; [ ] 8 Moment tab, proxy route and Save; [ ] 9 page, flag, registry, ledger.
 
 **Added:** 2026-11-29 · **Priority:** medium · **Scope:** web first (`frontend/app/dashboard/chart-lab/`, `frontend/components/chart-lab/`, `frontend/lib/user-profile.ts`, `frontend/lib/feature-flags.ts`), backend (a stateless moment-chart endpoint in `backend/app/routers/chart.py` + `chart_service.py`). Mobile is a follow-up. Design draft: `docs/superpowers/specs/2026-11-29-chart-lab-design.md`.
 
@@ -385,7 +387,9 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 **Done-when:** design doc approved and its open decisions answered, then tasks broken down and built behind the flag; backend chart tests still pass unchanged; web verified in a browser at 1360 px and 390 px in both themes, for both profiles.
 
-### TASK-058 — Research Lab: astrologers publish charts as public, astrologers browse them (PLAN ONLY, design draft; nothing built)
+### TASK-058 — Research Lab: astrologers publish charts as public, Premium astrologers browse them (PLANNED: design approved 2026-11-29; nothing built)
+
+**Implementation plan:** `docs/superpowers/plans/2026-11-29-research-lab.md`. Tasks: [ ] 1 schema and migration; [ ] 2 caption, anonymizer, city level; [ ] 3 access helpers (tier, profile, flag); [ ] 4 publish and un-publish routes + `research_lab` flag (ships HIDDEN); [ ] 5 un-publish on birth-data edit, `isPublic` for owners; [ ] 6 research list/detail/count API with caps; [ ] 7 publish control on kundlis; [ ] 8 Research Lab page; [ ] 9 admin moderation; [ ] 10 verification, launch gate, ledger. **Launch gate:** legal review of the caption wording and data shown before the flag is set to PREMIUM.
 
 **Added:** 2026-11-29 · **Priority:** medium · **Scope:** web first (`frontend/prisma/schema.prisma` + a new migration, kundli list/detail pages, `frontend/app/dashboard/research-lab/`, `frontend/lib/user-profile.ts`, `frontend/lib/feature-flags.ts`, an admin view), backend/API read path for public charts. Mobile is a follow-up. Design draft: `docs/superpowers/specs/2026-11-29-research-lab-and-audience-ladder-design.md`.
 
@@ -407,6 +411,23 @@ already shipped in TASK-031d is sufficient signal on its own.
 6. Existing kundli and chart ownership checks behave exactly as before.
 
 **Done-when:** design doc approved with its open decisions answered (plan structure, what viewers see, event tags), the caption wording reviewed, then built behind the flag and verified in a browser for both profiles. Needs a legal review of the consent wording and data shown before launch.
+
+### TASK-059 — Landing page: Live Sky section and Get started band (PLANNED: design approved 2026-11-29; nothing built)
+
+**Added:** 2026-11-29 · **Priority:** medium · **Scope:** web (`frontend/app/page.tsx`, `frontend/components/home/`, `frontend/lib/live-sky.ts`, `frontend/hooks/`), one backend script (`backend/scripts/gen_sky_fixture.py`). Design: `docs/superpowers/specs/2026-11-29-landing-live-sky-design.md`. Plan: `docs/superpowers/plans/2026-11-29-landing-live-sky.md`.
+
+**Why:** the public home page feels like three pages (its bottom half repeats `/contact-us`) and shows nothing alive. Add a public Live Sky section (Moon illumination, rashi, nakshatra; every graha's rashi and nakshatra; a moving geocentric orrery with a time scrubber) and fold consultations and plans into one tabbed "Get started" band. The Daily Cosmic Brew Bar stays exactly as is.
+
+**Tasks:** [ ] 1 **accuracy gate** (Swiss Ephemeris fixture vs the browser engine; hard gate, blocks everything after it); [ ] 2 view-model helper; [ ] 3 clock hook, Moon card, graha list; [ ] 4 orrery (SVG fallback, 3D scene) and scrubber; [ ] 5 Get started band and nav anchors; [ ] 6 footer wording, browser check, ledger.
+
+**Acceptance criteria:**
+1. The accuracy test passes (rashi and nakshatra match Swiss Ephemeris except within 0.1 degree of a boundary) before any UI is built; if it fails, work stops and a backend-endpoint design replaces it.
+2. Signed-out visitors see the Moon card, an 8-row graha list (Rahu and Ketu marked retrograde) and an orrery whose positions always match the list, including while scrubbing.
+3. The orrery degrades to a static SVG with reduced motion or without WebGL; no hydration warnings.
+4. The Get started band keeps `/contact-us?plan=<id>` links working and hides Plans when `pricing_page` is `HIDDEN`; `/pricing` and `/contact-us` are unchanged.
+5. `CosmicHeroBrew` is unchanged.
+
+**Done-when:** all six tasks done, gates passed (`/pre-check`, `tsc`, frontend jest with only the 6 known failures), browser-checked at 1360 px and 390 px in both themes.
 
 ---
 

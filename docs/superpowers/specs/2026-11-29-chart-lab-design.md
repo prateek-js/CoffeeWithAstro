@@ -1,6 +1,6 @@
 # Chart Lab: practice chart (typed in plain text) and chart for any moment
 
-Date: 2026-11-29. Status: DRAFT, revised twice after Prateek's clarifications the same day (no predictions; "fill the rest"; dasha from the Moon; saving through the existing kundli rules; only moment charts are savable, practice charts are shared by copying). No open questions remain. Not yet approved. Ledger entry: TASK-057 in `docs/tasks.md`.
+Date: 2026-11-29. Status: DRAFT, revised twice after Prateek's clarifications the same day (no predictions; "fill the rest"; dasha from the Moon; saving through the existing kundli rules; only moment charts are savable, practice charts are shared by copying). No open questions remain. **Approved by Prateek 2026-11-29.** Implementation plan: `docs/superpowers/plans/2026-11-29-chart-lab.md`. Ledger entry: TASK-057 in `docs/tasks.md`.
 
 ## Intent
 Every chart in the app is tied to a saved birth kundli. Prateek wants two new ways to see a chart, for both GENERAL and ASTROLOGER users. Neither gives predictions. They are for looking at where things sit.

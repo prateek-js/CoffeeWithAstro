@@ -1,6 +1,6 @@
 # Research Lab (public charts) and the audience ladder
 
-Date: 2026-11-29. Status: DRAFT, not approved. Decided by Prateek 2026-11-29: any astrologer can publish, only Premium astrologers can browse. Ledger entry: TASK-058 in `docs/tasks.md`. Related: TASK-055 (experience profiles), TASK-056 (GENERAL screens, not yet written up in the ledger), TASK-057 (Chart Lab).
+Date: 2026-11-29. Status: **Approved by Prateek 2026-11-29.** Implementation plan: `docs/superpowers/plans/2026-11-29-research-lab.md`. One adjustment made while planning (see Design, Research Lab page): the `research_lab` flag ships `HIDDEN` and is set to PREMIUM only after the caption wording has been legally reviewed. Decided by Prateek 2026-11-29: any astrologer can publish, only Premium astrologers can browse. Ledger entry: TASK-058 in `docs/tasks.md`. Related: TASK-055 (experience profiles), TASK-056 (GENERAL screens, not yet written up in the ledger), TASK-057 (Chart Lab).
 
 ## Intent
 Two things, one of them a build and one a map.
@@ -73,7 +73,7 @@ A kundli is a name, a date, time and place of birth. Date, time and place togeth
 - Snapshot content comes from the same chart computation the app already uses, so it matches what the owner sees.
 
 ### Research Lab page (astrologer area)
-- New dashboard page `/dashboard/research-lab`, registered in `PROFILE_PAGES` as `astrologer`, behind a feature flag `research_lab` with default mode PREMIUM, so it can be switched off or changed from admin.
+- New dashboard page `/dashboard/research-lab`, registered in `PROFILE_PAGES` as `astrologer`, behind a feature flag `research_lab`. It ships `HIDDEN` (changed while planning, so nothing goes live before the legal review of the caption) and an admin sets it to PREMIUM afterwards. When the flag is `HIDDEN` or `DISABLED`, the research API and the publish route refuse too, so it is a real kill switch for personal data and not only a UI switch.
 - Free astrologers see the count-and-upgrade view described in Goals; Premium astrologers see the list below.
 - A list of public charts with filters (ascendant sign, Moon sign, Moon nakshatra, "planet X in sign Y" or "in house N", running Mahadasha lord), paged. Opening one shows the chart with the existing renderers, read-only, plus the planet table and dasha. Own charts appear too, with a marker.
 - Rate limited. No bulk or export routes.
