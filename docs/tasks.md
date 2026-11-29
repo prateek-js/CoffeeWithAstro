@@ -367,7 +367,8 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 **Plan (draft, open decisions listed in the design doc):**
 - **Practice chart:** one text box, rule-based parser in the browser (recommended) with a live "what I understood" preview, whole-sign houses from the ascendant, unmentioned planets left unplaced (or "fill the rest"). Dasha shown when the Moon's nakshatra is given. No backend call for the chart.
-- **Moment chart:** date, time and place (existing geocode) to a stateless backend endpoint that returns the existing `ChartResponse` shape with the Vimshottari tree, because `generate_chart` is bound to a saved `Kundli` row. Nothing is saved.
+- **Moment chart:** date, time and place (existing geocode) to a stateless backend endpoint that returns the existing `ChartResponse` shape with the Vimshottari tree (the dasha the Moon implies at that moment; no saved kundli involved), because `generate_chart` is bound to a saved `Kundli` row. The endpoint stores nothing.
+- **Save:** a finished moment chart can be saved as an ordinary kundli through the existing `POST /api/kundli`, so the existing free-tier limit (`maxFreeKundlis`, default 5, admin-configurable) and Premium exemption apply with no new rule or schema change. Saving a practice chart is an open question (a kundli needs a real birth date, time and place).
 - **Shared result view:** North/South chart, ascendant, Moon sign and nakshatra, planet table, dasha block.
 - **Audience:** `both`, registered explicitly in `PROFILE_PAGES`; GENERAL users get plain-language labels. Optional `chart_lab` feature flag.
 
@@ -378,6 +379,8 @@ already shipped in TASK-031d is sufficient signal on its own.
 4. Moment: for a given date, time and place the ascendant, planet signs, nakshatras and dasha match what a saved kundli with the same data shows; past, present and future dates work; the place and time zone used are shown.
 5. Neither tab shows predictions, readings or rule results.
 6. GENERAL profile sees plain-language labels; ASTROLOGER sees classical terms.
+7. "Fill the rest" places every unplaced planet validly without moving placed ones.
+8. Save on a moment chart creates exactly one kundli with the chart's date, time and place; a free user at the limit gets the existing `kundli_limit_reached` prompt and nothing is created; a Premium user is not blocked; nothing is saved unless the user clicks Save.
 
 **Done-when:** design doc approved and its open decisions answered, then tasks broken down and built behind the flag; backend chart tests still pass unchanged; web verified in a browser at 1360 px and 390 px in both themes, for both profiles.
 

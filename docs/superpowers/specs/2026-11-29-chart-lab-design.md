@@ -1,6 +1,6 @@
 # Chart Lab: practice chart (typed in plain text) and chart for any moment
 
-Date: 2026-11-29. Status: DRAFT, revised after Prateek's clarification the same day. Not yet approved. Ledger entry: TASK-057 in `docs/tasks.md`.
+Date: 2026-11-29. Status: DRAFT, revised twice after Prateek's clarifications the same day (no predictions; "fill the rest"; dasha from the Moon; saving through the existing kundli rules). One open question remains about saving practice charts. Not yet approved. Ledger entry: TASK-057 in `docs/tasks.md`.
 
 ## Intent
 Every chart in the app is tied to a saved birth kundli. Prateek wants two new ways to see a chart, for both GENERAL and ASTROLOGER users. Neither gives predictions. They are for looking at where things sit.
@@ -10,28 +10,34 @@ Every chart in the app is tied to a saved birth kundli. Prateek wants two new wa
 
 Both show the same summary: ascendant, Moon sign, the planets, and the dasha.
 
+Once a chart is made, the user can **save it**. This is the reason Chart Lab lives inside the login area. Saving follows the existing kundli rules, including the free versus Premium limit.
+
 ## Goals
 - Practice chart from one text box. Understands normal phrasing and shows what it understood, live, as the user types.
 - Moment chart from date, time and place, using the same Swiss Ephemeris engine as normal charts.
 - One shared result view for both: chart (North or South Indian), ascendant, Moon sign and nakshatra, planet table (sign, house, nakshatra and pada, retrograde), and the dasha.
 - Available to GENERAL and ASTROLOGER profiles. GENERAL sees plain-language labels, ASTROLOGER sees classical terms.
 - Reuse the existing North/South chart renderers.
+- A **Save** option on a finished chart, using the existing kundli save path and its existing free-tier limit. No new limit, no new rule.
 
 ## Non-goals
-- **No predictions, interpretations, rules-engine runs or AI readings** on either chart (decided by Prateek).
-- No saving as a kundli in this task; the moment chart is a stateless view.
+- **No predictions, interpretations, rules-engine runs or AI readings inside Chart Lab** on either chart (decided by Prateek). A moment chart that the user saves becomes an ordinary kundli, and whatever the app already offers for kundlis applies to it there, unchanged.
+- No new database table or schema change for saving a moment chart.
+- No new tier rules. Chart Lab has no limit of its own; only saving is limited, by the existing kundli rule.
 - Mobile app (follow-up task).
 - Divisional charts, KP, and aspects in the first version.
 - Grading a practice chart against a "right answer".
 
 ## Anti-goals
 - The text box must never silently guess. If a phrase is not understood, or two phrases conflict, the user sees exactly which part and why, and the chart does not pretend otherwise.
-- A practice or moment chart must not appear in Saved Charts or look like the user's birth chart.
+- Nothing reaches Saved Charts unless the user clicks Save. Opening, editing or leaving a chart saves nothing.
+- Saving must never bypass or double-count the kundli limit: one click makes one kundli, and the free-tier cap applies exactly as it does on the normal "new kundli" form.
 - A wrong time zone silently moves the ascendant, so the moment chart always shows the place and the time zone it used.
 - Two charts with the same inputs must give the same planets in the same signs (practice renderer, moment chart and a normal chart of the same data).
 - No redirect loops: `/dashboard/chart` is astrologer-only today and Chart Lab must not depend on it.
 
 ## What exists today
+- A `Kundli` row requires a name, date of birth, time of birth and place of birth (`frontend/prisma/schema.prisma`). `POST /api/kundli` creates one, and caps free-tier users at the admin-configurable `maxFreeKundlis` (default 5), answering `403 kundli_limit_reached` when the cap is hit. The kundli form and list pages already show the "n / limit free charts used" counter and the upgrade prompt.
 - `POST /chart` takes a `kundli_id`; `generate_chart` reads the kundli row, geocodes, computes everything and caches it (`backend/app/services/chart_service.py`). There is no path from raw date, time and place.
 - Charts render from `ChartData` / `ChartPlanet[]` (`frontend/types/chart.ts`) through `NorthIndianChart` and `SouthIndianChart`, which only display. House numbers come from the backend's chalit data, never re-derived on the client.
 - The Vimshottari dasha is computed only in the backend (`compute_vimshottari_dasha(moon_longitude, birth_dt, utc_offset)` in `backend/app/astro/vedic.py`). The frontend only displays the tree (`DashaTimeline`). There is no frontend dasha calculation.
@@ -47,7 +53,7 @@ Both show the same summary: ascendant, Moon sign, the planets, and the dasha.
 3. **Rule-based first, AI as a fallback** for text the parser cannot read. Possible later upgrade; not part of this task.
 
 **Moment chart**
-Stateless backend entry point that takes date, time and place and returns a chart in the existing `ChartResponse` shape. Chosen because Prateek ruled out predictions, so nothing needs a saved kundli. (Saving as a flagged kundli, to unlock predictions, was considered and dropped from this task.)
+Chosen: view first, save on request. A stateless backend entry point takes date, time and place and returns a chart in the existing `ChartResponse` shape. A **Save** button then creates an ordinary kundli with those same birth details through the existing `POST /api/kundli`, so the existing limit applies with no new code for it. Rejected: saving automatically (clutters Saved Charts and burns the free limit on every look), and a separate "saved moments" table (a second place for charts to live, with its own limit to define).
 
 ## Design
 
@@ -67,7 +73,8 @@ Stateless backend entry point that takes date, time and place and returns a char
   - Placing by house needs an ascendant. If it is missing, the preview says "Tell me the ascendant (for example 'Aries ascendant')" instead of guessing. Placing by sign works without one.
   - Rahu and Ketu are always opposite. Naming one places the other; naming both inconsistently is flagged as a conflict.
   - A planet named twice with different places is a conflict, shown to the user, not resolved silently.
-  - **Planets not mentioned stay unplaced** and are listed under the chart ("Not placed yet: Sun, Mars..."). The user can add them by typing more, or type "fill the rest" to place them in a typical, valid arrangement. (Awaiting Prateek's confirmation, see Open decisions.)
+  - **Planets not mentioned stay unplaced** and are listed under the chart ("Not placed yet: Sun, Mars..."). The user can add them by typing more, or type **"fill the rest"** (confirmed by Prateek) to place every unplaced planet in a valid arrangement. Also available as a button next to the list.
+  - **What "valid" means for fill the rest:** it never moves a planet the user placed; Rahu and Ketu are opposite; Mercury lands in the Sun's sign or one sign either side; Venus lands within two signs of the Sun; everything else is free. Each use gives a different arrangement, and "fill the rest" again reshuffles only the planets it filled. Whether the arrangement is random or seeded is left to the builder.
   - Optional extras the parser accepts: a degree ("15 degrees"), a nakshatra and pada, "retrograde". A planet without a degree is shown at sign level.
 - **"What I understood" panel:** one chip per recognised placement (for example "Moon, Taurus, house 2"), with a red note on anything not understood, quoting the exact words.
 - **Dasha for a practice chart:** the dasha needs the Moon's nakshatra. If the text gives the Moon a nakshatra, or a degree, the panel shows the first Mahadasha lord, its balance and the order of the following Mahadashas with their lengths. If it gives only a sign or house, the panel says "Add the Moon's nakshatra (for example 'Moon in Rohini') to see the dasha". With a nakshatra but no degree, it assumes the middle of the nakshatra and labels the balance "approximate". A practice chart has no birth date, so the dasha is shown as an order and lengths without calendar dates. How the dasha math gets into the browser (a small TypeScript port checked against backend fixtures, or a pure backend helper) is left to the builder.
@@ -75,8 +82,15 @@ Stateless backend entry point that takes date, time and place and returns a char
 
 ### Moment tab (backend)
 - Inputs: date, time, place (existing search), and a visible time-zone line showing what was resolved from the place and the date (editable). A "Now, here" shortcut.
-- New stateless endpoint (name left to the builder, for example `POST /chart/moment`), authentication required. It refactors the compute core of `generate_chart` so it takes date, time and coordinates instead of a kundli row, then returns the existing `ChartResponse` shape with the Vimshottari tree, so the frontend renderers and `DashaTimeline` work unchanged. It reuses `_civil_to_utc` for historical daylight-saving handling. Nothing is stored in Saved Charts.
-- **"Which dasha it is":** the chart is read as if someone were born at that moment, so the dasha is the one the Moon's nakshatra at that moment implies (first Mahadasha lord, balance, and the sequence after). Whether Prateek instead wants the dasha running on that date for an existing saved kundli is an open decision.
+- New stateless endpoint (name left to the builder, for example `POST /chart/moment`), authentication required. It refactors the compute core of `generate_chart` so it takes date, time and coordinates instead of a kundli row, then returns the existing `ChartResponse` shape with the Vimshottari tree, so the frontend renderers and `DashaTimeline` work unchanged. It reuses `_civil_to_utc` for historical daylight-saving handling. The endpoint stores nothing; saving is a separate, explicit step (see Saving).
+- **"Which dasha it is" (decided by Prateek):** the chart is read as if someone were born at that moment, so the dasha is the one the Moon's nakshatra at that moment implies: first Mahadasha lord, its balance, and the sequence after. It has nothing to do with any saved kundli, and no kundli is asked for or read.
+
+### Saving (new, decided by Prateek)
+- After a chart is made, a **Save** button appears. Chart Lab sits inside the login area for this reason.
+- **Moment chart:** Save opens a small name field, prefilled with something like "Moment: 12 Mar 2031, 06:30, Mumbai" and editable, then calls the existing `POST /api/kundli` with the moment's date, time and place (the coordinates already resolved for the chart are reused, no second geocode). The result is an ordinary kundli. After saving, the button becomes "Open saved chart", which stops double saves.
+- **Existing rule, unchanged:** a free user is capped at the admin-configured `maxFreeKundlis` and gets `kundli_limit_reached`; a Premium user is not. When the cap is hit, the same upgrade prompt as the normal new-kundli form is shown. The "n / limit free charts used" counter is shown next to the Save button for free users so the limit is not a surprise.
+- No schema change, no new column and no flag: a saved moment chart looks like any other kundli. Because a saved kundli is a normal kundli, the rest of the app treats it as one (including what GENERAL and ASTROLOGER users can open for a kundli today).
+- **Practice chart:** a kundli needs a real date, time and place of birth, and a practice chart has none. Whether and how to save a practice chart is the one open question (see Open decisions). Until it is answered, the Practice tab has no Save button.
 
 ### Shared result view
 - A North/South toggle with the chart, then a summary: ascendant sign, Moon sign and nakshatra, a planet table (sign, house, nakshatra and pada, retrograde), and the dasha block. Practice and Moment use the same component.
@@ -90,20 +104,28 @@ Stateless backend entry point that takes date, time and place and returns a char
 - **Parser coverage:** people will type things we did not plan for. The preview and highlighting are the safety net; the first release should be tried on a list of real sentences from Prateek before it ships.
 - **Ephemeris range:** the files in `backend/ephe` may not cover very distant years; the moment tab should say so instead of failing.
 - **Abuse and cost:** a stateless backend endpoint is easy to hammer. It needs the same rate limiting as other authenticated chart calls (to be checked).
+- **Saved moment charts look like birth charts.** The kundli list will show them next to real people's charts, and a kundli has no "kind" field. The prefilled "Moment: ..." name is the only marker; if that proves confusing, a kind field is a separate change, not part of this task.
+- **Existing limit is checked on save, not before.** `POST /api/kundli` decides at the moment of saving, so the user can build a chart and then be blocked. The counter and prompt beside the Save button are there to soften that.
 
 ## Testing and verification (outline)
 - Parser unit tests: every example sentence above, Sanskrit names, word order, "and"/"with" lists, missing ascendant, Rahu/Ketu conflicts, duplicate planets, nakshatra and degree, unrecognised words, empty input.
 - Placement helper: houses from the ascendant for all 12 ascendants, wrap-around (for example 10th house from Sagittarius).
 - Dasha: practice dasha agrees with the backend's `compute_vimshottari_dasha` on fixtures for several nakshatras and degrees.
 - Backend: the moment endpoint returns the same D1 and dasha as a saved kundli with identical data, DST edge cases, invalid input, auth required.
+- Fill the rest: never moves placed planets, Rahu/Ketu opposite, Mercury and Venus within their limits, repeat use reshuffles only filled planets.
+- Saving: a free user under the limit saves and the kundli exists with the right date, time and place; at the limit the existing `kundli_limit_reached` prompt appears and nothing is created; a Premium user is not blocked; a second click does not create a second kundli.
 - Browser check at 1360 px and 390 px in both themes, for both profiles.
 
 ## Open decisions
-1. **Plain-text parsing approach.** Rule-based in the browser (recommended) versus AI-assisted. See Approaches.
-2. **Planets you do not mention.** Default is to leave them unplaced, with a "fill the rest" phrase that places them in a typical valid arrangement. Prateek's note ended mid-sentence ("such that other planets"), so this needs his confirmation.
-3. **Meaning of "which dasha" for a moment chart.** Default is the birth-style dasha implied by the Moon at that moment. The alternative is the running dasha of a chosen saved kundli on that date.
-4. **Saving and sharing.** Can a practice chart be saved or shared as a link? Default for now: neither.
-5. **Tier gating.** Free behind the `chart_lab` flag, or Premium for the moment chart. Default: free.
+**Decided by Prateek (2026-11-29):** no predictions in Chart Lab; unmentioned planets stay unplaced with a "fill the rest" option; the moment chart's dasha is the one the Moon implies at that moment, with nothing tied to saved kundlis; a finished chart can be saved, under the existing free versus Premium kundli rule.
+
+**Still open**
+1. **Saving a practice chart.** A kundli needs a real birth date, time and place, which a practice chart does not have. Options: (a) first version saves only moment charts, and a practice chart is shared by copying its text or a link containing the sentence (recommended: nothing to build, nothing lost); (b) a new "practice charts" record that stores the typed sentence, which means new storage and a decision on whether it counts against the same free limit.
+
+**My calls (not yet objected to)**
+- Plain-text parsing is rule-based in the browser, not AI-assisted. See Approaches.
+- Chart Lab itself is free behind the `chart_lab` flag, adjustable in the admin panel. Only saving has a limit, from the existing rule.
+- One page with two tabs, called "Chart Lab" as a working title.
 
 ## Left to the builder
 - The exact parser grammar and word lists, and how errors are phrased.
