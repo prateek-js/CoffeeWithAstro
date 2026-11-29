@@ -13,7 +13,7 @@
 > - When done, move the item to [Completed](#completed) with the date, commit/suite results, and a resolution note. Never delete entries.
 > - When adding an item, assign the next sequential ID (`TASK-###`). Never reuse an ID. Fill every field — Scope, Acceptance Criteria, and Done-when are mandatory.
 >
-> Last updated: 2026-11-29 (TASK-057 Chart Lab, TASK-058 Research Lab and TASK-059 landing Live Sky: designs approved, implementation plans written, nothing built; TASK-060 Living Sky motion layer: design draft only). Previously 2026-11-18 (TASK-055 framework shipped — GENERAL/ASTROLOGER experience profiles, migration 0019, admin live switcher; GENERAL surfaces themselves open). Previously 2026-10-19 (TASK-043..047 shipped; still open: TASK-032, TASK-040, TASK-041).
+> Last updated: 2026-11-29 (TASK-057 Chart Lab, TASK-058 Research Lab and TASK-059 landing Live Sky: designs approved, implementation plans written, nothing built; TASK-060 Living Sky motion layer: approved and planned; TASK-061 Knowledge memory, TASK-062 token accounting and TASK-064 rolling chat summary: design drafts only; TASK-063 cache rollout: rollout plan only). Previously 2026-11-18 (TASK-055 framework shipped — GENERAL/ASTROLOGER experience profiles, migration 0019, admin live switcher; GENERAL surfaces themselves open). Previously 2026-10-19 (TASK-043..047 shipped; still open: TASK-032, TASK-040, TASK-041).
 
 ---
 
@@ -448,6 +448,76 @@ already shipped in TASK-031d is sufficient signal on its own.
 6. Both themes verified in a browser; a throttled-CPU run downgrades to Calm without changing the saved choice.
 
 **Done-when:** design doc approved with its open decisions answered, an implementation plan written, then built and verified; no regression in existing frontend tests.
+
+### TASK-061 — Knowledge memory: reviewed textbook library, tap-to-explain, grounded predictions (PLAN ONLY, design draft; nothing built)
+
+**Added:** 2026-11-29 · **Priority:** medium · **Scope:** backend (new `knowledge_entry` model, knowledge service, token accounting, prompt hooks in `prediction_service.py` and `chat_service.py`), web (`frontend/prisma/schema.prisma` + migration, `/api/knowledge`, admin `/admin/knowledge`, a "What this means" panel). Design draft: `docs/superpowers/specs/2026-11-29-knowledge-memory-design.md`. Extends `docs/ai-response-cache-design.md`.
+
+**Why:** Prateek wants the app to keep its own memory so chat and predictions use fewer AI tokens. Decided: personal predictions stay fresh (never reused across charts); general textbook knowledge (ascendant qualities, planet in house and sign, nakshatras, dasha lords) is stored once and reused. Both tap-to-explain (no AI call at all) and grounding of personal predictions with the relevant entries are in, grounding behind a switch that stays off until measured.
+
+**Plan (draft):** about 297 entries, plain text for GENERAL and classical text for ASTROLOGER, drafted by AI and approved by an astrologer in an admin page (only approved entries are ever shown or used); token accounting first (none exists today); tap-to-explain on the chart page, Daily Brew and a kundli "Chart basics" card; grounding of chat and category predictions with a capped, deterministic set of classical entries, off by default and enabled only from measured numbers plus a reviewed sample.
+
+**Acceptance criteria (draft):**
+1. Token counts per feature, model, cache hit and grounded flag are recorded and survive a restart.
+2. Only approved entries are visible to users or included in prompts; edits bump a version; failed drafts store nothing.
+3. A GENERAL user gets plain text and an ASTROLOGER classical text, chosen on the server; no AI call or credit is used by tap-to-explain.
+4. With grounding off, prompts are byte-identical to today's; with it on, at most the capped set is added, before the personal parts.
+5. Coverage is visible in the admin page (n of 297 approved).
+
+**Done-when:** design approved with its open decisions answered, an implementation plan written, built and verified; the decision on whether to enable grounding is made from measured numbers. **Depends on TASK-062** (token accounting), which was split out of this task because three tasks need it.
+
+### TASK-062 — AI token accounting (PLAN ONLY, design draft; nothing built; prerequisite for TASK-063, 064 and TASK-061 part 2)
+
+**Added:** 2026-11-29 · **Priority:** high (it unblocks measuring everything else) · **Scope:** backend (`backend/app/services/ai_provider.py`, a new `ai_usage` module, `ai_cache` columns), web admin (`/admin/ai-usage`, Prisma migration). Design draft: `docs/superpowers/specs/2026-11-29-ai-token-accounting-design.md`.
+
+**Why:** nothing in the backend counts tokens, so no saving can be proved. Record input, output and thinking tokens per call by feature, model, hit or call, and grounded or plain; for cache hits record the tokens saved (stored on the cache row when the answer was generated); persist daily totals (the in-memory counters reset on every deploy); show them in an admin page, with an estimated cost when prices are configured.
+
+**Acceptance criteria (draft):**
+1. Every `generate_text` and `generate_vision` caller is labelled with a feature; a test fails if one is left `unknown`.
+2. A response without usage data is counted as unknown, never as zero; a recording failure never changes a returned answer.
+3. A cache hit records saved tokens and no provider tokens; concurrent workers' counts add up.
+4. `/admin/ai-usage` shows totals by feature and model, hit rate and tokens saved, behind the same guard order as other admin routes.
+5. The new migration is applied to production before the code that writes the new columns is deployed (see the 2026-09-21 incident).
+
+**Done-when:** design approved, plan written, built and verified; one week of real totals visible in production.
+
+### TASK-063 — Switch on the AI response cache, safely (PLAN ONLY; rollout, mostly operational)
+
+**Added:** 2026-11-29 · **Priority:** high · **Scope:** operations plus small code checks. The cache itself is built (`backend/app/services/ai_cache.py`, `ai_response_cache` table, `AI_CACHE_ENABLED`, `AI_CACHE_FEATURES`; see `docs/ai-response-cache-design.md`), default off, and its own status note says it has not been verified on a real Postgres.
+
+**Why:** it is the cheapest change that can remove repeat AI calls, and nothing is saved while the switch is off. Expect a modest effect at first: prompts include the whole chart summary and matched rules, so a hit mostly means the same person repeating a request within the lifetime of the stored answer (24 hours for predictions, 30 days for reports). Yearly-report revisits are already free through the stored results. TASK-062 will show the real number.
+
+**Rollout steps (each reversible by unsetting `AI_CACHE_ENABLED`):**
+1. **Confirm the migration is applied in production first** (`ai_response_cache`, `ai_precomputed_result`; compare the production `_prisma_migrations` to the repo, as the 2026-09-21 incident showed production can be behind).
+2. **Run `backend/scripts/ai_cache_smoke.py` against a real Postgres** (a staging copy or a local container) and record the result here. Not yet done.
+3. **Prateek confirms the four defaults** from the cache design's "Decisions needed": a hit still consumes a credit; `shared` scope only for Jaimini readings and category-only predictions; chat and dream stay off; the TTLs in the policy table.
+4. **Check the per-feature scope test exists** (a test asserting each feature's scope, as the design recommends) and add it if not.
+5. **Enable on Railway in stages,** a day or two apart, watching hit rate, errors and table size in `/admin/ai-status` (and `/admin/ai-usage` once TASK-062 lands): first `AI_CACHE_ENABLED=true` with `AI_CACHE_FEATURES=jaimini_reading`, then add `yearly_report`, then `prediction`.
+6. **After a week of data,** decide on chat and dream (off by default) and on making hits free of credit.
+
+**Acceptance criteria:**
+1. The smoke script passes on a real Postgres and the result is recorded here.
+2. Each stage shows a non-zero hit rate on repeat requests and no increase in provider errors; a cache read or write failure degrades to a miss without an error to the user.
+3. A deliberate rollback (unsetting the switch) restores today's behaviour exactly.
+4. The expected-versus-actual hit rate for each feature is written into this entry.
+
+**Done-when:** all three features enabled in production and the week-one numbers recorded. **Depends on TASK-062** for the numbers; steps 1 to 4 can be done before it.
+
+### TASK-064 — Rolling chat summary (PLAN ONLY, design draft; nothing built)
+
+**Added:** 2026-11-29 · **Priority:** medium · **Scope:** backend (`backend/app/schemas/ai_chat.py`, `backend/app/services/chat_service.py`), mobile (`mobile/lib/api.ts`, `mobile/app/(tabs)/assistant/index.tsx`, `mobile/app/(tabs)/kundlis/[id]/ai-chat.tsx`). Design draft: `docs/superpowers/specs/2026-11-29-chat-rolling-summary-design.md`.
+
+**Why:** every chat turn resends the whole conversation (the request has no cap on history), so input tokens grow with each turn. Keep the last 6 messages verbatim and fold older ones into a short summary, so a long chat's cost per turn stops growing. The server stays stateless; the client round-trips the summary; old app versions keep working because the new field is optional and the capability is signalled by its presence.
+
+**Acceptance criteria (draft):**
+1. Under the trigger (12 items) nothing changes; above it exactly one lite-model summary call folds older turns into at most 600 characters, and the prompt carries the summary plus the last 6 items.
+2. A failed summary call loses no context (previous summary and history kept within the cap) and the chat reply is unaffected.
+3. An old client over 20 history items has the hard cap and per-item truncation applied, and is never rejected.
+4. The summary is never placed in the system prompt, contains no chart data, and consumes no user credit.
+5. Mobile only trims its history after the server confirmed summary support.
+6. The token totals show the effect on long chats, and a sampled quality review passes before the switch (`CHAT_SUMMARY_ENABLED`) is turned on.
+
+**Done-when:** design approved, plan written, built, verified on a device, measured with TASK-062. **Depends on TASK-062** for measurement. Note: the web app has no AI chat route today; this changes the mobile client only.
 
 ---
 
