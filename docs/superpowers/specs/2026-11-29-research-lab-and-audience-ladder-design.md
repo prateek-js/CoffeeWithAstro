@@ -1,0 +1,117 @@
+# Research Lab (public charts) and the audience ladder
+
+Date: 2026-11-29. Status: DRAFT, not approved. Decided by Prateek 2026-11-29: any astrologer can publish, only Premium astrologers can browse. Ledger entry: TASK-058 in `docs/tasks.md`. Related: TASK-055 (experience profiles), TASK-056 (GENERAL screens, not yet written up in the ledger), TASK-057 (Chart Lab).
+
+## Intent
+Two things, one of them a build and one a map.
+
+1. **Research Lab (the build).** An astrologer can mark a saved kundli as a **public chart**. When they do, a short caption tells them it will be visible to Premium astrologers for research. Premium astrologers can then browse and filter these public charts in a Research Lab, to look for patterns across many real charts.
+2. **The audience ladder (the map).** Prateek's picture of how the product grows and is marketed to different people. This is a vision, not a build: it shows where Research Lab fits and what to build next, so today's decisions do not box it in.
+
+## The audience ladder (vision, nothing here is built by this task)
+
+| Audience | Profile | Tier | What they see, now or later |
+|---|---|---|---|
+| General, free | `GENERAL` | FREE | Plain-language pages: Daily Brew, prediction pages for the public, Dream Oracle. Free allowance only. |
+| General, premium | `GENERAL` | PREMIUM | Same pages with the premium readings and higher allowances. |
+| Astrologer | `ASTROLOGER` | FREE | Practitioner pages: full chart reader, divisionals, rules, transit, Chart Lab. Can publish charts to the Research Lab. |
+| Premium astrologer | `ASTROLOGER` | PREMIUM | Everything above plus the extra pages of the future: Research Lab browsing, public charts, more saved charts, and whatever is added later. |
+
+- **No new profile value is needed.** The data model already has both axes: `User.profileType` (`ASTROLOGER` or `GENERAL`, TASK-055) and the subscription tier (`FREE` or `PREMIUM`). The four audiences are the four combinations. `lib/user-profile.ts` already classifies every page as `astrologer`, `general` or `both`, and the feature flags already have a `PREMIUM` mode, so "an astrologer-only page that needs Premium" is a page registered as `astrologer` plus a flag set to `PREMIUM`. (The earlier schema comment already notes that a third profile would be a normal additive migration, if one is ever wanted.)
+- **What the ladder would need later (outside this task):**
+  - **Audience-aware flags.** A flag's `PREMIUM` mode today means "any Premium user". A Premium astrologer page and a Premium general page might later need different rules.
+  - **Pricing per audience.** One Premium plan today. Whether a Premium astrologer pays for a separate plan is an open product question (decision 2 below).
+  - **Marketing per audience.** The landing page speaks to the public; astrologers are a second pitch.
+- This table is the shared language for later tasks. Nothing in it changes the code today.
+
+## Research Lab: goals
+- **Any astrologer, free or Premium,** can turn a kundli of theirs into a public chart, and turn it back, with one control on the kundli. Publishing is free so the data set grows.
+- Publishing shows the caption and asks for confirmation. Un-publishing is immediate.
+- **Only Premium astrologers** can browse. The Research Lab page lets them browse public charts and filter them (ascendant, Moon sign, Moon nakshatra, a planet in a sign or house, running dasha), then open one in the existing North/South chart view, read-only.
+- A free astrologer who opens the Research Lab sees only how many public charts exist, with an upgrade prompt, and cannot see any chart.
+- A public chart never reveals who owns it or who it is about.
+
+## Non-goals
+- No export, download, bulk API or "copy all" of public charts. Browsing only.
+- No comments, ratings, messaging or following between astrologers.
+- No life-event tagging or outcome data in the first version (see Open decisions: this is what makes research useful, so it is a likely phase 2).
+- No mobile app (follow-up).
+- General-profile users never see public charts or the publish control.
+
+## Anti-goals
+- **No identifying data in a public chart:** no name, email, user id, or kundli id in anything a viewer can receive.
+- **No loosening of existing ownership checks.** Chart and kundli endpoints stay owner-only exactly as hardened in the earlier BOLA work. Public charts are a separate read path, never a flag the old endpoints respect.
+- **No silent publishing.** Nothing is public unless the owner confirmed it, and nothing stays public after the owner un-publishes, edits the birth data, or deletes the kundli.
+- **No client-trust.** Who may see public charts is enforced on the server, not just hidden in the UI (see Enforcement).
+
+## Privacy: the part that decides the design
+A kundli is a name, a date, time and place of birth. Date, time and place together can identify a real person, and an astrologer's saved kundlis are very often **other people's** (clients, family). Two consequences:
+
+1. **The astrologer is not always the person whose data it is.** The caption must make them confirm they are allowed to share it. Proposed caption (final wording left to Prateek and legal review):
+   > Making this chart public means it will be visible to Premium astrologers on CoffeeWithAstro for research purposes. Your name and the owner's name are never shown. [ ] I confirm the person this chart belongs to has agreed to this.
+   The caption states who really sees the chart, because the caption is the consent. If the viewing rule ever widens (for example to all astrologers), charts published under the old caption must not become visible to the wider group without asking their owners again; the stored caption version is what makes that possible.
+   The confirmation is stored with the publish time and a version number for the caption text.
+2. **Consent must be revocable and honoured.** Un-publish, edit of birth data, kundli deletion and account deletion all remove the public chart. This should be reviewed against the privacy laws that apply to your users (for example India's DPDP Act 2023, and GDPR if you have users in Europe) before launch. This document is a design, not legal advice.
+
+**What viewers see (my proposal):** ascendant, Moon sign and nakshatra, all planet positions, dasha, birth date and time, and the place at **city level** only (no coordinates, no street). No name; a neutral label such as "Chart A7F3". A reduced-detail option (year only instead of full date) is possible and is an open decision.
+
+## Approaches considered
+
+**How to store a public chart**
+1. **Separate snapshot table (my call).** Publishing copies only the anonymized fields into a `public_charts` table. Viewers read only that table, so no bug in the Research Lab can reach the kundli's name or owner. Un-publish is deleting a row. It is easy to index for filters. The cost is a copy, which must be removed when the kundli is edited or deleted.
+2. **A `isPublic` flag on the kundli, with a new endpoint that returns an anonymized projection.** Simpler, always in sync. But every future public query joins the personal table, and one forgotten field leaks a name. Given how much work went into closing the earlier BOLA gaps, I would not make that trade.
+
+**Who can browse** is an open decision (below).
+
+## Design (draft)
+
+### Publish and un-publish
+- On a kundli the user owns, ASTROLOGER profile only (GENERAL never sees it; enforced on the server too): a "Make public for research" control. Turning it on opens the caption and confirmation; confirming creates the snapshot. Turning it off deletes it.
+- A kundli that is public shows a small "Public" badge in the kundli list and a "Make private" action.
+- **Editing birth data on a public kundli un-publishes it**, with a message saying so (so changed data never stays public silently). The user can re-publish after the edit.
+- Deleting the kundli deletes the public chart (database cascade). Deleting the account does the same.
+- Snapshot content comes from the same chart computation the app already uses, so it matches what the owner sees.
+
+### Research Lab page (astrologer area)
+- New dashboard page `/dashboard/research-lab`, registered in `PROFILE_PAGES` as `astrologer`, behind a feature flag `research_lab` with default mode PREMIUM, so it can be switched off or changed from admin.
+- Free astrologers see the count-and-upgrade view described in Goals; Premium astrologers see the list below.
+- A list of public charts with filters (ascendant sign, Moon sign, Moon nakshatra, "planet X in sign Y" or "in house N", running Mahadasha lord), paged. Opening one shows the chart with the existing renderers, read-only, plus the planet table and dasha. Own charts appear too, with a marker.
+- Rate limited. No bulk or export routes.
+
+### Enforcement
+- The Research Lab API checks, on the server, that the caller is signed in with the ASTROLOGER profile **and** a PREMIUM subscription. A GENERAL user, a signed-out visitor or a free astrologer calling the API directly gets no chart data. The free astrologer's count is a separate endpoint that returns a number only.
+- Publishing is checked separately: the ASTROLOGER profile and ownership of the kundli, with no tier requirement.
+- **Note on an earlier decision:** feature flags in this app are UI-only on purpose, so APIs staying reachable is accepted. Research Lab is the exception, because the data is personal and the promise made in the caption is "astrologers only". The flag still controls the UI; the audience check is separate and enforced in the API.
+
+### Admin
+- Admins can see how many public charts exist, un-publish any chart (for example after a complaint), and switch the whole feature off. Publish and un-publish events are logged with time and user.
+
+## Risks
+- **Consent and legal exposure** from other people's birth data. Mitigated by the attestation, anonymization and revocation, but the wording and the data shown need legal review before launch.
+- **Re-identification.** A well-known person's birth data is public anyway, but a private person's date, time and city can still be matched by someone who knows them. City-level place and no name reduce it; they do not remove it.
+- **Scraping and misuse.** Without rate limits and no export, someone could still page through everything. Rate limits, a per-viewer daily cap and audit logging are part of the first version.
+- **Little to research without outcomes.** Charts alone show positions, not what happened in the person's life. Adoption may stall until optional event tags exist.
+- **Chicken and egg.** The Research Lab is empty until astrologers publish. Letting every astrologer publish (free) and charging only to browse is the usual way through that.
+- **Stale snapshots.** Handled by un-publishing on edit; must be tested.
+
+## Testing and verification (outline)
+- Publish and un-publish: caption required, confirmation required, snapshot has no name, owner or kundli id, a second publish does not duplicate.
+- Edit of birth data, kundli delete, and account delete each remove the public chart.
+- Enforcement: GENERAL user, signed-out visitor, and a free ASTROLOGER are each refused chart data by the API, not just hidden in the UI; the free astrologer's count endpoint returns only a number; a free astrologer can still publish.
+- A user cannot publish, un-publish or read someone else's kundli through the publish route.
+- Filters return correct matches on a fixture of charts; paging and rate limits work.
+- Browser check at 1360 px and 390 px in both themes.
+
+## Open decisions
+**Decided by Prateek (2026-11-29):** any astrologer can publish a chart; only Premium astrologers can browse; the caption therefore says "visible to Premium astrologers"; free astrologers see only a count with an upgrade prompt.
+
+**Still open**
+1. **Is Premium astrologer a separate plan, or the existing Premium subscription on an astrologer profile?** My call for now: the existing Premium subscription (zero build). A separate astrologer plan would need its own pricing and plan record, and would change how the server check in Enforcement identifies "Premium".
+2. **How much does a viewer see?** My call: full date and time, city-level place, no name. Alternative: year only, which is safer but weakens dasha research.
+3. **Life-event tags** (for example "married 2012-05") so charts can be searched against outcomes. Likely phase 2; decide whether the publish dialog should offer them from the start.
+
+## Left to the builder
+- The exact snapshot columns, indexes for the filters, and the paging style.
+- Rate-limit and daily-cap numbers.
+- Wording of the un-publish message and the badge styling.
+- Where the publish control sits on the kundli page.

@@ -13,7 +13,7 @@
 > - When done, move the item to [Completed](#completed) with the date, commit/suite results, and a resolution note. Never delete entries.
 > - When adding an item, assign the next sequential ID (`TASK-###`). Never reuse an ID. Fill every field — Scope, Acceptance Criteria, and Done-when are mandatory.
 >
-> Last updated: 2026-11-29 (TASK-057 Chart Lab planned, design draft only). Previously 2026-11-18 (TASK-055 framework shipped — GENERAL/ASTROLOGER experience profiles, migration 0019, admin live switcher; GENERAL surfaces themselves open). Previously 2026-10-19 (TASK-043..047 shipped; still open: TASK-032, TASK-040, TASK-041).
+> Last updated: 2026-11-29 (TASK-057 Chart Lab and TASK-058 Research Lab planned, design drafts only). Previously 2026-11-18 (TASK-055 framework shipped — GENERAL/ASTROLOGER experience profiles, migration 0019, admin live switcher; GENERAL surfaces themselves open). Previously 2026-10-19 (TASK-043..047 shipped; still open: TASK-032, TASK-040, TASK-041).
 
 ---
 
@@ -383,6 +383,29 @@ already shipped in TASK-031d is sufficient signal on its own.
 8. Save on a moment chart creates exactly one kundli with the chart's date, time and place; a free user at the limit gets the existing `kundli_limit_reached` prompt and nothing is created; a Premium user is not blocked; nothing is saved unless the user clicks Save.
 
 **Done-when:** design doc approved and its open decisions answered, then tasks broken down and built behind the flag; backend chart tests still pass unchanged; web verified in a browser at 1360 px and 390 px in both themes, for both profiles.
+
+### TASK-058 — Research Lab: astrologers publish charts as public, astrologers browse them (PLAN ONLY, design draft; nothing built)
+
+**Added:** 2026-11-29 · **Priority:** medium · **Scope:** web first (`frontend/prisma/schema.prisma` + a new migration, kundli list/detail pages, `frontend/app/dashboard/research-lab/`, `frontend/lib/user-profile.ts`, `frontend/lib/feature-flags.ts`, an admin view), backend/API read path for public charts. Mobile is a follow-up. Design draft: `docs/superpowers/specs/2026-11-29-research-lab-and-audience-ladder-design.md`.
+
+**Why:** Prateek wants astrologers to be able to mark a saved kundli as a **public chart** (with a short caption that it will be visible to Premium astrologers for research), so Premium astrologers can look for patterns across many real charts. Decided 2026-11-29: any astrologer can publish; only Premium astrologers can browse. It is also the first extra page of the planned **audience ladder**: General (free / premium), Astrologer, and Premium astrologer, where Premium astrologers later get extra pages such as Research Lab and public charts, and more saved charts. The ladder is a vision for how the product scales and is marketed; it needs no new profile value, because `profileType` x subscription tier already gives the four audiences.
+
+**Plan (draft, open decisions in the design doc):**
+- **Publish control** on an astrologer's kundli: caption plus a confirmation that the person the chart belongs to agreed. Un-publish is immediate; editing birth data or deleting the kundli removes the public chart.
+- **Storage:** a separate anonymized snapshot table (not a flag on the kundli), so no public read path can reach a name or owner. Existing ownership checks stay untouched.
+- **Research Lab page** (`astrologer` audience, behind a `research_lab` flag): browse and filter public charts, open one read-only in the existing chart views. No export, rate limited.
+- **Server-side audience check on the research API** (a deliberate exception to UI-only flag gating, because the data is personal).
+- **Admin:** count, un-publish any chart, kill switch, audit log.
+
+**Acceptance criteria (draft):**
+1. Only an ASTROLOGER-profile owner can publish a chart; GENERAL users never see the control and the API refuses them.
+2. Publishing needs the caption confirmation; the snapshot contains no name, email, user id or kundli id.
+3. Un-publish, birth-data edit, kundli deletion and account deletion each remove the public chart.
+4. A GENERAL user, a signed-out visitor and a free astrologer get no chart data from the Research Lab API (a free astrologer sees only a count and an upgrade prompt); a free astrologer can still publish.
+5. Filters (ascendant, Moon sign and nakshatra, planet in sign or house, running dasha) return correct results; no export or bulk route exists.
+6. Existing kundli and chart ownership checks behave exactly as before.
+
+**Done-when:** design doc approved with its open decisions answered (plan structure, what viewers see, event tags), the caption wording reviewed, then built behind the flag and verified in a browser for both profiles. Needs a legal review of the consent wording and data shown before launch.
 
 ---
 
