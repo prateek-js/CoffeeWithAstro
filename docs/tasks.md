@@ -13,7 +13,7 @@
 > - When done, move the item to [Completed](#completed) with the date, commit/suite results, and a resolution note. Never delete entries.
 > - When adding an item, assign the next sequential ID (`TASK-###`). Never reuse an ID. Fill every field — Scope, Acceptance Criteria, and Done-when are mandatory.
 >
-> Last updated: 2026-11-29 (TASK-057 Chart Lab, TASK-058 Research Lab and TASK-059 landing Live Sky: designs approved, implementation plans written, nothing built). Previously 2026-11-18 (TASK-055 framework shipped — GENERAL/ASTROLOGER experience profiles, migration 0019, admin live switcher; GENERAL surfaces themselves open). Previously 2026-10-19 (TASK-043..047 shipped; still open: TASK-032, TASK-040, TASK-041).
+> Last updated: 2026-11-29 (TASK-057 Chart Lab, TASK-058 Research Lab and TASK-059 landing Live Sky: designs approved, implementation plans written, nothing built; TASK-060 Living Sky motion layer: design draft only). Previously 2026-11-18 (TASK-055 framework shipped — GENERAL/ASTROLOGER experience profiles, migration 0019, admin live switcher; GENERAL surfaces themselves open). Previously 2026-10-19 (TASK-043..047 shipped; still open: TASK-032, TASK-040, TASK-041).
 
 ---
 
@@ -428,6 +428,26 @@ already shipped in TASK-031d is sufficient signal on its own.
 5. `CosmicHeroBrew` is unchanged.
 
 **Done-when:** all six tasks done, gates passed (`/pre-check`, `tsc`, frontend jest with only the 6 known failures), browser-checked at 1360 px and 390 px in both themes.
+
+### TASK-060 — Living Sky: a motion layer over both themes (PLANNED: design approved 2026-11-29; nothing built)
+
+**Added:** 2026-11-29 · **Priority:** medium · **Scope:** web (`frontend/components/ui/CosmicCanvasBackground.tsx`, `frontend/components/ui/GlassCard.tsx`, `frontend/app/globals.css`, a new motion provider and control). Design: `docs/superpowers/specs/2026-11-29-living-sky-motion-design.md`. Plan: `docs/superpowers/plans/2026-11-29-living-sky-motion.md`.
+
+**Tasks:** [ ] 1 motion level resolution and provider; [ ] 2 motion control; [ ] 3 testable frame loop; [ ] 4 Moon geometry and time-of-day helpers; [ ] 5 canvas wiring (levels, real Moon, daylight variant, planet suppression); [ ] 6 sky tint, glass highlight, aurora edge; [ ] 7 CSS scroll reveals on public pages; [ ] 8 cleanup, cross-plan hook, verification, ledger. **Libraries:** `three`, `@react-three/fiber`, `@react-three/drei` already installed and current (0.186 / 9.7 / 10.7); `motion` not installed and not needed by this plan; upgrades and additions are allowed by Prateek (2026-11-29) for follow-up work.
+
+**Why:** the app looks and behaves like a regular website. Prateek chose **Living Sky** (over Observatory and Illustrated Café) as the foundation for a moving, designed feel: the whole app on the real sky, reacting to the cursor, to scroll, to the real Moon and to the time of day. It is a motion layer over Midnight Roast and Stardust Latte, not a third colour theme.
+
+**Plan (draft):** a Full / Calm / Off motion setting (stored per device, reduced-motion means Off, lo-fi fidelity forces Off); fix the existing canvas (pause on hidden tab, honour reduced motion, frame cap and auto-downgrade); real Moon phase and time-of-day tint in the background; cursor-following glass highlight and aurora edge on `GlassCard`; CSS scroll-driven reveals on the public pages with a visible-by-default fallback. Background planets stay decorative and are hidden where real positions are shown (landing Live Sky).
+
+**Acceptance criteria (draft):**
+1. A visitor can pick Full, Calm or Off; the choice persists per device; reduced-motion and lo-fi default to Off.
+2. With Off, no animation loop runs; with a hidden tab, none runs at any level.
+3. The Moon in the background matches the real phase; the sky tint follows the local hour, with no location permission.
+4. Every public section is visible with scroll-driven animation unsupported or JavaScript failing.
+5. No page shows background planets alongside a real-position display; chart and table pages carry no reveal animations.
+6. Both themes verified in a browser; a throttled-CPU run downgrades to Calm without changing the saved choice.
+
+**Done-when:** design doc approved with its open decisions answered, an implementation plan written, then built and verified; no regression in existing frontend tests.
 
 ---
 

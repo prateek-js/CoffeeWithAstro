@@ -103,7 +103,7 @@ export function GrahaList(props: { grahas: GrahaRow[] }): JSX.Element
 - [ ] **Step 2: Run to confirm failure.** `cd frontend && npx jest hooks/useLiveSkyDate.test.ts`; expected FAIL.
 - [ ] **Step 3: Implement the hook** (`useEffect`, `setInterval`, visibility listener, cleanup).
 - [ ] **Step 4: Write failing component tests.** `LiveSky` shows a skeleton (`data-testid="live-sky-skeleton"`) before mount; afterwards the Moon card shows rashi, nakshatra and pada; the list has 8 rows with ℞ on exactly Rahu and Ketu rows; an "as of" stamp is shown and changes to the scrubbed date after `scrubTo`.
-- [ ] **Step 5: Implement** `LiveSky`, `MoonCard`, `GrahaList` with tokens and `GlassCard`; times formatted with `toLocaleTimeString` in the visitor's zone.
+- [ ] **Step 5: Implement** `LiveSky`, `MoonCard`, `GrahaList` with tokens and `GlassCard`; times formatted with `toLocaleTimeString` in the visitor's zone. If the Living Sky plan (`2026-11-29-living-sky-motion.md`) has landed, `LiveSky` also calls `useSuppressSkyPlanets()` so the background's decorative planets are hidden while real positions are shown; otherwise the Living Sky plan's task 8 adds that call.
 - [ ] **Step 6: Run both test files and `npx tsc --noEmit`; expected PASS.**
 - [ ] **Step 7: Commit.** `git add frontend/hooks frontend/components/home && git commit -m "feat(sky): live sky clock, Moon card and graha list"`
 
