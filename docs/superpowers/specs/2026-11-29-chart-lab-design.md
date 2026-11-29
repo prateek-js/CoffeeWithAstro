@@ -1,6 +1,6 @@
 # Chart Lab: practice chart (typed in plain text) and chart for any moment
 
-Date: 2026-11-29. Status: DRAFT, revised twice after Prateek's clarifications the same day (no predictions; "fill the rest"; dasha from the Moon; saving through the existing kundli rules). One open question remains about saving practice charts. Not yet approved. Ledger entry: TASK-057 in `docs/tasks.md`.
+Date: 2026-11-29. Status: DRAFT, revised twice after Prateek's clarifications the same day (no predictions; "fill the rest"; dasha from the Moon; saving through the existing kundli rules; only moment charts are savable, practice charts are shared by copying). No open questions remain. Not yet approved. Ledger entry: TASK-057 in `docs/tasks.md`.
 
 ## Intent
 Every chart in the app is tied to a saved birth kundli. Prateek wants two new ways to see a chart, for both GENERAL and ASTROLOGER users. Neither gives predictions. They are for looking at where things sit.
@@ -23,6 +23,7 @@ Once a chart is made, the user can **save it**. This is the reason Chart Lab liv
 ## Non-goals
 - **No predictions, interpretations, rules-engine runs or AI readings inside Chart Lab** on either chart (decided by Prateek). A moment chart that the user saves becomes an ordinary kundli, and whatever the app already offers for kundlis applies to it there, unchanged.
 - No new database table or schema change for saving a moment chart.
+- No saving of practice charts (decided by Prateek); they can be copied or shared as a link only.
 - No new tier rules. Chart Lab has no limit of its own; only saving is limited, by the existing kundli rule.
 - Mobile app (follow-up task).
 - Divisional charts, KP, and aspects in the first version.
@@ -90,7 +91,7 @@ Chosen: view first, save on request. A stateless backend entry point takes date,
 - **Moment chart:** Save opens a small name field, prefilled with something like "Moment: 12 Mar 2031, 06:30, Mumbai" and editable, then calls the existing `POST /api/kundli` with the moment's date, time and place (the coordinates already resolved for the chart are reused, no second geocode). The result is an ordinary kundli. After saving, the button becomes "Open saved chart", which stops double saves.
 - **Existing rule, unchanged:** a free user is capped at the admin-configured `maxFreeKundlis` and gets `kundli_limit_reached`; a Premium user is not. When the cap is hit, the same upgrade prompt as the normal new-kundli form is shown. The "n / limit free charts used" counter is shown next to the Save button for free users so the limit is not a surprise.
 - No schema change, no new column and no flag: a saved moment chart looks like any other kundli. Because a saved kundli is a normal kundli, the rest of the app treats it as one (including what GENERAL and ASTROLOGER users can open for a kundli today).
-- **Practice chart:** a kundli needs a real date, time and place of birth, and a practice chart has none. Whether and how to save a practice chart is the one open question (see Open decisions). Until it is answered, the Practice tab has no Save button.
+- **Practice chart (decided by Prateek): not savable.** A kundli needs a real date, time and place of birth, and a practice chart has none, so the Practice tab has no Save button. Instead it has **Copy text** and **Copy link**. The link carries only the typed sentence in the address (for example `/dashboard/chart-lab?practice=...`), and opening it, while signed in, fills the text box and draws the chart. Nothing is stored on the server, and the sentence contains no personal data. A signed-out visitor who opens the link is sent to sign in first and then returned to it.
 
 ### Shared result view
 - A North/South toggle with the chart, then a summary: ascendant sign, Moon sign and nakshatra, a planet table (sign, house, nakshatra and pada, retrograde), and the dasha block. Practice and Moment use the same component.
@@ -113,14 +114,16 @@ Chosen: view first, save on request. A stateless backend entry point takes date,
 - Dasha: practice dasha agrees with the backend's `compute_vimshottari_dasha` on fixtures for several nakshatras and degrees.
 - Backend: the moment endpoint returns the same D1 and dasha as a saved kundli with identical data, DST edge cases, invalid input, auth required.
 - Fill the rest: never moves placed planets, Rahu/Ketu opposite, Mercury and Venus within their limits, repeat use reshuffles only filled planets.
+- Practice sharing: the Practice tab shows no Save button; Copy link produces a link that, once opened while signed in, reproduces the same chart from the sentence; a sentence with odd characters or a very long sentence survives the round trip or is refused with a message.
 - Saving: a free user under the limit saves and the kundli exists with the right date, time and place; at the limit the existing `kundli_limit_reached` prompt appears and nothing is created; a Premium user is not blocked; a second click does not create a second kundli.
 - Browser check at 1360 px and 390 px in both themes, for both profiles.
 
 ## Open decisions
 **Decided by Prateek (2026-11-29):** no predictions in Chart Lab; unmentioned planets stay unplaced with a "fill the rest" option; the moment chart's dasha is the one the Moon implies at that moment, with nothing tied to saved kundlis; a finished chart can be saved, under the existing free versus Premium kundli rule.
 
-**Still open**
-1. **Saving a practice chart.** A kundli needs a real birth date, time and place, which a practice chart does not have. Options: (a) first version saves only moment charts, and a practice chart is shared by copying its text or a link containing the sentence (recommended: nothing to build, nothing lost); (b) a new "practice charts" record that stores the typed sentence, which means new storage and a decision on whether it counts against the same free limit.
+Also decided (2026-11-29): **only moment charts are savable.** A practice chart has no birth data, so it cannot be a kundli; it is shared by copying its text or a link containing the sentence. No new storage.
+
+**Still open:** nothing.
 
 **My calls (not yet objected to)**
 - Plain-text parsing is rule-based in the browser, not AI-assisted. See Approaches.
