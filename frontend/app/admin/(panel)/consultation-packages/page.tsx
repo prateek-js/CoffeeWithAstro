@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { AdminPageHeader, AdminSection, FormField, Notice } from "@/components/admin/ui";
+import { AdminPageHeader, AdminSection, EmptyState, FormField, Notice, PageLoading } from "@/components/admin/ui";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import type { AdminConsultationPackage } from "@/types/consultation-package";
@@ -265,19 +265,16 @@ function PackageRow({
  * after the server confirms each change.
  *
  * Styled from the shared admin kit (Task 7 of the admin portal UI cleanup)
- * — `AdminPageHeader`, `AdminSection` (the add form), `FormField` + `Input`
- * and `Button`/`Notice` — with no per-page style constants. Deliberately
- * kept as-is: the reorder and inline-editing controls keep their behaviour
- * and test ids exactly (per the task ruling), with their one-off
- * `buttonClass`/solid-dark styling mapped onto the shared `Button`
- * variants (`outline` for the small icon/delete buttons, `danger` for the
- * confirmed delete — the same destructive semantics as the old
- * `bg-red-600`, now token-backed); the textareas are not kit primitives,
- * so they keep a plain token-styled className (the same classes `Input`
- * renders, as Task 6's `SchemaEditor` does); the "Loading..." / "No
- * consultation packages yet." wordings are pinned by the page's test, so
- * they stay as plain token-styled text instead of `PageLoading` /
- * `EmptyState`.
+ * — `AdminPageHeader`, `AdminSection` (the add form), `FormField` + `Input`,
+ * `Button`/`Notice`, `PageLoading` and `EmptyState` — with no per-page
+ * style constants. Deliberately kept as-is: the reorder and inline-editing
+ * controls keep their behaviour and test ids exactly (per the task
+ * ruling), with their one-off `buttonClass`/solid-dark styling mapped onto
+ * the shared `Button` variants (`outline` for the small icon/delete
+ * buttons, `danger` for the confirmed delete — the same destructive
+ * semantics as the old `bg-red-600`, now token-backed); the textareas are
+ * not kit primitives, so they keep a plain token-styled className (the
+ * same classes `Input` renders, as Task 6's `SchemaEditor` does).
  */
 export default function AdminConsultationPackagesPage() {
   const [packages, setPackages] = useState<AdminConsultationPackage[]>([]);
@@ -438,14 +435,15 @@ export default function AdminConsultationPackagesPage() {
         </AdminSection>
       )}
 
-      {isLoading && <p className="text-sm text-foreground/60">Loading...</p>}
+      {isLoading && <PageLoading />}
       {loadError && <Notice tone="danger">{loadError}</Notice>}
       {listError && <Notice tone="danger">{listError}</Notice>}
 
       {!isLoading && !loadError && packages.length === 0 && (
-        <p className="text-sm text-foreground/60">
-          No consultation packages yet. Add one to show it on the Contact Us page.
-        </p>
+        <EmptyState
+          title="No consultation packages yet."
+          description="Add one to show it on the Contact Us page."
+        />
       )}
 
       <ul className="flex flex-col gap-4">

@@ -23,9 +23,10 @@ export interface AdminTableProps<T> {
 /**
  * The admin data table (Task 4 of the admin portal UI cleanup): a real
  * `<table>` (semantic header/body rows) where every body cell carries
- * `data-label={column.header}` — the hook for the repo's CSS to collapse
- * rows into labelled stacked entries at narrow widths — plus an optional
- * `empty` node for the no-rows case (usually `EmptyState`).
+ * `data-label={column.header}` — a hook for a future stacked-rows layout
+ * (no CSS consumes it yet; at narrow widths the table degrades to the
+ * wrapper's `overflow-x-auto` scroll) — plus an optional `empty` node for
+ * the no-rows case (usually `EmptyState`).
  *
  * Deliberately unopinionated about row rendering: callers pass `render`
  * per column, so the converted pages keep their exact cell content,
@@ -59,6 +60,7 @@ export function AdminTable<T>({ columns, rows, rowKey, rowTestId, empty, "data-t
                 {columns.map((column) => (
                   <td
                     key={column.key}
+                    // Future stacked-rows layout hook; no CSS consumes it yet.
                     data-label={column.header}
                     className={`px-3 py-2 align-middle ${column.className ?? ""}`.trim()}
                   >

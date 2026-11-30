@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { AdminPageHeader, AdminSection, Notice } from "@/components/admin/ui";
+import { AdminPageHeader, AdminSection, EmptyState, Notice, PageLoading } from "@/components/admin/ui";
 import { Button } from "@/components/ui/Button";
 import type { AdminKundliOption, VerifyRuleResult } from "@/types/admin-verify";
 
@@ -35,8 +35,11 @@ import type { AdminKundliOption, VerifyRuleResult } from "@/types/admin-verify";
  *     classes.
  *   - The "Verify rule" button becomes the shared `Button` (variant
  *     `outline`, its old bordered look) with the same label logic.
- *   - The page-level "Loading..." is not pinned by any test, but the
- *     smoke test does pin `verify-results`, the matched/not-matched
+ *   - The page-level loading state becomes `PageLoading` (the smoke test
+ *     pins the "Loading..." wording, which the kit component keeps as its
+ *     visually-hidden label); the "No saved kundlis yet." empty state
+ *     becomes `EmptyState` (the smoke test matches that title text).
+ *     The smoke test also pins `verify-results`, the matched/not-matched
  *     wordings and the per-kundli error text — all kept verbatim; the
  *     per-kundli error stays an inline token-styled span (a boxed
  *     `Notice` would outweigh the tiny result-row line it sits in).
@@ -138,7 +141,7 @@ export default function RuleVerifier() {
         description="Run a rule through the real evaluation pipeline against saved kundlis to sanity-check it before relying on it."
       />
 
-      {isLoading && <p className="text-sm text-foreground/60">Loading...</p>}
+      {isLoading && <PageLoading />}
       {error && <Notice tone="danger">{error}</Notice>}
 
       {!isLoading && !error && (
@@ -167,9 +170,7 @@ export default function RuleVerifier() {
           </div>
 
           <AdminSection title={`Kundlis (${selectedKundliIds.length} selected)`}>
-            {kundlis.length === 0 && (
-              <p className="text-sm text-foreground/60">No saved kundlis yet.</p>
-            )}
+            {kundlis.length === 0 && <EmptyState title="No saved kundlis yet." />}
             <div className="flex flex-col gap-2">
               {kundlis.map((kundli) => (
                 <label

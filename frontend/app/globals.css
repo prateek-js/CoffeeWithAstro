@@ -339,7 +339,9 @@ body {
   .solar-orbit-4,
   .solar-orbit-nodes,
   .brew-progress-indeterminate,
-  .brew-liquid-simmer {
+  .brew-liquid-simmer,
+  /* Tailwind's pulse (e.g. the admin `PageLoading` skeleton blocks). */
+  .animate-pulse {
     animation: none !important;
   }
 }

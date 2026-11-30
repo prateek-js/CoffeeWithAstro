@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { AdminPageHeader, AdminTable, Notice, type AdminColumn } from "@/components/admin/ui";
+import { AdminPageHeader, AdminTable, EmptyState, Notice, PageLoading, type AdminColumn } from "@/components/admin/ui";
 import { SENTIMENT_LABEL } from "@/lib/sentiment";
 import type { AdminRuleSummary } from "@/types/admin";
 import type { CategoryOption } from "@/types/rule-builder";
@@ -22,16 +22,15 @@ import type { CategoryOption } from "@/types/rule-builder";
  * cross-user attribution/oversight.
  *
  * Styled from the shared admin kit (Task 9 of the admin portal UI
- * cleanup) — `AdminPageHeader`, `AdminTable` and `Notice` — with no
- * per-page style constants. Per-page choices:
+ * cleanup) — `AdminPageHeader`, `AdminTable`, `PageLoading`, `EmptyState`
+ * and `Notice` — with no per-page style constants. Per-page choices:
  *   - The table keeps its original Name / Category / Sentiment / Strength /
  *     Owner / Type columns verbatim (the brief's "tier" column has no data
  *     on `AdminRuleSummary`, and this task is markup-only).
- *   - The smoke test pins the "Loading..." / "No rules yet." wordings and
- *     the table's absence when the list is empty, so the loading/empty
- *     states stay plain token-styled text (not `PageLoading`/`EmptyState`)
- *     and the `AdminTable` stays conditionally mounted on
- *     `rules.length > 0` with its `data-testid="admin-rules-table"`.
+ *   - The smoke test pins the table's absence when the list is empty, so
+ *     the `AdminTable` stays conditionally mounted on
+ *     `rules.length > 0` with its `data-testid="admin-rules-table"` —
+ *     `AdminTable`'s own `empty` slot is therefore unused here.
  */
 export default function AdminRulesPage() {
   const [rules, setRules] = useState<AdminRuleSummary[]>([]);
@@ -98,11 +97,11 @@ export default function AdminRulesPage() {
         description="Every rule across every user, for attribution purposes only. Edit and delete are only available from the rules list for rules you own."
       />
 
-      {isLoading && <p className="text-sm text-foreground/60">Loading...</p>}
+      {isLoading && <PageLoading />}
       {error && <Notice tone="danger">{error}</Notice>}
 
       {!isLoading && !error && rules.length === 0 && (
-        <p className="text-sm text-foreground/60">No rules yet.</p>
+        <EmptyState title="No rules yet." />
       )}
 
       {!isLoading && !error && rules.length > 0 && (

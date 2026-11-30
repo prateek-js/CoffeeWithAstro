@@ -6,6 +6,7 @@ import {
   AdminPageHeader,
   AdminSection,
   AdminTable,
+  EmptyState,
   Notice,
   PageLoading,
   type AdminColumn,
@@ -70,8 +71,9 @@ interface LegendPage {
  *     becomes `PageLoading`; the legend's inline "Loading page
  *     profiles..." stays a plain token-styled `<p>` (a second skeleton
  *     inside the section would outweigh its three-row list). The
- *     "No users yet." empty state keeps the plain-`<p>` house style of
- *     the Task 6/7 conversions.
+ *     "No users yet." empty state becomes `EmptyState` (the wording is
+ *     not pinned to any element kind, and the table is already gone at
+ *     that point).
  */
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<AdminUserSummary[]>([]);
@@ -314,7 +316,7 @@ export default function AdminUsersPage() {
       {rowError && <Notice tone="danger">{rowError}</Notice>}
 
       {!isLoading && !error && users.length === 0 && (
-        <p className="text-sm text-foreground/60">No users yet.</p>
+        <EmptyState title="No users yet." />
       )}
 
       {!isLoading && !error && users.length > 0 && (

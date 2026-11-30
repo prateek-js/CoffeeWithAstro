@@ -22,7 +22,7 @@
  *   - `const inputClass`, `const buttonClass`
  *     (the per-page one-off style-string constants the kit replaces)
  */
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 const FRONTEND_ROOT = join(__dirname, "..", "..");

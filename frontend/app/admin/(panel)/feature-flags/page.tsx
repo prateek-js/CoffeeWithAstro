@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { AdminPageHeader, Notice, PageLoading } from "@/components/admin/ui";
+import { AdminPageHeader, EmptyState, Notice, PageLoading } from "@/components/admin/ui";
 import { Badge } from "@/components/ui/Badge";
 import type { FeatureMode } from "@/lib/feature-flags";
 
@@ -33,10 +33,9 @@ import type { FeatureMode } from "@/lib/feature-flags";
  *     shared `Badge` (neutral) — the token-backed pill `StatusBadge`
  *     itself wraps, and unlike `StatusBadge` it forwards DOM props, so
  *     the pinned `feature-flag-platform-*` test ids survive.
- *   - The "No feature flags are registered." empty state keeps the
- *     plain-`<p>` house style of the Task 6/7 conversions (the wording
- *     is pinned by the page test; `EmptyState` would restyle rather than
- *     reword it, so the plainer sibling is kept for consistency).
+ *   - The "No feature flags are registered." empty state becomes
+ *     `EmptyState` (the page test matches the title text, which the kit
+ *     component renders verbatim).
  */
 
 interface AdminFlag {
@@ -145,7 +144,7 @@ export default function AdminFeatureFlagsPage() {
       {error && <Notice tone="danger">{error}</Notice>}
 
       {!isLoading && !error && flags.length === 0 && (
-        <p className="text-sm text-foreground/60">No feature flags are registered.</p>
+        <EmptyState title="No feature flags are registered." />
       )}
 
       {!isLoading &&

@@ -80,8 +80,21 @@ export function AdminShell({ logoutAction, children }: AdminShellProps) {
     previousPathname.current = pathname;
   }, [pathname, drawerOpen, closeDrawer]);
 
-  // While open: Escape closes and returns focus; Tab cycles inside the
-  // drawer (a simple focus trap).
+  // While open: lock the page behind the drawer so it cannot scroll
+  // (restoring whatever overflow value the body had before), and Escape
+  // closes and returns focus; Tab cycles inside the drawer (a simple
+  // focus trap).
+  useEffect(() => {
+    if (!drawerOpen) {
+      return;
+    }
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [drawerOpen]);
+
   useEffect(() => {
     if (!drawerOpen) {
       return;

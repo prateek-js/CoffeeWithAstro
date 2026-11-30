@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 
-import { AdminPageHeader, FormField, Notice } from "@/components/admin/ui";
+import { AdminPageHeader, EmptyState, FormField, Notice, PageLoading } from "@/components/admin/ui";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { slugify } from "@/lib/slugify";
@@ -21,17 +21,15 @@ const CADENCE_OPTIONS: PlanCadence[] = ["MONTHLY", "QUARTERLY", "YEARLY"];
  * optimistic-on-success tier `<select>` pattern.
  *
  * Styled from the shared admin kit (Task 7 of the admin portal UI
- * cleanup) — `AdminPageHeader`, `FormField` + `Input`, `Button` and
- * `Notice` — with no per-page style constants. The cadence `<select>` is
- * not a kit component, so it keeps a plain token-styled className (the
- * same classes `Input` renders). Deliberately kept as-is: the per-row
- * `active` `<input type="checkbox">` is a state-changing control (ruling
- * R7), so it keeps its element kind, handler and test id instead of
- * becoming a read-only `StatusBadge`; the smoke test pins `plans-list` to
- * a list of listitems, so the rows stay a token-styled `<ul>` rather than
- * an `AdminTable`; and the "Loading..." / "No plans yet." wordings are
- * pinned by that test, so they stay as plain token-styled text instead of
- * `PageLoading` / `EmptyState`.
+ * cleanup) — `AdminPageHeader`, `FormField` + `Input`, `Button`, `Notice`,
+ * `PageLoading` and `EmptyState` — with no per-page style constants. The
+ * cadence `<select>` is not a kit component, so it keeps a plain
+ * token-styled className (the same classes `Input` renders). Deliberately
+ * kept as-is: the per-row `active` `<input type="checkbox">` is a
+ * state-changing control (ruling R7), so it keeps its element kind,
+ * handler and test id instead of becoming a read-only `StatusBadge`; and
+ * the smoke test pins `plans-list` to a list of listitems, so the rows
+ * stay a token-styled `<ul>` rather than an `AdminTable`.
  */
 export default function AdminSubscriptionPlansPage() {
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
@@ -226,12 +224,12 @@ export default function AdminSubscriptionPlansPage() {
         </form>
       )}
 
-      {isLoading && <p className="text-sm text-foreground/60">Loading...</p>}
+      {isLoading && <PageLoading />}
       {loadError && <Notice tone="danger">{loadError}</Notice>}
       {rowError && <Notice tone="danger">{rowError}</Notice>}
 
       {!isLoading && !loadError && plans.length === 0 && (
-        <p className="text-sm text-foreground/60">No plans yet.</p>
+        <EmptyState title="No plans yet." />
       )}
 
       <ul className="flex flex-col gap-3" data-testid="plans-list">

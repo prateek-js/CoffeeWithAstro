@@ -31,10 +31,11 @@ export interface SchemaEditorProps {
  * Restyled with theme tokens (Task 6 of the admin portal UI cleanup) in
  * place of the old one-off `inputClass`/`labelClass` constants — the
  * surface classes match the kit's `Input` primitive, and the error text
- * uses `text-danger`. Kept a hand-rolled label rather than `FormField`
- * because the error `<span>` carries the `schema-editor-error` test id
- * that the condition-types smoke test asserts on, and `FormField`'s error
- * slot would drop it.
+ * uses `text-danger`. Kept a hand-rolled label rather than `FormField`:
+ * the error `<span>` carries the `schema-editor-error` test id (an
+ * integration hook for future tests, not asserted by any current test)
+ * alongside the validation message, which `FormField`'s error slot has no
+ * equivalent for.
  */
 export function SchemaEditor({ value, onChange, onValidChange }: SchemaEditorProps) {
   const [error, setError] = useState<string | null>(null);

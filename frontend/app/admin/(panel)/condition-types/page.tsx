@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { ConditionTypeForm } from "@/components/admin/ConditionTypeForm";
-import { AdminPageHeader, Notice } from "@/components/admin/ui";
+import { AdminPageHeader, EmptyState, Notice, PageLoading } from "@/components/admin/ui";
 import { Button } from "@/components/ui/Button";
 import type { ConditionType } from "@/types/rule-builder";
 
@@ -18,11 +18,9 @@ import type { ConditionType } from "@/types/rule-builder";
  * re-sorted by name — no full refetch needed.
  *
  * Styled from the shared admin kit (Task 6 of the admin portal UI
- * cleanup) — `AdminPageHeader`, `Button` and `Notice`, with token-styled
- * list rows — with no per-page style constants. The "Loading..." /
- * "No condition types yet." wordings are pinned by the page's smoke test,
- * so they stay as plain token-styled text instead of `PageLoading` /
- * `EmptyState`.
+ * cleanup) — `AdminPageHeader`, `Button`, `Notice`, `PageLoading` and
+ * `EmptyState`, with token-styled list rows — with no per-page style
+ * constants.
  */
 export default function AdminConditionTypesPage() {
   const [conditionTypes, setConditionTypes] = useState<ConditionType[]>([]);
@@ -83,11 +81,11 @@ export default function AdminConditionTypesPage() {
         <ConditionTypeForm onCreated={handleCreated} onCancel={() => setShowForm(false)} />
       )}
 
-      {isLoading && <p className="text-sm text-foreground/60">Loading...</p>}
+      {isLoading && <PageLoading />}
       {error && <Notice tone="danger">{error}</Notice>}
 
       {!isLoading && !error && conditionTypes.length === 0 && (
-        <p className="text-sm text-foreground/60">No condition types yet.</p>
+        <EmptyState title="No condition types yet." />
       )}
 
       <ul className="flex flex-col gap-3" data-testid="condition-types-list">

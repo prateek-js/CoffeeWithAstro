@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { AdminPageHeader, FormField, Notice } from "@/components/admin/ui";
+import { AdminPageHeader, FormField, Notice, PageLoading } from "@/components/admin/ui";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 
@@ -16,12 +16,11 @@ import { Input } from "@/components/ui/Input";
  * `POST /api/kundli` (no cache between the admin edit and enforcement).
  *
  * Styled from the shared admin kit (Task 6 of the admin portal UI
- * cleanup) — `AdminPageHeader`, `FormField` + `Input`, `Button` and
- * `Notice` — with no per-page style constants. The "Loading..." wording is
- * pinned by the page's smoke test, so it stays as plain token-styled text
- * instead of `PageLoading`; the field hint that used to sit between label
- * and control moves into `FormField`'s `hint` slot (same text, now under
- * the control as the kit renders it).
+ * cleanup) — `AdminPageHeader`, `FormField` + `Input`, `Button`,
+ * `Notice` and `PageLoading` — with no per-page style constants. The
+ * field hint that used to sit between label and control moves into
+ * `FormField`'s `hint` slot (same text, now under the control as the kit
+ * renders it).
  */
 export default function AdminSettingsPage() {
   const [maxFreeKundlis, setMaxFreeKundlis] = useState<number | null>(null);
@@ -99,7 +98,7 @@ export default function AdminSettingsPage() {
         description="App-wide settings. Changes apply to the next matching request — no deploy needed."
       />
 
-      {isLoading && <p className="text-sm text-foreground/60">Loading...</p>}
+      {isLoading && <PageLoading />}
       {error && <Notice tone="danger">{error}</Notice>}
 
       {!isLoading && !error && maxFreeKundlis !== null && (

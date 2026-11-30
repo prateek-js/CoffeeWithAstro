@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 
-import { AdminPageHeader, FormField, Notice } from "@/components/admin/ui";
+import { AdminPageHeader, EmptyState, FormField, Notice, PageLoading } from "@/components/admin/ui";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { slugify } from "@/lib/slugify";
@@ -27,11 +27,9 @@ type CategoryItem = CategoryWithSlug;
  * at submit time.
  *
  * Styled from the shared admin kit (Task 6 of the admin portal UI
- * cleanup) — `AdminPageHeader`, `FormField` + `Input`, `Button`, `Notice`
- * and token-styled list rows — with no per-page style constants. The
- * "Loading..." / "No categories yet." wordings are pinned by the page's
- * smoke test, so they stay as plain token-styled text instead of
- * `PageLoading` / `EmptyState`.
+ * cleanup) — `AdminPageHeader`, `FormField` + `Input`, `Button`, `Notice`,
+ * `PageLoading`, `EmptyState` and token-styled list rows — with no
+ * per-page style constants.
  */
 export default function AdminCategoriesPage() {
   const [categories, setCategories] = useState<CategoryItem[]>([]);
@@ -152,11 +150,11 @@ export default function AdminCategoriesPage() {
         </form>
       )}
 
-      {isLoading && <p className="text-sm text-foreground/60">Loading...</p>}
+      {isLoading && <PageLoading />}
       {loadError && <Notice tone="danger">{loadError}</Notice>}
 
       {!isLoading && !loadError && categories.length === 0 && (
-        <p className="text-sm text-foreground/60">No categories yet.</p>
+        <EmptyState title="No categories yet." />
       )}
 
       <ul className="flex flex-col gap-3" data-testid="categories-list">

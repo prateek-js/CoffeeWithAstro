@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 
-import { AdminPageHeader, FormField, Notice } from "@/components/admin/ui";
+import { AdminPageHeader, EmptyState, FormField, Notice, PageLoading } from "@/components/admin/ui";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import type { CreditPack } from "@/types/subscription";
@@ -18,13 +18,12 @@ import type { CreditPack } from "@/types/subscription";
  * optimistic-on-success pattern.
  *
  * Styled from the shared admin kit (Task 7 of the admin portal UI
- * cleanup) — `AdminPageHeader`, `FormField` + `Input`, `Button` and
- * `Notice` — with no per-page style constants. Deliberately kept as-is:
- * the per-row `active` `<input type="checkbox">` is a state-changing
- * control (ruling R7), so it keeps its element kind, handler and test id
- * instead of becoming a read-only `StatusBadge`; and the "Loading..." /
- * "No packs yet." wordings are pinned by the page's test, so they stay as
- * plain token-styled text instead of `PageLoading` / `EmptyState`.
+ * cleanup) — `AdminPageHeader`, `FormField` + `Input`, `Button`,
+ * `Notice`, `PageLoading` and `EmptyState` — with no per-page style
+ * constants. Deliberately kept as-is: the per-row `active`
+ * `<input type="checkbox">` is a state-changing control (ruling R7), so
+ * it keeps its element kind, handler and test id instead of becoming a
+ * read-only `StatusBadge`.
  */
 export default function AdminCreditPacksPage() {
   const [packs, setPacks] = useState<CreditPack[]>([]);
@@ -246,12 +245,12 @@ export default function AdminCreditPacksPage() {
         </form>
       )}
 
-      {isLoading && <p className="text-sm text-foreground/60">Loading...</p>}
+      {isLoading && <PageLoading />}
       {loadError && <Notice tone="danger">{loadError}</Notice>}
       {rowError && <Notice tone="danger">{rowError}</Notice>}
 
       {!isLoading && !loadError && packs.length === 0 && (
-        <p className="text-sm text-foreground/60">No packs yet.</p>
+        <EmptyState title="No packs yet." />
       )}
 
       <ul className="flex flex-col gap-3" data-testid="packs-list">

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { AdminPageHeader, FormField, Notice } from "@/components/admin/ui";
+import { AdminPageHeader, FormField, Notice, PageLoading } from "@/components/admin/ui";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 
@@ -17,15 +17,13 @@ import { Input } from "@/components/ui/Input";
  * the access-check endpoint).
  *
  * Styled from the shared admin kit (Task 7 of the admin portal UI
- * cleanup) — `AdminPageHeader`, `FormField` + `Input`, `Button` and
- * `Notice` — exactly like Task 6's settings-page conversion that page's
- * pattern follows. Deliberately kept as-is: the "Loading..." wording is
- * pinned by the page's smoke test, so it stays as plain token-styled text
- * instead of `PageLoading`; the "Saved." confirmation keeps its test id
- * as a plain token-styled `<p>` (`text-success` instead of the old
- * hardcoded green); and clearing an input still nulls the value and
- * unmounts the editor — a known pre-existing behaviour, out of scope for
- * a visual-only conversion.
+ * cleanup) — `AdminPageHeader`, `FormField` + `Input`, `Button`, `Notice`
+ * and `PageLoading` — exactly like Task 6's settings-page conversion that
+ * page's pattern follows. Deliberately kept as-is: the "Saved."
+ * confirmation keeps its test id as a plain token-styled `<p>`
+ * (`text-success` instead of the old hardcoded green); and clearing an
+ * input still nulls the value and unmounts the editor — a known
+ * pre-existing behaviour, out of scope for a visual-only conversion.
  */
 export default function AdminTransitTimelineConfigPage() {
   const [priceInRupees, setPriceInRupees] = useState<number | null>(null);
@@ -115,7 +113,7 @@ export default function AdminTransitTimelineConfigPage() {
         description="Pricing for the one-time transit timeline unlock. Premium subscribers always get access for free."
       />
 
-      {isLoading && <p className="text-sm text-foreground/60">Loading...</p>}
+      {isLoading && <PageLoading />}
       {error && <Notice tone="danger">{error}</Notice>}
 
       {!isLoading && !error && priceInRupees !== null && durationDays !== null && (
