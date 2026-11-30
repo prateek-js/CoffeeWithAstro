@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 
+import { AdminPageHeader, AdminSection, Notice } from "@/components/admin/ui";
+import { Button } from "@/components/ui/Button";
 import type { AdminKundliOption, VerifyRuleResult } from "@/types/admin-verify";
-import { SectionHeading } from "@/components/ui/SectionHeading";
 
 /**
  * Rule Verification tab client orchestrator (Task 41).
@@ -19,6 +20,26 @@ import { SectionHeading } from "@/components/ui/SectionHeading";
  * This intentionally does NOT reuse the untracked scaffold's mock
  * evaluation over SAMPLE_PROFILES — the point of this tab is sanity-
  * checking rules against real charts.
+ *
+ * Styled from the shared admin kit (Task 9 of the admin portal UI
+ * cleanup) — `AdminPageHeader`, `AdminSection` and `Notice` with the
+ * shared `Button` — with no per-component style constants. Per-component
+ * choices:
+ *   - The rule picker keeps its `<select>` element, `aria-label` and
+ *     option text verbatim; it is not a kit component, so it keeps a plain
+ *     token-styled className (the same classes the other converted pages'
+ *     selects use).
+ *   - The kundli checkboxes keep their element kind, `aria-label`s and
+ *     toggle handlers (state-changing controls, ruling R7); each row label
+ *     now uses a `Card`-styled token surface via `AdminSection`'s token
+ *     classes.
+ *   - The "Verify rule" button becomes the shared `Button` (variant
+ *     `outline`, its old bordered look) with the same label logic.
+ *   - The page-level "Loading..." is not pinned by any test, but the
+ *     smoke test does pin `verify-results`, the matched/not-matched
+ *     wordings and the per-kundli error text — all kept verbatim; the
+ *     per-kundli error stays an inline token-styled span (a boxed
+ *     `Notice` would outweigh the tiny result-row line it sits in).
  */
 export default function RuleVerifier() {
   const [rules, setRules] = useState<AdminRuleOption[]>([]);
@@ -112,26 +133,29 @@ export default function RuleVerifier() {
 
   return (
     <div className="flex flex-col gap-6">
-      <SectionHeading
+      <AdminPageHeader
         title="Rule Verification"
-        subtitle="Run a rule through the real evaluation pipeline against saved kundlis to sanity-check it before relying on it."
+        description="Run a rule through the real evaluation pipeline against saved kundlis to sanity-check it before relying on it."
       />
 
       {isLoading && <p className="text-sm text-foreground/60">Loading...</p>}
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <Notice tone="danger">{error}</Notice>}
 
       {!isLoading && !error && (
         <>
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium">Rule</span>
+          <div className="flex max-w-md flex-col gap-1">
+            <label htmlFor="verify-rule" className="text-sm font-medium">
+              Rule
+            </label>
             <select
+              id="verify-rule"
               aria-label="Rule to verify"
               value={selectedRuleId}
               onChange={(event) => {
                 setSelectedRuleId(event.target.value);
                 setResults([]);
               }}
-              className="max-w-md rounded-xl border border-black/10 bg-background px-3 py-2 dark:border-white/15"
+              className="lofi-target rounded-md border border-border bg-surface px-3 py-2 text-foreground outline-none transition-colors focus:border-primary"
             >
               <option value="">Select a rule…</option>
               {rules.map((rule) => (
@@ -140,18 +164,17 @@ export default function RuleVerifier() {
                 </option>
               ))}
             </select>
-          </label>
+          </div>
 
-          <fieldset className="flex flex-col gap-2 text-sm">
-            <legend className="mb-1 font-medium">
-              Kundlis ({selectedKundliIds.length} selected)
-            </legend>
-            {kundlis.length === 0 && <p className="text-foreground/60">No saved kundlis yet.</p>}
-            <div className="flex max-w-2xl flex-col gap-1">
+          <AdminSection title={`Kundlis (${selectedKundliIds.length} selected)`}>
+            {kundlis.length === 0 && (
+              <p className="text-sm text-foreground/60">No saved kundlis yet.</p>
+            )}
+            <div className="flex flex-col gap-2">
               {kundlis.map((kundli) => (
                 <label
                   key={kundli.id}
-                  className="flex items-center gap-2 rounded-xl border border-black/10 px-3 py-2 dark:border-white/15"
+                  className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-sm"
                 >
                   <input
                     type="checkbox"
@@ -167,17 +190,17 @@ export default function RuleVerifier() {
                 </label>
               ))}
             </div>
-          </fieldset>
+          </AdminSection>
 
           <div>
-            <button
+            <Button
               type="button"
+              variant="outline"
               onClick={runVerification}
               disabled={!canRun}
-              className="rounded-xl border border-black/10 px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/15"
             >
               {isRunning ? "Verifying…" : "Verify rule"}
-            </button>
+            </Button>
           </div>
 
           {results.length > 0 && (
@@ -190,16 +213,16 @@ export default function RuleVerifier() {
                 return (
                   <div
                     key={result.kundli_id}
-                    className="rounded-2xl border border-black/10 p-4 dark:border-white/15"
+                    className="rounded-xl border border-border bg-surface p-4 shadow-sm"
                   >
                     <div className="flex items-center gap-3">
                       <span className="font-mono text-xs text-foreground/80">
                         {kundli?.name ?? result.kundli_id}
                       </span>
                       {result.error ? (
-                        <span className="text-xs text-red-600">{result.error}</span>
+                        <span className="text-xs text-danger">{result.error}</span>
                       ) : result.matched ? (
-                        <span className="text-xs font-medium text-emerald-600">
+                        <span className="text-xs font-medium text-success">
                           MATCHED{result.category ? ` — ${result.category}` : ""}
                         </span>
                       ) : (

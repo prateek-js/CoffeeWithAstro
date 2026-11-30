@@ -1,5 +1,5 @@
+import { AdminPageHeader, AdminSection } from "@/components/admin/ui";
 import type { DeployTarget } from "@/lib/deployment-targets";
-import { SectionHeading } from "@/components/ui/SectionHeading";
 
 /**
  * Deployment Hub tab content (Task 41).
@@ -9,23 +9,36 @@ import { SectionHeading } from "@/components/ui/SectionHeading";
  * deployment section (Task 18). No deploy triggering, no stored
  * credentials, no provider API calls — deliberately a Server Component
  * with zero client interactivity.
+ *
+ * Styled from the shared admin kit (Task 9 of the admin portal UI
+ * cleanup) — `AdminPageHeader` plus one `AdminSection` per runbook block
+ * — with no per-component style constants. Per-component choices:
+ *   - Each deploy target keeps its `data-testid="deploy-card"` surface,
+ *     now the kit's token `Card` classes (`rounded-xl border border-border
+ *     bg-surface p-4 shadow-sm`) instead of the old hardcoded
+ *     light/dark border pair.
+ *   - The two runbook blocks ("Environment variables", "Migrations &
+ *     health checks") become `AdminSection`s — same `h2` headings, same
+ *     content verbatim.
+ *   - All text, links and the checklist/env-var lists are unchanged; the
+ *     smoke test pins the test id, headings, link hrefs and content.
  */
 export default function DeploymentHub({ targets }: { targets: DeployTarget[] }) {
   return (
     <div className="flex flex-col gap-6">
-      <SectionHeading
+      <AdminPageHeader
         title="Deployment Hub"
-        subtitle="Links and runbooks for the three deploy targets. This tab never triggers deploys and stores no credentials."
+        description="Links and runbooks for the three deploy targets. This tab never triggers deploys and stores no credentials."
       />
 
       <div className="grid gap-4 md:grid-cols-3">
         {targets.map((target) => (
           <div
             key={target.name}
-            className="flex flex-col gap-2 rounded-2xl border border-black/10 p-4 dark:border-white/15"
+            className="flex flex-col gap-2 rounded-xl border border-border bg-surface p-4 shadow-sm"
             data-testid="deploy-card"
           >
-            <h2 className="font-semibold">{target.name}</h2>
+            <h2 className="font-serif text-lg font-semibold">{target.name}</h2>
             <p className="text-xs text-foreground/60">{target.platform}</p>
             <ul className="list-inside list-disc text-xs text-foreground/70">
               {target.checklist.map((item) => (
@@ -44,8 +57,7 @@ export default function DeploymentHub({ targets }: { targets: DeployTarget[] }) 
         ))}
       </div>
 
-      <section className="flex flex-col gap-2 rounded-2xl border border-black/10 p-4 dark:border-white/15">
-        <h2 className="font-semibold">Environment variables</h2>
+      <AdminSection title="Environment variables">
         <div className="grid gap-4 text-xs md:grid-cols-3">
           {targets.map((target) => (
             <div key={target.name}>
@@ -61,10 +73,9 @@ export default function DeploymentHub({ targets }: { targets: DeployTarget[] }) 
         <p className="text-xs text-foreground/60">
           Full tables: root <span className="font-mono">README.md</span> (Deployment section).
         </p>
-      </section>
+      </AdminSection>
 
-      <section className="flex flex-col gap-2 rounded-2xl border border-black/10 p-4 dark:border-white/15">
-        <h2 className="font-semibold">Migrations &amp; health checks</h2>
+      <AdminSection title="Migrations &amp; health checks">
         <ul className="list-inside list-disc text-xs text-foreground/70">
           <li>
             Backend: Prisma migrations run from <span className="font-mono">frontend/</span> against
@@ -86,7 +97,7 @@ export default function DeploymentHub({ targets }: { targets: DeployTarget[] }) 
             update <span className="font-mono">EXPO_PUBLIC_*</span> URLs first.
           </li>
         </ul>
-      </section>
+      </AdminSection>
 
       <p className="text-xs text-foreground/60">
         Restricting who can reach this panel is documented in{" "}

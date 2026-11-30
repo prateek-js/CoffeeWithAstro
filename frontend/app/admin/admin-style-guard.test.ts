@@ -47,15 +47,13 @@ const BANNED_PATTERNS: { name: string; regex: RegExp }[] = [
 ];
 
 /**
- * Pages and components still allowed to carry the banned patterns —
- * exactly the admin files that matched when the guard was introduced.
- * Remove an entry in the same commit that converts the file (Tasks 6-9).
+ * Pages and components still allowed to carry the banned patterns. EMPTY
+ * since Task 9 of the admin portal UI cleanup: every admin file has been
+ * converted to the shared kit's token styling, so any banned pattern
+ * anywhere under `app/admin/` or `components/admin/` now fails this guard.
+ * Keep it empty — add kit components instead of per-page styles.
  */
-const STYLE_GUARD_ALLOWLIST: string[] = [
-  "app/admin/(panel)/rules/page.tsx",
-  "components/admin/DeploymentHub.tsx",
-  "components/admin/RuleVerifier.tsx",
-];
+const STYLE_GUARD_ALLOWLIST: string[] = [];
 
 function listTsxFiles(dir: string): string[] {
   const files: string[] = [];

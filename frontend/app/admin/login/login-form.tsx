@@ -3,6 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { FormField, Notice } from "@/components/admin/ui";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
+
 /**
  * Client form for `/admin/login` (Task 44): posts username/password to
  * `POST /api/admin/login`, which requires both an ADMIN-role Google
@@ -11,6 +15,12 @@ import { useState } from "react";
  *
  * 401 (bad credentials / no ADMIN session) and 429 (locked out) are
  * surfaced as distinct inline messages.
+ *
+ * Styled from the shared admin kit (Task 9 of the admin portal UI
+ * cleanup) — `FormField` + `Input`, `Button` and `Notice` (the kit is
+ * safe to import here: it is presentation-only and pulls nothing from the
+ * guarded layout) — with no per-component style constants. The error
+ * mapping, request body and post-login redirect are unchanged.
  */
 export default function AdminLoginForm() {
   const router = useRouter();
@@ -62,42 +72,32 @@ export default function AdminLoginForm() {
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-      <label className="flex flex-col gap-1 text-sm">
-        <span className="text-foreground/70">Username</span>
-        <input
+      <FormField label="Username" htmlFor="admin-login-username">
+        <Input
+          id="admin-login-username"
           type="text"
           name="username"
           autoComplete="username"
           required
           value={username}
           onChange={(event) => setUsername(event.target.value)}
-          className="rounded-md border border-border bg-surface-muted px-3 py-2 text-sm"
         />
-      </label>
-      <label className="flex flex-col gap-1 text-sm">
-        <span className="text-foreground/70">Password</span>
-        <input
+      </FormField>
+      <FormField label="Password" htmlFor="admin-login-password">
+        <Input
+          id="admin-login-password"
           type="password"
           name="password"
           autoComplete="current-password"
           required
           value={password}
           onChange={(event) => setPassword(event.target.value)}
-          className="rounded-md border border-border bg-surface-muted px-3 py-2 text-sm"
         />
-      </label>
-      {error ? (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      ) : null}
-      <button
-        type="submit"
-        disabled={submitting}
-        className="rounded-full bg-foreground px-6 py-2 text-sm font-medium text-background transition-colors hover:opacity-80 disabled:opacity-50"
-      >
+      </FormField>
+      {error ? <Notice tone="danger">{error}</Notice> : null}
+      <Button type="submit" disabled={submitting}>
         {submitting ? "Signing in…" : "Sign in"}
-      </button>
+      </Button>
     </form>
   );
 }
