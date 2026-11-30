@@ -546,7 +546,7 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 **Done-when:** design approved with its open decisions answered, an implementation plan written, built and verified in a browser at 1360 px and 390 px in both themes.
 
-### TASK-066 — Admin portal UI cleanup: grouped navigation, shared kit, every page converted
+### TASK-066 — Admin portal UI cleanup: grouped navigation, shared kit, every page converted (web BUILT on branch `feat/admin-portal-ui`, head `3d36f93`; screenshots, Prateek review and browser a11y walk open)
 
 **Added:** 2026-11-30 · **Completed:** 2026-11-30 (web; branch `feat/admin-portal-ui`) · **Priority:** medium · **Scope:** web admin (`frontend/app/admin/**`, `frontend/components/admin/**`, new `frontend/lib/admin-nav.ts`). Design draft: `docs/superpowers/specs/2026-11-30-admin-portal-ui-design.md`. Plan: `docs/superpowers/plans/2026-11-30-admin-portal-ui.md`.
 
@@ -561,7 +561,7 @@ already shipped in TASK-031d is sufficient signal on its own.
 4. No admin file contains the banned styles (`border-black/`, `dark:` colour variants, `text-red-`, local `inputClass`/`buttonClass`); the style guard allowlist is empty at the end.
 5. Before and after screenshots at 1360 px and 390 px in both themes are reviewed by Prateek.
 
-**Done-when:** design approved with its open decisions answered, all 10 plan tasks executed (task 10 with the deferrals noted in Tasks), gates passed — full frontend jest 175 suites / 1675 tests with 0 failures, `tsc --noEmit` clean, and the style guard passing with `STYLE_GUARD_ALLOWLIST = []` — and the ledger + docs updated. What remains OPEN on this task is exactly: taking the before/after screenshots (no screenshot set exists yet — neither baseline nor after) and **[Prateek]**'s review of them, the browser a11y keyboard walk, and any follow-up fixes that come out of the review.
+**Done-when:** design approved with its open decisions answered, all 10 plan tasks executed (task 10 with the deferrals noted in Tasks), gates passed — full frontend jest 175 suites / 1675 tests with 0 failures, `tsc --noEmit` clean, and the style guard passing with `STYLE_GUARD_ALLOWLIST = []` — and the ledger + docs updated. What remains OPEN on this task is exactly: taking the before/after screenshots (no screenshot set exists yet — neither baseline nor after) and **[Prateek]**'s review of them, the browser a11y keyboard walk, and any follow-up fixes that come out of the review. **Static-a11y follow-ups recorded from the review (do these as follow-up tasks, do not wait for the browser walk): (1) no "skip to content" link in the admin shell — keyboard users tab through ~20 nav links on every page; (2) focus visibility on inputs/selects is a 1px border-colour change only (`outline-none` + `focus:border-primary`), no global `:focus-visible` outline exists in `globals.css` — the most systemic finding; (3) light-theme contrast failures in the pre-existing `components/ui/Badge.tsx` token layer: accent/premium 2.54:1, warning 3.01:1, success 3.50:1 (dark theme is comfortable everywhere).**
 
 ---
 

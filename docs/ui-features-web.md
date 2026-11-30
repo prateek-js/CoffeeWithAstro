@@ -88,14 +88,16 @@ notice, empty state, loading skeleton, confirm dialog and status badge
 — plus the regular `components/ui` primitives, all on theme tokens.
 New admin pages must use the kit and tokens:
 `frontend/app/admin/admin-style-guard.test.ts` scans every admin file
-for the old off-system styles (raw hex, `border-black/`, `dark:` colour
-variants, `text-red-`, local `inputClass`/`buttonClass`) and fails the
-build when one appears; its allowlist is now empty, so nothing is
-exempt.
+for the old off-system styles (`border-black/`, `bg-black/`, `bg-white`,
+`dark:` colour variants, `text-red-`, local `inputClass`/`buttonClass`)
+and fails the build when one appears; its allowlist is now empty, so
+nothing is exempt.
 
 Notices are announced to assistive tech by tone (`role="alert"` for
 danger/warning, `role="status"` for info/success); per-row selects and
-toggles carry `aria-label`s naming the row they act on.
+toggles carry accessible names tied to their row (aria-labels on the
+users-page selects, an sr-only label on the feature-flag toggle, a
+wrapping visible label on the discount-code Active checkbox).
 
 - **Users** carries the live experience-profile switcher (TASK-055):
   per-row ASTROLOGER/GENERAL dropdown + a legend of every dashboard page
