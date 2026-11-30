@@ -2,8 +2,15 @@
 
 import { useEffect, useState } from "react";
 
+import {
+  AdminPageHeader,
+  AdminSection,
+  AdminTable,
+  Notice,
+  PageLoading,
+  type AdminColumn,
+} from "@/components/admin/ui";
 import type { AdminUserSummary } from "@/types/admin";
-import { SectionHeading } from "@/components/ui/SectionHeading";
 
 interface LegendPage {
   key: string;
@@ -41,6 +48,30 @@ interface LegendPage {
  * edited is tracked by its own id from the click handler's closure
  * instead. The profile route does echo the user — both handlers still
  * patch by closure id, keeping one pattern.
+ *
+ * Styled from the shared admin kit (Task 8 of the admin portal UI
+ * cleanup) — `AdminPageHeader`, `AdminTable`, `AdminSection` (the
+ * legend), `PageLoading` and `Notice` — with no per-page style
+ * constants. Per-page choices:
+ *   - The table keeps its original Email / Role / Profile / Tier columns
+ *     verbatim: the brief's "name" and "joined" columns would need data
+ *     `GET /api/admin/users` doesn't return (`AdminUserSummary` has no
+ *     display name or created-at), and this task is markup-only.
+ *   - The per-row profile and tier `<select>`s are state-changing
+ *     controls (ruling R7): element kind, handlers, `aria-label`s and
+ *     test ids stay exactly; only their className moves to the same
+ *     token classes the other converted pages' selects use (sized
+ *     `px-2 py-1` here to keep the table rows dense).
+ *   - The legend stays its own `AdminSection` with its heading text
+ *     verbatim; the test ids (`profile-pages-legend`,
+ *     `legend-select-*`, `legend-reset-*`) live on the `<ul>`/controls
+ *     inside it, which are unchanged.
+ *   - The page-level "Loading..." is not pinned by any test, so it
+ *     becomes `PageLoading`; the legend's inline "Loading page
+ *     profiles..." stays a plain token-styled `<p>` (a second skeleton
+ *     inside the section would outweigh its three-row list). The
+ *     "No users yet." empty state keeps the plain-`<p>` house style of
+ *     the Task 6/7 conversions.
  */
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<AdminUserSummary[]>([]);
@@ -223,72 +254,76 @@ export default function AdminUsersPage() {
     }
   }
 
+  // Defined inside the component: the profile/tier cells close over the
+  // per-row handlers and the saving state, exactly as the hand-rolled
+  // `<table>` did.
+  const columns: AdminColumn<AdminUserSummary>[] = [
+    { key: "email", header: "Email", render: (user) => user.email },
+    { key: "role", header: "Role", render: (user) => user.role },
+    {
+      key: "profile",
+      header: "Profile",
+      render: (user) => (
+        <select
+          aria-label={`Experience profile for ${user.email}`}
+          value={user.profileType}
+          disabled={savingUserId === user.id}
+          onChange={(event) =>
+            handleProfileChange(
+              user.id,
+              event.target.value as "ASTROLOGER" | "GENERAL",
+            )
+          }
+          className="lofi-target rounded-md border border-border bg-surface px-2 py-1 text-foreground outline-none transition-colors focus:border-primary"
+          data-testid={`profile-select-${user.email}`}
+        >
+          <option value="ASTROLOGER">ASTROLOGER</option>
+          <option value="GENERAL">GENERAL</option>
+        </select>
+      ),
+    },
+    {
+      key: "tier",
+      header: "Tier",
+      render: (user) => (
+        <select
+          aria-label={`Subscription tier for ${user.email}`}
+          value={user.tier}
+          disabled={savingUserId === user.id}
+          onChange={(event) =>
+            handleTierChange(user.id, event.target.value as "FREE" | "PREMIUM")
+          }
+          className="lofi-target rounded-md border border-border bg-surface px-2 py-1 text-foreground outline-none transition-colors focus:border-primary"
+        >
+          <option value="FREE">FREE</option>
+          <option value="PREMIUM">PREMIUM</option>
+        </select>
+      ),
+    },
+  ];
+
   return (
     <div className="flex flex-col gap-6">
-      <SectionHeading
+      <AdminPageHeader
         title="Users"
-        subtitle="Every registered user, their role, experience profile, and current subscription tier. Change a tier or profile with the dropdowns."
+        description="Every registered user, their role, experience profile, and current subscription tier. Change a tier or profile with the dropdowns."
       />
 
-      {isLoading && <p className="text-sm text-foreground/60">Loading...</p>}
-      {error && <p className="text-sm text-red-600">{error}</p>}
-      {rowError && <p className="text-sm text-red-600">{rowError}</p>}
+      {isLoading && <PageLoading />}
+      {error && <Notice tone="danger">{error}</Notice>}
+      {rowError && <Notice tone="danger">{rowError}</Notice>}
 
       {!isLoading && !error && users.length === 0 && (
         <p className="text-sm text-foreground/60">No users yet.</p>
       )}
 
       {!isLoading && !error && users.length > 0 && (
-        <table className="w-full text-left text-sm" data-testid="admin-users-table">
-          <thead>
-            <tr className="border-b border-black/10 dark:border-white/15">
-              <th className="py-2 pr-4">Email</th>
-              <th className="py-2 pr-4">Role</th>
-              <th className="py-2 pr-4">Profile</th>
-              <th className="py-2 pr-4">Tier</th>
-            </tr>
-          </thead>
-          <tbody>
-            {users.map((user) => (
-              <tr key={user.id} className="border-b border-black/5 dark:border-white/10">
-                <td className="py-2 pr-4">{user.email}</td>
-                <td className="py-2 pr-4">{user.role}</td>
-                <td className="py-2 pr-4">
-                  <select
-                    aria-label={`Experience profile for ${user.email}`}
-                    value={user.profileType}
-                    disabled={savingUserId === user.id}
-                    onChange={(event) =>
-                      handleProfileChange(
-                        user.id,
-                        event.target.value as "ASTROLOGER" | "GENERAL",
-                      )
-                    }
-                    className="rounded border border-black/10 bg-background px-2 py-1 dark:border-white/15"
-                    data-testid={`profile-select-${user.email}`}
-                  >
-                    <option value="ASTROLOGER">ASTROLOGER</option>
-                    <option value="GENERAL">GENERAL</option>
-                  </select>
-                </td>
-                <td className="py-2 pr-4">
-                  <select
-                    aria-label={`Subscription tier for ${user.email}`}
-                    value={user.tier}
-                    disabled={savingUserId === user.id}
-                    onChange={(event) =>
-                      handleTierChange(user.id, event.target.value as "FREE" | "PREMIUM")
-                    }
-                    className="rounded border border-black/10 bg-background px-2 py-1 dark:border-white/15"
-                  >
-                    <option value="FREE">FREE</option>
-                    <option value="PREMIUM">PREMIUM</option>
-                  </select>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <AdminTable
+          columns={columns}
+          rows={users}
+          rowKey={(user) => user.id}
+          data-testid="admin-users-table"
+        />
       )}
 
       {/* Live, EDITABLE legend of the profile framework (TASK-055 + follow-up):
@@ -297,72 +332,71 @@ export default function AdminUsersPage() {
           changing a row PATCHes the override and DELETE resets to the
           default — the dashboard gate re-reads per render, so changes apply
           on the user's next navigation. */}
-      <div className="flex flex-col gap-2 rounded-xl border border-border/70 bg-surface/60 p-4">
-        <h3 className="text-xs font-bold uppercase tracking-widest text-foreground/60">
-          Page profiles (live)
-        </h3>
-        <p className="text-xs text-foreground/70">
-          New sign-ups join with the <strong>GENERAL</strong> profile (plain-language
-          astrology). Switch a user to <strong>ASTROLOGER</strong> to give them the full
-          practitioner dashboard. Below, choose which experience each page or
-          chart tool serves — <strong>astrologer</strong> (practitioner-only),{" "}
-          <strong>general</strong> (plain-language-only) or <strong>both</strong>.
-          Changes apply on users&rsquo; next navigation; &ldquo;Reset&rdquo; restores the
-          built-in default.
-        </p>
-        {legendError && <p className="text-xs text-red-600">{legendError}</p>}
-        {legendLoading && <p className="text-xs text-foreground/60">Loading page profiles...</p>}
-        {/* The list stays mounted on a failed save: the error banner shows
-            above while the rows keep their last-known-good values, mirroring
-            the user table's optimistic-on-success pattern. */}
-        {!legendLoading && (
-          <ul className="mt-1 flex flex-col gap-1.5" data-testid="profile-pages-legend">
-            {legendPages.map((page) => (
-              <li key={page.key} className="flex flex-wrap items-baseline gap-x-2 text-xs">
-                <span className="font-mono text-foreground/80">{page.href}</span>
-                <select
-                  aria-label={`Audience for ${page.href}`}
-                  value={page.audience}
-                  disabled={savingLegendKey === page.key}
-                  onChange={(event) =>
-                    handleLegendChange(
-                      page.key,
-                      event.target.value as "astrologer" | "general" | "both",
-                    )
-                  }
-                  className="rounded border border-black/10 bg-background px-2 py-1 text-xs dark:border-white/15"
-                  data-testid={`legend-select-${page.key}`}
-                >
-                  <option value="astrologer">astrologer</option>
-                  <option value="general">general</option>
-                  <option value="both">both</option>
-                </select>
-                {page.overridden && (
-                  <button
-                    type="button"
-                    onClick={() => handleLegendReset(page.key)}
+      <AdminSection title="Page profiles (live)">
+        <div className="flex flex-col gap-2">
+          <p className="text-xs text-foreground/70">
+            New sign-ups join with the <strong>GENERAL</strong> profile (plain-language
+            astrology). Switch a user to <strong>ASTROLOGER</strong> to give them the full
+            practitioner dashboard. Below, choose which experience each page or
+            chart tool serves — <strong>astrologer</strong> (practitioner-only),{" "}
+            <strong>general</strong> (plain-language-only) or <strong>both</strong>.
+            Changes apply on users&rsquo; next navigation; &ldquo;Reset&rdquo; restores the
+            built-in default.
+          </p>
+          {legendError && <Notice tone="danger">{legendError}</Notice>}
+          {legendLoading && <p className="text-xs text-foreground/60">Loading page profiles...</p>}
+          {/* The list stays mounted on a failed save: the error banner shows
+              above while the rows keep their last-known-good values, mirroring
+              the user table's optimistic-on-success pattern. */}
+          {!legendLoading && (
+            <ul className="mt-1 flex flex-col gap-1.5" data-testid="profile-pages-legend">
+              {legendPages.map((page) => (
+                <li key={page.key} className="flex flex-wrap items-baseline gap-x-2 text-xs">
+                  <span className="font-mono text-foreground/80">{page.href}</span>
+                  <select
+                    aria-label={`Audience for ${page.href}`}
+                    value={page.audience}
                     disabled={savingLegendKey === page.key}
-                    className="text-[10px] text-foreground/60 underline underline-offset-2 hover:text-foreground"
-                    data-testid={`legend-reset-${page.key}`}
+                    onChange={(event) =>
+                      handleLegendChange(
+                        page.key,
+                        event.target.value as "astrologer" | "general" | "both",
+                      )
+                    }
+                    className="lofi-target rounded-md border border-border bg-surface px-2 py-1 text-xs text-foreground outline-none transition-colors focus:border-primary"
+                    data-testid={`legend-select-${page.key}`}
                   >
-                    Reset
-                  </button>
-                )}
-                <span className="text-foreground/70">
-                  <strong className="font-semibold text-foreground/90">{page.label}</strong>
-                  {" — "}
-                  {page.description}
+                    <option value="astrologer">astrologer</option>
+                    <option value="general">general</option>
+                    <option value="both">both</option>
+                  </select>
                   {page.overridden && (
-                    <em className="ml-1 text-[10px] not-italic text-accent">
-                      (overridden — default: {page.defaultAudience})
-                    </em>
+                    <button
+                      type="button"
+                      onClick={() => handleLegendReset(page.key)}
+                      disabled={savingLegendKey === page.key}
+                      className="text-[10px] text-foreground/60 underline underline-offset-2 hover:text-foreground"
+                      data-testid={`legend-reset-${page.key}`}
+                    >
+                      Reset
+                    </button>
                   )}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+                  <span className="text-foreground/70">
+                    <strong className="font-semibold text-foreground/90">{page.label}</strong>
+                    {" — "}
+                    {page.description}
+                    {page.overridden && (
+                      <em className="ml-1 text-[10px] not-italic text-accent">
+                        (overridden — default: {page.defaultAudience})
+                      </em>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </AdminSection>
     </div>
   );
 }

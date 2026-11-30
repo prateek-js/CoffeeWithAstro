@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 
-import { SectionHeading } from "@/components/ui/SectionHeading";
+import { AdminPageHeader, Notice, PageLoading } from "@/components/admin/ui";
+import { Badge } from "@/components/ui/Badge";
 import type { FeatureMode } from "@/lib/feature-flags";
 
 /**
@@ -13,6 +14,29 @@ import type { FeatureMode } from "@/lib/feature-flags";
  * immediately - there is no save button, because a flag is a live switch -
  * and the row is replaced from the server's response so the page always shows
  * what is really stored. "Reset to default" removes the override.
+ *
+ * Styled from the shared admin kit (Task 8 of the admin portal UI cleanup)
+ * — `AdminPageHeader`, `PageLoading` and `Notice` — with no per-page style
+ * constants. Per-page choices:
+ *   - The grouped layout stays a `<section aria-label={group}>` per group
+ *     (the page test resolves groups by their `region` role, so the kit's
+ *     div-based `AdminSection` cannot replace them), with one flag card
+ *     `<li>` per flag — already token-styled, so only the header/notice
+ *     chrome above them converts.
+ *   - The per-flag mode `<select>` is a state-changing control (ruling
+ *     R7): element kind, handler and test id stay exactly; only its
+ *     className moves to the same token classes the other converted
+ *     pages' selects use. The mode is therefore NOT a `StatusBadge` —
+ *     that component is for read-only labels only, and there is no
+ *     display-only mode pill on this page.
+ *   - The single-platform pill ("Web only" / "Mobile only") becomes the
+ *     shared `Badge` (neutral) — the token-backed pill `StatusBadge`
+ *     itself wraps, and unlike `StatusBadge` it forwards DOM props, so
+ *     the pinned `feature-flag-platform-*` test ids survive.
+ *   - The "No feature flags are registered." empty state keeps the
+ *     plain-`<p>` house style of the Task 6/7 conversions (the wording
+ *     is pinned by the page test; `EmptyState` would restyle rather than
+ *     reword it, so the plainer sibling is kept for consistency).
  */
 
 interface AdminFlag {
@@ -112,13 +136,13 @@ export default function AdminFeatureFlagsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <SectionHeading
+      <AdminPageHeader
         title="Feature flags"
-        subtitle="Control each feature live, on web and mobile, with no deploy. Open apps pick up a change within about a minute."
+        description="Control each feature live, on web and mobile, with no deploy. Open apps pick up a change within about a minute."
       />
 
-      {isLoading && <p className="text-sm text-foreground/60">Loading...</p>}
-      {error && <p className="text-sm text-danger">{error}</p>}
+      {isLoading && <PageLoading />}
+      {error && <Notice tone="danger">{error}</Notice>}
 
       {!isLoading && !error && flags.length === 0 && (
         <p className="text-sm text-foreground/60">No feature flags are registered.</p>
@@ -145,12 +169,9 @@ export default function AdminFeatureFlagsPage() {
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="text-base font-semibold text-foreground">{flag.label}</h3>
                           {flag.platforms.length < 2 && (
-                            <span
-                              data-testid={`feature-flag-platform-${flag.key}`}
-                              className="rounded-full border border-border bg-surface-muted px-2 py-0.5 text-xs text-foreground/70"
-                            >
+                            <Badge data-testid={`feature-flag-platform-${flag.key}`}>
                               {flag.platforms[0] === "web" ? "Web only" : "Mobile only"}
-                            </span>
+                            </Badge>
                           )}
                         </div>
                         <code className="text-xs text-foreground/60">{flag.key}</code>
@@ -168,7 +189,7 @@ export default function AdminFeatureFlagsPage() {
                           value={flag.mode}
                           disabled={isSaving}
                           onChange={(event) => update(flag.key, event.target.value as FeatureMode)}
-                          className="rounded border border-border bg-background px-2 py-1 text-sm"
+                          className="lofi-target rounded-md border border-border bg-surface px-2 py-1 text-sm text-foreground outline-none transition-colors focus:border-primary"
                         >
                           {MODE_OPTIONS.filter((option) => flag.allowedModes.includes(option.value)).map((option) => (
                             <option key={option.value} value={option.value}>
@@ -199,7 +220,7 @@ export default function AdminFeatureFlagsPage() {
                       </div>
 
                       {selected && <p className="text-xs text-foreground/60">{selected.help}</p>}
-                      {rowErrors[flag.key] && <p className="text-sm text-danger">{rowErrors[flag.key]}</p>}
+                      {rowErrors[flag.key] && <Notice tone="danger">{rowErrors[flag.key]}</Notice>}
                     </li>
                   );
                 })}

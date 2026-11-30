@@ -53,7 +53,6 @@ const BANNED_PATTERNS: { name: string; regex: RegExp }[] = [
  */
 const STYLE_GUARD_ALLOWLIST: string[] = [
   "app/admin/(panel)/rules/page.tsx",
-  "app/admin/(panel)/users/page.tsx",
   "components/admin/DeploymentHub.tsx",
   "components/admin/RuleVerifier.tsx",
 ];
