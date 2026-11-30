@@ -1,9 +1,9 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import type { ReactNode } from "react";
 
 import { auth } from "@/auth";
+import { AdminShell } from "@/components/admin/shell/AdminShell";
 import {
   ADMIN_UI_COOKIE_NAME,
   getAdminUiSessionCookie,
@@ -24,26 +24,10 @@ async function adminUiLogoutAction(): Promise<void> {
   redirect("/admin/login");
 }
 
-const NAV_LINKS = [
-  { href: "/admin/condition-types", label: "Condition Types" },
-  { href: "/admin/categories", label: "Categories" },
-  { href: "/admin/rules", label: "All Rules" },
-  { href: "/admin/users", label: "Users" },
-  { href: "/admin/subscription-plans", label: "Subscription Plans" },
-  { href: "/admin/credit-packs", label: "Credit Packs" },
-  { href: "/admin/consultation-packages", label: "Consultations" },
-  { href: "/admin/discount-codes", label: "Discount Codes" },
-  { href: "/admin/settings", label: "Settings" },
-  { href: "/admin/feature-flags", label: "Feature Flags" },
-  { href: "/admin/three-d-chart", label: "3D Chart Pricing" },
-  { href: "/admin/transit-timeline", label: "Transit Timeline Pricing" },
-  { href: "/admin/verify", label: "Rule Verification" },
-  { href: "/admin/deployment", label: "Deployment Hub" },
-];
-
 /**
- * Admin panel layout (Task 17, guard extended in Task 44): role guard +
- * sidebar nav for every guarded `/admin/*` page.
+ * Admin panel layout (Task 17, guard extended in Task 44, shell in Task 3
+ * of the admin portal UI cleanup): role guard + the grouped sidebar shell
+ * for every guarded `/admin/*` page.
  *
  * This layout lives in the `(panel)` route group so that `/admin/login`
  * (which stays directly under `app/admin/`) is NOT nested under it: the
@@ -65,6 +49,10 @@ const NAV_LINKS = [
  * e.g. `app/dashboard/page.tsx`) — this is not a new pattern invented for
  * `/admin`, just the same established server-side idiom applied once at
  * the layout level instead of per-page.
+ *
+ * Navigation lives in the client `AdminShell` (grouped sidebar from
+ * `@/lib/admin-nav`, phone drawer, opaque content surface); the logout
+ * server action stays here — it needs `next/headers` — and is passed down.
  */
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   const session = await auth();
@@ -83,38 +71,6 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   }
 
   return (
-    <div className="relative z-10 flex min-h-screen">
-      <aside className="w-56 shrink-0 border-r border-border p-6">
-        <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-foreground/60">
-          Admin
-        </h2>
-        <nav className="flex flex-col gap-2">
-          {NAV_LINKS.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              className="text-sm underline-offset-4 hover:underline"
-            >
-              {link.label}
-            </Link>
-          ))}
-        </nav>
-        <form action={adminUiLogoutAction} className="mt-4">
-          <button
-            type="submit"
-            className="text-xs text-foreground/60 underline-offset-4 hover:underline"
-          >
-            Log out of admin
-          </button>
-        </form>
-        <Link
-          href="/dashboard"
-          className="mt-8 block text-xs text-foreground/60 underline-offset-4 hover:underline"
-        >
-          Back to dashboard
-        </Link>
-      </aside>
-      <main className="flex-1 p-8">{children}</main>
-    </div>
+    <AdminShell logoutAction={adminUiLogoutAction}>{children}</AdminShell>
   );
 }
