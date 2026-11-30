@@ -3,6 +3,9 @@
 import { useState, type FormEvent } from "react";
 
 import { SchemaEditor } from "@/components/admin/SchemaEditor";
+import { FormField, Notice } from "@/components/admin/ui";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 import { slugify } from "@/lib/slugify";
 import type { ConditionType } from "@/types/rule-builder";
 
@@ -10,9 +13,6 @@ export interface ConditionTypeFormProps {
   onCreated: (conditionType: ConditionType) => void;
   onCancel: () => void;
 }
-
-const inputClass = "rounded border border-black/15 px-3 py-2 dark:border-white/20";
-const labelClass = "flex flex-col gap-1 text-sm font-medium";
 
 const DEFAULT_SCHEMA = "{}";
 
@@ -28,6 +28,10 @@ const DEFAULT_SCHEMA = "{}";
  * reports invalid JSON, or while a request is already in flight —
  * satisfying the acceptance criterion that `SchemaEditor` validates JSON
  * before the form can be submitted.
+ *
+ * Styled from the shared admin kit (Task 6 of the admin portal UI
+ * cleanup) — `FormField` + `Input`, `Button` and `Notice` — with no
+ * per-component style constants; props and behaviour are unchanged.
  */
 export function ConditionTypeForm({ onCreated, onCancel }: ConditionTypeFormProps) {
   const [name, setName] = useState("");
@@ -77,17 +81,15 @@ export function ConditionTypeForm({ onCreated, onCancel }: ConditionTypeFormProp
       className="flex max-w-md flex-col gap-4"
       data-testid="condition-type-form"
     >
-      <label className={labelClass} htmlFor="condition-type-name">
-        Name
-        <input
+      <FormField label="Name" htmlFor="condition-type-name">
+        <Input
           id="condition-type-name"
           data-testid="condition-type-name-input"
           type="text"
           value={name}
           onChange={(event) => setName(event.target.value)}
-          className={inputClass}
         />
-      </label>
+      </FormField>
 
       <SchemaEditor
         value={schemaRaw}
@@ -98,20 +100,15 @@ export function ConditionTypeForm({ onCreated, onCancel }: ConditionTypeFormProp
         }}
       />
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <Notice tone="danger">{error}</Notice>}
 
       <div className="flex gap-3">
-        <button
-          type="submit"
-          disabled={!canSubmit}
-          data-testid="condition-type-submit"
-          className="rounded bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-50"
-        >
+        <Button type="submit" disabled={!canSubmit} data-testid="condition-type-submit">
           {isSubmitting ? "Creating..." : "Create"}
-        </button>
-        <button type="button" onClick={onCancel} className="text-sm underline underline-offset-4">
+        </Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
       </div>
     </form>
   );

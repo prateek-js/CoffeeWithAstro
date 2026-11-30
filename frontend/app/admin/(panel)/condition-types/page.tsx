@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 
 import { ConditionTypeForm } from "@/components/admin/ConditionTypeForm";
-import { SectionHeading } from "@/components/ui/SectionHeading";
+import { AdminPageHeader, Notice } from "@/components/admin/ui";
+import { Button } from "@/components/ui/Button";
 import type { ConditionType } from "@/types/rule-builder";
 
 /**
@@ -15,6 +16,13 @@ import type { ConditionType } from "@/types/rule-builder";
  * JSON param-schema textarea, per plan.md's description). On successful
  * creation the new item is merged into local state and the list is
  * re-sorted by name — no full refetch needed.
+ *
+ * Styled from the shared admin kit (Task 6 of the admin portal UI
+ * cleanup) — `AdminPageHeader`, `Button` and `Notice`, with token-styled
+ * list rows — with no per-page style constants. The "Loading..." /
+ * "No condition types yet." wordings are pinned by the page's smoke test,
+ * so they stay as plain token-styled text instead of `PageLoading` /
+ * `EmptyState`.
  */
 export default function AdminConditionTypesPage() {
   const [conditionTypes, setConditionTypes] = useState<ConditionType[]>([]);
@@ -56,18 +64,17 @@ export default function AdminConditionTypesPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <SectionHeading
+      <AdminPageHeader
         title="Condition Types"
         action={
           !showForm && (
-            <button
+            <Button
               type="button"
               onClick={() => setShowForm(true)}
               data-testid="add-condition-type-button"
-              className="rounded bg-foreground px-4 py-2 text-sm font-medium text-background"
             >
               Add New
-            </button>
+            </Button>
           )
         }
       />
@@ -77,7 +84,7 @@ export default function AdminConditionTypesPage() {
       )}
 
       {isLoading && <p className="text-sm text-foreground/60">Loading...</p>}
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <Notice tone="danger">{error}</Notice>}
 
       {!isLoading && !error && conditionTypes.length === 0 && (
         <p className="text-sm text-foreground/60">No condition types yet.</p>
@@ -87,13 +94,13 @@ export default function AdminConditionTypesPage() {
         {conditionTypes.map((conditionType) => (
           <li
             key={conditionType.id}
-            className="rounded border border-black/10 p-4 dark:border-white/15"
+            className="rounded-xl border border-border bg-surface p-4 shadow-sm"
           >
             <div className="flex items-baseline justify-between gap-4">
               <span className="font-medium">{conditionType.name}</span>
               <span className="text-xs text-foreground/60">{conditionType.slug}</span>
             </div>
-            <pre className="mt-2 overflow-x-auto rounded bg-black/5 p-2 text-xs dark:bg-white/10">
+            <pre className="mt-2 overflow-x-auto rounded-md bg-surface-muted p-2 text-xs">
               {JSON.stringify(conditionType.param_schema, null, 2)}
             </pre>
           </li>

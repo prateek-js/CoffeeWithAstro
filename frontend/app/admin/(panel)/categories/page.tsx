@@ -2,8 +2,10 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 
+import { AdminPageHeader, FormField, Notice } from "@/components/admin/ui";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 import { slugify } from "@/lib/slugify";
-import { SectionHeading } from "@/components/ui/SectionHeading";
 import type { CategoryWithSlug } from "@/types/rule-builder";
 
 /**
@@ -14,8 +16,6 @@ import type { CategoryWithSlug } from "@/types/rule-builder";
  */
 type CategoryItem = CategoryWithSlug;
 
-const inputClass = "rounded border border-black/15 px-3 py-2 dark:border-white/20";
-
 /**
  * Admin categories management page (Task 17).
  *
@@ -25,6 +25,13 @@ const inputClass = "rounded border border-black/15 px-3 py-2 dark:border-white/2
  * `ConditionTypeForm` (see that component's docstring), there is no
  * separate slug input: the slug is derived from the name via `slugify()`
  * at submit time.
+ *
+ * Styled from the shared admin kit (Task 6 of the admin portal UI
+ * cleanup) — `AdminPageHeader`, `FormField` + `Input`, `Button`, `Notice`
+ * and token-styled list rows — with no per-page style constants. The
+ * "Loading..." / "No categories yet." wordings are pinned by the page's
+ * smoke test, so they stay as plain token-styled text instead of
+ * `PageLoading` / `EmptyState`.
  */
 export default function AdminCategoriesPage() {
   const [categories, setCategories] = useState<CategoryItem[]>([]);
@@ -97,18 +104,17 @@ export default function AdminCategoriesPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <SectionHeading
+      <AdminPageHeader
         title="Categories"
         action={
           !showForm && (
-            <button
+            <Button
               type="button"
               onClick={() => setShowForm(true)}
               data-testid="add-category-button"
-              className="rounded bg-foreground px-4 py-2 text-sm font-medium text-background"
             >
               Add New
-            </button>
+            </Button>
           )
         }
       />
@@ -119,42 +125,35 @@ export default function AdminCategoriesPage() {
           className="flex max-w-md flex-col gap-4"
           data-testid="category-form"
         >
-          <label className="flex flex-col gap-1 text-sm font-medium" htmlFor="category-name">
-            Name
-            <input
+          <FormField label="Name" htmlFor="category-name">
+            <Input
               id="category-name"
               data-testid="category-name-input"
               type="text"
               value={name}
               onChange={(event) => setName(event.target.value)}
-              className={inputClass}
             />
-          </label>
+          </FormField>
 
-          {submitError && <p className="text-sm text-red-600">{submitError}</p>}
+          {submitError && <Notice tone="danger">{submitError}</Notice>}
 
           <div className="flex gap-3">
-            <button
+            <Button
               type="submit"
               disabled={!canSubmit}
               data-testid="category-submit"
-              className="rounded bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-50"
             >
               {isSubmitting ? "Creating..." : "Create"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowForm(false)}
-              className="text-sm underline underline-offset-4"
-            >
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setShowForm(false)}>
               Cancel
-            </button>
+            </Button>
           </div>
         </form>
       )}
 
       {isLoading && <p className="text-sm text-foreground/60">Loading...</p>}
-      {loadError && <p className="text-sm text-red-600">{loadError}</p>}
+      {loadError && <Notice tone="danger">{loadError}</Notice>}
 
       {!isLoading && !loadError && categories.length === 0 && (
         <p className="text-sm text-foreground/60">No categories yet.</p>
@@ -164,7 +163,7 @@ export default function AdminCategoriesPage() {
         {categories.map((category) => (
           <li
             key={category.id}
-            className="flex items-baseline justify-between gap-4 rounded border border-black/10 p-4 dark:border-white/15"
+            className="flex items-baseline justify-between gap-4 rounded-xl border border-border bg-surface p-4 shadow-sm"
           >
             <span className="font-medium">{category.name}</span>
             <span className="text-xs text-foreground/60">{category.slug}</span>

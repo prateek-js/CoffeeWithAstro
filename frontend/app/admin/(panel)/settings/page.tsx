@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 
-import { SectionHeading } from "@/components/ui/SectionHeading";
+import { AdminPageHeader, FormField, Notice } from "@/components/admin/ui";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 
 /**
  * Admin app-settings view (Task E).
@@ -12,6 +14,14 @@ import { SectionHeading } from "@/components/ui/SectionHeading";
  * simplified to one input: change the number, click save, PATCH
  * `/api/admin/settings`. Free-tier users hit the new limit on their next
  * `POST /api/kundli` (no cache between the admin edit and enforcement).
+ *
+ * Styled from the shared admin kit (Task 6 of the admin portal UI
+ * cleanup) — `AdminPageHeader`, `FormField` + `Input`, `Button` and
+ * `Notice` — with no per-page style constants. The "Loading..." wording is
+ * pinned by the page's smoke test, so it stays as plain token-styled text
+ * instead of `PageLoading`; the field hint that used to sit between label
+ * and control moves into `FormField`'s `hint` slot (same text, now under
+ * the control as the kit renders it).
  */
 export default function AdminSettingsPage() {
   const [maxFreeKundlis, setMaxFreeKundlis] = useState<number | null>(null);
@@ -84,28 +94,22 @@ export default function AdminSettingsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <SectionHeading
+      <AdminPageHeader
         title="Settings"
-        subtitle="App-wide settings. Changes apply to the next matching request — no deploy needed."
+        description="App-wide settings. Changes apply to the next matching request — no deploy needed."
       />
 
       {isLoading && <p className="text-sm text-foreground/60">Loading...</p>}
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <Notice tone="danger">{error}</Notice>}
 
       {!isLoading && !error && maxFreeKundlis !== null && (
-        <div className="flex max-w-md flex-col gap-2">
-          <label
+        <div className="flex max-w-md flex-col gap-3">
+          <FormField
+            label="Max saved charts on the free plan"
             htmlFor="max-free-kundlis"
-            className="text-sm font-semibold text-foreground"
+            hint="Free-tier users cannot save more birth charts than this. Premium users are never limited."
           >
-            Max saved charts on the free plan
-          </label>
-          <p className="text-xs text-foreground/60">
-            Free-tier users cannot save more birth charts than this. Premium
-            users are never limited.
-          </p>
-          <div className="flex items-center gap-3">
-            <input
+            <Input
               id="max-free-kundlis"
               data-testid="max-free-kundlis-input"
               type="number"
@@ -120,21 +124,28 @@ export default function AdminSettingsPage() {
                   Number.isInteger(next) && next > 0 ? next : null,
                 );
               }}
-              className="w-24 rounded border border-black/10 bg-background px-2 py-1 dark:border-white/15"
+              className="w-24"
             />
-            <button
+          </FormField>
+
+          <div>
+            <Button
               type="button"
+              variant="outline"
               data-testid="settings-save-button"
               onClick={handleSave}
               disabled={isSaving || maxFreeKundlis === null}
-              className="rounded border border-black/10 bg-background px-3 py-1 text-sm font-semibold disabled:opacity-50 dark:border-white/15"
             >
               {isSaving ? "Saving..." : "Save"}
-            </button>
+            </Button>
           </div>
-          {saveError && <p className="text-sm text-red-600">{saveError}</p>}
+
+          {saveError && <Notice tone="danger">{saveError}</Notice>}
           {saveSuccess && (
-            <p className="text-sm text-green-700" data-testid="settings-save-success">
+            <p
+              className="text-sm text-success"
+              data-testid="settings-save-success"
+            >
               Saved.
             </p>
           )}

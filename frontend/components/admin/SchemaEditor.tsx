@@ -15,10 +15,6 @@ export interface SchemaEditorProps {
   onValidChange: (isValid: boolean, parsed: Record<string, unknown> | null) => void;
 }
 
-const inputClass =
-  "rounded border border-black/15 px-3 py-2 font-mono text-sm dark:border-white/20";
-const labelClass = "flex flex-col gap-1 text-sm font-medium";
-
 /**
  * JSON textarea for a condition type's `param_schema` (Task 17's admin
  * control panel — plan.md: "a simple JSON textarea with validation").
@@ -31,6 +27,14 @@ const labelClass = "flex flex-col gap-1 text-sm font-medium";
  * validation as a 422, so this component rejects it client-side instead,
  * satisfying the acceptance criterion that submission is blocked until the
  * JSON is parseable.
+ *
+ * Restyled with theme tokens (Task 6 of the admin portal UI cleanup) in
+ * place of the old one-off `inputClass`/`labelClass` constants — the
+ * surface classes match the kit's `Input` primitive, and the error text
+ * uses `text-danger`. Kept a hand-rolled label rather than `FormField`
+ * because the error `<span>` carries the `schema-editor-error` test id
+ * that the condition-types smoke test asserts on, and `FormField`'s error
+ * slot would drop it.
  */
 export function SchemaEditor({ value, onChange, onValidChange }: SchemaEditorProps) {
   const [error, setError] = useState<string | null>(null);
@@ -63,22 +67,26 @@ export function SchemaEditor({ value, onChange, onValidChange }: SchemaEditorPro
   }, [value]);
 
   return (
-    <label className={labelClass} htmlFor="condition-type-param-schema">
-      Parameter schema (JSON)
+    <div className="flex flex-col gap-1">
+      <label htmlFor="condition-type-param-schema" className="text-sm font-medium">
+        Parameter schema (JSON)
+      </label>
       <textarea
         id="condition-type-param-schema"
         data-testid="schema-editor-textarea"
         value={value}
         onChange={(event) => onChange(event.target.value)}
         rows={8}
-        className={`${inputClass} h-40`}
+        className={`lofi-target h-40 rounded-md border bg-surface px-3 py-2 font-mono text-sm text-foreground outline-none transition-colors focus:border-primary ${
+          error ? "border-danger" : "border-border"
+        }`}
         placeholder='{"planet": "string", "house": "number"}'
       />
       {error && (
-        <span className="text-xs text-red-600" data-testid="schema-editor-error">
+        <span className="text-xs text-danger" data-testid="schema-editor-error">
           {error}
         </span>
       )}
-    </label>
+    </div>
   );
 }
