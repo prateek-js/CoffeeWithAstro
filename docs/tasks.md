@@ -13,7 +13,7 @@
 > - When done, move the item to [Completed](#completed) with the date, commit/suite results, and a resolution note. Never delete entries.
 > - When adding an item, assign the next sequential ID (`TASK-###`). Never reuse an ID. Fill every field — Scope, Acceptance Criteria, and Done-when are mandatory.
 >
-> Last updated: 2026-11-29 (TASK-057 Chart Lab, TASK-058 Research Lab and TASK-059 landing Live Sky: designs approved, implementation plans written, nothing built; TASK-060 Living Sky motion layer: approved and planned; TASK-061 Knowledge memory: design draft only; TASK-062 token accounting, TASK-063 cache rollout and TASK-064 rolling chat summary: approved and planned, nothing built). Previously 2026-11-18 (TASK-055 framework shipped — GENERAL/ASTROLOGER experience profiles, migration 0019, admin live switcher; GENERAL surfaces themselves open). Previously 2026-10-19 (TASK-043..047 shipped; still open: TASK-032, TASK-040, TASK-041).
+> Last updated: 2026-11-30 (TASK-065 rule query builder: approved and planned, nothing built; TASK-066 admin portal UI cleanup: design draft and plan, awaiting approval). Previously 2026-11-29 (TASK-057 Chart Lab, TASK-058 Research Lab and TASK-059 landing Live Sky: designs approved, implementation plans written, nothing built; TASK-060 Living Sky motion layer: approved and planned; TASK-061 Knowledge memory, TASK-062 token accounting, TASK-063 cache rollout and TASK-064 rolling chat summary: all approved and planned, nothing built). Previously 2026-11-18 (TASK-055 framework shipped — GENERAL/ASTROLOGER experience profiles, migration 0019, admin live switcher; GENERAL surfaces themselves open). Previously 2026-10-19 (TASK-043..047 shipped; still open: TASK-032, TASK-040, TASK-041).
 
 ---
 
@@ -449,7 +449,9 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 **Done-when:** design doc approved with its open decisions answered, an implementation plan written, then built and verified; no regression in existing frontend tests.
 
-### TASK-061 — Knowledge memory: reviewed textbook library, tap-to-explain, grounded predictions (PLAN ONLY, design draft; nothing built)
+### TASK-061 — Knowledge memory: reviewed textbook library, tap-to-explain, grounded predictions (PLANNED: design approved 2026-11-29; nothing built)
+
+**Implementation plan:** `docs/superpowers/plans/2026-11-29-knowledge-memory.md`. Tasks: [ ] 1 shared key scheme pinned by a fixture (297 keys); [ ] 2 table, migration, read-only model (deploy first); [ ] 3 drafting endpoint with validation, stores nothing; [ ] 4 admin API (coverage, draft, approve); [ ] 5 admin page; [ ] 6 read API, `knowledge_library` flag, "What this means" panel; [ ] 7 three surfaces (planet table, Daily Brew nakshatra, kundli Chart basics); [ ] 8 grounding behind switches, off by default, byte-identical when off; [ ] 9 replay, review releases A/B/C, rollout and the grounding decision. **Needs [Prateek]:** approving the 297 entries (release A first) and the grounding decision from measured numbers (TASK-062).
 
 **Added:** 2026-11-29 · **Priority:** medium · **Scope:** backend (new `knowledge_entry` model, knowledge service, token accounting, prompt hooks in `prediction_service.py` and `chat_service.py`), web (`frontend/prisma/schema.prisma` + migration, `/api/knowledge`, admin `/admin/knowledge`, a "What this means" panel). Design draft: `docs/superpowers/specs/2026-11-29-knowledge-memory-design.md`. Extends `docs/ai-response-cache-design.md`.
 
@@ -524,6 +526,42 @@ already shipped in TASK-031d is sufficient signal on its own.
 6. The token totals show the effect on long chats, and a sampled quality review passes before the switch (`CHAT_SUMMARY_ENABLED`) is turned on.
 
 **Done-when:** design approved, plan written, built, verified on a device, measured with TASK-062. **Depends on TASK-062** for measurement. Note: the web app has no AI chat route today; this changes the mobile client only.
+
+### TASK-065 — Rule query builder, per-rule charts and a multi-chart test panel (PLANNED: design approved 2026-11-30; nothing built)
+
+**Implementation plan:** `docs/superpowers/plans/2026-11-30-rule-query-builder.md`. Tasks: [ ] 1 evaluator: `explain_tree`, multi-chart evaluation, characterization baseline (D1 means the unmodified chart); [ ] 2 migration and models (`charts`, `chartsMatch`; deploy first); [ ] 3 admin-only `charts`, `charts_match`, `tier` in the rule API; [ ] 4 all four `evaluate_rules` callers move to the multi-chart evaluator; [ ] 5 `POST /rules/preview`; [ ] 6 query model, precedence conversion and sentence (pure); [ ] 7 Query view, chart selector and tier selector (admin only); [ ] 8 test panel; [ ] 9 admin-site pages and list links (admin rules only); [ ] 10 Run Rules label, verification, ledger.
+
+**Added:** 2026-11-30 · **Priority:** medium · **Scope:** web (`frontend/components/rule-builder/`, `frontend/hooks/useRuleBuilder.ts`, new admin pages `/admin/rules/new` and `/admin/rules/[id]`, `frontend/lib/rule-query.ts`), backend (`backend/app/services/evaluator.py`, `backend/app/routers/rules.py`, `evaluate.py`, a new `POST /rules/preview`), Prisma migration (two columns on `rules`). Design draft: `docs/superpowers/specs/2026-11-30-rule-query-builder-design.md`.
+
+**Why:** admins write rules on a flowchart canvas. Prateek wants a query-style view for the admin site: type the rule's text, add AND/OR conditions, see a generated sentence starting with WHEN, choose the chart or charts the rule is evaluated in (one or several divisional charts), and test the unsaved draft on one or more saved charts to see per chart and per condition what matched.
+
+**Plan (draft):** a second view over the same condition tree (no storage change); a live generated sentence (`WHEN … IN D1 AND D9 THEN "summary"`) built from the tree; rule fields `charts` (empty means the caller chooses, today's behaviour) and `chartsMatch` (all or any); `evaluate_rules_multichart` for all rule-using callers with a before/after characterization test; `explain_tree` (no short-circuit) behind an admin-only `POST /rules/preview`; the editor hosted in the admin site, which has no rule authoring today. Known issue surfaced: KP conditions ignore divisional charts and read birth-chart data, so the editor warns.
+
+**Acceptance criteria (draft):**
+1. Every existing rule gives identical results on every existing screen and caller.
+2. The canvas and query views round-trip any tree unchanged.
+3. The sentence is generated from the tree, never stored, and every built-in condition type has a phrase.
+4. A rule with charts is evaluated in each, combined by all or any; unknown chart names, duplicates and more than 5 charts are rejected.
+5. The test panel evaluates an unsaved draft on 1 to 10 charts for an admin only, shows per chart and per condition results, and writes nothing.
+
+**Done-when:** design approved with its open decisions answered, an implementation plan written, built and verified in a browser at 1360 px and 390 px in both themes.
+
+### TASK-066 — Admin portal UI cleanup: grouped navigation, shared kit, every page converted (PLANNED: design draft and plan written 2026-11-30; awaiting approval; nothing built)
+
+**Added:** 2026-11-30 · **Priority:** medium · **Scope:** web admin (`frontend/app/admin/**`, `frontend/components/admin/**`, new `frontend/lib/admin-nav.ts`). Design draft: `docs/superpowers/specs/2026-11-30-admin-portal-ui-design.md`. Plan: `docs/superpowers/plans/2026-11-30-admin-portal-ui.md`.
+
+**Why:** the admin UI is hard to use: a flat unsorted sidebar of 14 plain links with no grouping, no active state and no phone layout; an admin home that lists only 8 of the 14 pages; about 15 near-duplicate pages with hand-rolled fields and off-system colours (`border-black/15 dark:border-white/20`, `text-red-600`) instead of the theme tokens and `components/ui`; plain "Loading..." and empty states; admin rendered over the animated sky; and thin tests (only 5 of ~15 pages). Fix it with no behaviour change.
+
+**Tasks:** [ ] 1 baseline screenshots, inventory and smoke tests for the 10 untested pages; [ ] 2 single navigation list with a page-parity test; [ ] 3 grouped sidebar, phone drawer, opaque surface (guard untouched); [ ] 4 admin kit and a style guard with a shrinking allowlist; [ ] 5 admin home from the list; [ ] 6 to 9 convert pages in four batches (categories, condition types, settings; pricing and money pages; users and feature flags; rules, verify, deployment, login); [ ] 10 accessibility pass, after screenshots, **[Prateek]** review, docs. **Interplay:** TASK-058, 061, 062 and 065 add admin pages or nav entries; they should add them to `lib/admin-nav.ts` once this lands (until then they edit the old list, and Task 2 here moves whatever it finds).
+
+**Acceptance criteria (draft):**
+1. All existing admin tests pass unmodified and every existing `data-testid` is preserved; the layout's guard and `layout-structure.test.ts` are unchanged.
+2. The navigation is grouped, shows the current page, works on a phone (drawer, Escape, focus), and a test fails if a page exists without a nav entry or the reverse.
+3. The admin home lists every page with a description.
+4. No admin file contains the banned styles (`border-black/`, `dark:` colour variants, `text-red-`, local `inputClass`/`buttonClass`); the style guard allowlist is empty at the end.
+5. Before and after screenshots at 1360 px and 390 px in both themes are reviewed by Prateek.
+
+**Done-when:** design approved with its open decisions answered, all 10 tasks done, gates passed, Prateek's review comments addressed.
 
 ---
 

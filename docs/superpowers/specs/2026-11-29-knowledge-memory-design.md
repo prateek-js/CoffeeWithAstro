@@ -1,6 +1,6 @@
 # Knowledge memory: a reviewed textbook library, tap-to-explain, and grounded predictions
 
-Date: 2026-11-29. Status: DRAFT, not approved; design review done, its smaller gaps are settled below and marked "my call", one question is open (decision 0). Ledger entry: TASK-061 in `docs/tasks.md`. Builds on `docs/ai-response-cache-design.md` (Phase 1 exact-match cache, Phase 2A stored per-chart results, including the chat chart essence, which are built).
+Date: 2026-11-29. Status: **Approved by Prateek 2026-11-29**, with the defaults listed under Open decisions accepted. Implementation plan: `docs/superpowers/plans/2026-11-29-knowledge-memory.md`. The design review's smaller gaps are settled below and marked "my call"; decision 0 was answered (token accounting is TASK-062). Ledger entry: TASK-061 in `docs/tasks.md`. Builds on `docs/ai-response-cache-design.md` (Phase 1 exact-match cache, Phase 2A stored per-chart results, including the chat chart essence, which are built).
 
 ## Intent
 Prateek wants the app to build its own "memory" so it uses fewer AI tokens in chat and predictions, and the answers stay good. Decided in conversation:
