@@ -1,6 +1,6 @@
 # Admin portal UI cleanup
 
-Date: 2026-11-30. Status: DRAFT, not approved. Ledger entry: TASK-066 in `docs/tasks.md`. Findings below come from reading the code; a browser walkthrough with before-screenshots is the first task of the plan.
+Date: 2026-11-30. Status: **Approved by Prateek 2026-11-30**, with the defaults under Open decisions accepted (navigation grouping, home page without live numbers, conversion order, login page visual treatment only). Implementation plan: `docs/superpowers/plans/2026-11-30-admin-portal-ui.md`. Ledger entry: TASK-066 in `docs/tasks.md`. Findings below come from reading the code; a browser walkthrough with before-screenshots is the first task of the plan.
 
 ## Intent
 Prateek finds the admin portal UI "very bad". The goal is a cleaner, more intuitive and more usable admin: easy to find things, consistent on every page, usable on a laptop and on a phone, and quick to extend as new admin pages arrive (knowledge, AI usage, rule authoring, research moderation). No behaviour change: same data, same actions, same permissions.

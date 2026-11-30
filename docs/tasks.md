@@ -13,7 +13,7 @@
 > - When done, move the item to [Completed](#completed) with the date, commit/suite results, and a resolution note. Never delete entries.
 > - When adding an item, assign the next sequential ID (`TASK-###`). Never reuse an ID. Fill every field — Scope, Acceptance Criteria, and Done-when are mandatory.
 >
-> Last updated: 2026-11-30 (TASK-065 rule query builder: approved and planned, nothing built; TASK-066 admin portal UI cleanup: design draft and plan, awaiting approval). Previously 2026-11-29 (TASK-057 Chart Lab, TASK-058 Research Lab and TASK-059 landing Live Sky: designs approved, implementation plans written, nothing built; TASK-060 Living Sky motion layer: approved and planned; TASK-061 Knowledge memory, TASK-062 token accounting, TASK-063 cache rollout and TASK-064 rolling chat summary: all approved and planned, nothing built). Previously 2026-11-18 (TASK-055 framework shipped — GENERAL/ASTROLOGER experience profiles, migration 0019, admin live switcher; GENERAL surfaces themselves open). Previously 2026-10-19 (TASK-043..047 shipped; still open: TASK-032, TASK-040, TASK-041).
+> Last updated: 2026-11-30 (TASK-065 rule query builder: approved and planned, nothing built; TASK-066 admin portal UI cleanup: approved and planned, nothing built). Previously 2026-11-29 (TASK-057 Chart Lab, TASK-058 Research Lab and TASK-059 landing Live Sky: designs approved, implementation plans written, nothing built; TASK-060 Living Sky motion layer: approved and planned; TASK-061 Knowledge memory, TASK-062 token accounting, TASK-063 cache rollout and TASK-064 rolling chat summary: all approved and planned, nothing built). Previously 2026-11-18 (TASK-055 framework shipped — GENERAL/ASTROLOGER experience profiles, migration 0019, admin live switcher; GENERAL surfaces themselves open). Previously 2026-10-19 (TASK-043..047 shipped; still open: TASK-032, TASK-040, TASK-041).
 
 ---
 
@@ -546,7 +546,7 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 **Done-when:** design approved with its open decisions answered, an implementation plan written, built and verified in a browser at 1360 px and 390 px in both themes.
 
-### TASK-066 — Admin portal UI cleanup: grouped navigation, shared kit, every page converted (PLANNED: design draft and plan written 2026-11-30; awaiting approval; nothing built)
+### TASK-066 — Admin portal UI cleanup: grouped navigation, shared kit, every page converted (PLANNED: design and plan approved 2026-11-30; nothing built)
 
 **Added:** 2026-11-30 · **Priority:** medium · **Scope:** web admin (`frontend/app/admin/**`, `frontend/components/admin/**`, new `frontend/lib/admin-nav.ts`). Design draft: `docs/superpowers/specs/2026-11-30-admin-portal-ui-design.md`. Plan: `docs/superpowers/plans/2026-11-30-admin-portal-ui.md`.
 
