@@ -24,28 +24,24 @@ export function AdminMobileBar({
   menuButtonRef,
 }: AdminMobileBarProps) {
   return (
-    <>
-      <div
-        className="fixed inset-x-0 top-0 z-40 flex items-center justify-between border-b border-border bg-background px-4 py-3 md:hidden"
-        data-testid="admin-mobile-bar"
+    <div
+      className="fixed inset-x-0 top-0 z-40 flex items-center justify-between border-b border-border bg-background px-4 py-3 md:hidden"
+      data-testid="admin-mobile-bar"
+    >
+      <Link href="/admin" className="text-sm font-semibold text-foreground">
+        Admin
+      </Link>
+      <button
+        ref={menuButtonRef}
+        type="button"
+        data-testid="admin-mobile-menu-button"
+        aria-expanded={drawerOpen}
+        aria-controls="admin-mobile-drawer"
+        onClick={onOpen}
+        className="rounded border border-border bg-surface px-3 py-1.5 text-sm text-foreground hover:bg-surface-muted md:hidden"
       >
-        <Link href="/admin" className="text-sm font-semibold text-foreground">
-          Admin
-        </Link>
-        <button
-          ref={menuButtonRef}
-          type="button"
-          data-testid="admin-mobile-menu-button"
-          aria-expanded={drawerOpen}
-          aria-controls="admin-mobile-drawer"
-          onClick={onOpen}
-          className="rounded border border-border bg-surface px-3 py-1.5 text-sm text-foreground hover:bg-surface-muted md:hidden"
-        >
-          Menu
-        </button>
-      </div>
-      {/* Spacer so page content clears the fixed bar at phone widths. */}
-      <div className="h-[3.25rem] shrink-0 md:hidden" aria-hidden="true" />
-    </>
+        Menu
+      </button>
+    </div>
   );
 }

@@ -171,7 +171,12 @@ export function AdminShell({ logoutAction, children }: AdminShellProps) {
       ) : null}
 
       <main className="min-w-0 flex-1">
-        <div className="bg-background p-4 md:p-8" data-testid="admin-content">
+        {/* pt-16 keeps page content below the fixed phone bar (~59px tall)
+            at phone widths; md:p-8 takes over once the bar is hidden. */}
+        <div
+          className="bg-background p-4 pt-16 md:p-8"
+          data-testid="admin-content"
+        >
           {children}
         </div>
       </main>
