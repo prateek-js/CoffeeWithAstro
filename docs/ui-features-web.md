@@ -12,7 +12,8 @@
 > - **Key invariants for any new UI:** theme tokens only (never hardcode
 >   hex), z-50+ for overlays without intercepting background clicks,
 >   every mutating route self-guards (no middleware dependency).
-> - Last updated: 2026-11-18 (TASK-055 experience profiles).
+> - Last updated: 2026-11-30 (TASK-066 admin panel UI cleanup — grouped
+>   navigation, shared admin kit, style guard).
 
 ## App shell & chrome
 
@@ -66,10 +67,36 @@ distinct design surface:
 ## Admin panel (ADMIN role + second password layer)
 
 All under `/admin`, login at `/admin/login`, guarded pages in
-`app/admin/(panel)/` route group:
+`app/admin/(panel)/` route group. Every page — home, rules, condition
+types, categories, users, rule verification, deployment hub, and the
+pricing/money/configuration pages — hangs off one shell: a grouped
+desktop sidebar and a fixed top bar on phones whose menu button opens a
+drawer (Escape and backdrop-click close it, focus returns to the
+button). The admin pages render on an opaque surface so the animated
+sky never shows behind admin data.
 
-- Dashboard, Rules (all users'), Condition types, Categories, Users,
-  **Rule Verification**, **Deployment Hub**.
+Navigation is one list, `frontend/lib/admin-nav.ts`: groups (Overview,
+Rules, People and access, Pricing and money, Configuration, Operations)
+feeding the sidebar, the phone drawer and the admin home's cards, with
+the current page highlighted (`aria-current`). A test fails if a page
+exists under `(panel)` without a nav entry, or the reverse — so a new
+admin page cannot ship half-wired.
+
+Pages are built from a shared kit in `frontend/components/admin/ui/` —
+page header (with breadcrumbs), titled section, data table, form field,
+notice, empty state, loading skeleton, confirm dialog and status badge
+— plus the regular `components/ui` primitives, all on theme tokens.
+New admin pages must use the kit and tokens:
+`frontend/app/admin/admin-style-guard.test.ts` scans every admin file
+for the old off-system styles (raw hex, `border-black/`, `dark:` colour
+variants, `text-red-`, local `inputClass`/`buttonClass`) and fails the
+build when one appears; its allowlist is now empty, so nothing is
+exempt.
+
+Notices are announced to assistive tech by tone (`role="alert"` for
+danger/warning, `role="status"` for info/success); per-row selects and
+toggles carry `aria-label`s naming the row they act on.
+
 - **Users** carries the live experience-profile switcher (TASK-055):
   per-row ASTROLOGER/GENERAL dropdown + a legend of every dashboard page
   and the profile(s) it serves, sourced from `lib/user-profile.ts`.
