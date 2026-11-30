@@ -52,13 +52,7 @@ const BANNED_PATTERNS: { name: string; regex: RegExp }[] = [
  * Remove an entry in the same commit that converts the file (Tasks 6-9).
  */
 const STYLE_GUARD_ALLOWLIST: string[] = [
-  "app/admin/(panel)/consultation-packages/page.tsx",
-  "app/admin/(panel)/credit-packs/page.tsx",
-  "app/admin/(panel)/discount-codes/page.tsx",
   "app/admin/(panel)/rules/page.tsx",
-  "app/admin/(panel)/subscription-plans/page.tsx",
-  "app/admin/(panel)/three-d-chart/page.tsx",
-  "app/admin/(panel)/transit-timeline/page.tsx",
   "app/admin/(panel)/users/page.tsx",
   "components/admin/DeploymentHub.tsx",
   "components/admin/RuleVerifier.tsx",

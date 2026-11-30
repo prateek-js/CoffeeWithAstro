@@ -2,10 +2,10 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 
-import { SectionHeading } from "@/components/ui/SectionHeading";
+import { AdminPageHeader, FormField, Notice } from "@/components/admin/ui";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 import type { AdminDiscountCode } from "@/types/admin";
-
-const inputClass = "rounded border border-black/15 px-3 py-2 dark:border-white/20";
 
 type DiscountType = "PERCENT" | "FIXED_AMOUNT";
 
@@ -16,6 +16,19 @@ type DiscountType = "PERCENT" | "FIXED_AMOUNT";
  * form (code/type/value/optional max redemptions) and a per-row `active`
  * toggle that immediately PATCHes `/api/admin/discount-codes/[id]` —
  * same structure as `AdminSubscriptionPlansPage`.
+ *
+ * Styled from the shared admin kit (Task 7 of the admin portal UI
+ * cleanup) — `AdminPageHeader`, `FormField` + `Input`, `Button` and
+ * `Notice` — with no per-page style constants. The type `<select>` is
+ * not a kit component, so it keeps a plain token-styled className (the
+ * same classes `Input` renders). Deliberately kept as-is: the per-row
+ * `active` `<input type="checkbox">` is a state-changing control (ruling
+ * R7), so it keeps its element kind, handler and test id instead of
+ * becoming a read-only `StatusBadge`; the smoke test pins
+ * `discount-codes-list` to a list of listitems, so the rows stay a
+ * token-styled `<ul>` rather than an `AdminTable`; and the "Loading..." /
+ * "No discount codes yet." wordings are pinned by that test, so they stay
+ * as plain token-styled text instead of `PageLoading` / `EmptyState`.
  */
 export default function AdminDiscountCodesPage() {
   const [codes, setCodes] = useState<AdminDiscountCode[]>([]);
@@ -132,19 +145,18 @@ export default function AdminDiscountCodesPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <SectionHeading
+      <AdminPageHeader
         title="Discount Codes"
-        subtitle="Universal codes applicable to any credit pack or subscription plan at checkout."
+        description="Universal codes applicable to any credit pack or subscription plan at checkout."
         action={
           !showForm && (
-            <button
+            <Button
               type="button"
               onClick={() => setShowForm(true)}
               data-testid="add-discount-code-button"
-              className="rounded bg-foreground px-4 py-2 text-sm font-medium text-background"
             >
               Add New
-            </button>
+            </Button>
           )
         }
       />
@@ -155,41 +167,34 @@ export default function AdminDiscountCodesPage() {
           className="flex max-w-md flex-col gap-4"
           data-testid="discount-code-form"
         >
-          <label className="flex flex-col gap-1 text-sm font-medium" htmlFor="discount-code">
-            Code
-            <input
+          <FormField label="Code" htmlFor="discount-code">
+            <Input
               id="discount-code"
               data-testid="discount-code-input"
               type="text"
               value={code}
               onChange={(event) => setCode(event.target.value)}
-              className={inputClass}
             />
-          </label>
+          </FormField>
 
-          <label
-            className="flex flex-col gap-1 text-sm font-medium"
-            htmlFor="discount-code-type"
-          >
-            Type
+          <FormField label="Type" htmlFor="discount-code-type">
             <select
               id="discount-code-type"
               data-testid="discount-code-type-select"
               value={discountType}
               onChange={(event) => setDiscountType(event.target.value as DiscountType)}
-              className={inputClass}
+              className="lofi-target rounded-md border border-border bg-surface px-3 py-2 text-foreground outline-none transition-colors focus:border-primary"
             >
               <option value="PERCENT">PERCENT</option>
               <option value="FIXED_AMOUNT">FIXED_AMOUNT</option>
             </select>
-          </label>
+          </FormField>
 
-          <label
-            className="flex flex-col gap-1 text-sm font-medium"
+          <FormField
+            label={discountType === "PERCENT" ? "Percent off (1-100)" : "Amount off (INR)"}
             htmlFor="discount-code-value"
           >
-            {discountType === "PERCENT" ? "Percent off (1-100)" : "Amount off (INR)"}
-            <input
+            <Input
               id="discount-code-value"
               data-testid="discount-code-value-input"
               type="number"
@@ -197,51 +202,40 @@ export default function AdminDiscountCodesPage() {
               max={discountType === "PERCENT" ? 100 : undefined}
               value={discountValue}
               onChange={(event) => setDiscountValue(event.target.value)}
-              className={inputClass}
             />
-          </label>
+          </FormField>
 
-          <label
-            className="flex flex-col gap-1 text-sm font-medium"
-            htmlFor="discount-code-max-redemptions"
-          >
-            Max redemptions (optional)
-            <input
+          <FormField label="Max redemptions (optional)" htmlFor="discount-code-max-redemptions">
+            <Input
               id="discount-code-max-redemptions"
               data-testid="discount-code-max-redemptions-input"
               type="number"
               min="1"
               value={maxRedemptions}
               onChange={(event) => setMaxRedemptions(event.target.value)}
-              className={inputClass}
             />
-          </label>
+          </FormField>
 
-          {submitError && <p className="text-sm text-red-600">{submitError}</p>}
+          {submitError && <Notice tone="danger">{submitError}</Notice>}
 
           <div className="flex gap-3">
-            <button
+            <Button
               type="submit"
               disabled={!canSubmit}
               data-testid="discount-code-submit"
-              className="rounded bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-50"
             >
               {isSubmitting ? "Creating..." : "Create"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowForm(false)}
-              className="text-sm underline underline-offset-4"
-            >
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setShowForm(false)}>
               Cancel
-            </button>
+            </Button>
           </div>
         </form>
       )}
 
       {isLoading && <p className="text-sm text-foreground/60">Loading...</p>}
-      {loadError && <p className="text-sm text-red-600">{loadError}</p>}
-      {rowError && <p className="text-sm text-red-600">{rowError}</p>}
+      {loadError && <Notice tone="danger">{loadError}</Notice>}
+      {rowError && <Notice tone="danger">{rowError}</Notice>}
 
       {!isLoading && !loadError && codes.length === 0 && (
         <p className="text-sm text-foreground/60">No discount codes yet.</p>
@@ -251,7 +245,7 @@ export default function AdminDiscountCodesPage() {
         {codes.map((discount) => (
           <li
             key={discount.id}
-            className="flex items-center justify-between gap-4 rounded border border-black/10 p-4 dark:border-white/15"
+            className="flex items-center justify-between gap-4 rounded-xl border border-border bg-surface p-4 shadow-sm"
           >
             <div className="flex flex-col">
               <span className="font-medium">{discount.code}</span>

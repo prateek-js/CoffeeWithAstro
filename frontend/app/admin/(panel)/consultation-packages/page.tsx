@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from "react";
 
-import { SectionHeading } from "@/components/ui/SectionHeading";
+import { AdminPageHeader, AdminSection, FormField, Notice } from "@/components/admin/ui";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 import type { AdminConsultationPackage } from "@/types/consultation-package";
 
 const API = "/api/admin/consultation-packages";
-const inputClass = "rounded border border-black/15 px-3 py-2 dark:border-white/20";
-const buttonClass = "rounded border border-black/15 px-3 py-1.5 text-sm disabled:opacity-50 dark:border-white/20";
 
 interface Draft {
   title: string;
@@ -76,68 +76,68 @@ function PackageFields({
   const set = (field: keyof Draft) => (value: string) => onChange({ ...draft, [field]: value });
   return (
     <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-      <label className="flex flex-col gap-1 text-sm font-medium">
-        Title
-        <input
+      <FormField label="Title" htmlFor={testId("title")}>
+        <Input
+          id={testId("title")}
           data-testid={testId("title")}
           type="text"
           value={draft.title}
           onChange={(event) => set("title")(event.target.value)}
-          className={inputClass}
         />
-      </label>
-      <label className="flex flex-col gap-1 text-sm font-medium">
-        Price (INR)
-        <input
+      </FormField>
+      <FormField label="Price (INR)" htmlFor={testId("price")}>
+        <Input
+          id={testId("price")}
           data-testid={testId("price")}
           type="number"
           min="0"
           step="1"
           value={draft.price}
           onChange={(event) => set("price")(event.target.value)}
-          className={inputClass}
         />
-      </label>
-      <label className="flex flex-col gap-1 text-sm font-medium">
-        Duration
-        <input
+      </FormField>
+      <FormField label="Duration" htmlFor={testId("duration")}>
+        <Input
+          id={testId("duration")}
           data-testid={testId("duration")}
           type="text"
           value={draft.duration}
           onChange={(event) => set("duration")(event.target.value)}
-          className={inputClass}
         />
-      </label>
-      <label className="flex flex-col gap-1 text-sm font-medium">
-        Scope
-        <input
+      </FormField>
+      <FormField label="Scope" htmlFor={testId("scope")}>
+        <Input
+          id={testId("scope")}
           data-testid={testId("scope")}
           type="text"
           value={draft.scope}
           onChange={(event) => set("scope")(event.target.value)}
-          className={inputClass}
         />
-      </label>
-      <label className="flex flex-col gap-1 text-sm font-medium md:col-span-2">
-        Summary
-        <textarea
-          data-testid={testId("summary")}
-          rows={2}
-          value={draft.summary}
-          onChange={(event) => set("summary")(event.target.value)}
-          className={inputClass}
-        />
-      </label>
-      <label className="flex flex-col gap-1 text-sm font-medium md:col-span-2">
-        Included points (one per line)
-        <textarea
-          data-testid={testId("includes")}
-          rows={3}
-          value={draft.includes}
-          onChange={(event) => set("includes")(event.target.value)}
-          className={inputClass}
-        />
-      </label>
+      </FormField>
+      <div className="md:col-span-2">
+        <FormField label="Summary" htmlFor={testId("summary")}>
+          <textarea
+            id={testId("summary")}
+            data-testid={testId("summary")}
+            rows={2}
+            value={draft.summary}
+            onChange={(event) => set("summary")(event.target.value)}
+            className="lofi-target rounded-md border border-border bg-surface px-3 py-2 text-foreground outline-none transition-colors focus:border-primary"
+          />
+        </FormField>
+      </div>
+      <div className="md:col-span-2">
+        <FormField label="Included points (one per line)" htmlFor={testId("includes")}>
+          <textarea
+            id={testId("includes")}
+            data-testid={testId("includes")}
+            rows={3}
+            value={draft.includes}
+            onChange={(event) => set("includes")(event.target.value)}
+            className="lofi-target rounded-md border border-border bg-surface px-3 py-2 text-foreground outline-none transition-colors focus:border-primary"
+          />
+        </FormField>
+      </div>
     </div>
   );
 }
@@ -182,75 +182,77 @@ function PackageRow({
   return (
     <li
       data-testid={`package-row-${pkg.id}`}
-      className="flex flex-col gap-3 rounded border border-black/10 p-4 dark:border-white/15"
+      className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 shadow-sm"
     >
       <div className="flex items-center justify-between gap-3">
         <span className="font-mono text-xs text-foreground/60">
           {String(position + 1).padStart(2, "0")} &middot; {pkg.id}
         </span>
         <div className="flex gap-2">
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             aria-label={`Move ${pkg.title} up`}
             data-testid={`package-move-up-${pkg.id}`}
             disabled={busy || position === 0}
             onClick={() => onMove(pkg.id, -1)}
-            className={buttonClass}
           >
             ↑
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             aria-label={`Move ${pkg.title} down`}
             data-testid={`package-move-down-${pkg.id}`}
             disabled={busy || position === total - 1}
             onClick={() => onMove(pkg.id, 1)}
-            className={buttonClass}
           >
             ↓
-          </button>
+          </Button>
         </div>
       </div>
 
       <PackageFields draft={draft} onChange={setDraft} testId={(field) => `package-${field}-${pkg.id}`} />
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <Notice tone="danger">{error}</Notice>}
 
       <div className="flex items-center gap-3">
-        <button
+        <Button
           type="button"
           data-testid={`package-save-${pkg.id}`}
           disabled={busy || !payload}
           onClick={handleSave}
-          className="rounded bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-50"
         >
           Save changes
-        </button>
+        </Button>
         {confirmingDelete ? (
           <>
-            <button
+            <Button
               type="button"
+              variant="danger"
               data-testid={`package-delete-confirm-${pkg.id}`}
               disabled={busy}
               onClick={handleDelete}
-              className="rounded bg-red-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
             >
               Delete &ldquo;{pkg.title}&rdquo; permanently
-            </button>
-            <button type="button" onClick={() => setConfirmingDelete(false)} className="text-sm underline underline-offset-4">
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setConfirmingDelete(false)}>
               Keep it
-            </button>
+            </Button>
           </>
         ) : (
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             data-testid={`package-delete-${pkg.id}`}
             disabled={busy}
             onClick={() => setConfirmingDelete(true)}
-            className={buttonClass}
           >
             Delete
-          </button>
+          </Button>
         )}
       </div>
     </li>
@@ -261,6 +263,21 @@ function PackageRow({
  * Admin consultation-package management: edit, add, delete and reorder the
  * cards shown on /contact-us and the home page. Local state is updated only
  * after the server confirms each change.
+ *
+ * Styled from the shared admin kit (Task 7 of the admin portal UI cleanup)
+ * — `AdminPageHeader`, `AdminSection` (the add form), `FormField` + `Input`
+ * and `Button`/`Notice` — with no per-page style constants. Deliberately
+ * kept as-is: the reorder and inline-editing controls keep their behaviour
+ * and test ids exactly (per the task ruling), with their one-off
+ * `buttonClass`/solid-dark styling mapped onto the shared `Button`
+ * variants (`outline` for the small icon/delete buttons, `danger` for the
+ * confirmed delete — the same destructive semantics as the old
+ * `bg-red-600`, now token-backed); the textareas are not kit primitives,
+ * so they keep a plain token-styled className (the same classes `Input`
+ * renders, as Task 6's `SchemaEditor` does); the "Loading..." / "No
+ * consultation packages yet." wordings are pinned by the page's test, so
+ * they stay as plain token-styled text instead of `PageLoading` /
+ * `EmptyState`.
  */
 export default function AdminConsultationPackagesPage() {
   const [packages, setPackages] = useState<AdminConsultationPackage[]>([]);
@@ -385,47 +402,45 @@ export default function AdminConsultationPackagesPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <SectionHeading
+      <AdminPageHeader
         title="Consultations"
-        subtitle="The consultation cards shown on the Contact Us page and the home page. Changes go live immediately."
+        description="The consultation cards shown on the Contact Us page and the home page. Changes go live immediately."
         action={
           !showForm && (
-            <button
+            <Button
               type="button"
               data-testid="package-add-toggle"
               onClick={() => setShowForm(true)}
-              className="rounded bg-foreground px-4 py-2 text-sm font-medium text-background"
             >
               Add New
-            </button>
+            </Button>
           )
         }
       />
 
       {showForm && (
-        <div className="flex flex-col gap-3 rounded border border-black/10 p-4 dark:border-white/15">
+        <AdminSection className="flex flex-col gap-3">
           <PackageFields draft={newDraft} onChange={setNewDraft} testId={(field) => `package-new-${field}`} />
-          {submitError && <p className="text-sm text-red-600">{submitError}</p>}
+          {submitError && <Notice tone="danger">{submitError}</Notice>}
           <div className="flex gap-3">
-            <button
+            <Button
               type="button"
               data-testid="package-new-submit"
               disabled={busy || !newPayload}
               onClick={handleCreate}
-              className="rounded bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-50"
             >
               Add package
-            </button>
-            <button type="button" onClick={() => setShowForm(false)} className="text-sm underline underline-offset-4">
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setShowForm(false)}>
               Cancel
-            </button>
+            </Button>
           </div>
-        </div>
+        </AdminSection>
       )}
 
       {isLoading && <p className="text-sm text-foreground/60">Loading...</p>}
-      {loadError && <p className="text-sm text-red-600">{loadError}</p>}
-      {listError && <p className="text-sm text-red-600">{listError}</p>}
+      {loadError && <Notice tone="danger">{loadError}</Notice>}
+      {listError && <Notice tone="danger">{listError}</Notice>}
 
       {!isLoading && !loadError && packages.length === 0 && (
         <p className="text-sm text-foreground/60">

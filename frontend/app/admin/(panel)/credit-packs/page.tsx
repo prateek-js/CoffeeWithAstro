@@ -2,10 +2,10 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 
-import { SectionHeading } from "@/components/ui/SectionHeading";
+import { AdminPageHeader, FormField, Notice } from "@/components/admin/ui";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 import type { CreditPack } from "@/types/subscription";
-
-const inputClass = "rounded border border-black/15 px-3 py-2 dark:border-white/20";
 
 /**
  * Admin credit-pack management page (Task G).
@@ -16,6 +16,15 @@ const inputClass = "rounded border border-black/15 px-3 py-2 dark:border-white/2
  * and a per-row `active` toggle that immediately PATCHes
  * `/api/admin/credit-packs/[id]`, mirroring the subscription-plans page's
  * optimistic-on-success pattern.
+ *
+ * Styled from the shared admin kit (Task 7 of the admin portal UI
+ * cleanup) — `AdminPageHeader`, `FormField` + `Input`, `Button` and
+ * `Notice` — with no per-page style constants. Deliberately kept as-is:
+ * the per-row `active` `<input type="checkbox">` is a state-changing
+ * control (ruling R7), so it keeps its element kind, handler and test id
+ * instead of becoming a read-only `StatusBadge`; and the "Loading..." /
+ * "No packs yet." wordings are pinned by the page's test, so they stay as
+ * plain token-styled text instead of `PageLoading` / `EmptyState`.
  */
 export default function AdminCreditPacksPage() {
   const [packs, setPacks] = useState<CreditPack[]>([]);
@@ -145,19 +154,18 @@ export default function AdminCreditPacksPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <SectionHeading
+      <AdminPageHeader
         title="Credit Packs"
-        subtitle="Configure the token packs shown in the Buy tokens modal. A pack's id doubles as its checkout reference."
+        description="Configure the token packs shown in the Buy tokens modal. A pack's id doubles as its checkout reference."
         action={
           !showForm && (
-            <button
+            <Button
               type="button"
               onClick={() => setShowForm(true)}
               data-testid="add-pack-button"
-              className="rounded bg-foreground px-4 py-2 text-sm font-medium text-background"
             >
               Add New
-            </button>
+            </Button>
           )
         }
       />
@@ -168,94 +176,79 @@ export default function AdminCreditPacksPage() {
           className="flex max-w-md flex-col gap-4"
           data-testid="pack-form"
         >
-          <label className="flex flex-col gap-1 text-sm font-medium" htmlFor="pack-id">
-            Pack id (checkout reference)
-            <input
+          <FormField label="Pack id (checkout reference)" htmlFor="pack-id">
+            <Input
               id="pack-id"
               data-testid="pack-id-input"
               type="text"
               value={packId}
               onChange={(event) => setPackId(event.target.value)}
-              className={inputClass}
             />
-          </label>
+          </FormField>
 
-          <label className="flex flex-col gap-1 text-sm font-medium" htmlFor="pack-label">
-            Label
-            <input
+          <FormField label="Label" htmlFor="pack-label">
+            <Input
               id="pack-label"
               data-testid="pack-label-input"
               type="text"
               value={label}
               onChange={(event) => setLabel(event.target.value)}
-              className={inputClass}
             />
-          </label>
+          </FormField>
 
-          <label className="flex flex-col gap-1 text-sm font-medium" htmlFor="pack-credits">
-            Credits
-            <input
+          <FormField label="Credits" htmlFor="pack-credits">
+            <Input
               id="pack-credits"
               data-testid="pack-credits-input"
               type="number"
               min="1"
               value={credits}
               onChange={(event) => setCredits(event.target.value)}
-              className={inputClass}
             />
-          </label>
+          </FormField>
 
-          <label className="flex flex-col gap-1 text-sm font-medium" htmlFor="pack-bonus">
-            Bonus credits
-            <input
+          <FormField label="Bonus credits" htmlFor="pack-bonus">
+            <Input
               id="pack-bonus"
               data-testid="pack-bonus-input"
               type="number"
               min="0"
               value={bonus}
               onChange={(event) => setBonus(event.target.value)}
-              className={inputClass}
             />
-          </label>
+          </FormField>
 
-          <label className="flex flex-col gap-1 text-sm font-medium" htmlFor="pack-price">
-            Price (INR)
-            <input
+          <FormField label="Price (INR)" htmlFor="pack-price">
+            <Input
               id="pack-price"
               data-testid="pack-price-input"
               type="number"
               min="0"
               value={priceInRupees}
               onChange={(event) => setPriceInRupees(event.target.value)}
-              className={inputClass}
             />
-          </label>
+          </FormField>
 
-          {submitError && <p className="text-sm text-red-600">{submitError}</p>}
+          {submitError && <Notice tone="danger">{submitError}</Notice>}
 
           <div className="flex gap-3">
-            <button
+            <Button
               type="submit"
               disabled={!canSubmit}
               data-testid="pack-submit"
-              className="rounded bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-50"
             >
               {isSubmitting ? "Creating..." : "Create"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowForm(false)}
-              className="text-sm underline underline-offset-4"
-            >
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setShowForm(false)}>
               Cancel
-            </button>
+            </Button>
           </div>
         </form>
       )}
 
       {isLoading && <p className="text-sm text-foreground/60">Loading...</p>}
-      {loadError && <p className="text-sm text-red-600">{loadError}</p>}
-      {rowError && <p className="text-sm text-red-600">{rowError}</p>}
+      {loadError && <Notice tone="danger">{loadError}</Notice>}
+      {rowError && <Notice tone="danger">{rowError}</Notice>}
 
       {!isLoading && !loadError && packs.length === 0 && (
         <p className="text-sm text-foreground/60">No packs yet.</p>
@@ -265,7 +258,7 @@ export default function AdminCreditPacksPage() {
         {packs.map((pack) => (
           <li
             key={pack.id}
-            className="flex items-center justify-between gap-4 rounded border border-black/10 p-4 dark:border-white/15"
+            className="flex items-center justify-between gap-4 rounded-xl border border-border bg-surface p-4 shadow-sm"
           >
             <div className="flex flex-col">
               <span className="font-medium">{pack.label}</span>

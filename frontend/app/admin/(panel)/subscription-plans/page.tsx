@@ -2,11 +2,11 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 
+import { AdminPageHeader, FormField, Notice } from "@/components/admin/ui";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 import { slugify } from "@/lib/slugify";
-import { SectionHeading } from "@/components/ui/SectionHeading";
 import type { PlanCadence, SubscriptionPlan } from "@/types/subscription";
-
-const inputClass = "rounded border border-black/15 px-3 py-2 dark:border-white/20";
 
 const CADENCE_OPTIONS: PlanCadence[] = ["MONTHLY", "QUARTERLY", "YEARLY"];
 
@@ -19,6 +19,19 @@ const CADENCE_OPTIONS: PlanCadence[] = ["MONTHLY", "QUARTERLY", "YEARLY"];
  * `active` toggle that immediately PATCHes
  * `/api/admin/subscription-plans/[id]`, mirroring `AdminUsersPage`'s
  * optimistic-on-success tier `<select>` pattern.
+ *
+ * Styled from the shared admin kit (Task 7 of the admin portal UI
+ * cleanup) — `AdminPageHeader`, `FormField` + `Input`, `Button` and
+ * `Notice` — with no per-page style constants. The cadence `<select>` is
+ * not a kit component, so it keeps a plain token-styled className (the
+ * same classes `Input` renders). Deliberately kept as-is: the per-row
+ * `active` `<input type="checkbox">` is a state-changing control (ruling
+ * R7), so it keeps its element kind, handler and test id instead of
+ * becoming a read-only `StatusBadge`; the smoke test pins `plans-list` to
+ * a list of listitems, so the rows stay a token-styled `<ul>` rather than
+ * an `AdminTable`; and the "Loading..." / "No plans yet." wordings are
+ * pinned by that test, so they stay as plain token-styled text instead of
+ * `PageLoading` / `EmptyState`.
  */
 export default function AdminSubscriptionPlansPage() {
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
@@ -131,19 +144,18 @@ export default function AdminSubscriptionPlansPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <SectionHeading
+      <AdminPageHeader
         title="Subscription Plans"
-        subtitle="Configure the monthly, quarterly, and yearly plans shown on /pricing."
+        description="Configure the monthly, quarterly, and yearly plans shown on /pricing."
         action={
           !showForm && (
-            <button
+            <Button
               type="button"
               onClick={() => setShowForm(true)}
               data-testid="add-plan-button"
-              className="rounded bg-foreground px-4 py-2 text-sm font-medium text-background"
             >
               Add New
-            </button>
+            </Button>
           )
         }
       />
@@ -154,17 +166,15 @@ export default function AdminSubscriptionPlansPage() {
           className="flex max-w-md flex-col gap-4"
           data-testid="plan-form"
         >
-          <label className="flex flex-col gap-1 text-sm font-medium" htmlFor="plan-name">
-            Name
-            <input
+          <FormField label="Name" htmlFor="plan-name">
+            <Input
               id="plan-name"
               data-testid="plan-name-input"
               type="text"
               value={name}
               onChange={(event) => setName(event.target.value)}
-              className={inputClass}
             />
-          </label>
+          </FormField>
 
           {name.trim().length > 0 && (
             <p className="text-xs text-foreground/60" data-testid="plan-slug-input">
@@ -172,14 +182,13 @@ export default function AdminSubscriptionPlansPage() {
             </p>
           )}
 
-          <label className="flex flex-col gap-1 text-sm font-medium" htmlFor="plan-cadence">
-            Cadence
+          <FormField label="Cadence" htmlFor="plan-cadence">
             <select
               id="plan-cadence"
               data-testid="plan-cadence-select"
               value={cadence}
               onChange={(event) => setCadence(event.target.value as PlanCadence)}
-              className={inputClass}
+              className="lofi-target rounded-md border border-border bg-surface px-3 py-2 text-foreground outline-none transition-colors focus:border-primary"
             >
               {CADENCE_OPTIONS.map((option) => (
                 <option key={option} value={option}>
@@ -187,46 +196,39 @@ export default function AdminSubscriptionPlansPage() {
                 </option>
               ))}
             </select>
-          </label>
+          </FormField>
 
-          <label className="flex flex-col gap-1 text-sm font-medium" htmlFor="plan-price">
-            Price (INR)
-            <input
+          <FormField label="Price (INR)" htmlFor="plan-price">
+            <Input
               id="plan-price"
               data-testid="plan-price-input"
               type="number"
               min="1"
               value={priceInRupees}
               onChange={(event) => setPriceInRupees(event.target.value)}
-              className={inputClass}
             />
-          </label>
+          </FormField>
 
-          {submitError && <p className="text-sm text-red-600">{submitError}</p>}
+          {submitError && <Notice tone="danger">{submitError}</Notice>}
 
           <div className="flex gap-3">
-            <button
+            <Button
               type="submit"
               disabled={!canSubmit}
               data-testid="plan-submit"
-              className="rounded bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-50"
             >
               {isSubmitting ? "Creating..." : "Create"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowForm(false)}
-              className="text-sm underline underline-offset-4"
-            >
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setShowForm(false)}>
               Cancel
-            </button>
+            </Button>
           </div>
         </form>
       )}
 
       {isLoading && <p className="text-sm text-foreground/60">Loading...</p>}
-      {loadError && <p className="text-sm text-red-600">{loadError}</p>}
-      {rowError && <p className="text-sm text-red-600">{rowError}</p>}
+      {loadError && <Notice tone="danger">{loadError}</Notice>}
+      {rowError && <Notice tone="danger">{rowError}</Notice>}
 
       {!isLoading && !loadError && plans.length === 0 && (
         <p className="text-sm text-foreground/60">No plans yet.</p>
@@ -236,7 +238,7 @@ export default function AdminSubscriptionPlansPage() {
         {plans.map((plan) => (
           <li
             key={plan.id}
-            className="flex items-center justify-between gap-4 rounded border border-black/10 p-4 dark:border-white/15"
+            className="flex items-center justify-between gap-4 rounded-xl border border-border bg-surface p-4 shadow-sm"
           >
             <div className="flex flex-col">
               <span className="font-medium">{plan.name}</span>
