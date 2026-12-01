@@ -204,108 +204,41 @@ def _civil_to_utc(birth_dt: datetime, lat: float, lon: float) -> tuple[datetime,
     return utc_dt, tz_name
 
 
-async def generate_chart(
+def build_chart_payload(
+    *,
     kundli_id: str,
+    birth_dt: datetime,
+    lat: float,
+    lon: float,
     house_system: str,
     transit_date: Optional[str],
-    db: AsyncSession,
 ) -> Dict[str, Any]:
     """
-    Generate (or return cached) chart data for a kundli.
+    Compute the full chart payload for a kundli — pure computation.
 
-    Steps:
-    1. Fetch the kundli from the database; raise 404 if not found.
-    2. Geocode the place of birth if coordinates are not yet stored; persist them.
-    3. Check chart_cache for a matching entry; return cached data if found.
-    4. Compute planetary positions (Lahiri ayanamsa).
-    5. Compute house cusps for the requested house_system (and 'P' for KP).
-    6. Compute divisional charts.
-    7. Compute Vimshottari Dasha tree.
-    8. Compute Chalit chart.
-    9. Compute KP positions and cusps (Krishnamurti ayanamsa).
-    10. Compute transit positions if transit_date is provided.
-    11. Serialise, cache, and return.
+    This is steps 4-12 of ``generate_chart`` (positions, cusps, divisionals,
+    dasha, chalit, KP, transit, serialisation) extracted so alternate
+    entry points can compute a chart without a database round-trip or the
+    chart cache.  Performs NO database access and NO caching.
 
     Args:
-        kundli_id:    Primary key of the Kundli record.
+        kundli_id:    Primary key of the Kundli record (embedded verbatim in
+                      the returned payload).
+        birth_dt:     Naive **civil (clock) time** as entered — converted to
+                      UT here via ``_civil_to_utc``.
+        lat:          Birth latitude  (degrees, positive = North).
+        lon:          Birth longitude (degrees, positive = East).
         house_system: 'P' (Placidus) or 'W' (Whole Sign).
         transit_date: Optional ISO date string "YYYY-MM-DD" for transit chart.
-        db:           SQLAlchemy async session.
 
     Returns:
         Dict containing all chart keys (see ChartResponse schema).
-
-    Raises:
-        ValueError: With a 404-style message when the kundli is not found.
     """
     # ------------------------------------------------------------------
-    # Step 1: Fetch kundli
-    # ------------------------------------------------------------------
-    result = await db.execute(select(Kundli).where(Kundli.id == kundli_id))
-    kundli = result.scalar_one_or_none()
-    if kundli is None:
-        raise ValueError(f"Kundli not found: {kundli_id}")
-
-    # ------------------------------------------------------------------
-    # Step 2: Geocode if coordinates are missing
-    # ------------------------------------------------------------------
-    lat = kundli.latitude
-    lon = kundli.longitude
-
-    if lat is None or lon is None:
-        logger.info("Geocoding place: %s for kundli %s", kundli.place_of_birth, kundli_id)
-        try:
-            lat, lon, _display = await geocode_place(kundli.place_of_birth)
-            kundli.latitude = lat
-            kundli.longitude = lon
-            await db.commit()
-            logger.info("Geocoded %s → (%.4f, %.4f)", kundli.place_of_birth, lat, lon)
-        except Exception as exc:
-            logger.warning("Geocoding failed for %r: %s", kundli.place_of_birth, exc)
-            raise ValueError(
-                f"Could not geocode place of birth {kundli.place_of_birth!r}: {exc}"
-            )
-
-    # ------------------------------------------------------------------
-    # Step 3: Check cache
-    # ------------------------------------------------------------------
-    transit_key = transit_date or "natal"
-    # Cache date: use a fixed sentinel date for natal; parse transit_date for transits.
-    if transit_date:
-        try:
-            cache_dt_parts = [int(p) for p in transit_date.split("-")]
-            cache_dt = datetime(cache_dt_parts[0], cache_dt_parts[1], cache_dt_parts[2])
-        except (ValueError, IndexError):
-            raise ValueError(f"Invalid transit_date format: {transit_date!r}. Expected YYYY-MM-DD.")
-    else:
-        cache_dt = datetime(1970, 1, 1)  # sentinel for natal chart
-
-    existing_cache = await db.execute(
-        select(ChartCache).where(
-            and_(
-                ChartCache.kundli_id == kundli_id,
-                ChartCache.house_system == house_system,
-                ChartCache.cache_date == cache_dt,
-            )
-        )
-    )
-    cached = existing_cache.scalar_one_or_none()
-    if cached is not None:
-        cached_data = dict(cached.chart_data)
-        if cached_data.get("calc_version") == CALC_VERSION:
-            logger.info("Cache hit for kundli %s / %s / %s", kundli_id, house_system, transit_key)
-            return cached_data
-        logger.info(
-            "Stale cache (calc_version %s != %s) for kundli %s / %s / %s — recomputing",
-            cached_data.get("calc_version"), CALC_VERSION, kundli_id, house_system, transit_key,
-        )
-
-    # ------------------------------------------------------------------
-    # Step 4: Build birth datetime and Julian Day
+    # Step 4: Julian Day from the civil birth time
     # ------------------------------------------------------------------
     # Birth time is entered as civil (clock) time in the place's political
     # timezone (IST for India); convert to UT before the ephemeris lookup.
-    birth_dt = _build_datetime_from_kundli(kundli)
     birth_dt_utc, birth_tz = _civil_to_utc(birth_dt, lat, lon)
     jd = get_julian_day(birth_dt_utc, lat, lon)
 
@@ -440,6 +373,119 @@ async def generate_chart(
     if house_cusp_data.fallback:
         chart_data["warning"] = "placidus_fallback"
         chart_data["actual_house_system"] = "W"
+
+    return chart_data
+
+
+async def generate_chart(
+    kundli_id: str,
+    house_system: str,
+    transit_date: Optional[str],
+    db: AsyncSession,
+) -> Dict[str, Any]:
+    """
+    Generate (or return cached) chart data for a kundli.
+
+    Steps:
+    1. Fetch the kundli from the database; raise 404 if not found.
+    2. Geocode the place of birth if coordinates are not yet stored; persist them.
+    3. Check chart_cache for a matching entry; return cached data if found.
+    4. Compute the chart payload via ``build_chart_payload`` (planetary
+       positions, house cusps, divisional charts, Vimshottari Dasha, Chalit,
+       KP positions/cusps, optional transit positions, serialisation).
+    5. Serialise, cache, and return.
+
+    Args:
+        kundli_id:    Primary key of the Kundli record.
+        house_system: 'P' (Placidus) or 'W' (Whole Sign).
+        transit_date: Optional ISO date string "YYYY-MM-DD" for transit chart.
+        db:           SQLAlchemy async session.
+
+    Returns:
+        Dict containing all chart keys (see ChartResponse schema).
+
+    Raises:
+        ValueError: With a 404-style message when the kundli is not found.
+    """
+    # ------------------------------------------------------------------
+    # Step 1: Fetch kundli
+    # ------------------------------------------------------------------
+    result = await db.execute(select(Kundli).where(Kundli.id == kundli_id))
+    kundli = result.scalar_one_or_none()
+    if kundli is None:
+        raise ValueError(f"Kundli not found: {kundli_id}")
+
+    # ------------------------------------------------------------------
+    # Step 2: Geocode if coordinates are missing
+    # ------------------------------------------------------------------
+    lat = kundli.latitude
+    lon = kundli.longitude
+
+    if lat is None or lon is None:
+        logger.info("Geocoding place: %s for kundli %s", kundli.place_of_birth, kundli_id)
+        try:
+            lat, lon, _display = await geocode_place(kundli.place_of_birth)
+            kundli.latitude = lat
+            kundli.longitude = lon
+            await db.commit()
+            logger.info("Geocoded %s → (%.4f, %.4f)", kundli.place_of_birth, lat, lon)
+        except Exception as exc:
+            logger.warning("Geocoding failed for %r: %s", kundli.place_of_birth, exc)
+            raise ValueError(
+                f"Could not geocode place of birth {kundli.place_of_birth!r}: {exc}"
+            )
+
+    # ------------------------------------------------------------------
+    # Step 3: Check cache
+    # ------------------------------------------------------------------
+    transit_key = transit_date or "natal"
+    # Cache date: use a fixed sentinel date for natal; parse transit_date for transits.
+    if transit_date:
+        try:
+            cache_dt_parts = [int(p) for p in transit_date.split("-")]
+            cache_dt = datetime(cache_dt_parts[0], cache_dt_parts[1], cache_dt_parts[2])
+        except (ValueError, IndexError):
+            raise ValueError(f"Invalid transit_date format: {transit_date!r}. Expected YYYY-MM-DD.")
+    else:
+        cache_dt = datetime(1970, 1, 1)  # sentinel for natal chart
+
+    existing_cache = await db.execute(
+        select(ChartCache).where(
+            and_(
+                ChartCache.kundli_id == kundli_id,
+                ChartCache.house_system == house_system,
+                ChartCache.cache_date == cache_dt,
+            )
+        )
+    )
+    cached = existing_cache.scalar_one_or_none()
+    if cached is not None:
+        cached_data = dict(cached.chart_data)
+        if cached_data.get("calc_version") == CALC_VERSION:
+            logger.info("Cache hit for kundli %s / %s / %s", kundli_id, house_system, transit_key)
+            return cached_data
+        logger.info(
+            "Stale cache (calc_version %s != %s) for kundli %s / %s / %s — recomputing",
+            cached_data.get("calc_version"), CALC_VERSION, kundli_id, house_system, transit_key,
+        )
+
+    # ------------------------------------------------------------------
+    # Steps 4-12: Compute the chart payload (extracted, pure function)
+    # ------------------------------------------------------------------
+    # Birth time is entered as civil (clock) time in the place's political
+    # timezone (IST for India); build the naive civil datetime from the
+    # kundli row, then hand off to build_chart_payload for the computation
+    # (civil→UT conversion, positions, cusps, divisionals, dasha, chalit,
+    # KP, transit, serialisation).
+    birth_dt = _build_datetime_from_kundli(kundli)
+    chart_data = build_chart_payload(
+        kundli_id=kundli_id,
+        birth_dt=birth_dt,
+        lat=lat,
+        lon=lon,
+        house_system=house_system,
+        transit_date=transit_date,
+    )
 
     # ------------------------------------------------------------------
     # Step 13: Store in chart_cache

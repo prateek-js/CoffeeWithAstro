@@ -14,10 +14,12 @@ Reference birth chart: Jawaharlal Nehru
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+import swisseph as swe
 from fastapi.testclient import TestClient
 
 from tests.conftest import make_fake_db, make_kundli, override_app_with_db
@@ -422,6 +424,162 @@ class TestGenerateChart:
 
         assert "planets" in chart_data
         assert db.rollbacks == 0
+
+
+# ---------------------------------------------------------------------------
+# Characterization: golden baseline for the chart compute pipeline
+# ---------------------------------------------------------------------------
+
+GOLDEN_BASELINE_PATH = os.path.join(
+    os.path.dirname(__file__), "golden", "chart_service_baseline.json"
+)
+
+
+class TestChartGoldenBaseline:
+    """Pin generate_chart's full output against a golden JSON.
+
+    The golden file is written by the test itself on first run (when missing)
+    from the CURRENT code and committed; afterwards the test only verifies.
+    The computation is deterministic (no clock reads anywhere in the compute
+    modules), so the serialised payload is byte-stable across processes.
+    """
+
+    @pytest.fixture(autouse=True)
+    def _pin_swisseph_ephe_path(self):
+        """Pin the Swiss Ephemeris file path for the whole process.
+
+        ``swe.set_ephe_path`` mutates process-global state: several other
+        test files (test_ephemeris, test_daily_brew, test_moon_phase,
+        test_panchang, test_vedic) set it to ``./ephe``, while others never
+        do.  When this test runs first in a fresh process pyswisseph has no
+        path and silently falls back to the built-in Moshier ephemeris,
+        which differs from the SE-file positions in the last ~1e-5 of a
+        degree — enough to break golden byte-identity depending on
+        collection order.  Production config (app.main) uses ./ephe, so
+        the golden must be generated with the same ephemeris; pinning it
+        makes the baseline independent of test ordering.
+        """
+        swe.set_ephe_path("./ephe")
+        yield
+        swe.set_ephe_path("./ephe")
+
+    @pytest.mark.asyncio
+    async def test_generate_chart_output_is_unchanged_by_refactor(self):
+        from app.services.chart_service import generate_chart
+
+        kundli = _make_mock_kundli()
+        db = make_fake_db(kundli)
+
+        chart_data = await generate_chart(
+            kundli_id="test-kundli-id",
+            house_system="P",
+            transit_date=None,
+            db=db,
+        )
+
+        if not os.path.exists(GOLDEN_BASELINE_PATH):
+            os.makedirs(os.path.dirname(GOLDEN_BASELINE_PATH), exist_ok=True)
+            with open(GOLDEN_BASELINE_PATH, "w", encoding="utf-8") as f:
+                json.dump(chart_data, f, indent=2, sort_keys=True)
+                f.write("\n")
+
+        with open(GOLDEN_BASELINE_PATH, "r", encoding="utf-8") as f:
+            golden = json.load(f)
+
+        assert chart_data == golden, (
+            "generate_chart output drifted from the golden baseline "
+            f"({GOLDEN_BASELINE_PATH})"
+        )
+
+
+class TestBuildChartPayloadEquivalence:
+    """build_chart_payload (steps 4-12 extracted) must produce exactly the
+    dict generate_chart produces for the same inputs."""
+
+    @pytest.mark.asyncio
+    async def test_build_chart_payload_matches_generate_chart(self):
+        """Same inputs → deep-equal dicts (natal chart, no transit)."""
+        from app.services.chart_service import (
+            generate_chart,
+            build_chart_payload,
+            _build_datetime_from_kundli,
+        )
+
+        kundli = _make_mock_kundli()
+        db = make_fake_db(kundli)
+
+        chart_data = await generate_chart(
+            kundli_id="test-kundli-id",
+            house_system="P",
+            transit_date=None,
+            db=db,
+        )
+
+        # The same naive civil birth time generate_chart derives from the row.
+        birth_dt = _build_datetime_from_kundli(kundli)
+        payload = build_chart_payload(
+            kundli_id="test-kundli-id",
+            birth_dt=birth_dt,
+            lat=LAT,
+            lon=LON,
+            house_system="P",
+            transit_date=None,
+        )
+
+        assert payload == chart_data
+
+    @pytest.mark.asyncio
+    async def test_build_chart_payload_matches_generate_chart_with_transit(self):
+        """Same inputs → deep-equal dicts (optional transit_date path)."""
+        from app.services.chart_service import (
+            generate_chart,
+            build_chart_payload,
+            _build_datetime_from_kundli,
+        )
+
+        kundli = _make_mock_kundli()
+        db = make_fake_db(kundli)
+
+        chart_data = await generate_chart(
+            kundli_id="test-kundli-id",
+            house_system="P",
+            transit_date="2024-01-15",
+            db=db,
+        )
+
+        birth_dt = _build_datetime_from_kundli(kundli)
+        payload = build_chart_payload(
+            kundli_id="test-kundli-id",
+            birth_dt=birth_dt,
+            lat=LAT,
+            lon=LON,
+            house_system="P",
+            transit_date="2024-01-15",
+        )
+
+        assert payload == chart_data
+        assert "transit_planets" in payload
+
+    @pytest.mark.asyncio
+    async def test_build_chart_payload_invalid_transit_date_raises(self):
+        """Invalid transit_date raises ValueError, same as generate_chart."""
+        from app.services.chart_service import (
+            build_chart_payload,
+            _build_datetime_from_kundli,
+        )
+
+        kundli = _make_mock_kundli()
+        birth_dt = _build_datetime_from_kundli(kundli)
+
+        with pytest.raises(ValueError, match="Invalid transit_date"):
+            build_chart_payload(
+                kundli_id="test-kundli-id",
+                birth_dt=birth_dt,
+                lat=LAT,
+                lon=LON,
+                house_system="P",
+                transit_date="15/01/2024",
+            )
 
 
 # ---------------------------------------------------------------------------
