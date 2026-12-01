@@ -17,7 +17,10 @@ export interface AdminShellProps {
 function focusableElements(container: HTMLElement): HTMLElement[] {
   return Array.from(
     container.querySelectorAll<HTMLElement>(
-      "a[href], button:not([disabled]), [tabindex]:not([tabindex=\"-1\"])",
+      // Form controls are part of the Tab cycle: without them the trap's
+      // wrap-around would skip any input/select/textarea in the drawer
+      // (a11y review follow-up).
+      "a[href], button:not([disabled]), [tabindex]:not([tabindex=\"-1\"]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])",
     ),
   );
 }
