@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Billboard, OrbitControls, Stars, Text } from "@react-three/drei";
 import * as THREE from "three";
@@ -98,6 +98,16 @@ function SkyOrb({
     return new THREE.Vector3(x, 0, z);
   }, [orb.longitude, radius]);
 
+  // The initial position is set imperatively, ONCE, and never as a
+  // declarative prop: R3F v9 diffs declarative props at commit and
+  // `applyProps` would snap `group.position` to the new `target`
+  // synchronously before any frame runs, killing the lerp below (orbs
+  // teleporting on every refresh/scrub). After this effect the lerp owns
+  // position exclusively.
+  useLayoutEffect(() => {
+    groupRef.current?.position.copy(target);
+  }, []);
+
   useFrame((_, delta) => {
     const group = groupRef.current;
     if (!group) return;
@@ -115,7 +125,6 @@ function SkyOrb({
   return (
     <group
       ref={groupRef}
-      position={[target.x, 0, target.z]}
       onPointerOver={(e) => {
         e.stopPropagation();
         setHovered(true);
@@ -338,7 +347,13 @@ export default function SkyOrreryScene(props: { orbs: OrreryOrb[] }) {
       data-testid="sky-orrery-scene"
       className="relative h-full w-full cursor-grab select-none active:cursor-grabbing"
     >
-      <Canvas camera={{ position: [0, 150, 170], fov: 45 }} gl={{ antialias: true, alpha: true }}>
+      {/* Camera framing (verified): distance sqrt(318^2 + 360^2) ~ 480 with
+            fov 45 on a square container puts the 148-radius ring at NDC x
+            [-0.74, +0.74], y [-0.64, +0.40] (labels ring at x 0.80) — the
+            whole wheel fits with margin. The earlier [0, 150, 170] framing
+            clipped the ring (NDC x ~1.8). maxDistance stays above the
+            initial distance so OrbitControls never snaps the framing. */}
+      <Canvas camera={{ position: [0, 318, 360], fov: 45 }} gl={{ antialias: true, alpha: true }}>
         <ambientLight intensity={0.8} />
         {/* Warm key light at the geocentric centre; the tint follows the
             theme's warning token (a soft gold in both themes). */}
@@ -377,7 +392,7 @@ export default function SkyOrreryScene(props: { orbs: OrreryOrb[] }) {
           dampingFactor={0.08}
           enablePan={false}
           minDistance={90}
-          maxDistance={340}
+          maxDistance={560}
           minPolarAngle={0.35}
           maxPolarAngle={Math.PI / 3}
         />

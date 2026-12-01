@@ -43,10 +43,14 @@ export function SkyOrreryFallback(props: { orbs: OrreryOrb[] }): JSX.Element {
 
   return (
     <div data-testid="sky-orrery-fallback" className="relative w-full">
+      {/* role="group", not "img": ARIA 1.2 makes img children-presentational
+          and Chromium/Firefox do not rescue nested roles, so an img root
+          would suppress the per-orb role="img" labels below. A labelled
+          group keeps the wheel summary AND the per-orb labels reachable. */}
       <svg
         viewBox={`0 0 ${WHEEL_CENTER * 2} ${WHEEL_CENTER * 2}`}
         className="mx-auto h-auto w-full max-w-md sm:max-w-lg"
-        role="img"
+        role="group"
         aria-label="Geocentric zodiac wheel with the nine grahas at their current sidereal longitudes"
       >
         {/* Orbit rings, faint, under everything. Small phones see the same

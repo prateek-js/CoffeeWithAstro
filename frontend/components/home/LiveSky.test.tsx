@@ -15,8 +15,6 @@ import { addMonthsClamped, buildLiveSky, type LiveSkyView } from "@/lib/live-sky
 // are computed from buildLiveSky(FIXED_NOW) with the same formatters the
 // components use, so the tests hold in every timezone and locale.
 const FIXED_NOW = new Date(2026, 11, 1, 9, 15, 0);
-// Scrub target: a month-end instant (Mar 31) to match the plan's review focus.
-const SCRUBBED = new Date(2027, 2, 31, 18, 45, 0);
 
 let VIEW: LiveSkyView;
 
@@ -35,9 +33,12 @@ describe("LiveSky", () => {
   }
 
   /**
-   * Drives the pin the way the visitor does: dragging the scrubber slider.
-   * The +1 month stop from the fixed instant is SCRUBBED (+14 months), so
-   * the assertion targets that clamped result.
+   * Drives the pin the way the visitor does: dragging the scrubber slider
+   * to the +1 month stop (FIXED_NOW + 1 month, clamped by addMonthsClamped —
+   * the clamp itself is covered field-by-field in SkyScrubber.test.tsx).
+   * What this suite asserts about the pin is the section's "· scrubbed"
+   * stamp marker and the pinned stamp surviving later live ticks, not the
+   * date arithmetic.
    */
   function scrubToScrubbedInstant() {
     fireEvent.change(screen.getByRole("slider", { name: /sky time/i }), {
