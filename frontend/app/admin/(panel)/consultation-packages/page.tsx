@@ -417,22 +417,37 @@ export default function AdminConsultationPackagesPage() {
       />
 
       {showForm && (
-        <AdminSection className="flex flex-col gap-3">
-          <PackageFields draft={newDraft} onChange={setNewDraft} testId={(field) => `package-new-${field}`} />
-          {submitError && <Notice tone="danger">{submitError}</Notice>}
-          <div className="flex gap-3">
-            <Button
-              type="button"
-              data-testid="package-new-submit"
-              disabled={busy || !newPayload}
-              onClick={handleCreate}
-            >
-              Add package
-            </Button>
-            <Button type="button" variant="ghost" onClick={() => setShowForm(false)}>
-              Cancel
-            </Button>
-          </div>
+        <AdminSection>
+          {/* A real form so pressing Enter in any field submits (the a11y
+              review follow-up): the old markup was a plain div with a
+              type="button" submit button, so Enter did nothing. The submit
+              button keeps type="button" so its click path is unchanged and
+              only the form's own submit event (Enter or click) calls
+              handleCreate once through onSubmit. */}
+          <form
+            className="flex flex-col gap-3"
+            data-testid="package-add-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleCreate();
+            }}
+          >
+            <PackageFields draft={newDraft} onChange={setNewDraft} testId={(field) => `package-new-${field}`} />
+            {submitError && <Notice tone="danger">{submitError}</Notice>}
+            <div className="flex gap-3">
+              <Button
+                type="button"
+                data-testid="package-new-submit"
+                disabled={busy || !newPayload}
+                onClick={handleCreate}
+              >
+                Add package
+              </Button>
+              <Button type="button" variant="ghost" onClick={() => setShowForm(false)}>
+                Cancel
+              </Button>
+            </div>
+          </form>
         </AdminSection>
       )}
 

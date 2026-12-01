@@ -172,6 +172,31 @@ describe("AdminConsultationPackagesPage", () => {
     expect(await screen.findByTestId("package-row-pkg-1234abcd")).toBeInTheDocument();
   });
 
+  it("submits the add form when its submit event fires (Enter in a field)", async () => {
+    await renderLoaded();
+    const created = makePkg({ id: "pkg-enterkey", title: "Enter Key", price_inr: 150, sort_order: 2 });
+    mockedFetch.mockResolvedValueOnce(ok(created, 201));
+
+    fireEvent.click(screen.getByTestId("package-add-toggle"));
+    fireEvent.change(screen.getByTestId("package-new-title"), { target: { value: "Enter Key" } });
+    fireEvent.change(screen.getByTestId("package-new-price"), { target: { value: "150" } });
+    fireEvent.change(screen.getByTestId("package-new-duration"), { target: { value: "10 min" } });
+    fireEvent.change(screen.getByTestId("package-new-scope"), { target: { value: "One question" } });
+    fireEvent.change(screen.getByTestId("package-new-summary"), { target: { value: "A short call." } });
+    // jsdom cannot synthesise a real Enter keypress into an implicit
+    // submission, so this fires the form's submit event — the same event
+    // Enter triggers in the browser.
+    fireEvent.submit(screen.getByTestId("package-add-form"));
+
+    await waitFor(() =>
+      expect(mockedFetch).toHaveBeenCalledWith(
+        "/api/admin/consultation-packages",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
+    expect(await screen.findByTestId("package-row-pkg-enterkey")).toBeInTheDocument();
+  });
+
   it("keeps the add button disabled until every required field is filled", async () => {
     await renderLoaded();
     fireEvent.click(screen.getByTestId("package-add-toggle"));
