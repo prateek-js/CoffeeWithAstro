@@ -5,8 +5,8 @@ import type { ButtonHTMLAttributes } from "react";
  *
  * Six variants cover every button/button-styled-link shape that existed
  * across the restyled surfaces before this task (see grep of the previous
- * `rounded ... bg-foreground`, `border ... text-red-600 underline`, etc.
- * one-off className strings this replaces):
+ * `rounded ... bg-foreground`, `border ... <hardcoded palette text>
+ * underline`, etc. one-off className strings this replaces):
  *   - `primary`   — solid call-to-action (form submits, "New kundli").
  *   - `secondary` — solid but muted (rule-builder node "+AND/+OR/+Condition").
  *   - `outline`   — bordered, transparent background (inactive chart tab).

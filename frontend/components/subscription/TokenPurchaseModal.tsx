@@ -196,7 +196,7 @@ export function TokenPurchaseModal({
                   </div>
 
                   {buyState.kind === "error" && buyState.packId === pack.id ? (
-                    <span className="text-sm text-red-600 dark:text-red-400">
+                    <span className="text-sm text-danger">
                       {buyState.message}
                     </span>
                   ) : (

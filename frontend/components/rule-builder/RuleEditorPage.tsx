@@ -218,7 +218,7 @@ export function RuleEditorPage({ mode, ruleId }: RuleEditorPageProps) {
   }
 
   if (loadError) {
-    return <p className="text-sm text-red-600">{loadError}</p>;
+    return <p className="text-sm text-danger">{loadError}</p>;
   }
 
   // Deliberately renders a blocked/read-only notice instead of the canvas —
@@ -249,7 +249,7 @@ export function RuleEditorPage({ mode, ruleId }: RuleEditorPageProps) {
         updateLeafData={builder.updateLeafData}
       />
 
-      {saveError && <p className="text-sm text-red-600">{saveError}</p>}
+      {saveError && <p className="text-sm text-danger">{saveError}</p>}
 
       <button
         type="button"

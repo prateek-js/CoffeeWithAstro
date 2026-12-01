@@ -118,7 +118,7 @@ export function RulesList() {
   }
 
   if (error) {
-    return <p className="text-sm text-red-600">{error}</p>;
+    return <p className="text-sm text-danger">{error}</p>;
   }
 
   const isAdmin = session?.user?.role === "ADMIN";
