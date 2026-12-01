@@ -2,6 +2,7 @@
 
 import {
   useImperativeHandle,
+  useMemo,
   type JSX,
   type Ref,
 } from "react";
@@ -36,9 +37,12 @@ export function LiveSky(props: { ref?: Ref<LiveSkyHandle> }): JSX.Element {
     [scrubTo, backToToday],
   );
 
-  // One engine pass per render feeds both panes, so the Moon card, the list
-  // and (from Task 4) the orrery always agree on the same instant.
-  const view = date === null ? null : buildLiveSky(date);
+  // One engine pass per date feeds both panes, so the Moon card, the list
+  // and (from Task 4) the orrery always agree on the same instant. Memoised
+  // on the Date identity: Task 4's scrubber fires onChange per drag event,
+  // and a slider dragging through many instants must not pay one full
+  // engine pass per frame for frames whose date never changed.
+  const view = useMemo(() => (date === null ? null : buildLiveSky(date)), [date]);
 
   return (
     <section data-testid="live-sky-section" className="w-full">

@@ -25,9 +25,11 @@ export const DEFAULT_LIVE_SKY_REFRESH_MS = 60_000;
  * hidden, and can be pinned to a scrubbed instant by the time scrubber.
  *
  * While hidden the interval is torn down entirely; becoming visible again
- * re-arms it with an immediate catch-up tick, so the sky is never stale on
- * return and no timers burn in a background tab. A scrub pin (isLive false)
- * suppresses ticks in both states until backToToday() clears it.
+ * always re-arms it (with an immediate catch-up tick while live), so the
+ * sky is never stale on return and no timers burn in a background tab. A
+ * scrub pin (isLive false) suppresses ticks in both states until
+ * backToToday() clears it — including across hide/show transitions, which
+ * is why re-arming on visible must not depend on the pin.
  */
 export function useLiveSkyDate(refreshMs: number = DEFAULT_LIVE_SKY_REFRESH_MS): LiveSkyDateController {
   const [date, setDate] = useState<Date | null>(null);
@@ -78,12 +80,17 @@ export function useLiveSkyDate(refreshMs: number = DEFAULT_LIVE_SKY_REFRESH_MS):
         stopInterval();
         return;
       }
+      // ALWAYS re-arm on visible, regardless of the scrub pin: the tick's
+      // isLiveRef gate already suppresses scrubbed ticks, but without
+      // arming here the sequence scrub -> hide -> show -> backToToday
+      // would leave the interval permanently dead (backToToday cannot reach
+      // it and this effect does not re-run on a pin change), leaving a
+      // stale sky that claims to be live until a later hide/show healed it.
+      stopInterval();
+      interval = setInterval(tick, refreshMs);
+      // Catch-up tick only while live, so a scrubbed sky stays pinned.
       if (isLiveRef.current) {
-        // Catch up immediately rather than waiting a full interval, then
-        // re-arm for the next tick.
         setDate(new Date());
-        stopInterval();
-        interval = setInterval(tick, refreshMs);
       }
     };
 
