@@ -25,7 +25,11 @@ export interface FormFieldProps {
   hint?: string;
   /** Optional error text under the control (shown alongside the hint). */
   error?: string;
-  /** Marks the label as required (an `aria-required` marker + `*`). */
+  /**
+   * Marks the field as required: `aria-required` lands on the cloned
+   * control (a label is not a form control, so assistive tech reads the
+   * requirement from there); the label keeps only the visible `*` marker.
+   */
   required?: boolean;
   children: ReactNode;
 }

@@ -168,7 +168,7 @@ export function TokenPurchaseModal({
             </p>
           )}
           {loadState.kind === "loadError" && (
-            <p className="text-sm text-red-600" data-testid="token-packs-load-error">
+            <p className="text-sm text-danger" data-testid="token-packs-load-error">
               Failed to load packs. Please close and reopen.
             </p>
           )}

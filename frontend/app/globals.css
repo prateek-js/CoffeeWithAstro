@@ -355,11 +355,13 @@ body {
  * utility as `outline-style: none` inside `@layer utilities`, while this
  * rule is an UNLAYERED author rule — per CSS Cascading & Inheritance L5,
  * unlayered declarations beat any layered ones regardless of specificity,
- * so `outline-style: solid` here always wins on `:focus-visible`. Mouse
- * clicks do not match `:focus-visible` (UAs keep `:focus-visible` false on
- * keyboard interaction), so pointer users see no extra ring. No
- * `!important` needed; do not "fix" the layered `outline-none` utilities —
- * this rule coexists with them by design.
+ * so `outline-style: solid` here always wins on `:focus-visible`. How
+ * `:focus-visible` matches varies by interaction: keyboard navigation
+ * always matches; pointer (mouse) focus matches too on text-entry fields
+ * (inputs, textareas, selects — e.g. clicking into an admin Input shows
+ * the ring) but usually does not on buttons/links, where the extra ring
+ * would be visual noise. No `!important` needed; do not "fix" the layered
+ * `outline-none` utilities — this rule coexists with them by design.
  */
 :focus-visible {
   outline: 2px solid var(--primary);
