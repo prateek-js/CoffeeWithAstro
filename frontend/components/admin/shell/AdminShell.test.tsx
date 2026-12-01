@@ -277,6 +277,25 @@ describe("AdminShell content and footer", () => {
     mockPathname = "/admin";
   });
 
+  it("renders a skip link to the content area as the first focusable element", () => {
+    renderShell();
+
+    // jsdom cannot test focus order itself, so this pins the two things
+    // that make it work: the link exists first in the shell's tab order
+    // and points at the focusable content target.
+    const skipLink = screen.getByTestId("admin-skip-link");
+    expect(skipLink).toHaveAttribute("href", "#admin-content");
+    expect(skipLink).toHaveClass("sr-only");
+    const content = screen.getByTestId("admin-content");
+    expect(content).toHaveAttribute("id", "admin-content");
+    expect(content).toHaveAttribute("tabindex", "-1");
+    // Preceding focusable elements (the drawer's hidden wrapper aside, the
+    // phone bar) come after the link in document order — first element of
+    // the tab order among the shell's links.
+    const links = screen.getAllByRole("link");
+    expect(links[0]).toBe(skipLink);
+  });
+
   it("renders children on the opaque content surface", () => {
     renderShell();
 

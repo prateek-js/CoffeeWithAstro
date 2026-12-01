@@ -140,6 +140,21 @@ export function AdminShell({ logoutAction, children }: AdminShellProps) {
 
   return (
     <div className="relative z-10 flex min-h-screen">
+      {/* Keyboard skip link (a11y review follow-up): visually hidden until
+          focused, then the first focusable element in the shell so keyboard
+          users can jump past the ~20 sidebar links to the content. The
+          content target is focusable via `tabIndex={-1}` so focus (and
+          therefore the subsequent Tab press) lands on the content area.
+          `sr-only focus:not-sr-only` follows the `sr-only` convention
+          PageLoading uses for its visually-hidden loading label. */}
+      <a
+        href="#admin-content"
+        data-testid="admin-skip-link"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:border focus:border-primary focus:bg-surface focus:px-3 focus:py-2 focus:text-sm focus:text-foreground"
+      >
+        Skip to content
+      </a>
+
       <aside
         className="hidden w-60 shrink-0 flex-col border-r border-border bg-surface md:flex"
         data-testid="admin-sidebar"
@@ -187,7 +202,9 @@ export function AdminShell({ logoutAction, children }: AdminShellProps) {
         {/* pt-16 keeps page content below the fixed phone bar (~59px tall)
             at phone widths; md:p-8 takes over once the bar is hidden. */}
         <div
-          className="bg-background p-4 pt-16 md:p-8"
+          id="admin-content"
+          tabIndex={-1}
+          className="bg-background p-4 pt-16 md:p-8 focus:outline-none"
           data-testid="admin-content"
         >
           {children}
