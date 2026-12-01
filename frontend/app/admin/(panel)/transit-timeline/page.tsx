@@ -21,13 +21,20 @@ import { Input } from "@/components/ui/Input";
  * and `PageLoading` — exactly like Task 6's settings-page conversion that
  * page's pattern follows. Deliberately kept as-is: the "Saved."
  * confirmation keeps its test id as a plain token-styled `<p>`
- * (`text-success` instead of the old hardcoded green); and clearing an
- * input still nulls the value and unmounts the editor — a known
- * pre-existing behaviour, out of scope for a visual-only conversion.
+ * (`text-success` instead of the old hardcoded green). (The a11y review
+ * follow-up fixed the one behaviour the old comment called "known
+ * pre-existing": inputs now keep their raw text in state, so clearing a
+ * field no longer nulls the value, flips the render gate and unmounts the
+ * editor mid-edit.)
  */
 export default function AdminTransitTimelineConfigPage() {
   const [priceInRupees, setPriceInRupees] = useState<number | null>(null);
   const [durationDays, setDurationDays] = useState<number | null>(null);
+  // Raw input text; `null` = "still showing the loaded server value, not
+  // yet edited". Kept as strings so clearing a field (`""`) leaves the
+  // editor mounted — only Save is disabled.
+  const [priceText, setPriceText] = useState<string | null>(null);
+  const [durationText, setDurationText] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -67,7 +74,19 @@ export default function AdminTransitTimelineConfigPage() {
     };
   }, []);
 
+  // Same validity predicates the old null-based gates used (price: any
+  // finite number; duration: positive integer), evaluated at save time.
+  const parsedPrice = priceText === null ? priceInRupees : Number(priceText);
+  const priceDraft = Number.isFinite(parsedPrice) ? parsedPrice : null;
+  const parsedDuration =
+    durationText === null ? durationDays : Number(durationText);
+  const durationDraft =
+    Number.isInteger(parsedDuration) && (parsedDuration as number) > 0
+      ? (parsedDuration as number)
+      : null;
+
   async function handleSave() {
+    if (priceDraft === null || durationDraft === null) return;
     if (priceInRupees === null || durationDays === null) return;
 
     setIsSaving(true);
@@ -79,8 +98,8 @@ export default function AdminTransitTimelineConfigPage() {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          price_in_rupees: priceInRupees,
-          duration_days: durationDays,
+          price_in_rupees: priceDraft,
+          duration_days: durationDraft,
         }),
       });
 
@@ -98,6 +117,8 @@ export default function AdminTransitTimelineConfigPage() {
       };
       setPriceInRupees(data.price_in_rupees);
       setDurationDays(data.duration_days);
+      setPriceText(null);
+      setDurationText(null);
       setSaveSuccess(true);
     } catch {
       setSaveError("Failed to save pricing config.");
@@ -124,12 +145,13 @@ export default function AdminTransitTimelineConfigPage() {
               data-testid="transit-timeline-price-input"
               type="number"
               min={0}
-              value={priceInRupees}
+              value={priceText ?? priceInRupees}
               disabled={isSaving}
               onChange={(event) => {
                 setSaveSuccess(false);
-                const next = Number(event.target.value);
-                setPriceInRupees(Number.isFinite(next) ? next : null);
+                // Raw text ("" included) keeps the editor mounted;
+                // validity is applied at save time.
+                setPriceText(event.target.value);
               }}
               className="w-32"
             />
@@ -141,14 +163,13 @@ export default function AdminTransitTimelineConfigPage() {
               data-testid="transit-timeline-duration-input"
               type="number"
               min={1}
-              value={durationDays}
+              value={durationText ?? durationDays}
               disabled={isSaving}
               onChange={(event) => {
                 setSaveSuccess(false);
-                const next = Number(event.target.value);
-                setDurationDays(
-                  Number.isInteger(next) && next > 0 ? next : null,
-                );
+                // Raw text ("" included) keeps the editor mounted;
+                // validity is applied at save time.
+                setDurationText(event.target.value);
               }}
               className="w-32"
             />
@@ -160,7 +181,7 @@ export default function AdminTransitTimelineConfigPage() {
               variant="outline"
               data-testid="transit-timeline-save-button"
               onClick={handleSave}
-              disabled={isSaving || priceInRupees === null || durationDays === null}
+              disabled={isSaving || priceDraft === null || durationDraft === null}
             >
               {isSaving ? "Saving..." : "Save"}
             </Button>

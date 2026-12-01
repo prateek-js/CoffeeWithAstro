@@ -21,9 +21,20 @@ import { Input } from "@/components/ui/Input";
  * field hint that used to sit between label and control moves into
  * `FormField`'s `hint` slot (same text, now under the control as the kit
  * renders it).
+ *
+ * The input keeps its RAW text in local state and the numeric value is
+ * derived only at save time (a11y review follow-up): coercing an empty
+ * field straight to `null` used to flip the `maxFreeKundlis !== null`
+ * render gate and unmount the editor mid-edit, destroying focus. An
+ * invalid/empty draft simply disables Save instead, exactly like the old
+ * `null` gate did — the editor just stays on screen.
  */
 export default function AdminSettingsPage() {
   const [maxFreeKundlis, setMaxFreeKundlis] = useState<number | null>(null);
+  // The input's raw text; `null` = "still showing the loaded server value,
+  // not yet edited". Kept as a string so clearing the field (`""`) leaves
+  // the editor mounted — only Save is disabled.
+  const [maxFreeText, setMaxFreeText] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -57,8 +68,17 @@ export default function AdminSettingsPage() {
     };
   }, []);
 
+  // Same validity predicate the old null-based gate used; evaluated at
+  // save time instead of keystroke time.
+  const parsedMaxFree =
+    maxFreeText === null ? maxFreeKundlis : Number(maxFreeText);
+  const maxFreeKundlisDraft =
+    Number.isInteger(parsedMaxFree) && (parsedMaxFree as number) > 0
+      ? (parsedMaxFree as number)
+      : null;
+
   async function handleSave() {
-    if (maxFreeKundlis === null) return;
+    if (maxFreeKundlisDraft === null || maxFreeKundlis === null) return;
 
     setIsSaving(true);
     setSaveError(null);
@@ -68,7 +88,7 @@ export default function AdminSettingsPage() {
       const response = await fetch("/api/admin/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ maxFreeKundlis }),
+        body: JSON.stringify({ maxFreeKundlis: maxFreeKundlisDraft }),
       });
 
       if (!response.ok) {
@@ -83,6 +103,7 @@ export default function AdminSettingsPage() {
 
       const data = (await response.json()) as { maxFreeKundlis: number };
       setMaxFreeKundlis(data.maxFreeKundlis);
+      setMaxFreeText(null);
       setSaveSuccess(true);
     } catch {
       setSaveError("Failed to save settings.");
@@ -114,14 +135,13 @@ export default function AdminSettingsPage() {
               type="number"
               min={1}
               max={1000}
-              value={maxFreeKundlis}
+              value={maxFreeText ?? maxFreeKundlis}
               disabled={isSaving}
               onChange={(event) => {
                 setSaveSuccess(false);
-                const next = Number(event.target.value);
-                setMaxFreeKundlis(
-                  Number.isInteger(next) && next > 0 ? next : null,
-                );
+                // Keep the raw text ("" included) so the editor stays
+                // mounted; validity is applied at save time below.
+                setMaxFreeText(event.target.value);
               }}
               className="w-24"
             />
@@ -133,7 +153,7 @@ export default function AdminSettingsPage() {
               variant="outline"
               data-testid="settings-save-button"
               onClick={handleSave}
-              disabled={isSaving || maxFreeKundlis === null}
+              disabled={isSaving || maxFreeKundlisDraft === null}
             >
               {isSaving ? "Saving..." : "Save"}
             </Button>
