@@ -8,6 +8,7 @@ import type { ConsultationPackage } from "@/lib/contact-config";
 
 jest.mock("@/components/chrome/ThemeToggle", () => ({ ThemeToggle: () => null }));
 jest.mock("@/components/home/CosmicHeroBrew", () => ({ CosmicHeroBrew: () => null }));
+jest.mock("@/components/home/LiveSky", () => ({ LiveSky: () => <div data-testid="mock-live-sky" /> }));
 jest.mock("@/lib/feature-flags-server", () => ({
   loadFeatureModes: jest.fn().mockResolvedValue({ pricing_page: "VISIBLE" }),
 }));
@@ -17,10 +18,12 @@ jest.mock("@/lib/consultation-packages-server", () => ({
 
 import { getContactInfo } from "@/lib/contact-config";
 import { loadConsultationPackages } from "@/lib/consultation-packages-server";
+import { loadFeatureModes } from "@/lib/feature-flags-server";
 
 import Home from "./page";
 
 const loader = loadConsultationPackages as jest.Mock;
+const featureModesLoader = loadFeatureModes as jest.Mock;
 
 function pkg(id: string, title: string, priceInr: number, index: string): ConsultationPackage {
   return {
@@ -35,12 +38,19 @@ function pkg(id: string, title: string, priceInr: number, index: string): Consul
   };
 }
 
+async function renderHome() {
+  return render(await Home());
+}
+
 describe("Home consultation pricing list", () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    featureModesLoader.mockResolvedValue({ pricing_page: "VISIBLE" });
+  });
 
   it("renders one /contact-us?plan link per loaded package with the loaded price", async () => {
     loader.mockResolvedValue([pkg("quick-chat", "Quick Chat", 275, "01"), pkg("b", "Long Chat", 502, "02")]);
-    render(await Home());
+    await renderHome();
 
     const links = screen
       .getAllByRole("link")
@@ -55,7 +65,7 @@ describe("Home consultation pricing list", () => {
 
   it("builds the default WhatsApp link from the first loaded package", async () => {
     loader.mockResolvedValue([pkg("quick-chat", "Quick Chat", 275, "01")]);
-    render(await Home());
+    await renderHome();
 
     const href = screen.getByRole("link", { name: /WhatsApp Connect/i }).getAttribute("href") ?? "";
     expect(decodeURIComponent(href)).toContain("Quick Chat (₹275)");
@@ -63,10 +73,74 @@ describe("Home consultation pricing list", () => {
 
   it("renders without crashing when there are no packages and links to plain WhatsApp", async () => {
     loader.mockResolvedValue([]);
-    render(await Home());
+    await renderHome();
 
     expect(screen.getByText(/No consultation sessions are available right now/i)).toBeInTheDocument();
     const href = screen.getByRole("link", { name: /WhatsApp Connect/i }).getAttribute("href");
     expect(href).toBe(`https://wa.me/${getContactInfo().whatsappDigits}`);
+  });
+});
+
+describe("Home navigation and live sky section", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    featureModesLoader.mockResolvedValue({ pricing_page: "VISIBLE" });
+    loader.mockResolvedValue([pkg("quick-chat", "Quick Chat", 275, "01")]);
+  });
+
+  it("renders the Live Sky section between the hero and Philosophy", async () => {
+    const { container } = await renderHome();
+
+    expect(screen.getByTestId("mock-live-sky")).toBeInTheDocument();
+    const liveSkySection = screen.getByTestId("mock-live-sky").closest("section#live-sky");
+    expect(liveSkySection).not.toBeNull();
+
+    const order = Array.from(container.querySelectorAll("main > section, main > div[id]")).map(
+      (node) => node.id,
+    );
+    expect(order.indexOf("daily-brew")).toBeLessThan(order.indexOf("live-sky"));
+    expect(order.indexOf("live-sky")).toBeLessThan(order.indexOf("philosophy"));
+    expect(order.indexOf("philosophy")).toBeLessThan(order.indexOf("get-started"));
+  });
+
+  it("exposes nav anchors for daily brew, live sky, philosophy and get started", async () => {
+    await renderHome();
+
+    for (const anchor of ["#daily-brew", "#live-sky", "#philosophy", "#get-started"]) {
+      const links = screen
+        .getAllByRole("link")
+        .filter((link) => link.getAttribute("href") === anchor);
+      // Desktop nav plus the mobile anchor row.
+      expect(links.length).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it("keeps the flag-gated Pricing link and Contact Us link in the nav", async () => {
+    await renderHome();
+
+    const pricingLinks = screen
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("href") === "/pricing");
+    expect(pricingLinks.length).toBeGreaterThanOrEqual(2); // nav + footer
+    expect(
+      screen.getAllByRole("link").filter((link) => link.getAttribute("href") === "/contact-us")
+        .length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("hides the Pricing link and Plans tab when pricing_page mode is HIDDEN", async () => {
+    featureModesLoader.mockResolvedValue({ pricing_page: "HIDDEN" });
+    await renderHome();
+
+    expect(
+      screen.getAllByRole("link").filter((link) => link.getAttribute("href") === "/pricing"),
+    ).toEqual([]);
+    expect(screen.queryByRole("tab", { name: "Plans" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    // The consults list stays reachable.
+    expect(
+      screen.getAllByRole("link").filter((link) => link.getAttribute("href")?.startsWith("/contact-us?plan="))
+        .length,
+    ).toBeGreaterThan(0);
   });
 });

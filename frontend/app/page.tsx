@@ -1,12 +1,10 @@
 import Link from "next/link";
 import { ThemeToggle } from "@/components/chrome/ThemeToggle";
 import { CosmicHeroBrew } from "@/components/home/CosmicHeroBrew";
+import { GetStartedBand } from "@/components/home/GetStartedBand";
+import { LiveSky } from "@/components/home/LiveSky";
 import { GlassCard } from "@/components/ui/GlassCard";
-import {
-  buildWhatsAppUrl,
-  formatInr,
-  getContactInfo,
-} from "@/lib/contact-config";
+import { buildWhatsAppUrl, getContactInfo } from "@/lib/contact-config";
 import { loadConsultationPackages } from "@/lib/consultation-packages-server";
 import { loadFeatureModes } from "@/lib/feature-flags-server";
 
@@ -44,10 +42,22 @@ export default async function Home() {
               Daily Brew
             </a>
             <a
+              href="#live-sky"
+              className="whitespace-nowrap shrink-0 transition-colors hover:text-primary"
+            >
+              Live Sky
+            </a>
+            <a
               href="#philosophy"
               className="whitespace-nowrap shrink-0 transition-colors hover:text-primary"
             >
-              The Philosophy
+              Philosophy
+            </a>
+            <a
+              href="#get-started"
+              className="whitespace-nowrap shrink-0 transition-colors hover:text-primary"
+            >
+              Get started
             </a>
             {showPricing && (
               <Link
@@ -82,6 +92,48 @@ export default async function Home() {
             </Link>
           </div>
         </div>
+
+        {/* Mobile anchor nav (desktop links are hidden below md) */}
+        <nav className="md:hidden mt-3 flex items-center gap-5 overflow-x-auto border-t border-border/40 pt-3 text-xs font-medium text-foreground/80">
+          <a
+            href="#daily-brew"
+            className="whitespace-nowrap shrink-0 transition-colors hover:text-primary"
+          >
+            Daily Brew
+          </a>
+          <a
+            href="#live-sky"
+            className="whitespace-nowrap shrink-0 transition-colors hover:text-primary"
+          >
+            Live Sky
+          </a>
+          <a
+            href="#philosophy"
+            className="whitespace-nowrap shrink-0 transition-colors hover:text-primary"
+          >
+            Philosophy
+          </a>
+          <a
+            href="#get-started"
+            className="whitespace-nowrap shrink-0 transition-colors hover:text-primary"
+          >
+            Get started
+          </a>
+          {showPricing && (
+            <Link
+              href="/pricing"
+              className="whitespace-nowrap shrink-0 transition-colors hover:text-primary"
+            >
+              Pricing
+            </Link>
+          )}
+          <Link
+            href="/contact-us"
+            className="whitespace-nowrap shrink-0 transition-colors hover:text-primary"
+          >
+            Contact Us
+          </Link>
+        </nav>
       </header>
 
       {/* Main Content */}
@@ -116,13 +168,36 @@ export default async function Home() {
           </div>
         </section>
 
+        {/* Live Sky Section */}
+        <section
+          id="live-sky"
+          className="relative border-t border-border/40 bg-surface/30 px-6 py-16 sm:px-10 lg:py-20"
+        >
+          <div className="mx-auto max-w-6xl">
+            <div className="text-center max-w-2xl mx-auto mb-10">
+              <span className="text-xs uppercase font-bold tracking-widest text-primary">
+                Right Now, Overhead
+              </span>
+              <h2 className="font-serif text-3xl sm:text-4xl font-semibold mt-2 text-foreground">
+                The Sky as It Stands This Minute
+              </h2>
+              <p className="mt-4 text-sm sm:text-base text-foreground/70">
+                The real positions of the nine grahas, computed in your browser
+                from Swiss Ephemeris data. Scrub forward a month or a year to
+                see the wheel turn.
+              </p>
+            </div>
+            <LiveSky />
+          </div>
+        </section>
+
         {/* The 3 Pillars Section */}
         <section
           id="philosophy"
-          className="relative border-t border-border/40 bg-surface/30 px-6 py-20 sm:px-10 lg:py-24"
+          className="relative border-t border-border/40 bg-surface/30 px-6 py-14 sm:px-10 lg:py-16"
         >
           <div className="mx-auto max-w-6xl">
-            <div className="text-center max-w-2xl mx-auto mb-16">
+            <div className="text-center max-w-2xl mx-auto mb-12">
               <span className="text-xs uppercase font-bold tracking-widest text-primary">
                 The Cosmic Café Concept
               </span>
@@ -130,9 +205,8 @@ export default async function Home() {
                 How Coffee Explains the Cosmos
               </h2>
               <p className="mt-4 text-sm sm:text-base text-foreground/70">
-                Just as roasting brings out complex aromatics from raw beans,
-                conscious planetary awareness brings clarity to your daily timing
-                and life choices.
+                Roasting draws out a bean&apos;s character; planetary awareness
+                draws out yours. Timing is the difference.
               </p>
             </div>
 
@@ -186,148 +260,13 @@ export default async function Home() {
           </div>
         </section>
 
-        {/* Personal Consultations & Direct Contact Section */}
-        <section
-          id="consultations"
-          className="relative border-t border-border/50 px-6 py-20 sm:px-10 lg:py-24"
-        >
-          <div className="mx-auto max-w-6xl">
-            <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-              <div className="max-w-2xl">
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-                  1-on-1 Vedic Consultations
-                </p>
-                <h2 className="mt-2 font-serif text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-                  Consultation Pricing &amp; Direct Connect
-                </h2>
-                <p className="mt-3 text-sm leading-relaxed text-foreground/75 sm:text-base">
-                  Prefer speaking directly with an astrologer? Choose a
-                  consultation tier below and book immediately over WhatsApp,
-                  phone, or email.
-                </p>
-              </div>
-
-              <Link
-                href="/contact-us"
-                className="inline-flex shrink-0 items-center justify-center rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
-              >
-                Open Contact Us Page
-              </Link>
-            </div>
-
-            <div className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
-              {/* Pricing List */}
-              <div className="lg:col-span-7 divide-y divide-border/70 rounded-2xl border border-border bg-surface/75">
-                {packages.length === 0 && (
-                  <p className="px-5 py-4 text-sm text-foreground/75">
-                    No consultation sessions are available right now. Reach out
-                    through any of the contact channels and we will get back to
-                    you.
-                  </p>
-                )}
-                {packages.map((pkg) => (
-                  <Link
-                    key={pkg.id}
-                    href={`/contact-us?plan=${pkg.id}`}
-                    className="flex items-center justify-between gap-4 px-5 py-4 transition-colors first:rounded-t-2xl last:rounded-b-2xl hover:bg-surface-muted/70"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2.5">
-                        <span className="font-mono text-xs font-semibold text-primary tabular-nums">
-                          {pkg.index}
-                        </span>
-                        <h3 className="font-serif text-base font-semibold text-foreground sm:text-lg">
-                          {pkg.title}
-                        </h3>
-                      </div>
-                      <p className="mt-0.5 text-xs text-foreground/65">
-                        {pkg.duration} · {pkg.scope}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-4 shrink-0">
-                      <span className="font-mono text-lg font-bold text-foreground tabular-nums sm:text-xl">
-                        {formatInr(pkg.priceInr)}
-                      </span>
-                      <span className="text-xs font-semibold text-primary">
-                        Book →
-                      </span>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-
-              {/* Direct Contact Card */}
-              <div className="lg:col-span-5 rounded-2xl border border-border bg-surface p-6">
-                <h3 className="font-serif text-xl font-semibold text-foreground">
-                  Connect Directly
-                </h3>
-                <p className="mt-1.5 text-sm text-foreground/70">
-                  Reach out for slot availability, birth chart prep, or custom
-                  family questions.
-                </p>
-
-                <dl className="mt-5 flex flex-col divide-y divide-border/70 text-sm">
-                  <div className="flex items-center justify-between gap-3 py-3 first:pt-0">
-                    <dt className="text-xs font-semibold uppercase tracking-wider text-foreground/55">
-                      Email
-                    </dt>
-                    <dd className="min-w-0">
-                      <a
-                        href={`mailto:${contactInfo.email}`}
-                        className="block truncate font-medium text-foreground hover:text-primary"
-                      >
-                        {contactInfo.email}
-                      </a>
-                    </dd>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-3 py-3">
-                    <dt className="text-xs font-semibold uppercase tracking-wider text-foreground/55">
-                      Phone
-                    </dt>
-                    <dd>
-                      <a
-                        href={contactInfo.phoneHref}
-                        className="font-mono font-medium text-foreground tabular-nums hover:text-primary"
-                      >
-                        {contactInfo.phoneDisplay}
-                      </a>
-                    </dd>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-3 py-3 last:pb-0">
-                    <dt className="text-xs font-semibold uppercase tracking-wider text-foreground/55">
-                      WhatsApp
-                    </dt>
-                    <dd>
-                      <span className="font-mono font-medium text-foreground tabular-nums">
-                        {contactInfo.whatsappDisplay}
-                      </span>
-                    </dd>
-                  </div>
-                </dl>
-
-                <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">
-                  <a
-                    href={defaultWhatsAppUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex flex-1 items-center justify-center rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
-                  >
-                    WhatsApp Connect
-                  </a>
-                  <Link
-                    href="/contact-us"
-                    className="flex flex-1 items-center justify-center rounded-xl border border-border bg-surface-muted/60 px-4 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-surface-muted"
-                  >
-                    View Full Details
-                  </Link>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
+        {/* Get Started: plans and 1-on-1 consults in one tabbed band */}
+        <GetStartedBand
+          packages={packages}
+          contactInfo={contactInfo}
+          showPlans={showPricing}
+          defaultWhatsAppUrl={defaultWhatsAppUrl}
+        />
       </main>
 
       {/* Footer */}
