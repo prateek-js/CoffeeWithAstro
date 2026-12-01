@@ -95,7 +95,10 @@ describe("Home navigation and live sky section", () => {
     const liveSkySection = screen.getByTestId("mock-live-sky").closest("section#live-sky");
     expect(liveSkySection).not.toBeNull();
 
-    const order = Array.from(container.querySelectorAll("main > section, main > div[id]")).map(
+    // `main [id]` is required for #daily-brew: it sits inside the hero
+    // section (wrapping CosmicHeroBrew), not as a direct child of main.
+    // Document order makes this a real betweenness assertion.
+    const order = Array.from(container.querySelectorAll("main section, main [id]")).map(
       (node) => node.id,
     );
     expect(order.indexOf("daily-brew")).toBeLessThan(order.indexOf("live-sky"));

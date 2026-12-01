@@ -99,6 +99,15 @@ describe("GetStartedBand", () => {
     expect(planLinks()).toEqual(["/contact-us?plan=quick-chat", "/contact-us?plan=deep"]);
   });
 
+  it("does not advertise plans in the intro when showPlans is false", () => {
+    renderBand({ showPlans: false });
+
+    // With pricing_page HIDDEN there are no plans to reach, so the intro
+    // must not mention them; the consults wording stays.
+    expect(screen.queryByText(/browse subscription plans/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/book a live one-on-one consultation/i)).toBeInTheDocument();
+  });
+
   it("renders one /contact-us?plan link per package with the formatted price", () => {
     renderBand();
 

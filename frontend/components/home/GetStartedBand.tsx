@@ -50,7 +50,12 @@ export function GetStartedBand({
               Start Your First Reading
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-foreground/75 sm:text-base">
-              Browse subscription plans or book a live one-on-one consultation
+              {/* The plans wording only when plans exist: with pricing_page
+                  HIDDEN there are no plans to reach, so the intro must not
+                  advertise them. The tail is shared by both wordings. */}
+              {showPlans
+                ? "Browse subscription plans or book a live one-on-one consultation"
+                : "Book a live one-on-one consultation"}{" "}
               over WhatsApp, phone, or email.
             </p>
           </div>
