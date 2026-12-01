@@ -29,11 +29,12 @@
  * (`PLANET_IDS["Rahu"] = swe.TRUE_NODE`, backend/app/astro/constants.py) while
  * this engine uses the MEAN node (`125.04452 - 1934.136261 * t`, which matches
  * Swiss Ephemeris's own MEAN node within ~0.005 deg). True vs mean diverge by
- * up to ~2 deg (measured 1.95 deg on 2030-07-04 in this fixture), so Rahu and
- * Ketu are excluded from the rashi/nakshatra/pada assertions — the mismatch is
- * a convention difference, not engine error. Their longitude gaps are still
- * reported below, annotated. The spec prescribes the fix: Live Sky display
- * wording must say "mean node" (a later task; NOT changed here).
+ * up to ~2 deg (max in this fixture: 1.5797 deg, at the 2026-12-12 entry;
+ * independently 1.0698 deg at 2030-07-04), so Rahu and Ketu are excluded from
+ * the rashi/nakshatra/pada assertions — the mismatch is a convention
+ * difference, not engine error. Their longitude gaps are still reported below,
+ * annotated. The spec prescribes the fix: Live Sky display wording must say
+ * "mean node" (a later task; NOT changed here).
  */
 
 import { calculateTransitingPlanets, type PlanetaryPosition } from "./moon-transit-engine";
@@ -99,6 +100,8 @@ interface EngineSnapshot {
 let snapshots: EngineSnapshot[] = [];
 /** Largest |longitude| gap per graha across all fixture dates, with the offending date. */
 const largestGap = new Map<GrahaName, { gap: number; isoUtc: string }>();
+/** Gated (date, graha) pairs whose fixture longitude sits in the 0.1-deg exempt zone. */
+const exemptPairs: { isoUtc: string; name: GrahaName; distance: number }[] = [];
 
 beforeAll(() => {
   snapshots = FIXTURE.map((entry) => ({
@@ -114,6 +117,13 @@ beforeAll(() => {
       if (!engine) throw new Error(`engine returned no ${name} for ${entry.isoUtc}`);
       const gap = angularGap(engine.longitude, reference.longitude);
       if (gap > worst.gap) worst = { gap, isoUtc: entry.isoUtc };
+      if (GATED_GRAHAS.includes(name) && withinBoundary(reference.longitude, BOUNDARY_TOLERANCE_DEG)) {
+        exemptPairs.push({
+          isoUtc: entry.isoUtc,
+          name,
+          distance: boundaryDistance(reference.longitude, PADA_SPAN),
+        });
+      }
     }
     largestGap.set(name, worst);
   }
@@ -130,6 +140,14 @@ afterAll(() => {
         ? "  (engine MEAN node vs backend TRUE node — convention, see file header)"
         : "";
     lines.push(`  ${name.padEnd(8)} ${worst.gap.toFixed(4)} deg  at ${worst.isoUtc}${note}`);
+  }
+  lines.push(
+    `Boundary-exempt gated pairs (within ${BOUNDARY_TOLERANCE_DEG} deg of a ` +
+      `sign/nakshatra/pada boundary, either side accepted): ${exemptPairs.length} of ` +
+      `${snapshots.length * GATED_GRAHAS.length}`,
+  );
+  for (const { isoUtc, name, distance } of exemptPairs) {
+    lines.push(`  ${isoUtc}  ${name.padEnd(8)} ${distance.toFixed(4)} deg from boundary`);
   }
   process.stdout.write(lines.join("\n") + "\n");
 });
