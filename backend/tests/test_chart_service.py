@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -434,12 +435,43 @@ GOLDEN_BASELINE_PATH = os.path.join(
     os.path.dirname(__file__), "golden", "chart_service_baseline.json"
 )
 
+# Set UPDATE_CHART_GOLDEN=1 to (re)write tests/golden/chart_service_baseline.json
+# from the CURRENT code, e.g. after an intentional, reviewed behaviour change
+# (which must also bump CALC_VERSION).  Default: the golden must exist and the
+# test only verifies against it.
+UPDATE_CHART_GOLDEN_ENV = "UPDATE_CHART_GOLDEN"
+
+
+def _live_ephe_path() -> str:
+    """Read back the live Swiss Ephemeris search path.
+
+    pyswisseph 2.10 exposes no ``get_ephe_path`` (``swe.EPHE_PATH`` is a
+    compile-time constant that does not track ``set_ephe_path``), so the
+    path is recovered from the error message of a ``calc_ut`` call whose
+    Julian Day lies beyond every bundled SE file — the error always names
+    the searched PATH.  Returns the pyswisseph default when no path was set.
+    """
+    jd_beyond_files = swe.julday(30000, 1, 1, 0.0)
+    try:
+        swe.calc_ut(jd_beyond_files, swe.SUN, swe.FLG_SWIEPH)
+    except swe.Error as exc:
+        match = re.search(r"PATH '([^']*)'", str(exc))
+        if match:
+            return match.group(1)
+    # Unreachable for a JD of year 30000 with FLG_SWIEPH (the file is always
+    # missing), but fall back to the documented default rather than guessing.
+    return ".:/users/ephe2/:/users/ephe/"
+
 
 class TestChartGoldenBaseline:
     """Pin generate_chart's full output against a golden JSON.
 
-    The golden file is written by the test itself on first run (when missing)
-    from the CURRENT code and committed; afterwards the test only verifies.
+    The committed golden (tests/golden/chart_service_baseline.json) was
+    written from the pre-refactor code; the test only verifies against it.
+    A missing golden FAILS (loudly, with regeneration instructions) rather
+    than being silently re-blessed — otherwise ``rm golden.json && pytest``
+    would go green forever after any behaviour change.  Regeneration is
+    opt-in via ``UPDATE_CHART_GOLDEN=1``.
     The computation is deterministic (no clock reads anywhere in the compute
     modules), so the serialised payload is byte-stable across processes.
     """
@@ -458,10 +490,17 @@ class TestChartGoldenBaseline:
         collection order.  Production config (app.main) uses ./ephe, so
         the golden must be generated with the same ephemeris; pinning it
         makes the baseline independent of test ordering.
+
+        pyswisseph 2.10 has no ``get_ephe_path`` accessor, so the live path
+        is read back via a ``calc_ut`` error message (a JD beyond every
+        bundled SE file always raises with the searched PATH) and restored
+        on teardown — a future test file pinning a different path is not
+        clobbered.
         """
+        pre_test_path = _live_ephe_path()
         swe.set_ephe_path("./ephe")
         yield
-        swe.set_ephe_path("./ephe")
+        swe.set_ephe_path(pre_test_path)
 
     @pytest.mark.asyncio
     async def test_generate_chart_output_is_unchanged_by_refactor(self):
@@ -477,11 +516,18 @@ class TestChartGoldenBaseline:
             db=db,
         )
 
-        if not os.path.exists(GOLDEN_BASELINE_PATH):
-            os.makedirs(os.path.dirname(GOLDEN_BASELINE_PATH), exist_ok=True)
+        if os.environ.get(UPDATE_CHART_GOLDEN_ENV) == "1":
             with open(GOLDEN_BASELINE_PATH, "w", encoding="utf-8") as f:
                 json.dump(chart_data, f, indent=2, sort_keys=True)
                 f.write("\n")
+
+        if not os.path.exists(GOLDEN_BASELINE_PATH):
+            pytest.fail(
+                f"Golden baseline missing: {GOLDEN_BASELINE_PATH}. "
+                f"Regenerate with UPDATE_CHART_GOLDEN=1 "
+                f"(cd backend && UPDATE_CHART_GOLDEN=1 .venv/bin/python -m pytest "
+                f"tests/test_chart_service.py::TestChartGoldenBaseline)"
+            )
 
         with open(GOLDEN_BASELINE_PATH, "r", encoding="utf-8") as f:
             golden = json.load(f)
