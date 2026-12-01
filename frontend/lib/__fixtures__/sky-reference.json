@@ -1,0 +1,1081 @@
+[
+  {
+    "isoUtc": "2024-03-21T06:00:00Z",
+    "grahas": {
+      "Sun": {
+        "longitude": 336.918671,
+        "signIndex": 11,
+        "nakshatraIndex": 25,
+        "pada": 2
+      },
+      "Moon": {
+        "longitude": 113.080014,
+        "signIndex": 3,
+        "nakshatraIndex": 8,
+        "pada": 2
+      },
+      "Mercury": {
+        "longitude": 354.820611,
+        "signIndex": 11,
+        "nakshatraIndex": 26,
+        "pada": 3
+      },
+      "Venus": {
+        "longitude": 317.363588,
+        "signIndex": 10,
+        "nakshatraIndex": 23,
+        "pada": 4
+      },
+      "Mars": {
+        "longitude": 304.451158,
+        "signIndex": 10,
+        "nakshatraIndex": 22,
+        "pada": 4
+      },
+      "Jupiter": {
+        "longitude": 20.917384,
+        "signIndex": 0,
+        "nakshatraIndex": 1,
+        "pada": 3
+      },
+      "Saturn": {
+        "longitude": 318.163688,
+        "signIndex": 10,
+        "nakshatraIndex": 23,
+        "pada": 4
+      },
+      "Rahu": {
+        "longitude": 351.489753,
+        "signIndex": 11,
+        "nakshatraIndex": 26,
+        "pada": 2
+      },
+      "Ketu": {
+        "longitude": 171.489753,
+        "signIndex": 5,
+        "nakshatraIndex": 12,
+        "pada": 4
+      },
+      "Uranus": {
+        "longitude": 26.106503,
+        "signIndex": 0,
+        "nakshatraIndex": 1,
+        "pada": 4
+      },
+      "Neptune": {
+        "longitude": 333.308602,
+        "signIndex": 11,
+        "nakshatraIndex": 24,
+        "pada": 4
+      },
+      "Pluto": {
+        "longitude": 277.488384,
+        "signIndex": 9,
+        "nakshatraIndex": 20,
+        "pada": 4
+      },
+      "Ascendant": {
+        "longitude": 0.0,
+        "signIndex": 0,
+        "nakshatraIndex": 0,
+        "pada": 1
+      }
+    }
+  },
+  {
+    "isoUtc": "2026-11-30T21:30:57Z",
+    "grahas": {
+      "Sun": {
+        "longitude": 224.451278,
+        "signIndex": 7,
+        "nakshatraIndex": 16,
+        "pada": 4
+      },
+      "Moon": {
+        "longitude": 129.933722,
+        "signIndex": 4,
+        "nakshatraIndex": 9,
+        "pada": 3
+      },
+      "Mercury": {
+        "longitude": 207.65945,
+        "signIndex": 6,
+        "nakshatraIndex": 15,
+        "pada": 3
+      },
+      "Venus": {
+        "longitude": 183.705838,
+        "signIndex": 6,
+        "nakshatraIndex": 13,
+        "pada": 4
+      },
+      "Mars": {
+        "longitude": 127.659867,
+        "signIndex": 4,
+        "nakshatraIndex": 9,
+        "pada": 3
+      },
+      "Jupiter": {
+        "longitude": 122.549229,
+        "signIndex": 4,
+        "nakshatraIndex": 9,
+        "pada": 1
+      },
+      "Saturn": {
+        "longitude": 343.78821,
+        "signIndex": 11,
+        "nakshatraIndex": 25,
+        "pada": 4
+      },
+      "Rahu": {
+        "longitude": 299.621268,
+        "signIndex": 9,
+        "nakshatraIndex": 22,
+        "pada": 2
+      },
+      "Ketu": {
+        "longitude": 119.621268,
+        "signIndex": 3,
+        "nakshatraIndex": 8,
+        "pada": 4
+      },
+      "Uranus": {
+        "longitude": 39.23226,
+        "signIndex": 1,
+        "nakshatraIndex": 2,
+        "pada": 4
+      },
+      "Neptune": {
+        "longitude": 337.419001,
+        "signIndex": 11,
+        "nakshatraIndex": 25,
+        "pada": 2
+      },
+      "Pluto": {
+        "longitude": 279.320672,
+        "signIndex": 9,
+        "nakshatraIndex": 20,
+        "pada": 4
+      },
+      "Ascendant": {
+        "longitude": 0.0,
+        "signIndex": 0,
+        "nakshatraIndex": 0,
+        "pada": 1
+      }
+    }
+  },
+  {
+    "isoUtc": "2026-12-01T09:30:57Z",
+    "grahas": {
+      "Sun": {
+        "longitude": 224.957919,
+        "signIndex": 7,
+        "nakshatraIndex": 16,
+        "pada": 4
+      },
+      "Moon": {
+        "longitude": 136.710654,
+        "signIndex": 4,
+        "nakshatraIndex": 10,
+        "pada": 2
+      },
+      "Mercury": {
+        "longitude": 208.385708,
+        "signIndex": 6,
+        "nakshatraIndex": 15,
+        "pada": 3
+      },
+      "Venus": {
+        "longitude": 183.987263,
+        "signIndex": 6,
+        "nakshatraIndex": 13,
+        "pada": 4
+      },
+      "Mars": {
+        "longitude": 127.845077,
+        "signIndex": 4,
+        "nakshatraIndex": 9,
+        "pada": 3
+      },
+      "Jupiter": {
+        "longitude": 122.56841,
+        "signIndex": 4,
+        "nakshatraIndex": 9,
+        "pada": 1
+      },
+      "Saturn": {
+        "longitude": 343.779283,
+        "signIndex": 11,
+        "nakshatraIndex": 25,
+        "pada": 4
+      },
+      "Rahu": {
+        "longitude": 299.621804,
+        "signIndex": 9,
+        "nakshatraIndex": 22,
+        "pada": 2
+      },
+      "Ketu": {
+        "longitude": 119.621804,
+        "signIndex": 3,
+        "nakshatraIndex": 8,
+        "pada": 4
+      },
+      "Uranus": {
+        "longitude": 39.211345,
+        "signIndex": 1,
+        "nakshatraIndex": 2,
+        "pada": 4
+      },
+      "Neptune": {
+        "longitude": 337.415617,
+        "signIndex": 11,
+        "nakshatraIndex": 25,
+        "pada": 2
+      },
+      "Pluto": {
+        "longitude": 279.330982,
+        "signIndex": 9,
+        "nakshatraIndex": 20,
+        "pada": 4
+      },
+      "Ascendant": {
+        "longitude": 0.0,
+        "signIndex": 0,
+        "nakshatraIndex": 0,
+        "pada": 1
+      }
+    }
+  },
+  {
+    "isoUtc": "2026-12-01T12:00:00Z",
+    "grahas": {
+      "Sun": {
+        "longitude": 225.062813,
+        "signIndex": 7,
+        "nakshatraIndex": 16,
+        "pada": 4
+      },
+      "Moon": {
+        "longitude": 138.102726,
+        "signIndex": 4,
+        "nakshatraIndex": 10,
+        "pada": 2
+      },
+      "Mercury": {
+        "longitude": 208.536575,
+        "signIndex": 6,
+        "nakshatraIndex": 15,
+        "pada": 3
+      },
+      "Venus": {
+        "longitude": 184.046283,
+        "signIndex": 6,
+        "nakshatraIndex": 13,
+        "pada": 4
+      },
+      "Mars": {
+        "longitude": 127.883232,
+        "signIndex": 4,
+        "nakshatraIndex": 9,
+        "pada": 3
+      },
+      "Jupiter": {
+        "longitude": 122.572282,
+        "signIndex": 4,
+        "nakshatraIndex": 9,
+        "pada": 1
+      },
+      "Saturn": {
+        "longitude": 343.77749,
+        "signIndex": 11,
+        "nakshatraIndex": 25,
+        "pada": 4
+      },
+      "Rahu": {
+        "longitude": 299.621525,
+        "signIndex": 9,
+        "nakshatraIndex": 22,
+        "pada": 2
+      },
+      "Ketu": {
+        "longitude": 119.621525,
+        "signIndex": 3,
+        "nakshatraIndex": 8,
+        "pada": 4
+      },
+      "Uranus": {
+        "longitude": 39.207018,
+        "signIndex": 1,
+        "nakshatraIndex": 2,
+        "pada": 4
+      },
+      "Neptune": {
+        "longitude": 337.414933,
+        "signIndex": 11,
+        "nakshatraIndex": 25,
+        "pada": 2
+      },
+      "Pluto": {
+        "longitude": 279.333128,
+        "signIndex": 9,
+        "nakshatraIndex": 20,
+        "pada": 4
+      },
+      "Ascendant": {
+        "longitude": 0.0,
+        "signIndex": 0,
+        "nakshatraIndex": 0,
+        "pada": 1
+      }
+    }
+  },
+  {
+    "isoUtc": "2026-12-02T03:29:28Z",
+    "grahas": {
+      "Sun": {
+        "longitude": 225.71703,
+        "signIndex": 7,
+        "nakshatraIndex": 16,
+        "pada": 4
+      },
+      "Moon": {
+        "longitude": 146.703913,
+        "signIndex": 4,
+        "nakshatraIndex": 11,
+        "pada": 1
+      },
+      "Mercury": {
+        "longitude": 209.481125,
+        "signIndex": 6,
+        "nakshatraIndex": 15,
+        "pada": 3
+      },
+      "Venus": {
+        "longitude": 184.420121,
+        "signIndex": 6,
+        "nakshatraIndex": 13,
+        "pada": 4
+      },
+      "Mars": {
+        "longitude": 128.11972,
+        "signIndex": 4,
+        "nakshatraIndex": 9,
+        "pada": 3
+      },
+      "Jupiter": {
+        "longitude": 122.59567,
+        "signIndex": 4,
+        "nakshatraIndex": 9,
+        "pada": 1
+      },
+      "Saturn": {
+        "longitude": 343.766737,
+        "signIndex": 11,
+        "nakshatraIndex": 25,
+        "pada": 4
+      },
+      "Rahu": {
+        "longitude": 299.614659,
+        "signIndex": 9,
+        "nakshatraIndex": 22,
+        "pada": 2
+      },
+      "Ketu": {
+        "longitude": 119.614659,
+        "signIndex": 3,
+        "nakshatraIndex": 8,
+        "pada": 4
+      },
+      "Uranus": {
+        "longitude": 39.18006,
+        "signIndex": 1,
+        "nakshatraIndex": 2,
+        "pada": 4
+      },
+      "Neptune": {
+        "longitude": 337.410805,
+        "signIndex": 11,
+        "nakshatraIndex": 25,
+        "pada": 2
+      },
+      "Pluto": {
+        "longitude": 279.346603,
+        "signIndex": 9,
+        "nakshatraIndex": 20,
+        "pada": 4
+      },
+      "Ascendant": {
+        "longitude": 0.0,
+        "signIndex": 0,
+        "nakshatraIndex": 0,
+        "pada": 1
+      }
+    }
+  },
+  {
+    "isoUtc": "2026-12-02T15:29:28Z",
+    "grahas": {
+      "Sun": {
+        "longitude": 226.223929,
+        "signIndex": 7,
+        "nakshatraIndex": 16,
+        "pada": 4
+      },
+      "Moon": {
+        "longitude": 153.277793,
+        "signIndex": 5,
+        "nakshatraIndex": 11,
+        "pada": 2
+      },
+      "Mercury": {
+        "longitude": 210.216947,
+        "signIndex": 7,
+        "nakshatraIndex": 15,
+        "pada": 4
+      },
+      "Venus": {
+        "longitude": 184.71646,
+        "signIndex": 6,
+        "nakshatraIndex": 13,
+        "pada": 4
+      },
+      "Mars": {
+        "longitude": 128.301179,
+        "signIndex": 4,
+        "nakshatraIndex": 9,
+        "pada": 3
+      },
+      "Jupiter": {
+        "longitude": 122.612883,
+        "signIndex": 4,
+        "nakshatraIndex": 9,
+        "pada": 1
+      },
+      "Saturn": {
+        "longitude": 343.758915,
+        "signIndex": 11,
+        "nakshatraIndex": 25,
+        "pada": 4
+      },
+      "Rahu": {
+        "longitude": 299.601027,
+        "signIndex": 9,
+        "nakshatraIndex": 22,
+        "pada": 2
+      },
+      "Ketu": {
+        "longitude": 119.601027,
+        "signIndex": 3,
+        "nakshatraIndex": 8,
+        "pada": 4
+      },
+      "Uranus": {
+        "longitude": 39.159209,
+        "signIndex": 1,
+        "nakshatraIndex": 2,
+        "pada": 4
+      },
+      "Neptune": {
+        "longitude": 337.407766,
+        "signIndex": 11,
+        "nakshatraIndex": 25,
+        "pada": 2
+      },
+      "Pluto": {
+        "longitude": 279.357148,
+        "signIndex": 9,
+        "nakshatraIndex": 20,
+        "pada": 4
+      },
+      "Ascendant": {
+        "longitude": 0.0,
+        "signIndex": 0,
+        "nakshatraIndex": 0,
+        "pada": 1
+      }
+    }
+  },
+  {
+    "isoUtc": "2026-12-10T00:30:05Z",
+    "grahas": {
+      "Sun": {
+        "longitude": 233.711441,
+        "signIndex": 7,
+        "nakshatraIndex": 17,
+        "pada": 3
+      },
+      "Moon": {
+        "longitude": 244.455874,
+        "signIndex": 8,
+        "nakshatraIndex": 18,
+        "pada": 2
+      },
+      "Mercury": {
+        "longitude": 221.338028,
+        "signIndex": 7,
+        "nakshatraIndex": 16,
+        "pada": 3
+      },
+      "Venus": {
+        "longitude": 189.699233,
+        "signIndex": 6,
+        "nakshatraIndex": 14,
+        "pada": 1
+      },
+      "Mars": {
+        "longitude": 130.790072,
+        "signIndex": 4,
+        "nakshatraIndex": 9,
+        "pada": 4
+      },
+      "Jupiter": {
+        "longitude": 122.773627,
+        "signIndex": 4,
+        "nakshatraIndex": 9,
+        "pada": 1
+      },
+      "Saturn": {
+        "longitude": 343.695866,
+        "signIndex": 11,
+        "nakshatraIndex": 25,
+        "pada": 4
+      },
+      "Rahu": {
+        "longitude": 298.373545,
+        "signIndex": 9,
+        "nakshatraIndex": 22,
+        "pada": 2
+      },
+      "Ketu": {
+        "longitude": 118.373545,
+        "signIndex": 3,
+        "nakshatraIndex": 8,
+        "pada": 4
+      },
+      "Uranus": {
+        "longitude": 38.856385,
+        "signIndex": 1,
+        "nakshatraIndex": 2,
+        "pada": 4
+      },
+      "Neptune": {
+        "longitude": 337.379331,
+        "signIndex": 11,
+        "nakshatraIndex": 25,
+        "pada": 2
+      },
+      "Pluto": {
+        "longitude": 279.523165,
+        "signIndex": 9,
+        "nakshatraIndex": 20,
+        "pada": 4
+      },
+      "Ascendant": {
+        "longitude": 0.0,
+        "signIndex": 0,
+        "nakshatraIndex": 0,
+        "pada": 1
+      }
+    }
+  },
+  {
+    "isoUtc": "2026-12-12T00:30:05Z",
+    "grahas": {
+      "Sun": {
+        "longitude": 235.74449,
+        "signIndex": 7,
+        "nakshatraIndex": 17,
+        "pada": 3
+      },
+      "Moon": {
+        "longitude": 268.103473,
+        "signIndex": 8,
+        "nakshatraIndex": 20,
+        "pada": 1
+      },
+      "Mercury": {
+        "longitude": 224.403994,
+        "signIndex": 7,
+        "nakshatraIndex": 16,
+        "pada": 4
+      },
+      "Venus": {
+        "longitude": 191.223175,
+        "signIndex": 6,
+        "nakshatraIndex": 14,
+        "pada": 2
+      },
+      "Mars": {
+        "longitude": 131.399857,
+        "signIndex": 4,
+        "nakshatraIndex": 9,
+        "pada": 4
+      },
+      "Jupiter": {
+        "longitude": 122.786741,
+        "signIndex": 4,
+        "nakshatraIndex": 9,
+        "pada": 1
+      },
+      "Saturn": {
+        "longitude": 343.695867,
+        "signIndex": 11,
+        "nakshatraIndex": 25,
+        "pada": 4
+      },
+      "Rahu": {
+        "longitude": 298.087094,
+        "signIndex": 9,
+        "nakshatraIndex": 22,
+        "pada": 2
+      },
+      "Ketu": {
+        "longitude": 118.087094,
+        "signIndex": 3,
+        "nakshatraIndex": 8,
+        "pada": 4
+      },
+      "Uranus": {
+        "longitude": 38.776399,
+        "signIndex": 1,
+        "nakshatraIndex": 2,
+        "pada": 4
+      },
+      "Neptune": {
+        "longitude": 337.376997,
+        "signIndex": 11,
+        "nakshatraIndex": 25,
+        "pada": 2
+      },
+      "Pluto": {
+        "longitude": 279.571389,
+        "signIndex": 9,
+        "nakshatraIndex": 20,
+        "pada": 4
+      },
+      "Ascendant": {
+        "longitude": 0.0,
+        "signIndex": 0,
+        "nakshatraIndex": 0,
+        "pada": 1
+      }
+    }
+  },
+  {
+    "isoUtc": "2026-12-15T22:55:03Z",
+    "grahas": {
+      "Sun": {
+        "longitude": 239.74566,
+        "signIndex": 7,
+        "nakshatraIndex": 17,
+        "pada": 4
+      },
+      "Moon": {
+        "longitude": 315.055289,
+        "signIndex": 10,
+        "nakshatraIndex": 23,
+        "pada": 3
+      },
+      "Mercury": {
+        "longitude": 230.467778,
+        "signIndex": 7,
+        "nakshatraIndex": 17,
+        "pada": 2
+      },
+      "Venus": {
+        "longitude": 194.400322,
+        "signIndex": 6,
+        "nakshatraIndex": 14,
+        "pada": 3
+      },
+      "Mars": {
+        "longitude": 132.510573,
+        "signIndex": 4,
+        "nakshatraIndex": 9,
+        "pada": 4
+      },
+      "Jupiter": {
+        "longitude": 122.774273,
+        "signIndex": 4,
+        "nakshatraIndex": 9,
+        "pada": 1
+      },
+      "Saturn": {
+        "longitude": 343.717307,
+        "signIndex": 11,
+        "nakshatraIndex": 25,
+        "pada": 4
+      },
+      "Rahu": {
+        "longitude": 297.992768,
+        "signIndex": 9,
+        "nakshatraIndex": 22,
+        "pada": 2
+      },
+      "Ketu": {
+        "longitude": 117.992768,
+        "signIndex": 3,
+        "nakshatraIndex": 8,
+        "pada": 4
+      },
+      "Uranus": {
+        "longitude": 38.622692,
+        "signIndex": 1,
+        "nakshatraIndex": 2,
+        "pada": 4
+      },
+      "Neptune": {
+        "longitude": 337.379187,
+        "signIndex": 11,
+        "nakshatraIndex": 25,
+        "pada": 2
+      },
+      "Pluto": {
+        "longitude": 279.669916,
+        "signIndex": 9,
+        "nakshatraIndex": 20,
+        "pada": 4
+      },
+      "Ascendant": {
+        "longitude": 0.0,
+        "signIndex": 0,
+        "nakshatraIndex": 0,
+        "pada": 1
+      }
+    }
+  },
+  {
+    "isoUtc": "2026-12-16T10:55:03Z",
+    "grahas": {
+      "Sun": {
+        "longitude": 240.254356,
+        "signIndex": 8,
+        "nakshatraIndex": 18,
+        "pada": 1
+      },
+      "Moon": {
+        "longitude": 321.224824,
+        "signIndex": 10,
+        "nakshatraIndex": 24,
+        "pada": 1
+      },
+      "Mercury": {
+        "longitude": 231.241168,
+        "signIndex": 7,
+        "nakshatraIndex": 17,
+        "pada": 2
+      },
+      "Venus": {
+        "longitude": 194.8198,
+        "signIndex": 6,
+        "nakshatraIndex": 14,
+        "pada": 3
+      },
+      "Mars": {
+        "longitude": 132.642958,
+        "signIndex": 4,
+        "nakshatraIndex": 9,
+        "pada": 4
+      },
+      "Jupiter": {
+        "longitude": 122.769054,
+        "signIndex": 4,
+        "nakshatraIndex": 9,
+        "pada": 1
+      },
+      "Saturn": {
+        "longitude": 343.722067,
+        "signIndex": 11,
+        "nakshatraIndex": 25,
+        "pada": 4
+      },
+      "Rahu": {
+        "longitude": 298.000081,
+        "signIndex": 9,
+        "nakshatraIndex": 22,
+        "pada": 2
+      },
+      "Ketu": {
+        "longitude": 118.000081,
+        "signIndex": 3,
+        "nakshatraIndex": 8,
+        "pada": 4
+      },
+      "Uranus": {
+        "longitude": 38.603543,
+        "signIndex": 1,
+        "nakshatraIndex": 2,
+        "pada": 4
+      },
+      "Neptune": {
+        "longitude": 337.380111,
+        "signIndex": 11,
+        "nakshatraIndex": 25,
+        "pada": 2
+      },
+      "Pluto": {
+        "longitude": 279.682772,
+        "signIndex": 9,
+        "nakshatraIndex": 20,
+        "pada": 4
+      },
+      "Ascendant": {
+        "longitude": 0.0,
+        "signIndex": 0,
+        "nakshatraIndex": 0,
+        "pada": 1
+      }
+    }
+  },
+  {
+    "isoUtc": "2027-03-09T12:43:30Z",
+    "grahas": {
+      "Sun": {
+        "longitude": 324.475374,
+        "signIndex": 10,
+        "nakshatraIndex": 24,
+        "pada": 2
+      },
+      "Moon": {
+        "longitude": 337.722269,
+        "signIndex": 11,
+        "nakshatraIndex": 25,
+        "pada": 2
+      },
+      "Mercury": {
+        "longitude": 298.437891,
+        "signIndex": 9,
+        "nakshatraIndex": 22,
+        "pada": 2
+      },
+      "Venus": {
+        "longitude": 285.592166,
+        "signIndex": 9,
+        "nakshatraIndex": 21,
+        "pada": 2
+      },
+      "Mars": {
+        "longitude": 120.072338,
+        "signIndex": 4,
+        "nakshatraIndex": 9,
+        "pada": 1
+      },
+      "Jupiter": {
+        "longitude": 114.577033,
+        "signIndex": 3,
+        "nakshatraIndex": 8,
+        "pada": 3
+      },
+      "Saturn": {
+        "longitude": 349.820976,
+        "signIndex": 11,
+        "nakshatraIndex": 26,
+        "pada": 1
+      },
+      "Rahu": {
+        "longitude": 296.137022,
+        "signIndex": 9,
+        "nakshatraIndex": 22,
+        "pada": 1
+      },
+      "Ketu": {
+        "longitude": 116.137022,
+        "signIndex": 3,
+        "nakshatraIndex": 8,
+        "pada": 3
+      },
+      "Uranus": {
+        "longitude": 37.811211,
+        "signIndex": 1,
+        "nakshatraIndex": 2,
+        "pada": 4
+      },
+      "Neptune": {
+        "longitude": 339.264402,
+        "signIndex": 11,
+        "nakshatraIndex": 25,
+        "pada": 2
+      },
+      "Pluto": {
+        "longitude": 282.141265,
+        "signIndex": 9,
+        "nakshatraIndex": 21,
+        "pada": 1
+      },
+      "Ascendant": {
+        "longitude": 0.0,
+        "signIndex": 0,
+        "nakshatraIndex": 0,
+        "pada": 1
+      }
+    }
+  },
+  {
+    "isoUtc": "2027-03-10T00:43:30Z",
+    "grahas": {
+      "Sun": {
+        "longitude": 324.975406,
+        "signIndex": 10,
+        "nakshatraIndex": 24,
+        "pada": 2
+      },
+      "Moon": {
+        "longitude": 344.155107,
+        "signIndex": 11,
+        "nakshatraIndex": 25,
+        "pada": 4
+      },
+      "Mercury": {
+        "longitude": 298.722037,
+        "signIndex": 9,
+        "nakshatraIndex": 22,
+        "pada": 2
+      },
+      "Venus": {
+        "longitude": 286.189314,
+        "signIndex": 9,
+        "nakshatraIndex": 21,
+        "pada": 2
+      },
+      "Mars": {
+        "longitude": 119.928353,
+        "signIndex": 3,
+        "nakshatraIndex": 8,
+        "pada": 4
+      },
+      "Jupiter": {
+        "longitude": 114.527074,
+        "signIndex": 3,
+        "nakshatraIndex": 8,
+        "pada": 3
+      },
+      "Saturn": {
+        "longitude": 349.880143,
+        "signIndex": 11,
+        "nakshatraIndex": 26,
+        "pada": 1
+      },
+      "Rahu": {
+        "longitude": 296.099379,
+        "signIndex": 9,
+        "nakshatraIndex": 22,
+        "pada": 1
+      },
+      "Ketu": {
+        "longitude": 116.099379,
+        "signIndex": 3,
+        "nakshatraIndex": 8,
+        "pada": 3
+      },
+      "Uranus": {
+        "longitude": 37.823775,
+        "signIndex": 1,
+        "nakshatraIndex": 2,
+        "pada": 4
+      },
+      "Neptune": {
+        "longitude": 339.282851,
+        "signIndex": 11,
+        "nakshatraIndex": 25,
+        "pada": 2
+      },
+      "Pluto": {
+        "longitude": 282.153698,
+        "signIndex": 9,
+        "nakshatraIndex": 21,
+        "pada": 1
+      },
+      "Ascendant": {
+        "longitude": 0.0,
+        "signIndex": 0,
+        "nakshatraIndex": 0,
+        "pada": 1
+      }
+    }
+  },
+  {
+    "isoUtc": "2030-07-04T18:00:00Z",
+    "grahas": {
+      "Sun": {
+        "longitude": 78.529654,
+        "signIndex": 2,
+        "nakshatraIndex": 5,
+        "pada": 4
+      },
+      "Moon": {
+        "longitude": 122.703562,
+        "signIndex": 4,
+        "nakshatraIndex": 9,
+        "pada": 1
+      },
+      "Mercury": {
+        "longitude": 90.546368,
+        "signIndex": 3,
+        "nakshatraIndex": 6,
+        "pada": 4
+      },
+      "Venus": {
+        "longitude": 50.336286,
+        "signIndex": 1,
+        "nakshatraIndex": 3,
+        "pada": 4
+      },
+      "Mars": {
+        "longitude": 67.81502,
+        "signIndex": 2,
+        "nakshatraIndex": 5,
+        "pada": 1
+      },
+      "Jupiter": {
+        "longitude": 203.635119,
+        "signIndex": 6,
+        "nakshatraIndex": 15,
+        "pada": 2
+      },
+      "Saturn": {
+        "longitude": 39.782878,
+        "signIndex": 1,
+        "nakshatraIndex": 2,
+        "pada": 4
+      },
+      "Rahu": {
+        "longitude": 231.808337,
+        "signIndex": 7,
+        "nakshatraIndex": 17,
+        "pada": 2
+      },
+      "Ketu": {
+        "longitude": 51.808337,
+        "signIndex": 1,
+        "nakshatraIndex": 3,
+        "pada": 4
+      },
+      "Uranus": {
+        "longitude": 55.838268,
+        "signIndex": 1,
+        "nakshatraIndex": 4,
+        "pada": 1
+      },
+      "Neptune": {
+        "longitude": 349.056134,
+        "signIndex": 11,
+        "nakshatraIndex": 26,
+        "pada": 1
+      },
+      "Pluto": {
+        "longitude": 287.208978,
+        "signIndex": 9,
+        "nakshatraIndex": 21,
+        "pada": 3
+      },
+      "Ascendant": {
+        "longitude": 0.0,
+        "signIndex": 0,
+        "nakshatraIndex": 0,
+        "pada": 1
+      }
+    }
+  }
+]
