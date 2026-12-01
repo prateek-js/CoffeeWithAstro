@@ -1,4 +1,20 @@
-import { Children, cloneElement, isValidElement, useId, type JSX, type ReactNode } from "react";
+import {
+  Children,
+  cloneElement,
+  isValidElement,
+  useId,
+  type JSX,
+  type ReactNode,
+} from "react";
+
+/**
+ * The props `FormField` may add to the cloned child control. Merge-only:
+ * values the child already carries are appended/kept, never replaced.
+ */
+type ChildProps = {
+  "aria-describedby"?: string;
+  "aria-required"?: boolean;
+};
 
 export interface FormFieldProps {
   /** The visible label text. */
@@ -20,7 +36,10 @@ export interface FormFieldProps {
  * text to assistive technology by cloning the child control with
  * `aria-describedby` pointing at the hint/error element ids — so a plain
  * `<input id="pack-id">` becomes fully described without the caller
- * threading ids by hand.
+ * threading ids by hand. `required` marks the cloned control with
+ * `aria-required` (the label keeps only the visible `*` marker) and any
+ * `aria-describedby` the child already carries is merged, not overwritten
+ * (a11y review follow-ups).
  *
  * Wraps the existing `components/ui/Input` (or any control) at the
  * converted pages; it does not restyle the control itself.
@@ -33,16 +52,27 @@ export function FormField({ label, htmlFor, hint, error, required = false, child
     .join(" ");
 
   const child = Children.only(children);
+  // Clone whenever there is something to add: the hint/error `aria-describedby`
+  // pointer, or the `aria-required` marker.
   const describedChild =
-    describedBy && isValidElement<{ "aria-describedby"?: string }>(child)
-      ? cloneElement(child, { "aria-describedby": describedBy })
+    (describedBy || required) && isValidElement<ChildProps>(child)
+      ? cloneElement(child, {
+          // Merge, not overwrite: a child that already carries an
+          // `aria-describedby` (e.g. its own error slot) keeps it and the
+          // hint/error ids are appended space-separated.
+          "aria-describedby": child.props["aria-describedby"]
+            ? `${child.props["aria-describedby"]} ${describedBy}`
+            : describedBy,
+          // `aria-required` belongs on the control itself (the label keeps
+          // only the visible `*` marker) — the a11y review follow-up.
+          "aria-required": required || undefined,
+        })
       : child;
 
   return (
     <div className="flex flex-col gap-1">
       <label
         htmlFor={htmlFor}
-        aria-required={required || undefined}
         className="text-sm font-medium"
       >
         {label}

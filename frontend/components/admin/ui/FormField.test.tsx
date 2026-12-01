@@ -25,7 +25,11 @@ describe("FormField", () => {
     expect(document.getElementById("pack-id")).not.toBeNull();
   });
 
-  it("marks required fields on the label", () => {
+  // Justification for updating this assertion: `aria-required` sat on the
+  // `<label>`, which is not a form control — the a11y review follow-up
+  // moved it onto the cloned control (the label keeps only the visible
+  // `*`), so the pinned behaviour was the bug being fixed.
+  it("marks required fields on the control, with the label keeping the visible marker", () => {
     render(
       <FormField label="Pack id" htmlFor="pack-id" required>
         <input id="pack-id" />
@@ -33,8 +37,45 @@ describe("FormField", () => {
     );
 
     const label = screen.getByText("Pack id", { selector: "label" });
-    expect(label).toHaveAttribute("aria-required", "true");
+    expect(label).not.toHaveAttribute("aria-required");
     expect(label).toHaveTextContent("*");
+    expect(document.getElementById("pack-id")).toHaveAttribute(
+      "aria-required",
+      "true",
+    );
+  });
+
+  it("does not mark optional fields with aria-required", () => {
+    render(
+      <FormField label="Pack id" htmlFor="pack-id">
+        <input id="pack-id" />
+      </FormField>,
+    );
+
+    expect(document.getElementById("pack-id")).not.toHaveAttribute(
+      "aria-required",
+    );
+  });
+
+  it("appends its ids to an aria-describedby the child already carries", () => {
+    render(
+      <FormField
+        label="Credits"
+        htmlFor="pack-credits"
+        hint="Minimum 1 credit."
+        error="Credits must be a number."
+      >
+        <input id="pack-credits" aria-describedby="own-error-id" />
+      </FormField>,
+    );
+
+    const hint = screen.getByText("Minimum 1 credit.");
+    const error = screen.getByText("Credits must be a number.");
+    // The child's own pointer survives; FormField's ids are appended.
+    expect(document.getElementById("pack-credits")).toHaveAttribute(
+      "aria-describedby",
+      `own-error-id ${error.id} ${hint.id}`,
+    );
   });
 
   it("shows the hint and references it from the control via aria-describedby", () => {
