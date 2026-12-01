@@ -3,9 +3,11 @@ Pydantic request/response models for the chart API.
 """
 from __future__ import annotations
 
+import re
+from datetime import datetime
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 
 # ---------------------------------------------------------------------------
@@ -24,6 +26,54 @@ class GeocodeRequest(BaseModel):
     """Request body for POST /geocode."""
 
     place: str
+
+
+class MomentChartRequest(BaseModel):
+    """Request body for POST /chart/moment (stateless Chart Lab chart).
+
+    ``date`` and ``time`` are strings rather than ``datetime.date`` /
+    ``datetime.time`` so the 422 detail can name each field's expected
+    format; ``time`` accepts both "HH:MM" and "HH:MM:SS". The (naive, civil)
+    date + time pair is interpreted in the IANA timezone resolved at the
+    given coordinates — exactly like a saved kundli's birth data.
+    """
+
+    date: str            # "YYYY-MM-DD"
+    time: str            # "HH:MM" or "HH:MM:SS"
+    latitude: float = Field(ge=-90, le=90)    # degrees, positive = North
+    longitude: float = Field(ge=-180, le=180)  # degrees, positive = East
+    house_system: Literal["P", "W"] = "P"
+
+    @field_validator("date")
+    @classmethod
+    def _validate_date(cls, v: str) -> str:
+        # Strict zero-padded YYYY-MM-DD with a real calendar date
+        # (strptime alone would also accept "2026-1-5").
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", v) is None:
+            raise ValueError(f"Invalid date {v!r}: expected YYYY-MM-DD")
+        try:
+            datetime.strptime(v, "%Y-%m-%d")
+        except ValueError as exc:
+            raise ValueError(f"Invalid date {v!r}: expected YYYY-MM-DD ({exc})") from exc
+        return v
+
+    @field_validator("time")
+    @classmethod
+    def _validate_time(cls, v: str) -> str:
+        # Strict HH:MM[:SS] with plain digits (no signs, no whitespace) and
+        # in-range values: strptime alone would accept "9:5" and reject
+        # "25:99" only by luck of its own error semantics.
+        match = re.fullmatch(r"(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?", v)
+        if match is None:
+            raise ValueError(
+                f"Invalid time {v!r}: expected HH:MM or HH:MM:SS (24-hour)"
+            )
+        hour, minute, second = (int(g) if g is not None else 0 for g in match.groups())
+        if hour > 23 or minute > 59 or second > 59:
+            raise ValueError(
+                f"Invalid time {v!r}: expected HH:MM or HH:MM:SS (24-hour)"
+            )
+        return v
 
 
 # ---------------------------------------------------------------------------
