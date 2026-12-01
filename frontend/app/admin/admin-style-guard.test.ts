@@ -13,12 +13,19 @@
  * Banned patterns (each checked separately as a regex on source lines):
  *   - `border-black/`, `border-white/`, `bg-black/`, `bg-white`
  *     (hardcoded light/dark surface colours instead of the surface tokens)
- *   - `dark:bg-`, `dark:border-`, `dark:text-`
+ *   - `dark:bg-`, `dark:border-`, `dark:text-`, `dark:hover-`
  *     (per-component light/dark pairs instead of the theme tokens, which
  *     already resolve per theme)
- *   - `text-red-` (a hardcoded palette colour instead of `text-danger`)
- *   - `bg-foreground text-background` (adjacent, in one className string —
- *     the old hand-rolled "primary button" one-off)
+ *   - `text-red-`, `bg-red-` (hardcoded palette colours instead of
+ *     `text-danger` / the danger surface tokens)
+ *   - `text-white` (hardcoded text colour instead of a foreground token —
+ *     on token surfaces `text-foreground`/`text-primary-foreground` are the
+ *     theme-aware equivalents)
+ *   - `bg-foreground` + `text-background` — FILE-scoped: the old
+ *     hand-rolled "primary button" one-off fails when both appear anywhere
+ *     in the same file, even on different lines (the adjacency-only check
+ *     was trivially evaded by splitting the pair across className lines).
+ *     `bg-foreground` or `text-background` alone with other tokens is fine.
  *   - `const inputClass`, `const buttonClass`
  *     (the per-page one-off style-string constants the kit replaces)
  */
@@ -40,10 +47,25 @@ const BANNED_PATTERNS: { name: string; regex: RegExp }[] = [
   { name: "dark:bg-", regex: /dark:bg-/ },
   { name: "dark:border-", regex: /dark:border-/ },
   { name: "dark:text-", regex: /dark:text-/ },
+  { name: "dark:hover-", regex: /dark:hover-/ },
   { name: "text-red-", regex: /text-red-/ },
-  { name: "bg-foreground text-background", regex: /bg-foreground text-background/ },
+  { name: "bg-red-", regex: /bg-red-/ },
+  { name: "text-white", regex: /text-white/ },
   { name: "const inputClass", regex: /const inputClass/ },
   { name: "const buttonClass", regex: /const buttonClass/ },
+];
+
+/**
+ * Pattern PAIRS that fail when BOTH members appear anywhere in the same
+ * file, even on different lines — line-based matching can't catch the pair
+ * split across a multi-line className. Each match reports the lines the
+ * two halves sit on.
+ */
+const FILE_SCOPED_PATTERN_PAIRS: { name: string; regexes: [RegExp, RegExp] }[] = [
+  {
+    name: "bg-foreground + text-background in one file",
+    regexes: [/bg-foreground/, /text-background/],
+  },
 ];
 
 /**
@@ -85,6 +107,15 @@ function relativeToRoot(filePath: string): string {
   return filePath.slice(FRONTEND_ROOT.length + 1);
 }
 
+/** Line numbers in `filePath` matching each of `regexes`, in list order. */
+function findPairLines(filePath: string, regexes: [RegExp, RegExp]): number[] {
+  const lines = readFileSync(filePath, "utf8").split("\n");
+  return regexes.map((regex) => {
+    const index = lines.findIndex((line) => regex.test(line));
+    return index === -1 ? -1 : index + 1;
+  });
+}
+
 describe("admin style guard", () => {
   const scannedFiles = SCAN_ROOTS.flatMap((root) => listTsxFiles(root)).sort();
 
@@ -104,6 +135,14 @@ describe("admin style guard", () => {
         violations.push(
           `${relative}:${match.line} — banned pattern "${match.pattern}" in: ${match.text}`,
         );
+      }
+      for (const { name, regexes } of FILE_SCOPED_PATTERN_PAIRS) {
+        const [firstLine, secondLine] = findPairLines(filePath, regexes);
+        if (firstLine !== -1 && secondLine !== -1) {
+          violations.push(
+            `${relative}:${firstLine},${secondLine} — banned pattern pair "${name}"`,
+          );
+        }
       }
     }
 

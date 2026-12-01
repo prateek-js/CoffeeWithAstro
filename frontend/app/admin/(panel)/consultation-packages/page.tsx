@@ -272,9 +272,10 @@ function PackageRow({
  * ruling), with their one-off `buttonClass`/solid-dark styling mapped onto
  * the shared `Button` variants (`outline` for the small icon/delete
  * buttons, `danger` for the confirmed delete — the same destructive
- * semantics as the old `bg-red-600`, now token-backed); the textareas are
- * not kit primitives, so they keep a plain token-styled className (the
- * same classes `Input` renders, as Task 6's `SchemaEditor` does).
+ * semantics as the old hardcoded palette button, now token-backed); the
+ * textareas are not kit primitives, so they keep a plain token-styled
+ * className (the same classes `Input` renders, as Task 6's `SchemaEditor`
+ * does).
  */
 export default function AdminConsultationPackagesPage() {
   const [packages, setPackages] = useState<AdminConsultationPackage[]>([]);
