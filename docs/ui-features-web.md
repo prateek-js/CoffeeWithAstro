@@ -12,13 +12,13 @@
 > - **Key invariants for any new UI:** theme tokens only (never hardcode
 >   hex), z-50+ for overlays without intercepting background clicks,
 >   every mutating route self-guards (no middleware dependency).
-> - Last updated: 2026-11-18 (TASK-055 experience profiles).
+> - Last updated: 2026-12-01 (TASK-059 landing Live Sky + Get started band). Previously 2026-11-18 (TASK-055 experience profiles).
 
 ## App shell & chrome
 
 | Surface | Route | What it does |
 |---|---|---|
-| Landing page | `/` | Marketing entry; sign-in / pricing CTAs |
+| Landing page | `/` | Marketing entry; **Live Sky** real-sky section (below), **Get started** band (below), sign-in / pricing CTAs |
 | Sign-in | `/signin` (in `(auth)`) | Google OAuth only |
 | Pricing | `/pricing` | Tier comparison; upgrade CTA |
 | Dashboard home | `/dashboard` | Greeting, kundli overview, nav to all features |
@@ -29,6 +29,61 @@
 | Export dossier modal | nav + kundli detail | Markdown/PDF report download (`ExportDossierModal`) |
 | Notification center | bell in nav | "Cosmic alerts" — transit-event toasts + notification center (TASK-001) |
 | Spec inspector overlay | dev aid | `SpecInspectorOverlay` |
+
+## Landing page surfaces (public, unauthenticated)
+
+Two sections sit between the Daily Brew hero and the footer on `/`:
+
+### Live Sky — "The Sky as It Stands This Minute" (`#live-sky`)
+
+Everything is computed in the browser from Swiss Ephemeris data
+(`lib/live-sky.ts` over the existing transit engine) — no API call, no
+login, nothing server-rendered (a skeleton shows until mount, so there are
+no hydration mismatches). One engine pass per instant feeds every pane:
+
+- **Moon card** ("The Moon Right Now"): phase graphic + name, paksha ·
+  tithi · % lit, rashi, nakshatra + pada, and "Moves into ⟨sign⟩ at
+  ⟨HH:MM⟩" in the visitor's own time zone.
+- **The Grahas list**: 8 rows in Chaldean order (Sun, Mars, Mercury,
+  Jupiter, Venus, Saturn, Rahu, Ketu), each with glyph, rashi,
+  nakshatra · pada, and a motion column. ℞ Retrograde badges appear as
+  computed (Saturn et al.; Rahu and Ketu always) and the two nodes carry a
+  subtle "mean node" note — the browser engine uses the mean lunar node,
+  so their positions can differ from Swiss Ephemeris' true node by up to
+  ~2°.
+- **Orrery** (`data-testid="sky-orrery"`): geocentric wheel — Earth at the
+  centre, a 12-rashi ring with 27 nakshatra ticks, one orbit ring per
+  Chaldean orbit, each graha as an orb at its real sidereal longitude.
+  Renders as a lazily-loaded React-Three-Fiber scene when WebGL is
+  available and the section has scrolled into view; orbs ease to their new
+  positions when the data changes (never spin; only the starfield drifts).
+  **Fallbacks:** reduced-motion or missing WebGL render a static SVG wheel
+  with the same geometry and accessible per-orb labels ("Saturn, Pisces,
+  Uttara Bhadrapada pada 3"); offscreen renders a labelled skeleton, never
+  invented positions.
+- **Time scrubber** ("Sky time"): three marked stops — Today, +1 month,
+  +1 year — plus a "Back to today" button while scrubbed. Stops are
+  computed from the last live instant with month-end clamping (+1 month
+  from Jan 31 lands on Feb 28). While scrubbed the live refresh pauses,
+  the "As of" stamp gains a "· scrubbed" marker, and the Moon card, list
+  and orrery all move together; "Back to today" (or the Today stop)
+  resumes the 60 s live refresh. While live the stamp refreshes every 60 s,
+  paused while the tab is hidden.
+
+### Get started band ("Start Your First Reading", `#get-started`)
+
+The former Consultations section folded into one tabbed block:
+**Plans** and **1-on-1 Consults** tabs (shared `Tabs` primitive) opening
+on Consults so today's plan links stay in the first paint. The Consults
+pane keeps the exact row markup the old section shipped — one
+`/contact-us?plan=<id>` link per admin-managed package with its formatted
+price, plus the Connect Directly card (email, phone, WhatsApp digits and a
+WhatsApp Connect button pre-filled from the first package). The Plans pane
+is static teaser copy plus a View Plans → link to `/pricing`. When the
+`pricing_page` flag is `HIDDEN` the tab bar, the Plans pane and the plans
+wording in the intro all disappear — only the consults list and contact
+card remain. Zero packages shows the existing "No consultation sessions
+are available right now" empty state.
 
 ## Dashboard (authed) — per-kundli feature pages
 

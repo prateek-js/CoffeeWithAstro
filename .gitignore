@@ -57,3 +57,7 @@ deploy/gcp/config.env
 # Playwright MCP session artifacts (console logs, page snapshots, preview
 # screenshots) — throwaway diagnostics dumped by the browser tool, not code.
 .playwright-mcp/
+
+# Browser-check screenshots for review only (TASK-059 Live Sky) — kept out of
+# git; Prateek reviews them from the working tree, they are not deliverables.
+docs/live-sky-browser-check/
