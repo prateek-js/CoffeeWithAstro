@@ -418,12 +418,17 @@ export default function AdminConsultationPackagesPage() {
 
       {showForm && (
         <AdminSection>
-          {/* A real form so pressing Enter in any field submits (the a11y
-              review follow-up): the old markup was a plain div with a
-              type="button" submit button, so Enter did nothing. The submit
-              button keeps type="button" so its click path is unchanged and
-              only the form's own submit event (Enter or click) calls
-              handleCreate once through onSubmit. */}
+          {/* A real form with a real submit button, so pressing Enter in a
+              field performs implicit submission (a11y review follow-up,
+              round 1: this form has 4 blocking inputs + 2 textareas, and
+              the spec's implicit-submission algorithm requires a default
+              submit button when there is more than one blocking field — the
+              first version had none and both buttons were type="button", so
+              Enter still did nothing in real browsers). The Add button is
+              that default button (type="submit", no onClick): every path —
+              Enter in a field, or clicking Add — funnels into the form's
+              onSubmit exactly once. Cancel stays type="button" so it never
+              submits. */}
           <form
             className="flex flex-col gap-3"
             data-testid="package-add-form"
@@ -436,10 +441,9 @@ export default function AdminConsultationPackagesPage() {
             {submitError && <Notice tone="danger">{submitError}</Notice>}
             <div className="flex gap-3">
               <Button
-                type="button"
+                type="submit"
                 data-testid="package-new-submit"
                 disabled={busy || !newPayload}
-                onClick={handleCreate}
               >
                 Add package
               </Button>

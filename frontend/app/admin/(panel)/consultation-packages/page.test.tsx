@@ -172,7 +172,20 @@ describe("AdminConsultationPackagesPage", () => {
     expect(await screen.findByTestId("package-row-pkg-1234abcd")).toBeInTheDocument();
   });
 
-  it("submits the add form when its submit event fires (Enter in a field)", async () => {
+  // Justification for replacing this batch's earlier fireEvent.submit
+  // test: that dispatched the submit event directly, which passed even
+  // when the form had no default submit button — exactly the hole the
+  // gate review found (4 blocking fields + no type="submit" button means
+  // Enter does nothing in real browsers). What is pinned now, honestly in
+  // jsdom: (1) the Add button IS the form's submit button — the
+  // implicit-submission precondition the spec requires for multi-field
+  // forms; (2) activating that submit button fires the form's submit
+  // event, which POSTs and renders the new row. What jsdom cannot prove:
+  // jsdom 26 implements no implicit submission at all (Enter keydown on a
+  // field never fires submit, even in the spec-allowed single-field case
+  // — verified empirically), so the real-browser Enter path itself stays
+  // a manual/Chromium check.
+  it("makes the Add button the form's submit button, whose activation submits the form", async () => {
     await renderLoaded();
     const created = makePkg({ id: "pkg-enterkey", title: "Enter Key", price_inr: 150, sort_order: 2 });
     mockedFetch.mockResolvedValueOnce(ok(created, 201));
@@ -183,10 +196,13 @@ describe("AdminConsultationPackagesPage", () => {
     fireEvent.change(screen.getByTestId("package-new-duration"), { target: { value: "10 min" } });
     fireEvent.change(screen.getByTestId("package-new-scope"), { target: { value: "One question" } });
     fireEvent.change(screen.getByTestId("package-new-summary"), { target: { value: "A short call." } });
-    // jsdom cannot synthesise a real Enter keypress into an implicit
-    // submission, so this fires the form's submit event — the same event
-    // Enter triggers in the browser.
-    fireEvent.submit(screen.getByTestId("package-add-form"));
+
+    // The implicit-submission precondition: a default submit button exists.
+    expect(screen.getByTestId("package-new-submit")).toHaveAttribute("type", "submit");
+
+    // Activating the default button fires the form's submit event (the
+    // same event implicit submission dispatches) — one POST, one new row.
+    fireEvent.click(screen.getByTestId("package-new-submit"));
 
     await waitFor(() =>
       expect(mockedFetch).toHaveBeenCalledWith(
