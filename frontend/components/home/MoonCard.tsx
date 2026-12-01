@@ -17,8 +17,45 @@ export function formatSkyTime(date: Date): string {
   });
 }
 
-export function MoonCard(props: { moon: MoonCardView }): JSX.Element {
-  const { moon } = props;
+/**
+ * Formats a sky instant as a short absolute date in the visitor's locale.
+ * Exported for the LiveSky scrubbed "as of" stamp: while the section is
+ * pinned to a scrubbed instant the clock alone is ambiguous — the scrub
+ * stops preserve time-of-day, so a +1 month or +1 year scrub would leave
+ * the clock text identical to the live stamp with no date on screen.
+ */
+export function formatSkyDate(date: Date): string {
+  return date.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+/**
+ * Relative-day qualifier for the Moon ingress line, computed from the
+ * instant the card describes (the section's displayed sky instant — the
+ * wall clock while live, the scrub pin otherwise — never the wall clock
+ * behind a scrub, so the wording stays consistent with the pinned stamp).
+ * The Moon changes sign at most ~2.5 days out, so three shapes cover every
+ * case: "tonight at 03:00", "tomorrow at 03:00", "on 12 Feb at 03:00".
+ */
+function ingressDayQualifier(from: Date, to: Date): string {
+  const startOfDay = (d: Date) =>
+    new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((startOfDay(to) - startOfDay(from)) / 86_400_000);
+  if (days <= 0) return "tonight";
+  if (days === 1) return "tomorrow";
+  return `on ${to.toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
+}
+
+/**
+ * `asOf` is the instant the card describes — the section's displayed sky
+ * instant — so the ingress line's relative-day wording ("tonight",
+ * "tomorrow") matches the instant the visitor is actually looking at.
+ */
+export function MoonCard(props: { moon: MoonCardView; asOf: Date }): JSX.Element {
+  const { moon, asOf } = props;
 
   return (
     <div
@@ -72,7 +109,8 @@ export function MoonCard(props: { moon: MoonCardView }): JSX.Element {
         <p className="mt-4 flex items-center gap-2 rounded-xl border border-accent/40 bg-accent/5 px-3.5 py-2.5 text-sm text-foreground">
           <span className="h-2 w-2 shrink-0 rounded-full bg-accent animate-pulse" aria-hidden="true" />
           <span>
-            Moves into {moon.nextSignName} at {formatSkyTime(moon.nextSignAt)}
+            Moves into {moon.nextSignName} {ingressDayQualifier(asOf, moon.nextSignAt)}{" "}
+            at {formatSkyTime(moon.nextSignAt)}
           </span>
         </p>
       </div>

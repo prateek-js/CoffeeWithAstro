@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Billboard, OrbitControls, Stars, Text } from "@react-three/drei";
 import * as THREE from "three";
 
 import { orbPosition, type OrreryOrb } from "@/lib/live-sky";
+import { attachContextLossHandler } from "@/lib/webgl-context-loss";
 import { THEMES } from "@/lib/design-tokens";
 import { useTheme } from "@/lib/theme-provider";
 
@@ -313,8 +314,8 @@ function Earth({
   );
 }
 
-export default function SkyOrreryScene(props: { orbs: OrreryOrb[] }) {
-  const { orbs } = props;
+export default function SkyOrreryScene(props: { orbs: OrreryOrb[]; onContextLost: () => void }) {
+  const { orbs, onContextLost } = props;
   const { theme } = useTheme();
   const palette = THEMES[theme].colors;
 
@@ -342,6 +343,21 @@ export default function SkyOrreryScene(props: { orbs: OrreryOrb[] }) {
     return Array.from(new Set(orbs.map((orb) => orbitRadius(orb.orbit, compact))));
   }, [orbs, compact]);
 
+  // WebGL context loss (GPU reset, tab restore, driver crash) must degrade
+  // to the SVG wheel, not leave a dead canvas. The handler is read through
+  // a ref so a re-render cannot re-run the `onCreated` wiring; Canvas has
+  // no unmount cleanup for `onCreated`, so the listener lives on the canvas
+  // element, which the browser discards with the unmounted DOM node.
+  const handleContextLostRef = useRef(onContextLost);
+  handleContextLostRef.current = onContextLost;
+
+  const onCanvasCreated = useCallback(
+    (state: { gl: THREE.WebGLRenderer }) => {
+      attachContextLossHandler(state.gl.domElement, () => handleContextLostRef.current());
+    },
+    [],
+  );
+
   return (
     <div
       data-testid="sky-orrery-scene"
@@ -353,7 +369,11 @@ export default function SkyOrreryScene(props: { orbs: OrreryOrb[] }) {
             whole wheel fits with margin. The earlier [0, 150, 170] framing
             clipped the ring (NDC x ~1.8). maxDistance stays above the
             initial distance so OrbitControls never snaps the framing. */}
-      <Canvas camera={{ position: [0, 318, 360], fov: 45 }} gl={{ antialias: true, alpha: true }}>
+      <Canvas
+        camera={{ position: [0, 318, 360], fov: 45 }}
+        gl={{ antialias: true, alpha: true }}
+        onCreated={onCanvasCreated}
+      >
         <ambientLight intensity={0.8} />
         {/* Warm key light at the geocentric centre; the tint follows the
             theme's warning token (a soft gold in both themes). */}

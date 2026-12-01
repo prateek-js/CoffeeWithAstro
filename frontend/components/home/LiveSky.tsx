@@ -3,7 +3,7 @@
 import { useMemo, type JSX } from "react";
 
 import { GrahaList } from "./GrahaList";
-import { MoonCard, formatSkyTime } from "./MoonCard";
+import { MoonCard, formatSkyDate, formatSkyTime } from "./MoonCard";
 import { SkyOrrery } from "./SkyOrrery";
 import { SkyScrubber } from "./SkyScrubber";
 import { useLiveSkyDate } from "@/hooks/useLiveSkyDate";
@@ -44,7 +44,11 @@ export function LiveSky(): JSX.Element {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
         {/* Moon card pane */}
         <div className="rounded-2xl border border-border/70 bg-surface/75 p-5 shadow-sm backdrop-blur-xl sm:p-6 lg:col-span-6">
-          {view === null ? <MoonCardSkeleton /> : <MoonCard moon={view.moon} />}
+          {view === null ? (
+            <MoonCardSkeleton />
+          ) : (
+            <MoonCard moon={view.moon} asOf={view.asOf} />
+          )}
         </div>
 
         {/* Graha list pane */}
@@ -58,8 +62,18 @@ export function LiveSky(): JSX.Element {
                 data-testid="live-sky-as-of"
                 className="shrink-0 font-mono text-xs tabular-nums text-foreground/60"
               >
-                As of {formatSkyTime(view.asOf)}
-                {!isLive && " · scrubbed"}
+                {isLive ? (
+                  <>As of {formatSkyTime(view.asOf)}</>
+                ) : (
+                  /* Scrubbed: the clock alone is not enough — the scrub stops
+                     preserve time-of-day, so a +1 month/+1 year pin would
+                     leave the clock text identical to the live stamp. An
+                     absolute date is the only unambiguous marker. */
+                  <>
+                    As of {formatSkyDate(view.asOf)} at {formatSkyTime(view.asOf)} ·
+                    scrubbed
+                  </>
+                )}
               </p>
             )}
           </div>

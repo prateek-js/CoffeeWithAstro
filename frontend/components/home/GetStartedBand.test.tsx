@@ -59,6 +59,8 @@ describe("GetStartedBand", () => {
     expect(screen.getByRole("tablist", { name: "Get started sections" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Plans" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "1-on-1 Consults" })).toBeInTheDocument();
+    // Flag-on intro wording: the plans advertisement is present.
+    expect(screen.getByText(/browse subscription plans/i)).toBeInTheDocument();
   });
 
   it("opens on the Consults tab so today's plan links are in the first paint", () => {

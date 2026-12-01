@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type JSX } from "react";
+import { useCallback, useEffect, useRef, useState, type JSX } from "react";
 import dynamic from "next/dynamic";
 
 import type { OrreryOrb } from "@/lib/live-sky";
@@ -62,6 +62,15 @@ export function SkyOrrery(props: { orbs: OrreryOrb[] }): JSX.Element {
     setMode("scene");
   }, []);
 
+  // A WebGL context lost mid-session (GPU reset, tab restore, driver
+  // crash) degrades the same way: the scene unmounts and the SVG wheel
+  // takes over. There is no path back to the scene — a context the browser
+  // has given up on cannot be trusted to stay alive, and silently retrying
+  // would risk a flicker loop; the visitor can reload for a fresh canvas.
+  const handleContextLost = useCallback(() => {
+    setMode("fallback");
+  }, []);
+
   // The scene module is requested only after the container first
   // intersects the viewport; until then the (real-orb) fallback stands in.
   useEffect(() => {
@@ -102,7 +111,7 @@ export function SkyOrrery(props: { orbs: OrreryOrb[] }): JSX.Element {
       className="relative mx-auto aspect-square w-full max-w-xl overflow-hidden rounded-2xl border border-border/70 bg-surface/40"
     >
       {sceneActive ? (
-        <SkyOrreryScene orbs={orbs} />
+        <SkyOrreryScene orbs={orbs} onContextLost={handleContextLost} />
       ) : (
         <div className="absolute inset-0 p-4">
           <SkyOrreryFallback orbs={orbs} />

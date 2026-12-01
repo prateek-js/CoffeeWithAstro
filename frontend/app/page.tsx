@@ -182,9 +182,9 @@ export default async function Home() {
                 The Sky as It Stands This Minute
               </h2>
               <p className="mt-4 text-sm sm:text-base text-foreground/70">
-                The real positions of the nine grahas, computed in your browser
-                from Swiss Ephemeris data. Scrub forward a month or a year to
-                see the wheel turn.
+                The real positions of the nine grahas, computed in your
+                browser, verified against Swiss Ephemeris. Scrub forward a
+                month or a year to see the wheel turn.
               </p>
             </div>
             <LiveSky />

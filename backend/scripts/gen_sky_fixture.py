@@ -83,12 +83,6 @@ def speeds(dt: datetime) -> dict[str, float]:
     return {p.name: p.speed for p in get_planet_positions(jd_of(dt), swe.SIDM_LAHIRI)}
 
 
-def boundary_distance(lon: float, span: float) -> float:
-    """Distance in degrees to the nearest multiple of ``span`` (a boundary)."""
-    phase = lon % span
-    return min(phase, span - phase)
-
-
 def bisect_crossing(before: datetime, after: datetime, index_at) -> datetime:
     """Bisect [before, after] to the instant the integer boundary index changes.
 

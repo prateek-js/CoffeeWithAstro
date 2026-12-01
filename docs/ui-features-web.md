@@ -36,14 +36,14 @@ Two sections sit between the Daily Brew hero and the footer on `/`:
 
 ### Live Sky — "The Sky as It Stands This Minute" (`#live-sky`)
 
-Everything is computed in the browser from Swiss Ephemeris data
+Everything is computed in the browser, verified against Swiss Ephemeris
 (`lib/live-sky.ts` over the existing transit engine) — no API call, no
 login, nothing server-rendered (a skeleton shows until mount, so there are
 no hydration mismatches). One engine pass per instant feeds every pane:
 
 - **Moon card** ("The Moon Right Now"): phase graphic + name, paksha ·
-  tithi · % lit, rashi, nakshatra + pada, and "Moves into ⟨sign⟩ at
-  ⟨HH:MM⟩" in the visitor's own time zone.
+  tithi · % lit, rashi, nakshatra + pada, and "Moves into ⟨sign⟩ ⟨tonight
+  | tomorrow | on ⟨date⟩⟩ at ⟨HH:MM⟩" in the visitor's own time zone.
 - **The Grahas list**: 8 rows in Chaldean order (Sun, Mars, Mercury,
   Jupiter, Venus, Saturn, Rahu, Ketu), each with glyph, rashi,
   nakshatra · pada, and a motion column. ℞ Retrograde badges appear as
@@ -59,14 +59,18 @@ no hydration mismatches). One engine pass per instant feeds every pane:
   positions when the data changes (never spin; only the starfield drifts).
   **Fallbacks:** reduced-motion or missing WebGL render a static SVG wheel
   with the same geometry and accessible per-orb labels ("Saturn, Pisces,
-  Uttara Bhadrapada pada 3"); offscreen renders a labelled skeleton, never
-  invented positions.
+  Uttara Bhadrapada pada 3"); a WebGL context lost mid-session
+  (`webglcontextlost`, preventDefault'ed per spec) degrades to the same
+  SVG wheel; offscreen renders a labelled skeleton, never invented
+  positions.
 - **Time scrubber** ("Sky time"): three marked stops — Today, +1 month,
   +1 year — plus a "Back to today" button while scrubbed. Stops are
   computed from the last live instant with month-end clamping (+1 month
   from Jan 31 lands on Feb 28). While scrubbed the live refresh pauses,
-  the "As of" stamp gains a "· scrubbed" marker, and the Moon card, list
-  and orrery all move together; "Back to today" (or the Today stop)
+  the "As of" stamp switches to an absolute date + time with a
+  "· scrubbed" marker (the stops keep time-of-day, so the clock alone
+  cannot distinguish a pin), and the Moon card, list and orrery all move
+  together; "Back to today" (or the Today stop)
   resumes the 60 s live refresh. While live the stamp refreshes every 60 s,
   paused while the tab is hidden.
 

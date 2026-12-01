@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import "@testing-library/jest-dom";
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 
 import { buildLiveSky } from "@/lib/live-sky";
 import { SkyOrrery } from "./SkyOrrery";
@@ -13,27 +13,43 @@ import { SkyOrrery } from "./SkyOrrery";
 // next/dynamic resolves the module's `default` export, so the mock must
 // provide one (convertModule falls back to the whole module object, and a
 // bare function module shape would render as an invalid element otherwise).
-jest.mock("./SkyOrreryScene", () => ({
-  __esModule: true,
-  SkyOrreryScene: function MockSkyOrreryScene({ orbs }: { orbs: { name: string }[] }) {
+// The mock wires the REAL production context-loss handler
+// (lib/webgl-context-loss) onto a canvas with the callback SkyOrrery
+// passed down, so the webglcontextlost wiring is testable without three.
+jest.mock("./SkyOrreryScene", () => {
+  const { attachContextLossHandler } = jest.requireActual("@/lib/webgl-context-loss");
+
+  function MockSkyOrreryScene({
+    orbs,
+    onContextLost,
+  }: {
+    orbs: { name: string }[];
+    onContextLost: () => void;
+  }) {
     return (
       <div data-testid="mock-sky-scene">
+        <canvas
+          data-testid="mock-scene-canvas"
+          ref={(canvas) => {
+            if (canvas && !canvas.dataset.contextLossWired) {
+              canvas.dataset.contextLossWired = "true";
+              attachContextLossHandler(canvas, onContextLost);
+            }
+          }}
+        />
         {orbs.map((orb) => (
           <span key={orb.name} data-testid="mock-scene-orb" data-orb={orb.name} />
         ))}
       </div>
     );
-  },
-  default: function MockSkyOrreryScene({ orbs }: { orbs: { name: string }[] }) {
-    return (
-      <div data-testid="mock-sky-scene">
-        {orbs.map((orb) => (
-          <span key={orb.name} data-testid="mock-scene-orb" data-orb={orb.name} />
-        ))}
-      </div>
-    );
-  },
-}));
+  }
+
+  return {
+    __esModule: true,
+    SkyOrreryScene: MockSkyOrreryScene,
+    default: MockSkyOrreryScene,
+  };
+});
 
 const FIXED_NOW = new Date(2026, 11, 1, 9, 15, 0);
 const VIEW = buildLiveSky(FIXED_NOW);
@@ -179,5 +195,30 @@ describe("SkyOrrery", () => {
     expect(sceneOrbs.map((orb) => orb.getAttribute("data-orb"))).toEqual(
       VIEW.orbs.map((orb) => orb.name),
     );
+  });
+
+  it("degrades to the static fallback when the scene's WebGL context is lost", async () => {
+    mockMatchMedia(false);
+    allowWebGL();
+    installIntersectionObserver();
+
+    render(<SkyOrrery orbs={VIEW.orbs} />);
+
+    // Scene active: context-loss wiring reached the canvas via onCreated.
+    act(() => {
+      MockIntersectionObserver.instances[0].trigger(true);
+    });
+    const canvas = await screen.findByTestId("mock-scene-canvas");
+
+    // Simulate the browser's context-lost event, with preventDefault
+    // spyable — the production handler must call it (WebGL spec: without
+    // it the loss is treated as recoverable) before degrading.
+    const event = new Event("webglcontextlost", { cancelable: true });
+    const preventDefault = jest.spyOn(event, "preventDefault");
+    fireEvent(canvas, event);
+    expect(preventDefault).toHaveBeenCalled();
+
+    expect(screen.getByTestId("sky-orrery-fallback")).toBeInTheDocument();
+    expect(screen.queryByTestId("mock-sky-scene")).not.toBeInTheDocument();
   });
 });

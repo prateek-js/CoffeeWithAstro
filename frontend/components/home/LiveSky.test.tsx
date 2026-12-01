@@ -7,7 +7,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 
 import { LiveSky } from "./LiveSky";
-import { formatSkyTime } from "./MoonCard";
+import { formatSkyDate, formatSkyTime } from "./MoonCard";
 import { addMonthsClamped, buildLiveSky, type LiveSkyView } from "@/lib/live-sky";
 
 // The engine (via buildLiveSky) reads the wall clock at render time; fake
@@ -140,8 +140,9 @@ describe("LiveSky", () => {
     const stamp = screen.getByTestId("live-sky-as-of");
     // The +1 month stop from FIXED_NOW (Dec 1 2026) is Jan 1 2027 — the
     // scrubbed instant the section actually pins. (addMonthsClamped keeps
-    // the time of day, so the stamp's clock text matches the live one; the
-    // section's "· scrubbed" marker is what distinguishes the pin.)
+    // the time of day, so the clock text alone matches the live one; the
+    // scrubbed stamp carries the absolute DATE, which is what distinguishes
+    // the pin on screen.)
     expect(stamp.textContent).toContain(formatSkyTime(addMonthsClamped(FIXED_NOW, 1)));
     expect(stamp.textContent).toContain("scrubbed");
 
@@ -151,6 +152,28 @@ describe("LiveSky", () => {
 
     // Two later refresh ticks fired; the pinned stamp is untouched.
     expect(screen.getByTestId("live-sky-as-of").textContent).toBe(stamp.textContent);
+  });
+
+  it("while scrubbed the stamp shows the scrubbed DATE — text the live stamp can never contain", () => {
+    renderLiveSky();
+
+    // Live first: the stamp is clock-only, so the scrubbed instant's date
+    // must be absent (the live instant is FIXED_NOW, a different date than
+    // the +1 month pin).
+    const scrubbed = addMonthsClamped(FIXED_NOW, 1);
+    expect(screen.getByTestId("live-sky-as-of").textContent).not.toContain(
+      formatSkyDate(scrubbed),
+    );
+
+    act(() => {
+      scrubToScrubbedInstant();
+    });
+
+    const stamp = screen.getByTestId("live-sky-as-of");
+    // The stamp now bears the absolute date of the pinned instant, computed
+    // with the same formatter the component uses (locale/timezone-agnostic).
+    expect(stamp.textContent).toContain(formatSkyDate(scrubbed));
+    expect(stamp.textContent).toContain("scrubbed");
   });
 
   it("the Back to today button appears while scrubbed and returns the stamp to the live clock", () => {
