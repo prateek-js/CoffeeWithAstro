@@ -394,6 +394,16 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 ---
 
+### TASK-057 — Chart Lab: stateless charts for any moment (backend `POST /chart/moment` DONE on `feat/chart-lab`; page/flag/registrations open)
+
+**Added:** 2026-11-29 · **Backend built:** 2026-12-01 (commits `fad5c51` Task 1, `35b823f` Task 2 + fix round; not pushed) · **Priority:** medium · **Scope:** backend (`backend/`) + web. Spec: `docs/superpowers/specs/2026-11-29-chart-lab-design.md`; plan: `.superpowers/sdd/plan-reference/chart-lab-plan.md` (this ledger entry is completed by the plan's final task).
+
+**Shipped so far:** Task 1 extracted `build_chart_payload` from `generate_chart` (golden-certified behaviour-identical); Task 2 added the stateless `POST /chart/moment` (encrypted payload, `aad = b"moment"`, `kundli_id = "moment"`; nothing stored; 422s for malformed date/time, out-of-range coordinates and years outside the bundled ephemeris coverage; auth required).
+
+**Known gaps:** no rate limiter (deliberate parity with the other chart endpoints, which have none — record per plan Global Constraint). Test-suite hazard, unfixed repo-wide: `swe.close()` from the app's lifespan (triggered by `with client:` TestClient blocks, e.g. `tests/test_agent_mcp.py`) perturbs subsequent pyswisseph computations by ~1e-6° in the same process; `tests/test_chart_moment.py` and the golden test in `tests/test_chart_service.py` defend themselves with a save/`set_ephe_path`/restore fixture, but any future whole-payload chart test needs the same pin — promote that fixture into `tests/conftest.py`.
+
+---
+
 ## Completed
 
 ### TASK-046 — Mobile parity: kundli edit, rules browser, real checkout flow, notification center

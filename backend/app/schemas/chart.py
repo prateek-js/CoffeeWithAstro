@@ -60,10 +60,11 @@ class MomentChartRequest(BaseModel):
     @field_validator("time")
     @classmethod
     def _validate_time(cls, v: str) -> str:
-        # Strict HH:MM[:SS] with plain digits (no signs, no whitespace) and
+        # Strict zero-padded HH:MM[:SS] — matching the date validator's
+        # strictness ("9:5" is rejected exactly like "2026-1-5") — with
         # in-range values: strptime alone would accept "9:5" and reject
         # "25:99" only by luck of its own error semantics.
-        match = re.fullmatch(r"(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?", v)
+        match = re.fullmatch(r"(\d{2}):(\d{2})(?::(\d{2}))?", v)
         if match is None:
             raise ValueError(
                 f"Invalid time {v!r}: expected HH:MM or HH:MM:SS (24-hour)"

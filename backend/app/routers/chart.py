@@ -121,8 +121,19 @@ def _moment_year_bounds() -> tuple[int, int]:
     reject years outside the files: beyond them pyswisseph either raises
     (missing file → 500) or silently falls back to the built-in Moshier
     ephemeris, whose positions drift from the SE-file values the saved-
-    kundli charts use. The intersection of the file ranges (largest start,
-    smallest end) is what every bundled file covers.
+    kundli charts use.
+
+    Grouping rule — coverage is computed **per file type**, then
+    intersected across types: a year is computable only if every type the
+    chart computation needs covers it (planets AND moon), never if every
+    file happens to. Grouping key is the filename prefix (``sepl_`` /
+    ``semo_``); any other ``se*.se1`` prefix (asteroid files, ``seasm``,
+    …) is excluded from the intersection rather than narrowing it — the
+    computation does not read them. Intersecting per type keeps the range
+    correct when the directory is widened: adding ``sepl_24`` +
+    ``semo_24`` extends coverage to 2999 (a global intersection would
+    collapse to an empty 2400..2399 and 422 every request), and adding
+    only ``sepl_24`` leaves the moon bound (1800..2399) in charge.
 
     Falls back to a conservative hard-coded range when the files are absent
     (e.g. an environment that runs on the built-in Moshier ephemeris).
@@ -131,14 +142,18 @@ def _moment_year_bounds() -> tuple[int, int]:
     ephe_dir = Path(settings.EPHE_PATH)
     if not ephe_dir.is_dir():
         return default_min, default_max
-    starts = [
-        int(m.group(1)) * 100
-        for f in ephe_dir.glob("se*.se1")
-        if (m := re.fullmatch(r"se(?:pl|mo)_(\d+)\.se1", f.name))
-    ]
-    if not starts:
+    # file type prefix → [century start, ...] of the files of that type
+    starts_by_type: dict[str, list[int]] = {}
+    for f in ephe_dir.glob("se*.se1"):
+        m = re.fullmatch(r"(se[a-z]{2})_(\d+)\.se1", f.name)
+        if m is None or m.group(1) not in ("sepl", "semo"):
+            continue  # not a planets/moon file — irrelevant to the computation
+        starts_by_type.setdefault(m.group(1), []).append(int(m.group(2)) * 100)
+    if not starts_by_type:
         return default_min, default_max
-    return max(starts), min(s + 599 for s in starts)
+    min_year = max(min(v) for v in starts_by_type.values())
+    max_year = min(max(v) + 599 for v in starts_by_type.values())
+    return min_year, max_year
 
 
 MOMENT_MIN_YEAR, MOMENT_MAX_YEAR = _moment_year_bounds()

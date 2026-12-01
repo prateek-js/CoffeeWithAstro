@@ -108,6 +108,11 @@ def _planet_key(chart: dict) -> list:
     ]
 
 
+def _longitudes(chart: dict) -> dict:
+    """Every body's longitude, including the Ascendant's."""
+    return {p["name"]: p["longitude"] for p in chart["planets"]}
+
+
 def _planetary_longitudes(chart: dict) -> dict:
     """Body → longitude, excluding the Ascendant (place-dependent)."""
     return {
@@ -250,6 +255,12 @@ class TestMomentMatchesSavedKundli:
             )
         )
         assert _planet_key(london) == _planet_key(saved)
+        # Longitude-level ascendant equality, not just sign/pada: a uniform
+        # hour shift moves the ascendant ~15 deg, which could stay within
+        # the same sign/pada on some dates — the raw longitude cannot.
+        assert (
+            _longitudes(london)["Ascendant"] == _longitudes(saved)["Ascendant"]
+        )
 
 
 class TestMomentValidation:
@@ -346,7 +357,7 @@ class TestMomentStateless:
         try:
             response = make_test_client().post("/chart/moment", json=_valid_payload())
         finally:
-            app.dependency_overrides = {}
+            clear_app_overrides(app)
 
         assert response.status_code == 200
         # Statelessness, both ways: no session opened for the request, and
@@ -361,10 +372,13 @@ class TestMomentYearBoundsTrackEphemerisFiles:
         """MOMENT_MIN_YEAR/MOMENT_MAX_YEAR must track the bundled .se1 files.
 
         Swiss Ephemeris short files are 600-year chunks: ``sepl_NN.se1`` (and
-        ``semo_NN.se1``) cover 100*NN … 100*NN+599. Empirically verified for
-        the bundled files: 1800 and 2399 compute from the files while 1799 and
-        2400 silently fall back to the built-in Moshier ephemeris (slightly
-        different positions — unacceptable drift vs the saved-kundli charts).
+        ``semo_NN.se1``) cover 100*NN … 100*NN+599. Coverage is per TYPE
+        (planets vs moon), intersected across types — not a global
+        intersection across all files (see _moment_year_bounds). Empirically
+        verified for the bundled files: 1800 and 2399 compute from the files
+        while 1799 and 2400 silently fall back to the built-in Moshier
+        ephemeris (slightly different positions — unacceptable drift vs the
+        saved-kundli charts).
         """
         from pathlib import Path
 
@@ -373,18 +387,77 @@ class TestMomentYearBoundsTrackEphemerisFiles:
 
         ephe_dir = Path(settings.EPHE_PATH)
         se1_files = sorted(ephe_dir.glob("se*.se1")) if ephe_dir.is_dir() else []
-        if not se1_files:
+        relevant = [
+            f for f in se1_files
+            if (m := re.fullmatch(r"(se[a-z]{2})_(\d+)\.se1", f.name))
+            and m.group(1) in ("sepl", "semo")
+        ]
+        if not relevant:
             pytest.skip(
                 "bundled ephemeris files not present in this environment "
                 f"(EPHE_PATH={settings.EPHE_PATH!r})"
             )
 
-        starts = []
-        for f in se1_files:
-            match = re.fullmatch(r"se(?:pl|mo)_(\d+)\.se1", f.name)
+        starts_by_type: dict[str, list[int]] = {}
+        for f in relevant:
+            match = re.fullmatch(r"(se[a-z]{2})_(\d+)\.se1", f.name)
             assert match is not None, f"unrecognised ephemeris file name: {f.name}"
-            starts.append(int(match.group(1)) * 100)
+            starts_by_type.setdefault(match.group(1), []).append(
+                int(match.group(2)) * 100
+            )
 
-        expected_min = max(starts)
-        expected_max = min(start + 599 for start in starts)
+        expected_min = max(min(v) for v in starts_by_type.values())
+        expected_max = min(max(v) + 599 for v in starts_by_type.values())
         assert (MOMENT_MIN_YEAR, MOMENT_MAX_YEAR) == (expected_min, expected_max)
+
+    def test_widening_directory_extends_bounds_per_type(self, tmp_path, monkeypatch):
+        """Adding a next-century PAIR of planets+moon files moves the bounds
+        outward (to 2999) — a global intersection would collapse to an
+        empty 2400..2399 and 422 every request. Adding a planets file
+        alone must NOT move any bound past what the moon files still cover
+        (the old global intersection raised min to 2400 there, rejecting
+        still-covered 1800-2399). The directory is simulated
+        deterministically with a temp dir of empty marker files (only
+        names are parsed, never contents)."""
+        from app.config import settings
+        from app.routers.chart import _moment_year_bounds
+
+        monkeypatch.setattr(settings, "EPHE_PATH", str(tmp_path))
+
+        # Baseline: the bundled pair.
+        (tmp_path / "sepl_18.se1").touch()
+        (tmp_path / "semo_18.se1").touch()
+        assert _moment_year_bounds() == (1800, 2399)
+
+        # Planets-only widening: the moon files still top out at 2399, so
+        # neither bound may move — a global intersection would have made
+        # this (2400, 2399): empty, every request 422.
+        (tmp_path / "sepl_24.se1").touch()
+        assert _moment_year_bounds() == (1800, 2399)
+
+        # Now the matching moon file arrives → BOTH types cover the 24th
+        # century and the range extends outward.
+        (tmp_path / "semo_24.se1").touch()
+        assert _moment_year_bounds() == (1800, 2999)
+
+        # Another planets-only step: the moon bound (2999) keeps charge.
+        (tmp_path / "sepl_30.se1").touch()
+        assert _moment_year_bounds() == (1800, 2999)
+
+        # Non-planets/moon files (asteroid ephemeris) must not narrow the
+        # range even when they cover fewer centuries.
+        (tmp_path / "seasm_18.se1").touch()
+        assert _moment_year_bounds() == (1800, 2999)
+
+    def test_bounds_fall_back_when_no_relevant_files(self, tmp_path, monkeypatch):
+        """No (or only irrelevant) se1 files → the conservative default, so
+        a Moshier-only environment keeps a sane, non-empty range."""
+        from app.config import settings
+        from app.routers.chart import _moment_year_bounds
+
+        monkeypatch.setattr(settings, "EPHE_PATH", str(tmp_path))
+        assert _moment_year_bounds() == (1800, 2399)
+
+        # An unrelated se1 file alone does not change the fallback.
+        (tmp_path / "seasm_18.se1").touch()
+        assert _moment_year_bounds() == (1800, 2399)
