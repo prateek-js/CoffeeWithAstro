@@ -1,60 +1,45 @@
 "use client";
 
-import {
-  useImperativeHandle,
-  useMemo,
-  type JSX,
-  type Ref,
-} from "react";
+import { useMemo, type JSX } from "react";
 
 import { GrahaList } from "./GrahaList";
 import { MoonCard, formatSkyTime } from "./MoonCard";
+import { SkyOrrery } from "./SkyOrrery";
+import { SkyScrubber } from "./SkyScrubber";
 import { useLiveSkyDate } from "@/hooks/useLiveSkyDate";
 import { buildLiveSky } from "@/lib/live-sky";
 
-/**
- * Handle the time scrubber (Task 4, SkyScrubber) drives: the same pin
- * interface as useLiveSkyDate, exposed on the section via a ref. The
- * scrubber mounts inside this section in Task 4 and can also call the
- * hook's scrubTo/backToToday directly; the handle exists so outer
- * markup (or tests) can drive the pin without prop drilling.
- */
-export interface LiveSkyHandle {
-  scrubTo(date: Date): void;
-  backToToday(): void;
-}
-
-export function LiveSky(props: { ref?: Ref<LiveSkyHandle> }): JSX.Element {
-  const { ref } = props;
+export function LiveSky(): JSX.Element {
   const { date, isLive, scrubTo, backToToday } = useLiveSkyDate();
 
-  useImperativeHandle(
-    ref,
-    () => ({
-      scrubTo,
-      backToToday,
-    }),
-    [scrubTo, backToToday],
-  );
-
   // One engine pass per date feeds both panes, so the Moon card, the list
-  // and (from Task 4) the orrery always agree on the same instant. Memoised
-  // on the Date identity: Task 4's scrubber fires onChange per drag event,
-  // and a slider dragging through many instants must not pay one full
-  // engine pass per frame for frames whose date never changed.
+  // and the orrery always agree on the same instant. Memoised on the Date
+  // identity: the scrubber fires onChange per drag event, and a slider
+  // dragging through many instants must not pay one full engine pass per
+  // frame for frames whose date never changed.
   const view = useMemo(() => (date === null ? null : buildLiveSky(date)), [date]);
 
   return (
     <section data-testid="live-sky-section" className="w-full">
       {/* ----------------------------------------------------------------
-          ORRERY SLOT (Task 4): SkyOrrery and SkyScrubber mount here, above
-          the two panes. They must be driven by the SAME date value this
-          section renders from — pass this component's `date`/`isLive` down
-          and call `scrubTo`/`backToToday` from the useLiveSkyDate() call
-          above (also reachable from outside via the LiveSkyHandle ref).
-          Until Task 4 lands this placeholder keeps the layout honest.
+          The orrery and the scrubber are driven by the SAME date/isLive
+          this section renders from, and their handlers call this
+          component's scrubTo/backToToday, so the wheel, the Moon card, the
+          list and the "as of" stamp can never disagree about the instant.
          ---------------------------------------------------------------- */}
-      <div data-testid="live-sky-orrery-slot" className="hidden" aria-hidden="true" />
+      <div className="flex flex-col gap-4">
+        {date !== null && (
+          <>
+            <SkyOrrery orbs={view !== null ? view.orbs : []} />
+            <SkyScrubber
+              value={date}
+              isLive={isLive}
+              onChange={scrubTo}
+              onBackToToday={backToToday}
+            />
+          </>
+        )}
+      </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
         {/* Moon card pane */}

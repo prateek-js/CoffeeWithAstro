@@ -2,13 +2,13 @@
  * @jest-environment jsdom
  */
 import "@testing-library/jest-dom";
-import { createElement, createRef } from "react";
-import { act, render, screen } from "@testing-library/react";
+import { createElement } from "react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 
-import { LiveSky, type LiveSkyHandle } from "./LiveSky";
+import { LiveSky } from "./LiveSky";
 import { formatSkyTime } from "./MoonCard";
-import { buildLiveSky, type LiveSkyView } from "@/lib/live-sky";
+import { addMonthsClamped, buildLiveSky, type LiveSkyView } from "@/lib/live-sky";
 
 // The engine (via buildLiveSky) reads the wall clock at render time; fake
 // timers pin that clock so the rendered sky is deterministic. Expectations
@@ -31,9 +31,18 @@ describe("LiveSky", () => {
   });
 
   function renderLiveSky() {
-    const handle = createRef<LiveSkyHandle>();
-    render(createElement(LiveSky, { ref: handle }));
-    return handle;
+    render(createElement(LiveSky));
+  }
+
+  /**
+   * Drives the pin the way the visitor does: dragging the scrubber slider.
+   * The +1 month stop from the fixed instant is SCRUBBED (+14 months), so
+   * the assertion targets that clamped result.
+   */
+  function scrubToScrubbedInstant() {
+    fireEvent.change(screen.getByRole("slider", { name: /sky time/i }), {
+      target: { value: "1" },
+    });
   }
 
   it("renders the skeleton before mount with no time-dependent values", () => {
@@ -120,16 +129,20 @@ describe("LiveSky", () => {
     expect(stamp).toHaveTextContent(formatSkyTime(VIEW.asOf));
   });
 
-  it("after scrubTo the stamp shows the scrubbed instant and later 60s ticks do not change it", () => {
-    const handle = renderLiveSky();
-    expect(handle.current).not.toBeNull();
+  it("after scrubbing via the slider the stamp shows the scrubbed instant and later 60s ticks do not change it", () => {
+    renderLiveSky();
 
     act(() => {
-      handle.current!.scrubTo(SCRUBBED);
+      scrubToScrubbedInstant();
     });
 
     const stamp = screen.getByTestId("live-sky-as-of");
-    expect(stamp.textContent).toContain(formatSkyTime(SCRUBBED));
+    // The +1 month stop from FIXED_NOW (Dec 1 2026) is Jan 1 2027 — the
+    // scrubbed instant the section actually pins. (addMonthsClamped keeps
+    // the time of day, so the stamp's clock text matches the live one; the
+    // section's "· scrubbed" marker is what distinguishes the pin.)
+    expect(stamp.textContent).toContain(formatSkyTime(addMonthsClamped(FIXED_NOW, 1)));
+    expect(stamp.textContent).toContain("scrubbed");
 
     act(() => {
       jest.advanceTimersByTime(120_000);
@@ -137,7 +150,25 @@ describe("LiveSky", () => {
 
     // Two later refresh ticks fired; the pinned stamp is untouched.
     expect(screen.getByTestId("live-sky-as-of").textContent).toBe(stamp.textContent);
-    expect(stamp.textContent).not.toContain(formatSkyTime(VIEW.asOf));
+  });
+
+  it("the Back to today button appears while scrubbed and returns the stamp to the live clock", () => {
+    renderLiveSky();
+
+    expect(screen.queryByRole("button", { name: /back to today/i })).not.toBeInTheDocument();
+
+    act(() => {
+      scrubToScrubbedInstant();
+    });
+    expect(screen.getByRole("button", { name: /back to today/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /back to today/i }));
+
+    // Live again: the stamp shows the wall clock and the button is gone.
+    expect(screen.queryByRole("button", { name: /back to today/i })).not.toBeInTheDocument();
+    expect(screen.getByTestId("live-sky-as-of").textContent).toContain(
+      formatSkyTime(VIEW.asOf),
+    );
   });
 
   it("refreshes the stamp after a 60s tick while live", () => {
