@@ -347,6 +347,26 @@ body {
 }
 
 /*
+ * Global keyboard-focus outline (a11y review follow-up, WCAG 2.4.11 /
+ * 2.4.13). A keyboard-focused element always shows a 2px outline in the
+ * active theme's `--primary` token colour, even inside a utility class
+ * that sets `outline-none` on focus (e.g. the admin `Input`/`textarea`
+ * `outline-none ... focus:border-primary` pattern): Tailwind v4 emits that
+ * utility as `outline-style: none` inside `@layer utilities`, while this
+ * rule is an UNLAYERED author rule — per CSS Cascading & Inheritance L5,
+ * unlayered declarations beat any layered ones regardless of specificity,
+ * so `outline-style: solid` here always wins on `:focus-visible`. Mouse
+ * clicks do not match `:focus-visible` (UAs keep `:focus-visible` false on
+ * keyboard interaction), so pointer users see no extra ring. No
+ * `!important` needed; do not "fix" the layered `outline-none` utilities —
+ * this rule coexists with them by design.
+ */
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/*
  * Brew Ritual celebration FX (TASK-002). Pure CSS confetti/steam shown for
  * ~5s when the pour-over timer completes. Colors read from theme tokens so
  * the flourish follows the 4-theme switcher. `prefers-reduced-motion`

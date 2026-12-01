@@ -204,7 +204,7 @@ export function AdminShell({ logoutAction, children }: AdminShellProps) {
         <div
           id="admin-content"
           tabIndex={-1}
-          className="bg-background p-4 pt-16 md:p-8 focus:outline-none"
+          className="bg-background p-4 pt-16 md:p-8"
           data-testid="admin-content"
         >
           {children}
