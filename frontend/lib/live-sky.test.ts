@@ -72,13 +72,15 @@ describe("buildLiveSky", () => {
   });
 
   it.each(SAMPLE_DATES)(
-    "keeps sub-degree precision in longitudes (%s)",
+    "keeps sub-degree precision in every row's longitude (%s)",
     (iso) => {
       const view = buildLiveSky(new Date(iso));
 
       // Rounding longitudes for display would break components that format
       // degrees/minutes/seconds later.
-      expect(view.grahas.some((g) => !Number.isInteger(g.longitude))).toBe(true);
+      for (const row of view.grahas) {
+        expect(Number.isInteger(row.longitude)).toBe(false);
+      }
     },
   );
 
@@ -123,6 +125,29 @@ describe("buildLiveSky", () => {
     expect(new Set(view.orbs.map((o) => o.orbit))).toEqual(
       new Set([1, 2, 3, 4, 5, 6, 7, 8, 9]),
     );
+  });
+
+  it("assigns orbits in Chaldean order outward from Earth", () => {
+    // Classical Chaldean sequence (Moon innermost, then the bodies by
+    // increasing geocentric distance), nodes outermost.
+    const CHALDEAN_ORDER = [
+      "Moon",
+      "Mercury",
+      "Venus",
+      "Sun",
+      "Mars",
+      "Jupiter",
+      "Saturn",
+      "Rahu",
+      "Ketu",
+    ];
+
+    const view = buildLiveSky(new Date("2026-12-01T00:00:00Z"));
+
+    CHALDEAN_ORDER.forEach((name, index) => {
+      const orb = view.orbs.find((o) => o.name === name)!;
+      expect(orb.orbit).toBe(index + 1);
+    });
   });
 });
 

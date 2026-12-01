@@ -66,12 +66,16 @@ const GRAHA_ROW_ORDER = [
   "Ketu",
 ] as const;
 
-/** Orbit radii index 1-9, Moon innermost, then heliocentric order out. */
+/**
+ * Orbit radii index 1-9 in classical Chaldean order outward from Earth:
+ * Moon innermost, then Mercury, Venus, Sun, Mars, Jupiter, Saturn, with the
+ * nodes on the outermost rings (they are shadow points, not bodies).
+ */
 const ORBIT_INDEX: Record<string, number> = {
   Moon: 1,
-  Sun: 2,
-  Mercury: 3,
-  Venus: 4,
+  Mercury: 2,
+  Venus: 3,
+  Sun: 4,
   Mars: 5,
   Jupiter: 6,
   Saturn: 7,
@@ -173,15 +177,23 @@ export function buildLiveSky(date: Date): LiveSkyView {
   };
 
   // The orrery draws all nine bodies; the list above shows eight.
-  const orbs: OrreryOrb[] = planets.map((planet) => ({
-    name: planet.name,
-    glyph: planet.symbol,
-    longitude: planet.longitude,
-    orbit: ORBIT_INDEX[planet.name] ?? 0,
-    signName: planet.signName,
-    nakshatraName: planet.nakshatraName,
-    pada: planet.pada,
-  }));
+  const orbs: OrreryOrb[] = planets.map((planet) => {
+    const orbit = ORBIT_INDEX[planet.name];
+    if (orbit === undefined) {
+      throw new Error(
+        `No orbit index assigned for ${planet.name}; add it to ORBIT_INDEX`,
+      );
+    }
+    return {
+      name: planet.name,
+      glyph: planet.symbol,
+      longitude: planet.longitude,
+      orbit,
+      signName: planet.signName,
+      nakshatraName: planet.nakshatraName,
+      pada: planet.pada,
+    };
+  });
 
   return { asOf: date, moon: moonCard, grahas, orbs };
 }
