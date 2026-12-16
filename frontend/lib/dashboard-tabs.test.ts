@@ -17,6 +17,8 @@ describe("dashboard-tabs (TASK-011 shared source of truth)", () => {
     expect(DASHBOARD_TABS.map((t) => t.href)).toEqual([
       "/dashboard",
       "/dashboard/chart",
+      "/dashboard/chart-lab",
+      "/dashboard/research-lab",
       "/dashboard/kundlis",
       "/dashboard/family",
       "/dashboard/dream",
@@ -49,6 +51,7 @@ describe("resolveActiveTabHref (BUG-016/017)", () => {
     ["/dashboard", "/dashboard"],
     ["/dashboard/daily-brew", "/dashboard"],
     ["/dashboard/chart", "/dashboard/chart"],
+    ["/dashboard/chart-lab?practice=Moon", "/dashboard/chart-lab"],
     ["/dashboard/kundlis", "/dashboard/kundlis"],
     ["/dashboard/kundlis/new", "/dashboard/kundlis"],
     ["/dashboard/kundlis/k1", "/dashboard/kundlis"],

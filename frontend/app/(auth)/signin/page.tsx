@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { signIn } from "@/auth";
+import { resolveSignInCallback } from "@/lib/signin-callback";
 import { CoffeeCupArt } from "@/components/ui/CoffeeCupArt";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { ThemeToggle } from "@/components/chrome/ThemeToggle";
@@ -19,12 +21,17 @@ export default async function SignInPage({
 }) {
   const params = await searchParams;
   const rawCallback = Array.isArray(params.callbackUrl) ? params.callbackUrl[0] : params.callbackUrl;
-  // Same-origin relative path only: Auth.js re-validates, but never hand a
-  // foreign absolute URL to redirectTo in the first place.
-  const callbackUrl =
-    rawCallback && rawCallback.startsWith("/") && !rawCallback.startsWith("//")
-      ? rawCallback
-      : "/dashboard";
+  // The shared dashboard layout predates per-page callback links and redirects
+  // without a query. A same-origin Referer then recovers the requested URL;
+  // Auth.js re-validates the relative target again before Google sign-in.
+  const requestHeaders = await headers();
+  const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host") ?? "localhost";
+  const protocol = requestHeaders.get("x-forwarded-proto") ?? "http";
+  const callbackUrl = resolveSignInCallback(
+    rawCallback,
+    requestHeaders.get("referer"),
+    `${protocol}://${host}`,
+  );
 
   return (
     <div className="relative z-10 flex min-h-screen flex-col justify-between p-4 sm:p-8">

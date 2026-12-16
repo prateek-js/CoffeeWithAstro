@@ -132,6 +132,21 @@ describe("KundliForm limit handling", () => {
     expect(screen.queryByText(/limit of \d+ saved charts/)).not.toBeInTheDocument();
   });
 
+  it("keeps a public-chart revocation notice visible after a birth-data edit", async () => {
+    mockedFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ id: "k1", unpublished: true }),
+    });
+    render(<KundliForm mode="edit" kundliId="k1" />);
+    fillForm();
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Edited birth details, so this chart is no longer public",
+    );
+    expect(push).not.toHaveBeenCalled();
+  });
+
   it("edit mode is unaffected by the create-only limit flow", async () => {
     mockedFetch.mockResolvedValue({
       ok: true,

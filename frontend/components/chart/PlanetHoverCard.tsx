@@ -33,8 +33,12 @@ export function PlanetHoverCard({
   const iconSrc = PLANET_ICON_SRC[planet.name];
   const isTransit = variant === "transit";
 
-  const { isRetrograde, isCombust, isExalted, isDebilitated, hasAnyState } =
-    getPlanetStatusInfo(planet, allPlanets);
+  const { isRetrograde, isExalted, isDebilitated } = getPlanetStatusInfo(planet, allPlanets);
+  const hasDegree = planet.precision?.degree ?? true;
+  const hasHouse = planet.precision?.house ?? true;
+  const hasNakshatra = planet.precision?.nakshatra ?? true;
+  const isCombust = hasDegree && getPlanetStatusInfo(planet, allPlanets).isCombust;
+  const hasAnyState = isRetrograde || isCombust || isExalted || isDebilitated;
 
   const leftPct = (x / viewBoxWidth) * 100;
   const topPct = (y / viewBoxHeight) * 100;
@@ -77,9 +81,11 @@ export function PlanetHoverCard({
               </span>
             )}
           </div>
-          <span className="font-mono text-xs font-bold text-foreground">
-            {formatPlanetDegree(planet.degree_in_sign)}
-          </span>
+          {hasDegree ? (
+            <span className="font-mono text-xs font-bold text-foreground">
+              {planet.precision?.approximateDegree ? "~" : ""}{formatPlanetDegree(planet.degree_in_sign)}
+            </span>
+          ) : null}
         </div>
 
         {/* Sign & Nakshatra Placement */}
@@ -88,7 +94,7 @@ export function PlanetHoverCard({
             <span>Sign</span>
             <span className="text-foreground">{planet.sign_name}</span>
           </div>
-          {planet.nakshatra_name && (
+          {hasNakshatra && planet.nakshatra_name && (
             <div className="flex items-center justify-between text-[10px] text-foreground/60">
               <span>Nakshatra</span>
               <span>
@@ -96,7 +102,7 @@ export function PlanetHoverCard({
               </span>
             </div>
           )}
-          {planet.house_number && (
+          {hasHouse && planet.house_number && (
             <div className="flex items-center justify-between text-[10px] text-foreground/60">
               <span>House</span>
               <span>House {planet.house_number}</span>

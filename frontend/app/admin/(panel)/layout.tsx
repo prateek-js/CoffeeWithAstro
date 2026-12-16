@@ -35,6 +35,7 @@ const NAV_LINKS = [
   { href: "/admin/discount-codes", label: "Discount Codes" },
   { href: "/admin/settings", label: "Settings" },
   { href: "/admin/feature-flags", label: "Feature Flags" },
+  { href: "/admin/research-lab", label: "Research Lab" },
   { href: "/admin/three-d-chart", label: "3D Chart Pricing" },
   { href: "/admin/transit-timeline", label: "Transit Timeline Pricing" },
   { href: "/admin/verify", label: "Rule Verification" },

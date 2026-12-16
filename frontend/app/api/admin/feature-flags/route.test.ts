@@ -87,11 +87,11 @@ describe("/api/admin/feature-flags", () => {
       expect(body.groups).toEqual(["Chart views", "Features"]);
       expect(body.flags).toHaveLength(FEATURE_KEYS.length);
       for (const flag of body.flags) {
-        // Family charts defaults to PREMIUM; pricing_page and upgrade_premium default to HIDDEN.
+        // Family defaults to PREMIUM; pricing/upgrade and legal-gated Research default to HIDDEN.
         const mode =
           flag.key === "family_charts"
             ? "PREMIUM"
-            : flag.key === "pricing_page" || flag.key === "upgrade_premium"
+            : flag.key === "pricing_page" || flag.key === "upgrade_premium" || flag.key === "research_lab"
               ? "HIDDEN"
               : "FREE";
         expect(flag).toMatchObject({ defaultMode: mode, mode, overridden: false, updatedAt: null });

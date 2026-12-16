@@ -26,6 +26,7 @@ describe("registry", () => {
       [
         "ai_assistant",
         "coffee_reader",
+        "chart_lab",
         "daily_brew",
         "divisional_charts",
         "dream_oracle",
@@ -35,6 +36,7 @@ describe("registry", () => {
         "navatara_report",
         "predictions",
         "pricing_page",
+        "research_lab",
         "rule_engine",
         "synastry",
         "three_d_chart",
@@ -45,12 +47,12 @@ describe("registry", () => {
     );
   });
 
-  it("defaults flags to FREE except Premium-only Family charts and hidden Pricing/Upgrade flags", () => {
+  it("defaults flags to FREE except Family Premium and hidden Pricing/Upgrade/Research flags", () => {
     for (const key of FEATURE_KEYS) {
       const expected =
         key === "family_charts"
           ? "PREMIUM"
-          : key === "pricing_page" || key === "upgrade_premium"
+          : key === "pricing_page" || key === "upgrade_premium" || key === "research_lab"
             ? "HIDDEN"
             : "FREE";
       expect(FEATURE_FLAGS[key].defaultMode).toBe(expected);
@@ -95,6 +97,13 @@ describe("allowed modes", () => {
       expect(isModeAllowed(key, "HIDDEN")).toBe(true);
     },
   );
+
+  it("keeps Research Lab launch-gated to Premium, disabled or hidden, never FREE", () => {
+    expect(allowedModes("research_lab")).toEqual(["PREMIUM", "DISABLED", "HIDDEN"]);
+    expect(isModeAllowed("research_lab", "FREE")).toBe(false);
+    expect(FEATURE_FLAGS.research_lab.defaultMode).toBe("HIDDEN");
+    expect(resolveFeatureModes({ research_lab: "FREE" }).research_lab).toBe("HIDDEN");
+  });
 
   it("lets an admin move the merged Transit tab to Premium", () => {
     expect(allowedModes("transit_chart")).toEqual(FEATURE_MODES);

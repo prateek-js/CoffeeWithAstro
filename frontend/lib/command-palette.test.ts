@@ -1,4 +1,5 @@
 import { filterCommands, groupCommands, type Command } from "./command-palette";
+import { DASHBOARD_TABS } from "./dashboard-tabs";
 
 const run = () => {};
 const cmd = (id: string, label: string, extra: Partial<Command> = {}): Command => ({
@@ -55,8 +56,25 @@ describe("filterCommands", () => {
     expect(filterCommands([cmd("a", "Open Asha"), cmd("b", "Open Bharat")], "open").map((c) => c.id)).toEqual(["a", "b"]);
   });
 
+  it("offers the registered Research Lab through the same registry", () => {
+    const registered: Command[] = DASHBOARD_TABS.map((tab) => ({ id: `page:${tab.href}`, label: tab.name, group: "Go to", run }));
+    expect(filterCommands(registered, "research lab").map((command) => command.id)).toEqual(["page:/dashboard/research-lab"]);
+  });
+
   it("returns nothing when nothing matches", () => {
     expect(filterCommands(COMMANDS, "zzz")).toEqual([]);
+  });
+
+  it("makes the registered Chart Lab dashboard tab searchable like GlobalCommands", () => {
+    const registered: Command[] = DASHBOARD_TABS.map((tab) => ({
+      id: `page:${tab.href}`,
+      label: tab.name,
+      group: "Go to",
+      run,
+    }));
+    expect(filterCommands(registered, "chart lab").map((command) => command.id)).toEqual([
+      "page:/dashboard/chart-lab",
+    ]);
   });
 });
 

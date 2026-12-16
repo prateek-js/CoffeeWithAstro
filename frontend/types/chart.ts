@@ -32,6 +32,13 @@ export const CHARA_KARAKA_ABBR: Readonly<Record<CharaKarakaRole, string>> = {
   Darakaraka: "DK",
 };
 
+export interface PlanetPrecision {
+  degree: boolean;
+  house: boolean;
+  nakshatra: boolean;
+  approximateDegree: boolean;
+}
+
 /** A single body's position exactly as returned by the FastAPI chart API. */
 export interface RawChartPlanet {
   planet_id: number;
@@ -49,6 +56,8 @@ export interface RawChartPlanet {
   is_combust?: boolean;
   /** The API only sends AK/AmK here; the Jaimini views set all seven roles. */
   chara_karaka?: CharaKarakaRole | null;
+  /** Set by Practice charts to distinguish stated data from renderer-only layout values. */
+  precision?: PlanetPrecision;
 }
 
 /**
@@ -256,6 +265,8 @@ export type HouseSystem = "P" | "W";
 export interface RawChartData {
   kundli_id: string;
   house_system: string;
+  /** IANA timezone used to interpret the civil birth/moment time; null for LMT fallback. */
+  birth_timezone?: string | null;
   planets: RawChartPlanet[];
   house_cusps: HouseCusps;
   divisional_charts: Record<string, RawChartPlanet[]>;

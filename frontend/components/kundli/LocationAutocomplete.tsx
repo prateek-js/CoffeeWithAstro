@@ -13,6 +13,9 @@ interface LocationAutocompleteProps {
   value: string;
   onChange: (value: string, coordinates?: { lat: number; lng: number }) => void;
   hasError?: boolean;
+  onBlur?: () => void;
+  onFocus?: () => void;
+  required?: boolean;
 }
 
 /**
@@ -34,6 +37,9 @@ export function LocationAutocomplete({
   value,
   onChange,
   hasError,
+  onBlur,
+  onFocus,
+  required = false,
 }: LocationAutocompleteProps) {
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [open, setOpen] = useState(false);
@@ -133,7 +139,10 @@ export function LocationAutocomplete({
         value={value}
         onChange={handleInputChange}
         onKeyDown={handleKeyDown}
+        onBlur={onBlur}
+        aria-required={required}
         onFocus={() => {
+          onFocus?.();
           if (suggestions.length > 0) setOpen(true);
         }}
         placeholder="e.g. Prayagraj, India"

@@ -34,10 +34,12 @@ import { resolveSession } from "@/lib/resolve-session";
 const MAX_LIMIT_CHECK_RETRIES = 3;
 
 function isSerializationFailure(error: unknown): boolean {
-  return (
-    error instanceof Prisma.PrismaClientKnownRequestError &&
-    error.code === "P2034"
-  );
+  return isPrismaErrorCode(error, "P2034");
+}
+
+function isPrismaErrorCode(value: unknown, code: string): boolean {
+  return Boolean(value && typeof value === "object" && "code" in value && value.code === code) ||
+    (value instanceof Prisma.PrismaClientKnownRequestError && value.code === code);
 }
 
 export async function GET(request: NextRequest) {
@@ -48,10 +50,14 @@ export async function GET(request: NextRequest) {
 
   const kundlis = await prisma.kundli.findMany({
     where: { userId: session.user.id },
+    include: { publicChart: { select: { id: true } } },
     orderBy: { createdAt: "desc" },
   });
 
-  return NextResponse.json(kundlis);
+  return NextResponse.json(kundlis.map(({ publicChart, ...kundli }) => ({
+    ...kundli,
+    isPublic: Boolean(publicChart),
+  })));
 }
 
 export async function POST(request: NextRequest) {
@@ -83,6 +89,17 @@ export async function POST(request: NextRequest) {
   const dateOfBirth = payload.dateOfBirth as string;
   const timeOfBirth = payload.timeOfBirth as string;
   const placeOfBirth = (payload.placeOfBirth as string).trim();
+  const operationKey = payload.operationKey === undefined ? null : payload.operationKey;
+  if (operationKey !== null && (typeof operationKey !== "string" ||
+      !/^[A-Za-z0-9_-]{1,80}$/.test(operationKey))) {
+    return NextResponse.json({ error: "validation_error", fields: { operationKey: "Invalid save operation key." } }, { status: 422 });
+  }
+  if (operationKey !== null) {
+    const committed = await prisma.kundli.findUnique({
+      where: { userId_momentOperationKey: { userId: session.user.id, momentOperationKey: operationKey } },
+    });
+    if (committed) return NextResponse.json(committed);
+  }
 
   // Optional client-supplied coordinates from the location autocomplete
   // (the user picked a specific Nominatim result). Honoring them keeps the
@@ -185,6 +202,7 @@ export async function POST(request: NextRequest) {
               longitude: hasClientCoordinates
                 ? clientLongitude
                 : (geocoded?.lng ?? null),
+              ...(operationKey ? { momentOperationKey: operationKey } : {}),
             },
           });
         },
@@ -192,6 +210,13 @@ export async function POST(request: NextRequest) {
       );
       break;
     } catch (error) {
+      if (operationKey && isPrismaErrorCode(error, "P2002")) {
+        const committed = await prisma.kundli.findUnique({
+          where: { userId_momentOperationKey: { userId: session.user.id, momentOperationKey: operationKey } },
+        });
+        if (committed) return NextResponse.json(committed);
+        if (attempt < MAX_LIMIT_CHECK_RETRIES) continue;
+      }
       if (isSerializationFailure(error) && attempt < MAX_LIMIT_CHECK_RETRIES) {
         continue;
       }

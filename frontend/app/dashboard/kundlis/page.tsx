@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { KundliCard } from "@/components/kundli/KundliCard";
+import { PublishChartControl } from "@/components/kundli/PublishChartControl";
+import { getProfileForSession } from "@/lib/profile-guard";
 import { buttonVariants } from "@/components/ui/Button";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { prisma } from "@/lib/prisma";
@@ -16,15 +18,17 @@ export default async function KundliListPage() {
     redirect("/signin");
   }
 
-  const [kundlis, subscription, featureModes] = await Promise.all([
+  const [kundlis, subscription, featureModes, profile] = await Promise.all([
     prisma.kundli.findMany({
       where: { userId: session.user.id },
+      include: { publicChart: { select: { id: true } } },
       orderBy: { createdAt: "desc" },
     }),
     prisma.subscription.findUnique({
       where: { userId: session.user.id },
     }),
     loadFeatureModes(),
+    getProfileForSession(session.user.id),
   ]);
 
   const showUpgrade =
@@ -134,7 +138,15 @@ export default async function KundliListPage() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {kundlis.map((kundli) => (
-            <KundliCard key={kundli.id} kundli={kundli} />
+            <div key={kundli.id} className="flex h-full flex-col gap-2">
+              <KundliCard kundli={kundli} />
+              <PublishChartControl
+                kundliId={kundli.id}
+                isPublic={Boolean(kundli.publicChart)}
+                profile={profile}
+                canPublish={profile === "ASTROLOGER" && featureModes.research_lab === "PREMIUM"}
+              />
+            </div>
           ))}
         </div>
       )}

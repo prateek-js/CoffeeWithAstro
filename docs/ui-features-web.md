@@ -12,7 +12,7 @@
 > - **Key invariants for any new UI:** theme tokens only (never hardcode
 >   hex), z-50+ for overlays without intercepting background clicks,
 >   every mutating route self-guards (no middleware dependency).
-> - Last updated: 2026-12-01 (TASK-059 landing Live Sky + Get started band). Previously 2026-11-18 (TASK-055 experience profiles).
+> - Last updated: 2026-12-16 (TASK-057 Chart Lab and TASK-058 Research Lab, currently HIDDEN pending legal review). Previously 2026-12-01 (TASK-059 landing Live Sky + Get started band). Previously 2026-11-18 (TASK-055 experience profiles).
 
 ## App shell & chrome
 
@@ -106,7 +106,9 @@ distinct design surface:
 | Synastry | `…/synastry` | Ashta Koota 36-point matrix (8 factors), partner selector, **Dual Blend** coffee synthesis card (bean + roast + combined note) |
 | Coffee cup reader | `…/coffee-reader` | Cup grounds scanner, Rim/Body/Base zone grouping, symbol list w/ interpretations, AI oracle synthesis w/ current transits |
 | AI chat | *(removed)* | **No web chat** — removed per Amendment 7; mobile-only |
+| Chart Lab | `/dashboard/chart-lab` (top-level, both profiles, `chart_lab` FREE flag) | **Practice:** rule-based plain-text chart input with live understood/conflict feedback, Sanskrit aliases, whole-sign houses, Rahu/Ketu mirroring and Fill the rest; no predictions, network calls or saving, with Copy text/link and a 500-character link cap. **Moment:** arbitrary date/time/place via stateless encrypted `/api/chart-lab/moment`, read-only resolved IANA timezone and explicit optional saving under the existing kundli cap. Both tabs share North/South charts, ascendant/Moon summary, sign/house/nakshatra/pada table, retrograde markers and Vimshottari summary; GENERAL gets plain-language labels, ASTROLOGER classical labels. |
 | Dream interpreter | `/dashboard/dream` (top-level) | Swapna Prasna: dream text + date/time + location + context toggles → interpretation + collapsible "Vedic calculation details" (Yama, planets) |
+| Research Lab | `/dashboard/research-lab` (top-level, ASTROLOGER, `research_lab` **HIDDEN pending legal review**) | FREE astrologers see only a count/upgrade teaser. After an explicit PREMIUM launch, Premium astrologers can page/filter consented public snapshots by ascendant, Moon sign/nakshatra, placement and immutable birth Mahadasha. Read-only North/South chart, birth year + city and reduced sign/house/nakshatra/pada/retrograde placements only; no exact birth date/time, longitude/dated dasha, export, download, owner identity or raw kundli id. Owners at any tier publish via saved-chart card buttons with versioned consent; Make private always remains available. |
 | Family charts | `/dashboard/family` (top-level, Premium by default via the `family_charts` flag) | Pick up to 4 saved charts from a Members dropdown (remembered per browser), see them side by side as North or South Indian; a "Show all as" select switches every chart through D1-D60 at once and each card has its own Chart select; palette commands add/remove members and set the chart; per-card **Analyse** opens the large chart with a planets table (D1) or sign/house placements (other vargas), and **Full chart** links to the full chart page |
 
 ## Kundli management
@@ -129,6 +131,7 @@ All under `/admin`, login at `/admin/login`, guarded pages in
 
 - Dashboard, Rules (all users'), Condition types, Categories, Users,
   **Rule Verification**, **Deployment Hub**.
+- **Research Lab** (`/admin/research-lab`) — neutral public-snapshot count/items, admin-only publication audit identifiers, named-entity Unpublish, legal-review notice and Feature Flags launch/kill-switch link. Moderation remains available while Research Lab is hidden.
 - **Users** carries the live experience-profile switcher (TASK-055):
   per-row ASTROLOGER/GENERAL dropdown + a legend of every dashboard page
   and the profile(s) it serves, sourced from `lib/user-profile.ts`.
@@ -146,11 +149,11 @@ being built), or **both**. Enforcement is server-side per page
 (`lib/profile-guard.ts` → redirect to `/dashboard` when blocked), with the
 dashboard nav and command palette filtering their entries through the same
 registry. Profile is independent of the ADMIN role. Today: `/dashboard`,
-`/dashboard/daily-brew`, `/dashboard/kundlis`, `/dashboard/dream`,
+`/dashboard/daily-brew`, `/dashboard/chart-lab`, `/dashboard/kundlis`, `/dashboard/dream`,
 `/dashboard/upgrade`, `/dashboard/connected-apps` and the per-kundli
 `edit` / `daily-brew` / `yearly-report` / `predictions` tools are
 **both**; `/dashboard/chart`, `/dashboard/family`, `/dashboard/rules`(+new
-/edit), `/dashboard/transit` and the per-kundli `chart` / `coffee-reader` /
+/edit), `/dashboard/transit`, `/dashboard/research-lab` and the per-kundli `chart` / `coffee-reader` /
 `synastry` / `run-rules` / `results` tools are **astrologer**-only.
 
 ## Subscription surface

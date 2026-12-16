@@ -25,6 +25,7 @@ jest.mock("@/lib/prisma", () => ({
   prisma: {
     kundli: {
       findMany: jest.fn(),
+      findUnique: jest.fn(),
       create: jest.fn(),
       count: jest.fn(),
     },
@@ -55,6 +56,7 @@ import { GET, POST } from "./route";
 // and rely on the test bodies for type safety.
 const mockedAuth = auth as unknown as jest.Mock;
 const mockedFindMany = prisma.kundli.findMany as jest.Mock;
+const mockedFindUnique = prisma.kundli.findUnique as jest.Mock;
 const mockedCreate = prisma.kundli.create as jest.Mock;
 const mockedCount = prisma.kundli.count as jest.Mock;
 const mockedSubscriptionFindUnique = prisma.subscription.findUnique as jest.Mock;
@@ -206,7 +208,17 @@ describe("GET /api/kundli", () => {
     expect(mockedFindMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { userId: "user-1" } }),
     );
-    expect(body).toEqual([{ id: "k1", userId: "user-1" }]);
+    expect(body).toEqual([{ id: "k1", userId: "user-1", isPublic: false }]);
+  });
+
+  it("exposes only an isPublic boolean for an owner's published chart", async () => {
+    mockedAuth.mockResolvedValue(fakeSession("user-1"));
+    mockedFindMany.mockResolvedValue([{ id: "k1", userId: "user-1", publicChart: { id: "public-1" } }]);
+    const response = await GET(new NextRequest("http://localhost/api/kundli"));
+    expect(await response.json()).toEqual([{ id: "k1", userId: "user-1", isPublic: true }]);
+    expect(mockedFindMany).toHaveBeenCalledWith(expect.objectContaining({
+      include: { publicChart: { select: { id: true } } },
+    }));
   });
 });
 
@@ -701,7 +713,7 @@ describe("bearer token auth (mobile)", () => {
     expect(mockedFindMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { userId: "user-mobile-1" } }),
     );
-    expect(body).toEqual([{ id: "k1", userId: "user-mobile-1" }]);
+    expect(body).toEqual([{ id: "k1", userId: "user-mobile-1", isPublic: false }]);
   });
 
   it("GET returns 401 when the bearer token is expired", async () => {
@@ -772,5 +784,49 @@ describe("bearer token auth (mobile)", () => {
     expect(response.status).toBe(403);
     expect(body).toEqual({ error: "kundli_limit_reached", limit: 5 });
     expect(mockedCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe("Moment save idempotency", () => {
+  const operationKey = "moment-operation-key-1";
+  const requestBody = {
+    name: "Moment: 12 Mar 2031",
+    dateOfBirth: "2031-03-12",
+    timeOfBirth: "06:30",
+    placeOfBirth: "Mumbai, India",
+    latitude: 19.076,
+    longitude: 72.8777,
+    operationKey,
+  };
+  const existing = { id: "existing-moment", userId: "user-1", momentOperationKey: operationKey };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedAuth.mockResolvedValue(fakeSession("user-1"));
+    mockedSubscriptionFindUnique.mockResolvedValue(null);
+    mockedAppSettingsUpsert.mockResolvedValue({ maxFreeKundlis: 5 });
+    mockedCount.mockResolvedValue(0);
+    mockedTransaction.mockImplementation(async (fn: (tx: typeof prisma) => unknown) => fn(prisma));
+  });
+
+  it("returns the committed kundli before another free-limit check on an idempotent replay", async () => {
+    mockedFindUnique.mockResolvedValue(existing);
+    mockedCount.mockResolvedValue(5);
+    const response = await POST(buildPostRequest(requestBody));
+    expect(response.status).toBe(200);
+    expect((await response.json()).id).toBe("existing-moment");
+    expect(mockedCreate).not.toHaveBeenCalled();
+    expect(mockedTransaction).not.toHaveBeenCalled();
+  });
+
+  it("recovers the original creation after a unique operation-key conflict following an ambiguous response", async () => {
+    mockedFindUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(existing);
+    mockedCreate.mockRejectedValue({ code: "P2002" });
+    const response = await POST(buildPostRequest(requestBody));
+    expect(response.status).toBe(200);
+    expect((await response.json()).id).toBe("existing-moment");
+    expect(mockedCreate).toHaveBeenCalledTimes(1);
   });
 });

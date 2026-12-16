@@ -107,6 +107,22 @@ export const FEATURE_FLAGS = {
     defaultMode: "PREMIUM",
     platforms: ["web"],
   },
+  chart_lab: {
+    label: "Chart Lab",
+    description: "Practice charts from plain text and charts for arbitrary moments, with no predictions.",
+    group: "Features",
+    defaultMode: "FREE",
+    platforms: ["web"],
+  },
+  research_lab: {
+    label: "Research Lab",
+    description: "Reduced public chart snapshots for Premium astrologer research, with versioned consent and immediate revocation.",
+    group: "Features",
+    defaultMode: "HIDDEN",
+    modes: ["PREMIUM", "DISABLED", "HIDDEN"],
+    platforms: ["web"],
+    note: "Exposes reduced personal birth information. Keep HIDDEN until the consent caption, disclosed fields, audit retention and applicable legal requirements have passed legal review.",
+  },
   predictions: {
     label: "Predictions",
     description: "The per-chart predictions page.",

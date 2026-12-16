@@ -227,6 +227,16 @@ describe("SouthIndianChart", () => {
     expect(screen.queryByTestId("planet-hover-card")).not.toBeInTheDocument();
   });
 
+  it("suppresses degree-bearing hover details when reduced precision is requested", () => {
+    render(<SouthIndianChart
+      planets={[fakePlanet({ name: "Saturn", degree_in_sign: 15.25, sign_index: 6 })]}
+      showPlanetHoverDetails={false}
+    />);
+    fireEvent.mouseEnter(screen.getByTestId("planet-Saturn"));
+    expect(screen.queryByTestId("planet-hover-card")).not.toBeInTheDocument();
+    expect(screen.queryByText("15.25°")).not.toBeInTheDocument();
+  });
+
   it("simultaneously renders both positive and negative arrows when houseAspectPairs has mixed aspects", () => {
     const aspectedHouses = new Map<number, "mixed">([[7, "mixed"]]);
     const houseAspectPairs = new Map([[7, { positiveCount: 1, negativeCount: 1 }]]);

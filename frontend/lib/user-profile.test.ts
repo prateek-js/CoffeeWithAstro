@@ -52,6 +52,8 @@ describe("user-profile registry (TASK-055)", () => {
     const tabHrefs = [
       "/dashboard",
       "/dashboard/chart",
+      "/dashboard/chart-lab",
+      "/dashboard/research-lab",
       "/dashboard/kundlis",
       "/dashboard/family",
       "/dashboard/dream",
@@ -98,6 +100,8 @@ describe("profileAudienceForPathname", () => {
 
   it("astrologer-classified surfaces", () => {
     expect(profileAudienceForPathname("/dashboard/chart")).toBe("astrologer");
+    expect(profileAudienceForPathname("/dashboard/chart-lab")).toBe("both");
+    expect(profileAudienceForPathname("/dashboard/research-lab")).toBe("astrologer");
     expect(profileAudienceForPathname("/dashboard/family")).toBe("astrologer");
     expect(profileAudienceForPathname("/dashboard/rules")).toBe("astrologer");
     expect(profileAudienceForPathname("/dashboard/rules/new")).toBe("astrologer");

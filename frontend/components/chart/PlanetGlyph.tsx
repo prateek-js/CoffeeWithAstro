@@ -32,6 +32,8 @@ export interface PlanetGlyphProps {
   allPlanets?: ChartPlanet[];
   /** Optional hover event handler for rich interactive tooltip popover */
   onHover?: (planet: ChartPlanet | null, coords: { x: number; y: number } | null) => void;
+  /** Reduced public charts exclude degree-bearing SVG titles as well as rich hover cards. */
+  showPrecision?: boolean;
 }
 
 function karakaBadgeClass(karaka: ChartPlanet["chara_karaka"]): string {
@@ -53,12 +55,15 @@ export function PlanetGlyph({
   variant = "natal",
   allPlanets,
   onHover,
+  showPrecision = true,
 }: PlanetGlyphProps) {
   const [iconFailed, setIconFailed] = useState(false);
   const iconSrc = PLANET_ICON_SRC[planet.name];
   const isTransit = variant === "transit";
   const isRetro = isPlanetRetrograde(planet);
-  const tooltipSummary = getPlanetTooltipSummary(planet, allPlanets);
+  const tooltipSummary = showPrecision
+    ? getPlanetTooltipSummary(planet, allPlanets)
+    : `${planet.name} · ${planet.sign_name} · ${planet.nakshatra_name}, pada ${planet.pada}`;
 
   if (!iconSrc || iconFailed) {
     return (

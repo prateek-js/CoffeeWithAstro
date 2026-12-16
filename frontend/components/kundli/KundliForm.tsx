@@ -1,13 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ChangeEvent, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { FeatureEntry } from "@/components/feature-flags/FeatureGate";
 import { LocationAutocomplete } from "@/components/kundli/LocationAutocomplete";
+import { KundliLimitNotice } from "@/components/kundli/KundliLimitNotice";
 import {
   validateKundliInput,
   type KundliInput,
@@ -40,6 +39,7 @@ export function KundliForm({ mode, kundliId, initialValues }: KundliFormProps) {
   } | null>(null);
   const [errors, setErrors] = useState<KundliValidationErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [unpublishedNotice, setUnpublishedNotice] = useState<string | null>(null);
   // Non-null = the free-tier limit message should show; `limit` is the
   // server-reported cap when included in the 403 body (it can be omitted).
   const [limitReached, setLimitReached] = useState<{ limit: number | null } | null>(null);
@@ -63,6 +63,7 @@ export function KundliForm({ mode, kundliId, initialValues }: KundliFormProps) {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitError(null);
+    setUnpublishedNotice(null);
     setLimitReached(null);
 
     const { valid, errors: validationErrors } = validateKundliInput(values);
@@ -119,6 +120,11 @@ export function KundliForm({ mode, kundliId, initialValues }: KundliFormProps) {
       }
 
       const kundli = await response.json();
+      if (kundli.unpublished === true) {
+        setUnpublishedNotice("Edited birth details, so this chart is no longer public");
+        setIsSubmitting(false);
+        return;
+      }
       router.push(`/dashboard/kundlis/${kundli.id}`);
     } catch {
       setSubmitError("Something went wrong. Please try again.");
@@ -168,39 +174,14 @@ export function KundliForm({ mode, kundliId, initialValues }: KundliFormProps) {
         <p className="text-sm text-danger">{errors.placeOfBirth}</p>
       )}
 
-      {limitReached !== null && (
-        <div
-          data-testid="kundli-limit-message"
-          className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-foreground flex flex-col gap-3"
-        >
-          <div>
-            <p className="font-semibold text-foreground">
-              Free-Tier Chart Limit Reached
-            </p>
-            <p className="mt-0.5 text-foreground/80">
-              You&apos;ve reached your free plan&apos;s chart limit
-              {limitReached.limit !== null ? ` of ${limitReached.limit} saved charts` : ""}.
-              Upgrade to Premium for unlimited charts, or remove an existing chart to make room for this one.
-            </p>
-          </div>
+      {unpublishedNotice && (
+        <p role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-foreground">
+          {unpublishedNotice}
+        </p>
+      )}
 
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <FeatureEntry feature="upgrade_premium">
-              <Link
-                href="/dashboard/upgrade?reason=kundli_limit"
-                className="rounded-lg bg-gradient-to-r from-primary to-accent px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-all hover:brightness-110"
-              >
-                ⭐ Upgrade to Premium
-              </Link>
-            </FeatureEntry>
-            <Link
-              href="/dashboard/kundlis"
-              className="text-xs font-semibold text-accent underline underline-offset-4 hover:text-primary transition-colors"
-            >
-              Manage saved charts →
-            </Link>
-          </div>
-        </div>
+      {limitReached !== null && (
+        <KundliLimitNotice limit={limitReached.limit} />
       )}
 
       {submitError && <p className="text-sm text-danger">{submitError}</p>}

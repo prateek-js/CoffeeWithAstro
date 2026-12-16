@@ -149,14 +149,71 @@ model Kundli {
   longitude    Float?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+  publicationGeneration Int @default(0)
+  momentOperationKey String?
 
   user                    User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
   chartCaches             ChartCache[]
   aiPrecomputedResults    AiPrecomputedResult[]
   threeDChartAccesses     ThreeDChartAccess[]
   transitTimelineAccesses TransitTimelineAccess[]
+  publicChart             PublicChart?
 
+  @@unique([userId, momentOperationKey])
   @@map("kundlis")
+}
+
+// ---------------------------------------------------------------------------
+// Research Lab — reduced, revocable public snapshots and independent audit logs.
+// No exact birth date/time, coordinates, direct identifiers or dated dasha tree
+// is stored in PublicChart. Internal relation ids never enter public responses.
+// ---------------------------------------------------------------------------
+
+model PublicChart {
+  id                  String   @id @default(cuid())
+  kundliId            String   @unique
+  publishedAt         DateTime @default(now())
+  captionVersion      Int
+  birthYear           Int
+  placeCity           String
+  ascSignIndex        Int
+  moonSignIndex       Int
+  moonNakshatraIndex  Int
+  birthMahadashaLord  String
+  planets             Json
+  placementKeys       String[]
+
+  kundli Kundli @relation(fields: [kundliId], references: [id], onDelete: Cascade)
+
+  @@index([ascSignIndex])
+  @@index([moonSignIndex])
+  @@index([moonNakshatraIndex])
+  @@index([birthMahadashaLord])
+  @@index([placementKeys], type: Gin)
+  @@map("public_charts")
+}
+
+model PublicChartEvent {
+  id              String   @id @default(cuid())
+  userId          String
+  kundliId        String
+  action          String
+  captionVersion  Int?
+  createdAt       DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("public_chart_events")
+}
+
+model ResearchViewLog {
+  id             String   @id @default(cuid())
+  userId         String
+  kind           String
+  publicChartId  String?
+  createdAt      DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("research_view_logs")
 }
 
 // ---------------------------------------------------------------------------

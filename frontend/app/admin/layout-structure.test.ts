@@ -51,10 +51,16 @@ describe("admin route-group structure (login outside the guarded layout)", () =>
       "verify/page.tsx",
       "three-d-chart/page.tsx",
       "transit-timeline/page.tsx",
+      "research-lab/page.tsx",
     ];
     for (const page of guardedPages) {
       expect(existsSync(join(ADMIN_DIR, "(panel)", page))).toBe(true);
     }
+  });
+
+  test("the guarded navigation includes Research Lab moderation", () => {
+    const layout = require("node:fs").readFileSync(join(ADMIN_DIR, "(panel)", "layout.tsx"), "utf8");
+    expect(layout).toContain('href: "/admin/research-lab"');
   });
 
   test("the guarded layout source contains the admin-UI session redirect guard", () => {

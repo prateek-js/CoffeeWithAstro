@@ -135,7 +135,9 @@ export interface SouthIndianChartProps {
   /** TASK-034: today's transit planets (natal-houses attached) rendered below the natal glyphs with the transit variant. */
   transitPlanets?: ChartPlanet[];
   /** Sign index (0 = Aries) of house 1; overrides the Ascendant planet's sign when the chart is rotated to another house. */
-  ascSignIndex?: number;
+  ascSignIndex?: number | null;
+  /** Hide precision-bearing hover details for reduced public chart snapshots. */
+  showPlanetHoverDetails?: boolean;
 }
 
 export function SouthIndianChart({
@@ -148,6 +150,7 @@ export function SouthIndianChart({
   aspectDirection = "outgoing",
   transitPlanets,
   ascSignIndex: ascSignIndexOverride,
+  showPlanetHoverDetails = true,
 }: SouthIndianChartProps) {
   const planetsBySign = groupPlanetsBySign(planets);
   const transitPlanetsBySign = groupPlanetsBySign(transitPlanets ?? []);
@@ -172,13 +175,17 @@ export function SouthIndianChart({
 
   // Find the Ascendant's sign index to map signs to houses
   const ascendantPlanet = planets.find((p) => p.name === "Ascendant");
-  const ascSignIndex =
-    ascSignIndexOverride ?? (ascendantPlanet ? ascendantPlanet.sign_index : 0);
+  const ascSignIndex = ascSignIndexOverride === undefined
+    ? (ascendantPlanet ? ascendantPlanet.sign_index : 0)
+    : ascSignIndexOverride;
+  const ascendantUnset = ascSignIndex === null;
+  const layoutAscSignIndex = ascSignIndex ?? 0;
 
   return (
     <div
       className="relative h-full w-full select-none"
       data-testid="south-indian-chart-wrapper"
+      data-ascendant-unset={ascendantUnset ? "true" : undefined}
       onMouseLeave={() => setHoveredPlanet(null)}
     >
       <svg
@@ -243,7 +250,7 @@ export function SouthIndianChart({
           const centerY = cell.row * CELL_SIZE + CELL_SIZE / 2;
 
           // Calculate house number for this sign cell
-          const houseNumber = ((cell.signIndex - ascSignIndex + 12) % 12) + 1;
+          const houseNumber = ((cell.signIndex - layoutAscSignIndex + 12) % 12) + 1;
           const isSelected = selectedHouse === houseNumber;
           const aspectNature = aspectedHouses?.get(houseNumber);
 
@@ -281,7 +288,7 @@ export function SouthIndianChart({
                 />
               )}
 
-              {houseNumber === 1 && (
+              {!ascendantUnset && houseNumber === 1 && (
                 <line
                   x1={cell.col * CELL_SIZE}
                   y1={cell.row * CELL_SIZE + 22}
@@ -299,7 +306,7 @@ export function SouthIndianChart({
                 className="fill-current text-[8px] font-semibold opacity-50 pointer-events-none"
                 data-testid={`south-house-label-${cell.signIndex}`}
               >
-                {houseNumber}
+                {ascendantUnset ? "" : houseNumber}
               </text>
               <text
                 x={centerX}
@@ -317,6 +324,7 @@ export function SouthIndianChart({
                   y={centerY - 10 + index * PLANET_ROW_PITCH}
                   size={PLANET_ICON_SIZE}
                   allPlanets={planets}
+                  showPrecision={showPlanetHoverDetails}
                   onHover={(p, coords) => handlePlanetHover(p, coords, "natal")}
                 />
               ))}
@@ -332,6 +340,7 @@ export function SouthIndianChart({
                   }
                   size={PLANET_ICON_SIZE}
                   allPlanets={transitPlanets ?? planets}
+                  showPrecision={showPlanetHoverDetails}
                   onHover={(p, coords) => handlePlanetHover(p, coords, "transit")}
                 />
               ))}
@@ -349,8 +358,8 @@ export function SouthIndianChart({
               if (pair && pair.positiveCount > 0 && pair.negativeCount > 0) {
                 return (
                   <g key={`${sourceH}-${targetH}`} data-testid={`south-aspect-arrow-${sourceH}-${targetH}`}>
-                    {renderAspectArrow(sourceH, targetH, "positive", pair.positiveCount, ascSignIndex, -4.5, "positive")}
-                    {renderAspectArrow(sourceH, targetH, "negative", pair.negativeCount, ascSignIndex, 4.5, "negative")}
+                    {renderAspectArrow(sourceH, targetH, "positive", pair.positiveCount, layoutAscSignIndex, -4.5, "positive")}
+                    {renderAspectArrow(sourceH, targetH, "negative", pair.negativeCount, layoutAscSignIndex, 4.5, "negative")}
                   </g>
                 );
               }
@@ -358,20 +367,20 @@ export function SouthIndianChart({
               if (nature === "mixed") {
                 return (
                   <g key={`${sourceH}-${targetH}`} data-testid={`south-aspect-arrow-${sourceH}-${targetH}`}>
-                    {renderAspectArrow(sourceH, targetH, "positive", 1, ascSignIndex, -4.5, "positive")}
-                    {renderAspectArrow(sourceH, targetH, "negative", 1, ascSignIndex, 4.5, "negative")}
+                    {renderAspectArrow(sourceH, targetH, "positive", 1, layoutAscSignIndex, -4.5, "positive")}
+                    {renderAspectArrow(sourceH, targetH, "negative", 1, layoutAscSignIndex, 4.5, "negative")}
                   </g>
                 );
               }
 
               const count = pair ? (pair.positiveCount > 0 ? pair.positiveCount : pair.negativeCount) : (aspectCounts?.get(otherHouse) ?? 1);
-              return renderAspectArrow(sourceH, targetH, nature, count, ascSignIndex, 0);
+              return renderAspectArrow(sourceH, targetH, nature, count, layoutAscSignIndex, 0);
             })}
           </g>
         )}
       </svg>
 
-      {hoveredPlanet && (
+      {hoveredPlanet && showPlanetHoverDetails && (
         <PlanetHoverCard
           planet={hoveredPlanet.planet}
           x={hoveredPlanet.coords.x}

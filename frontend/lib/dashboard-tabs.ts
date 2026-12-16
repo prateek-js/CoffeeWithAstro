@@ -20,6 +20,8 @@ export interface DashboardTab {
 export const DASHBOARD_TABS: DashboardTab[] = [
   { name: "Daily Brew", href: "/dashboard" },
   { name: "Birth Chart", href: "/dashboard/chart" },
+  { name: "Chart Lab", href: "/dashboard/chart-lab", feature: "chart_lab" },
+  { name: "Research Lab", href: "/dashboard/research-lab", feature: "research_lab" },
   { name: "Saved Charts", href: "/dashboard/kundlis" },
   { name: "Family", href: "/dashboard/family", feature: "family_charts" },
   { name: "Dream Oracle", href: "/dashboard/dream", feature: "dream_oracle" },
@@ -81,9 +83,11 @@ export function resolveActiveTabHref(
     return owner;
   }
   return (
-    tabs.find((tab) =>
-      tab.href === "/dashboard" ? pathname === tab.href : pathname.startsWith(tab.href),
-    )?.href ?? DASHBOARD_TABS[0].href
+    [...tabs]
+      .sort((a, b) => b.href.length - a.href.length)
+      .find((tab) =>
+        tab.href === "/dashboard" ? pathname === tab.href : pathname.startsWith(tab.href),
+      )?.href ?? DASHBOARD_TABS[0].href
   );
 }
 

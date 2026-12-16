@@ -23,6 +23,10 @@ jest.mock("@/lib/prisma", () => ({
       update: jest.fn(),
       delete: jest.fn(),
     },
+    chartCache: { deleteMany: jest.fn() },
+    publicChart: { findUnique: jest.fn(), deleteMany: jest.fn() },
+    publicChartEvent: { create: jest.fn() },
+    $transaction: jest.fn(),
   },
 }));
 
@@ -43,6 +47,11 @@ const mockedAuth = auth as unknown as jest.Mock;
 const mockedFindUnique = prisma.kundli.findUnique as jest.Mock;
 const mockedUpdate = prisma.kundli.update as jest.Mock;
 const mockedDelete = prisma.kundli.delete as jest.Mock;
+const mockedCacheDelete = prisma.chartCache.deleteMany as jest.Mock;
+const mockedPublicFind = prisma.publicChart.findUnique as jest.Mock;
+const mockedPublicDelete = prisma.publicChart.deleteMany as jest.Mock;
+const mockedEventCreate = prisma.publicChartEvent.create as jest.Mock;
+const mockedTransaction = prisma.$transaction as jest.Mock;
 
 function fakeSession(userId: string) {
   return {
@@ -71,6 +80,9 @@ describe("GET/PATCH/DELETE /api/kundli/[id] ownership enforcement", () => {
     jest.clearAllMocks();
     mockedAuth.mockResolvedValue(fakeSession("user-1"));
     mockedFindUnique.mockResolvedValue(OTHER_USERS_KUNDLI);
+    mockedPublicFind.mockResolvedValue(null);
+    mockedPublicDelete.mockResolvedValue({ count: 1 });
+    mockedTransaction.mockImplementation(async (fn: (client: typeof prisma) => unknown) => fn(prisma));
   });
 
   it("GET returns 403 for a kundli owned by a different user", async () => {
@@ -201,6 +213,75 @@ describe("GET/PATCH/DELETE /api/kundli/[id] ownership enforcement", () => {
 
     expect(response.status).toBe(401);
     expect(mockedFindUnique).not.toHaveBeenCalled();
+  });
+});
+
+describe("public chart publication lifecycle", () => {
+  const own = { ...OTHER_USERS_KUNDLI, id: "owned-k1", userId: "user-1" };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedAuth.mockResolvedValue(fakeSession("user-1"));
+    mockedFindUnique.mockResolvedValue(own);
+    mockedPublicFind.mockResolvedValue({ id: "public-owned" });
+    mockedPublicDelete.mockResolvedValue({ count: 1 });
+    mockedTransaction.mockImplementation(async (fn: (client: typeof prisma) => unknown) => fn(prisma));
+  });
+
+  function patchRequest(body: unknown) {
+    return new NextRequest(`http://localhost/api/kundli/${own.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+
+  it("returns only isPublic on an owner's published GET", async () => {
+    mockedFindUnique.mockResolvedValue({ ...own, publicChart: { id: "public-owned" } });
+    const response = await GET(new NextRequest(`http://localhost/api/kundli/${own.id}`), routeParams(own.id));
+    const body = await response.json();
+    expect(body.isPublic).toBe(true);
+    expect(body).not.toHaveProperty("publicChart");
+  });
+
+  it.each([
+    ["dateOfBirth", { dateOfBirth: "1992-02-02" }],
+    ["timeOfBirth", { timeOfBirth: "09:15" }],
+    ["placeOfBirth", { placeOfBirth: "Delhi, India", latitude: 28.61, longitude: 77.2 }],
+    ["coordinates", { latitude: 28.61, longitude: 77.2 }],
+  ])("revokes and audits a public snapshot when %s changes", async (_field, payload) => {
+    mockedUpdate.mockResolvedValue({ ...own, ...payload });
+    const response = await PATCH(patchRequest(payload), routeParams(own.id));
+    expect(response.status).toBe(200);
+    expect((await response.json()).unpublished).toBe(true);
+    expect(mockedCacheDelete).toHaveBeenCalledWith({ where: { kundliId: own.id } });
+    expect(mockedPublicDelete).toHaveBeenCalledWith({ where: { kundliId: own.id } });
+    expect(mockedEventCreate).toHaveBeenCalledWith({ data: {
+      userId: "user-1", kundliId: own.id, action: "AUTO_UNPUBLISH",
+    } });
+    expect(mockedEventCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps name-only edits public without touching birth caches or audit events", async () => {
+    mockedUpdate.mockResolvedValue({ ...own, name: "New private label" });
+    const response = await PATCH(patchRequest({ name: "New private label" }), routeParams(own.id));
+    expect((await response.json()).unpublished).toBe(false);
+    expect(mockedCacheDelete).not.toHaveBeenCalled();
+    expect(mockedPublicDelete).not.toHaveBeenCalled();
+    expect(mockedEventCreate).not.toHaveBeenCalled();
+  });
+
+  it("invalidates the chart cache without an audit event for an already private birth-data edit", async () => {
+    mockedPublicFind.mockResolvedValue(null);
+    mockedUpdate.mockResolvedValue({ ...own, timeOfBirth: "10:00" });
+    const response = await PATCH(patchRequest({ timeOfBirth: "10:00" }), routeParams(own.id));
+    expect((await response.json()).unpublished).toBe(false);
+    expect(mockedUpdate).toHaveBeenCalledWith({ where: { id: own.id }, data: {
+      timeOfBirth: "10:00", publicationGeneration: { increment: 1 },
+    } });
+    expect(mockedCacheDelete).toHaveBeenCalled();
+    expect(mockedPublicDelete).not.toHaveBeenCalled();
+    expect(mockedEventCreate).not.toHaveBeenCalled();
   });
 });
 

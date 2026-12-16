@@ -12,6 +12,7 @@
  * returns 403 (not 404 — a genuinely missing id returns 404).
  */
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@/app/generated/prisma/client";
 
 import { geocodePlace } from "@/lib/api";
 import { validateKundliInput } from "@/lib/kundli-validation";
@@ -30,7 +31,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   }
 
   const { id } = await params;
-  const kundli = await prisma.kundli.findUnique({ where: { id } });
+  const kundli = await prisma.kundli.findUnique({ where: { id }, include: { publicChart: { select: { id: true } } } });
 
   if (!kundli) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
@@ -39,7 +40,8 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
 
-  return NextResponse.json(kundli);
+  const { publicChart, ...ownerKundli } = kundli;
+  return NextResponse.json({ ...ownerKundli, isPublic: Boolean(publicChart) });
 }
 
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
@@ -52,7 +54,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
   }
 
   const { id } = await params;
-  const existing = await prisma.kundli.findUnique({ where: { id } });
+  const existing = await prisma.kundli.findUnique({ where: { id }, include: { publicChart: { select: { id: true } } } });
 
   if (!existing) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
@@ -95,51 +97,73 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
   if (typeof payload.timeOfBirth === "string") {
     data.timeOfBirth = payload.timeOfBirth;
   }
+  // Client-selected coordinates can change together with a place or on their
+  // own. Either kind of coordinate update changes birth data and must revoke
+  // an existing public snapshot in the same transaction below.
+  const clientLatitude = Number(payload.latitude);
+  const clientLongitude = Number(payload.longitude);
+  const hasClientCoordinates =
+    Number.isFinite(clientLatitude) &&
+    Number.isFinite(clientLongitude) &&
+    clientLatitude >= -90 &&
+    clientLatitude <= 90 &&
+    clientLongitude >= -180 &&
+    clientLongitude <= 180;
+  const clearsCoordinates = payload.latitude === null && payload.longitude === null;
+  if (hasClientCoordinates) {
+    data.latitude = clientLatitude;
+    data.longitude = clientLongitude;
+  } else if (clearsCoordinates) {
+    data.latitude = null;
+    data.longitude = null;
+  }
+
   if (typeof payload.placeOfBirth === "string") {
     const nextPlace = payload.placeOfBirth.trim();
     data.placeOfBirth = nextPlace;
-
-    // Client-supplied coordinates from the location autocomplete win over
-    // re-geocoding: the user picked a specific Nominatim result, and the
-    // chart should anchor to exactly that place. Strictly validated.
-    const clientLatitude = Number(payload.latitude);
-    const clientLongitude = Number(payload.longitude);
-    const hasClientCoordinates =
-      Number.isFinite(clientLatitude) &&
-      Number.isFinite(clientLongitude) &&
-      clientLatitude >= -90 &&
-      clientLatitude <= 90 &&
-      clientLongitude >= -180 &&
-      clientLongitude <= 180;
-
-    if (hasClientCoordinates) {
-      data.latitude = clientLatitude;
-      data.longitude = clientLongitude;
-    } else if (nextPlace !== existing.placeOfBirth) {
-      // Only re-geocode when the place actually changed, to avoid an
-      // unnecessary Nominatim call (and its rate limit) on every edit.
+    if (!hasClientCoordinates && !clearsCoordinates && nextPlace !== existing.placeOfBirth) {
+      // Only re-geocode when the place actually changed without a selected result.
       const geocoded = await geocodePlace(nextPlace);
       data.latitude = geocoded?.lat ?? null;
       data.longitude = geocoded?.lng ?? null;
     }
   }
 
-  const kundli = await prisma.kundli.update({ where: { id }, data });
-
-  // Birth-data changes (date/time/place) invalidate every cached chart for
-  // this kundli — the backend's chart_cache is keyed by (kundli, house
-  // system, cache date) with no knowledge of the kundli's current values.
   const touchesBirthData =
     data.dateOfBirth !== undefined ||
     data.timeOfBirth !== undefined ||
     data.placeOfBirth !== undefined ||
     data.latitude !== undefined ||
     data.longitude !== undefined;
-  if (touchesBirthData) {
-    await prisma.chartCache.deleteMany({ where: { kundliId: id } });
+  if (!touchesBirthData) {
+    const kundli = await prisma.kundli.update({ where: { id }, data });
+    return NextResponse.json({ ...kundli, unpublished: false });
   }
 
-  return NextResponse.json(kundli);
+  const updated = await prisma.$transaction(async (tx) => {
+    const kundli = await tx.kundli.update({
+      where: { id },
+      data: { ...data, publicationGeneration: { increment: 1 } },
+    });
+    await tx.chartCache.deleteMany({ where: { kundliId: id } });
+
+    // Re-read inside the transaction so a publication racing the edit cannot
+    // survive with stale birth data. deleteMany also makes revocation idempotent.
+    const current = await tx.publicChart.findUnique({ where: { kundliId: id } });
+    let unpublished = false;
+    if (current) {
+      const removed = await tx.publicChart.deleteMany({ where: { kundliId: id } });
+      if (removed.count === 1) {
+        await tx.publicChartEvent.create({
+          data: { userId: session.user.id!, kundliId: id, action: "AUTO_UNPUBLISH" },
+        });
+        unpublished = true;
+      }
+    }
+    return { ...kundli, unpublished };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+  return NextResponse.json(updated);
 }
 
 export async function DELETE(request: NextRequest, { params }: RouteParams) {
@@ -152,7 +176,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
   }
 
   const { id } = await params;
-  const existing = await prisma.kundli.findUnique({ where: { id } });
+  const existing = await prisma.kundli.findUnique({ where: { id }, include: { publicChart: { select: { id: true } } } });
 
   if (!existing) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });

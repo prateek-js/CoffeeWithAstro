@@ -132,6 +132,18 @@ export const PROFILE_PAGES: ProfilePage[] = [
     description: "Full chart reader: North/South charts, divisionals D1-D60, KP, dasha drill-down.",
   },
   {
+    href: "/dashboard/chart-lab",
+    label: "Chart Lab",
+    audience: "both",
+    description: "Practice charts and arbitrary-moment charts with profile-appropriate labels and no predictions.",
+  },
+  {
+    href: "/dashboard/research-lab",
+    label: "Research Lab",
+    audience: "astrologer",
+    description: "Premium astrologer browsing of reduced, consented public chart snapshots; free astrologers see only a count.",
+  },
+  {
     href: "/dashboard/kundlis",
     label: "Saved Charts",
     audience: "both",

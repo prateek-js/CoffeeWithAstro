@@ -183,19 +183,23 @@ export function getPlanetTooltipSummary(
 ): string {
   const parts: string[] = [planet.name];
 
-  if (planet.degree_in_sign !== undefined) {
-    const degStr = formatPlanetDegree(planet.degree_in_sign);
+  const hasDegree = planet.precision?.degree ?? true;
+  if (hasDegree && planet.degree_in_sign !== undefined) {
+    const degStr = `${planet.precision?.approximateDegree ? "~" : ""}${formatPlanetDegree(planet.degree_in_sign)}`;
     if (planet.sign_name) {
       parts.push(`${degStr} ${planet.sign_name}`);
     } else {
       parts.push(degStr);
     }
+  } else if (!hasDegree && planet.sign_name) {
+    parts.push(planet.sign_name);
   }
 
-  const { isRetrograde, isCombust, isExalted, isDebilitated } = getPlanetStatusInfo(
+  const { isRetrograde, isExalted, isDebilitated } = getPlanetStatusInfo(
     planet,
     allPlanets,
   );
+  const isCombust = hasDegree && getPlanetStatusInfo(planet, allPlanets).isCombust;
   const states: string[] = [];
   if (isRetrograde) states.push("Retrograde");
   if (isCombust) states.push("Combust");

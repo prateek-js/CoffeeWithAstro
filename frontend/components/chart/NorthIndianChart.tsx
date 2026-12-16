@@ -177,7 +177,9 @@ export interface NorthIndianChartProps {
   /** TASK-034: today's transit planets (natal-houses attached) rendered below the natal glyphs with the transit variant. */
   transitPlanets?: ChartPlanet[];
   /** Sign index (0 = Aries) of house 1; overrides the Ascendant planet's sign when the chart is rotated to another house. */
-  ascSignIndex?: number;
+  ascSignIndex?: number | null;
+  /** Hide precision-bearing hover details for reduced public chart snapshots. */
+  showPlanetHoverDetails?: boolean;
 }
 
 export function NorthIndianChart({
@@ -190,6 +192,7 @@ export function NorthIndianChart({
   aspectDirection = "outgoing",
   transitPlanets,
   ascSignIndex: ascSignIndexOverride,
+  showPlanetHoverDetails = true,
 }: NorthIndianChartProps) {
   const planetsByHouse = groupPlanetsByHouse(planets);
   const transitPlanetsByHouse = groupPlanetsByHouse(transitPlanets ?? []);
@@ -215,13 +218,17 @@ export function NorthIndianChart({
   // Vedic charts label the cells with the Zodiac Sign number (1=Aries, 12=Pisces).
   // The top cell (House 1) gets the Ascendant's sign index + 1.
   const ascendantPlanet = planets.find((p) => p.name === "Ascendant");
-  const ascSignIndex =
-    ascSignIndexOverride ?? (ascendantPlanet ? ascendantPlanet.sign_index : 0);
+  const ascSignIndex = ascSignIndexOverride === undefined
+    ? (ascendantPlanet ? ascendantPlanet.sign_index : 0)
+    : ascSignIndexOverride;
+  const ascendantUnset = ascSignIndex === null;
+  const layoutAscSignIndex = ascSignIndex ?? 0;
 
   return (
     <div
       className="relative h-full w-full select-none"
       data-testid="north-indian-chart-wrapper"
+      data-ascendant-unset={ascendantUnset ? "true" : undefined}
       onMouseLeave={() => setHoveredPlanet(null)}
     >
       <svg
@@ -260,7 +267,7 @@ export function NorthIndianChart({
           const aspectNature = aspectedHouses?.get(house.number);
 
           // Calculate the Zodiac sign number for this house (1-based index)
-          const zodiacSignNumber = ((ascSignIndex + house.number - 1) % 12) + 1;
+          const zodiacSignNumber = ((layoutAscSignIndex + house.number - 1) % 12) + 1;
 
           return (
             <g
@@ -282,7 +289,7 @@ export function NorthIndianChart({
                 textAnchor="middle"
                 className="fill-current text-[9.5px] font-bold opacity-75 pointer-events-none"
               >
-                {zodiacSignNumber}
+                {ascendantUnset ? "" : zodiacSignNumber}
               </text>
               {housePlanets.map((planet, index) => (
                 <PlanetGlyph
@@ -292,6 +299,7 @@ export function NorthIndianChart({
                   y={house.labelY + index * PLANET_ROW_PITCH}
                   size={PLANET_ICON_SIZE}
                   allPlanets={planets}
+                  showPrecision={showPlanetHoverDetails}
                   onHover={(p, coords) => handlePlanetHover(p, coords, "natal")}
                 />
               ))}
@@ -307,6 +315,7 @@ export function NorthIndianChart({
                   }
                   size={PLANET_ICON_SIZE}
                   allPlanets={transitPlanets ?? planets}
+                  showPrecision={showPlanetHoverDetails}
                   onHover={(p, coords) => handlePlanetHover(p, coords, "transit")}
                 />
               ))}
@@ -346,7 +355,7 @@ export function NorthIndianChart({
         )}
       </svg>
 
-      {hoveredPlanet && (
+      {hoveredPlanet && showPlanetHoverDetails && (
         <PlanetHoverCard
           planet={hoveredPlanet.planet}
           x={hoveredPlanet.coords.x}
