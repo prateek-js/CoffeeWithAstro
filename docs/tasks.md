@@ -13,7 +13,71 @@
 > - When done, move the item to [Completed](#completed) with the date, commit/suite results, and a resolution note. Never delete entries.
 > - When adding an item, assign the next sequential ID (`TASK-###`). Never reuse an ID. Fill every field — Scope, Acceptance Criteria, and Done-when are mandatory.
 >
-> Last updated: 2026-12-01 (TASK-059 landing Live Sky + Get started band: BUILT on `feat/landing-live-sky`, gates green, browser-checked; unmerged — Prateek's review pending). Previously 2026-11-18 (TASK-055 framework shipped — GENERAL/ASTROLOGER experience profiles, migration 0019, admin live switcher; GENERAL surfaces themselves open). Previously 2026-10-19 (TASK-043..047 shipped; still open: TASK-032, TASK-040, TASK-041).
+> Last updated: 2026-12-27 (registered research-first TASK-074 for HIT theory, TASK-075 for additional Hora scope, and TASK-076 for city/location-based Cosmic Sky; definitions and implementation scope are not yet approved). Previously 2026-12-13 (added the consolidated master priority order; registered TASK-067..TASK-073 for multichannel marketing, analytics and SEO; recorded the branch-only source for TASK-057/058/060..066; noted TASK-059 is on `main` with manual checks open and the coffee film is paused/unapproved). Previously 2026-12-01 (TASK-059 Live Sky + Get started band built and verified). Previously 2026-11-18 (TASK-055 profile framework shipped; GENERAL surfaces open). Previously 2026-10-19 (TASK-043..047 shipped; TASK-032/040/041 still open).
+
+---
+
+## Master priority order (consolidated 2026-12-13)
+
+This is the recommended execution queue across product, engineering, marketing and launch work. **It does not mark any item complete or replace any task's own Scope / Acceptance criteria / Done-when.** P0–P5 below are queue bands based on dependencies, risk and launch sequencing; they are distinct from the older per-task Priority fields. When an item is picked, read its detailed entry and record verification on completion.
+
+**Branch-only task sources:** TASK-057, TASK-058 and TASK-060–066 are real open task entries in `docs/tasks.md` on the `docs/feature-designs` ref (commit `d1ef74336b1fd5c58d12f9057cb977f1fa70d9ab`), but are not yet imported as detailed entries on `main`. Use `git show docs/feature-designs:docs/tasks.md` to read their authoritative scopes. Reconcile/import the detailed entry when starting that work; do not assume its code is on `main`. There is no TASK-056 in that ref.
+
+### P0 — Decisions and prerequisites first
+
+1. **TASK-041 + TASK-072 measurement planning:** reconcile the older observability design with campaign analytics requirements. Decide shared event taxonomy, privacy/consent, provider/tooling, retention and alerting before provider implementation. Do not build two competing analytics systems.
+2. **TASK-055 — GENERAL-user experience:** build the plain-language decoded astrology home/readings and mobile profile behavior once those surfaces fork. Framework and admin switching exist; the actual pivot UX remains open.
+3. **TASK-062 — AI token accounting** *(branch-only scope)*: prerequisite for measuring cache savings, chat summaries and grounded knowledge.
+4. **TASK-063 — Enable and verify the AI response cache** *(branch-only scope)*: real-Postgres smoke test, staged Railway enablement and week-one measurements; implementation exists but is off.
+5. **TASK-040 + TASK-039 follow-ups — feature-flag reliability and enforcement:** keep last-known-good flags during DB failures, choose the push transport instead of polling, and enforce flags in Next.js routes and FastAPI rather than only the UI. Elevated above its recorded Medium priority because a failure can expose hidden features.
+6. **Establish the campaign baseline:** start **TASK-067** by approving the campaign promise, primary CTA and launch window; start **TASK-073** with the technical/content SEO baseline before changing search metadata.
+
+### P1 — Core implementation and foundations
+
+7. **TASK-053 — Finish user-connected agents/MCP:** Phase 5 audit logging, abuse testing, developer documentation, real MCP-client verification and Postgres-migration verification. Phases 1–4 already exist; do not rebuild them.
+8. **TASK-057 — Finish Chart Lab** *(branch-only scope)*: practice-chart parser, placements/result views, Practice/Moment UI, saving, page/flag registration and ledger update. Earlier payload/endpoint/browser-fixture work is on `feat/chart-lab`, not assumed to be merged.
+9. **TASK-058 — Research Lab/public charts** *(branch-only scope)*: publishing by astrologers, Premium-astrologer browsing and consent/legal review.
+10. **TASK-065 — Rule query builder and multi-chart test panel** *(branch-only scope)*.
+11. **TASK-061 — Reviewed knowledge library and tap-to-explain** *(branch-only scope)*; keep grounding off until measured through TASK-062.
+12. **TASK-064 — Rolling mobile chat summary** *(branch-only scope)*; measurement depends on TASK-062.
+13. **TASK-060 — Living Sky motion layer** *(branch-only scope)*.
+14. **Finish TASK-067 campaign foundation:** obtain approval for the fresh visual direction, reusable design kit and core copy/message pack. All video concepts remain behind an explicit creative approval gate.
+15. **Implement measurement and search foundations:** **TASK-072** provider integration after the P0 decisions plus UTM attribution; **TASK-073** route metadata/canonicals/robots/sitemap/social metadata and accurate content/structured data.
+
+### P2 — Mobile parity and remaining UX scope
+
+16. **TASK-048 — Jaimini mobile parity:** types, system switch and four views; Chara Dasha still needs reference-tool cross-checking.
+17. **TASK-050 — Jaimini life-reading mobile version:** real-model prose quality is also still unverified.
+18. **TASK-051 — Family Charts mobile parity.**
+19. **TASK-054 — Yearly Report remaining scope:** mobile year picker/share-as-PDF, possible agent/MCP exposure, and real-model/browser-PDF verification before promotion.
+20. **TASK-052 + TASK-049 — Navigation cleanup:** prediction/pricing tabs and per-kundli palette commands; decide whether the superseded grouped-navigation prototype should inform the mobile port rather than treating that prototype itself as unfinished web work.
+
+### P3 — Approved campaign production
+
+21. **Static image kits:** TASK-068 LinkedIn, TASK-069 Instagram, TASK-070 WhatsApp and TASK-071 Product Hunt, each composed for its destination rather than blindly resized.
+22. **Channel copy and discovery metadata:** the same four channel tasks cover copy, CTAs, accessibility text, relevant topics/hashtags where appropriate, and attributed URLs.
+23. **Platform-specific videos, only after explicit creative approval:** the same four channel tasks include their video variants. Product Hunt requires a real-product walkthrough, not just a cinematic teaser.
+
+### P4 — Verification and launch readiness
+
+24. **TASK-066 — Admin UI cleanup closure** *(branch-only scope)*: implementation is on its admin-work branch; still needs before/after screenshots, review, keyboard-accessibility walk and any resulting fixes.
+25. **TASK-059 — Live Sky manual checks only:** normal-browser 3D rendering/easing, glyph-tofu and VoiceOver/NVDA. Implementation is now on `main` at `71a5155`; the older wording elsewhere in this ledger saying “unmerged” is stale.
+26. **BUG-008 — Android biometric session restoration:** verify in a real Android dev build. Scope and evidence live in `docs/bugs.md`.
+27. **BUG-001 — Location autocomplete:** recorded as solved but still needs its production smoke test. Scope and evidence live in `docs/bugs.md`.
+28. **Final marketing/analytics/SEO QA:** **TASK-072** event/conversion verification, dashboard and reporting cadence; **TASK-073** deployed metadata/sitemap/social-unfurl/search-coverage verification; and each channel task's export, destination, attribution and launch-readiness preflight before publishing.
+
+### P5 — Explicitly deferred or blocked
+
+29. **TASK-032 — 3D-chart expiry push/in-app reminders:** blocked until a push/in-app infrastructure decision allows real scope and acceptance criteria.
+30. **Paused coffee-to-cosmos film — not an active production task:** Prateek said the current video is not good enough on 2026-12-13. The source and silent visual draft are preserved only as unapproved technical history under `marketing/coffee-to-cosmos/`. Do not resume soundtrack or delivery rendering without a new creative approval. Channel videos in TASK-068–071 do not authorize finishing this concept.
+
+### New, unranked discovery work (registered 2026-12-27)
+
+- **TASK-074 — HIT theory:** record the intended system, authoritative references and user outcome before assigning an implementation priority. Its meaning is not yet defined in this repository.
+- **TASK-075 — Additional Hora scope:** identify the requested gap beyond the existing D2 Hora chart and planetary Hora clock; do not rebuild either one under a duplicate task.
+- **TASK-076 — Cosmic Sky by city, state, country or location:** scope location selection and genuinely location-dependent celestial output. Do not relabel the existing geocentric Live Sky as location-specific.
+
+Optional ideas such as additional Chara Dasha levels, family Dasha comparisons and branded server-side PDFs are not committed work unless separately promoted into a scoped task.
 
 ---
 
@@ -60,6 +124,71 @@
 ---
 
 ## Open
+
+### TASK-074 — HIT theory: define the system, references and intended product behavior (DISCOVERY)
+
+**Added:** 2026-12-27 · **Priority:** unassigned until scoped · **Scope:** to be determined after reference review; may involve backend astrology calculations, rules, AI readings and web/mobile surfaces · **Status:** DISCOVERY — requested topic registered; no implementation authorized by this entry.
+
+**Why:** Prateek asked to add "HIT theory" to the roadmap. No authoritative definition, expansion or rule set for that name exists in this repository. Treat every astrological rule, source and user-facing outcome as unconfirmed until supplied or reviewed; do not infer the meaning from unrelated uses of the word "hit".
+
+**What to establish:**
+1. The exact name of the system, the tradition/person followed, and authoritative references or worked examples.
+2. The intended audience and user outcome: chart calculation, rule evaluation, an interpretation aid, a reading, or something else.
+3. Required inputs, deterministic calculations versus interpretive/AI behavior, and interactions with the existing Parashari and Jaimini systems without conflating their rules.
+4. Which web/mobile surfaces need the feature, whether it belongs behind a feature flag, and how output will be independently validated.
+5. Final implementation scope, acceptance criteria and priority after the above is agreed.
+
+**Acceptance criteria (discovery only):**
+- [ ] The intended HIT system and sources are recorded without an inferred or invented definition.
+- [ ] At least one worked example establishes expected behavior, including the convention/reference used.
+- [ ] The intended user outcome and affected surfaces are agreed.
+- [ ] Final implementation acceptance criteria and a validation method replace this discovery checklist before coding begins.
+
+**Done when (discovery):** the system and desired behavior are documented well enough to scope implementation, and this entry has been updated or linked to separately scoped implementation work. Registration alone does not make HIT theory an approved or shipped feature.
+
+---
+
+### TASK-075 — Additional Hora functionality: identify the gap beyond D2 and the planetary clock (DISCOVERY)
+
+**Added:** 2026-12-27 · **Priority:** unassigned until scoped · **Scope:** existing `backend/app/astro/vedic.py`, `backend/app/astro/hora.py`, Daily Brew, divisional-chart/rules surfaces and any later-agreed web/mobile additions · **Status:** DISCOVERY — the topic is registered, but the requested additional behavior is not yet defined.
+
+**Current state:** the backend already computes the **D2 Hora divisional chart** (15° halves mapped to Leo/Cancer), and D2 is exposed in existing divisional-chart/rules surfaces. A separate **classical planetary Hora clock** calculates the current unequal planetary hour and a suitable future window for Daily Brew on web and mobile. These are distinct concepts; neither should be rebuilt under a generic "add Hora" task.
+
+**What to establish:**
+1. Which requested capability is missing: deeper D2/Hora-chart interpretation, a full planetary-hour timetable, Hora-based rules/readings, or another behavior described by Prateek.
+2. The exact convention, source and worked reference examples for any added calculation or interpretation.
+3. Whether an existing screen should be extended or a new surface is needed, and which web/mobile parity and feature-flag behavior applies.
+
+**Acceptance criteria (discovery only):**
+- [ ] The requested gap is described separately from the D2 chart and planetary-hour support that already exist.
+- [ ] Sources, conventions and reference examples for any new behavior are recorded.
+- [ ] Final implementation acceptance criteria and affected surfaces are agreed before coding begins.
+
+**Done when (discovery):** the missing Hora capability is scoped and this entry has implementation-ready acceptance criteria, or it is explicitly closed as already covered by recording that finding and moving the entry to Completed. Do not delete the entry.
+
+---
+
+### TASK-076 — Cosmic Sky for a selected city, state, country or location (DISCOVERY)
+
+**Added:** 2026-12-27 · **Priority:** unassigned until scoped · **Scope:** public Live Sky/home experience (`frontend/components/home/`, `frontend/lib/live-sky.ts`), existing geocoding flow and any required backend calculation/API work · **Status:** DISCOVERY — location-based sky behavior requested; exact celestial outputs and implementation design are not yet approved.
+
+**Current state and constraint:** `buildLiveSky(date)` accepts only an instant. Its geocentric rashi/nakshatra positions, Moon phase and orrery have no observer-location input. Those quantities must not be presented as changing by city merely because a place selector or local clock was added. The requested feature needs genuinely location-dependent output or an explicit distinction between global geocentric facts and observer-local facts.
+
+**What to scope:**
+1. Let a visitor choose a city/state/country or another supported place query, reusing the existing geocoding path where appropriate, and show the resolved canonical place, coordinates and local timezone unambiguously.
+2. Decide which observer-local output is wanted—for example local sky/horizon orientation, altitude/azimuth, rise/set or visibility information—and the calculation conventions and reference tool used to verify it. These are scoping candidates, not approved requirements.
+3. Define the relationship with the existing geocentric orrery and scrubber, including whether a changed place preserves the same instant and which values should and should not change.
+4. Define ambiguous/no-result/provider-failure states, keyboard/mobile accessibility, rate limiting/caching and the privacy behavior for location queries. Browser geolocation is not requested by this entry and would require a separate explicit decision.
+5. Verify calculations across representative cities, timezone/date boundaries and any relevant high-latitude/daylight edge cases before calling the result location-specific.
+
+**Acceptance criteria (discovery only):**
+- [ ] The intended observer-local outputs and their reference conventions are agreed.
+- [ ] Place resolution, timezone handling and the distinction between global geocentric and observer-local values are specified.
+- [ ] Reference cases and final functional, accessibility, privacy and error-handling acceptance criteria are recorded before implementation begins.
+
+**Done when (discovery):** the intended experience and calculation contract are documented with independently checkable reference cases and implementation-ready acceptance criteria. Adding a city search without verified local celestial behavior does not complete the requested Cosmic Sky feature.
+
+---
 
 ### TASK-032 — Mobile push/in-app reminder for 3D chart expiry (placeholder, blocked on push infra)
 
@@ -141,13 +270,13 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 ### TASK-041 — Observability & telemetry for web, mobile and backend (DESIGN ONLY - not started)
 
-**Added:** 2026-10-06 · **Priority:** medium · **Scope:** all three surfaces (`frontend/`, `mobile/`, `backend/`) · **Status:** design recorded 2026-10-06, no implementation, and implementation should NOT start until the open decisions below are answered.
+**Added:** 2026-10-06 · **Priority:** medium · **Scope:** all three surfaces (`frontend/`, `mobile/`, `backend/`) · **Status:** unified design APPROVED by Prateek on 2026-12-13. Foundation implementation plan recorded below; provider provisioning/capability validation is next. No provider has been provisioned and no instrumentation has been implemented.
 
 **Current state (verified in the repo, 2026-10-06):**
 - No error tracker, analytics, tracing or metrics anywhere; nothing in any dependency list.
-- Backend has ~39 plain `logging` calls; no structured output, no request IDs, no middleware. `main.py` registers only CORS.
+- The original survey found ~39 plain `logging` calls. The 2026-12-13 resurvey found 41 across 15 files; `main.py` still registers only CORS, with no structured output or request IDs.
 - Web has 6 non-test `console.*` calls, mobile 4 - nothing collected.
-- **AI failures are invisible by design:** `ai_provider.py` catches Gemini errors and returns canned fallback text, so an AI outage or rate limit looks like a normal (odd) reading to users and never surfaces as an error.
+- AI failures originally had no classified telemetry. Current `ai_provider.py` / `ai_cache.py` now retain process-local outcome/cache counters behind ADMIN `/admin/ai-status`; they reset on restart, do not span workers and are not durable telemetry. Ordinary errors remain local logs, and some include sensitive location/content context.
 - Mobile calls BOTH the Next.js proxy and FastAPI directly, so correlation must survive two hops and two base URLs.
 - No device ID / anonymous-id concept exists on either client.
 - PII surface is significant and must shape the design: `dateOfBirth`/`timeOfBirth`/`placeOfBirth`, kundli names, chat/dream/coffee content, payment records. Users are India-based (₹ pricing) → DPDP Act applies.
@@ -177,17 +306,302 @@ already shipped in TASK-031d is sufficient signal on its own.
 
 8. **Rollout (each phase shippable alone, in order):** (1) request IDs + structured logs [no vendor needed] → (2) error/crash tracking all platforms → (3) AI + payment metrics → (4) product events + consent → (5) dashboards + alerts.
 
-**Decisions needed before implementation:**
-1. Tooling option (table above).
-2. Analytics consent stance: opt-in vs opt-out; what the opt-out must actually disable.
-3. Priority order of questions to answer first: reliability (errors/latency) vs product behavior (funnels).
-4. Where alerts land (Slack channel? email? both?).
-5. Retention and monthly cost budget.
-6. Whether the request-ID middleware goes in FastAPI only, or FastAPI + Next.js.
+### Reconciled implementation design (2026-12-13) — APPROVED BY PRATEEK 2026-12-13
 
-**Acceptance criteria:** none yet — to be written when the decisions above land and the task is split into per-phase implementation items.
+This design also defines the measurement portion of TASK-072. **Do not provision a provider or write instrumentation code until Prateek approves this design.** The provider choices below have been selected by Prateek; technical choices marked as proposals are the designing agent's calls, not claimed user decisions. The fresh builder check's four unresolved decisions were answered by Prateek on 2026-12-13 and are recorded below; no additional review round is pending.
 
-**Done when:** n/a until re-scoped into implementation tasks.
+#### Choices made by Prateek
+
+- **Provider path:** Dash0 for observability plus PostHog for product analytics. Do not adopt any provider's feature flags; TASK-039 owns flags.
+- **Consent:** explicit opt-in for product analytics. Product tracking and persistent campaign identity are off before consent and after withdrawal. Minimal security/reliability logs require a separate documented purpose and the same strict redaction.
+- **Retention/budget:** initial provider retention is 30 days and use is constrained to free allowances. No paid expansion until usage and requirements are reviewed.
+- **Alerts:** dashboard only initially; no Slack/email alert integration in the first rollout.
+- **Rollout question from the original design:** retain its reliability-first order, folding campaign attribution into the shared contract rather than building a separate analytics stack.
+- **Primary launch conversion:** backend-confirmed sign-up followed by the user's first `kundli_created`. Use consented days 1–7 after instrumentation as the baseline and compare days 8–14; do not invent a pre-instrumentation baseline or numeric uplift target. Signup alone and outbound contact clicks stay secondary funnel measures.
+- **Withdrawal erasure:** immediately stop/purge locally, delete identified PostHog events and the provider identity/campaign link, keep retry/evidence for remote-erasure failures, and retain only irreversibly anonymised aggregate counts without event-level identity. Account deletion must use the same erasure workflow. The consent notice must state this behavior and any verified provider processing lag.
+- **Processing region:** no hard residency mandate. Record each provider's actual processing region and safeguards as part of the provisioning review; this is an informed disclosure requirement, not a claim that a region has already been selected or that legal review has occurred.
+- **Dashboard ownership:** Prateek owns launch reporting, reviews daily for the first seven launch days and weekly afterward. Saved launch/preflight views and the required checks are part of the runbook; this is dashboard-only review without email/Slack alerting.
+
+#### Approaches considered
+
+1. **One allow-listed contract with separate observability and consented analytics paths (proposed choice).** OTel-compatible request IDs, structured records and typed named events feed a Dash0 adapter; a strict subset of product events goes to PostHog only after opt-in. This best covers reliability, campaign attribution and privacy, but requires explicit adapters and provider-capability verification.
+2. **PostHog-only campaign analytics.** Faster for landing/CTA funnels, but does not meet the backend/mobile observability, request correlation or AI/error requirements, so it cannot close TASK-041.
+3. **Own the event pipeline and dashboards in Postgres.** Maximum data control and no hosted usage fees, but substantial pipeline, queue, funnel and dashboard work plus operational cost; it conflicts with the selected low-operations hosted path.
+
+#### Verified current-state constraints (2026-12-13)
+
+- No analytics SDK, remote crash tracker, request-ID middleware, analytics consent or campaign attribution is implemented on main. The Next handlers independently call FastAPI, and mobile calls both Next and FastAPI directly; a single existing fetch wrapper does not cover every request.
+- App `Providers` and mobile root composition provide clean consent/lifecycle seams. Auth supplies an opaque user ID but no anonymous installation ID. Web and native signup go through different code paths and both must emit compatible, backend-confirmed events.
+- Current backend has 41 local logger calls across 15 files and useful process-local AI/cache counters exposed only through ADMIN `/admin/ai-status`; these are not durable telemetry. Existing backend logs include place names, coordinates and related error context, and mobile notification logs include response content. **Existing-log sanitisation precedes any remote collection.**
+- Birth details, kundli names/IDs, chart payloads, contact names/topics/slots, chat/dream content, tokens and payment details cross the proposed boundaries. Consultation URLs encode personal values directly. Raw request/response bodies, destination URLs, arbitrary exceptions and console breadcrumbs cannot be forwarded.
+- Current payments are simulated by default. An outbound WhatsApp/email click is not a booked consultation; a simulated-payment success is not revenue. Reporting must name those limits.
+- Vercel discovery exposed Dash0 and PostHog as products, but Dash0's available guide is framework `other` (trace/log drains) and PostHog's Next.js guide documents Flags SDK only. Neither has been provisioned. Provider installation must expose a supported product-analytics and relevant observability path/skills; a flags-only setup is not completion.
+
+#### Contract and ownership (agent proposal)
+
+Create a dependency-neutral, versioned contract named `telemetry-events.v1` as the single source of truth, with small typed adapters for TypeScript and Python. Reject unknown names/properties. Share route IDs and event/property enumerations across surfaces; do not manually copy an ever-growing event list without a drift check. The builder may choose a shared package plus a generated Python artifact or a schema-driven generated contract for all three, but must check generated/source artifacts into the repo and provide a consistency test.
+
+There are two paths from the same contract:
+
+- **Observability records** → sanitised structured backend/Next logs, request spans, error outcome and AI/cache metrics → allowed Dash0 drain/export path. These are technical diagnostics, not a bypass for product tracking.
+- **Product events** → allow-listed client hints and server-authoritative business events → guarded local queue → PostHog only after explicit consent. No provider global autocapture, session replay, form capture, raw URL/referrer/IP enrichment, remote response-body capture or default device fingerprinting.
+
+Common allow-list: `schema_version`, `event_name`, `event_id`, `occurred_at`, `platform`, `environment`, `app_version`, `route_id`, `feature_key` where relevant, `outcome` where relevant and the declared source. Correlation `request_id` belongs to observability only. Opaque user/installation identity is separate from payload schemas and is used only as permitted by the stream and consent. Do not carry all common fields to both providers by default.
+
+Initial named events (v1; no arbitrary property maps):
+
+| Event | Source and additional allowed properties |
+|---|---|
+| `page_viewed` | Client hint after consent; allow-listed `route_id` only—never pathname/query/referrer. |
+| `cta_clicked` | Client hint after consent; `cta_id` enum and `route_id`. |
+| `outbound_contact_clicked` | Client hint after consent; `destination=whatsapp|email` and `route_id`. It is an outbound click, never a booked-consultation event. |
+| `auth_completed` | Backend/server confirmed; `surface=web|mobile`, `method` enum and `outcome`; no email/name. |
+| `kundli_created` | Shared server route; `surface=web|mobile` and `outcome`; no kundli ID or birth input. |
+| `feature_used` | Client hint after consent or server-confirmed action; registered `feature_key` only—never a record/chart ID. |
+| `ai_call_finished` | Backend observability; registered feature/engine/outcome/cache result, latency, allowed token/credit counters. No prompt, response, chart/conversation identity or provider error body. |
+| `payment_changed` | Backend authoritative at actual state transition; `kind`, `outcome`, `provider`, explicitly `simulated=true|false`. No payment ID, arbitrary amount, discount string or customer payload. Simulated successes never enter revenue totals. |
+
+**Denied data always:** raw URLs/query strings/referrers, IP addresses, full user-agent, names/email/phone, birth date/time/place/coordinates, kundli/payment/chart IDs, chart or free-text content, conversation histories, contact slots/topics, auth/session/API tokens, arbitrary request/response bodies and unclassified exception/provider payloads. Stack/source frames may be used only if the verified sink supports source-only frames without local variables or user input; otherwise send only allow-listed error class/outcome/route/request ID. Provider defaults must be configured to deny rather than filtered after delivery.
+
+#### Consent, identity and attribution
+
+- Add a clearly explained web/mobile opt-in surface and privacy notice link. Default until explicit consent is **off**; no provider call, campaign cookie/localStorage entry, persistent anonymous ID or queued product event may happen first. Existing OAuth-agent consent is unrelated and cannot be reused.
+- After consent, generate a random installation ID unrelated to personal data; merge to opaque user ID only after login for the consented product stream. Reset on sign-out. On withdrawal, stop capture immediately, clear all queued events and local campaign/identity state, and trigger the verified remote-erasure workflow for identified events and the identity/campaign link. Track deletion completion/retry evidence rather than relying on 30-day expiry; retain only irreversibly anonymised aggregates without event-level identity. If the local queue cannot be stored safely, fail closed and do not collect.
+- Web campaign capture accepts only validated `utm_source`, `utm_medium`, `utm_campaign` and `utm_content`, never the raw URL. Proposed campaign is `coffee_with_astro_launch`; sources `linkedin|instagram|whatsapp|producthunt`, mediums `social|launch`, with a controlled content slug for each creative/placement.
+- Proposed attribution rule: **last non-direct campaign touch, 30-day expiry**, retained only alongside valid consent. No guaranteed cross-device or web-to-native continuity; native only records an allowed deep-link campaign itself. Missing consent means no campaign attribution, and that loss is preferable to silent tracking.
+- Mobile queue proposal: maximum 500 events or 7 days, whichever is reached first; unique event IDs; foreground/AppState flushing after consent. No promise of guaranteed background delivery. Stop and purge on withdrawal/sign-out, isolate per account and never let a failed offline event mutate a business transaction.
+
+#### Correlation and provider capability gate (agent proposal)
+
+- Generate a random request UUID at the web or mobile boundary; accept an incoming ID only if it matches the allowed UUID format. Propagate `X-Request-Id` through Next server calls to FastAPI and mobile's direct requests—including encrypted, multipart and public/auth exceptions. FastAPI validates/generates and echoes it using an explicit CORS expose rule. Never log request bodies or auth headers.
+- Add middleware at **both Next route-handler/proxy and FastAPI layers**. Next has no central middleware today and its sensitive direct route handlers vary, so start with a small explicit outbound wrapper plus route registration; do not blanket-proxy bodies through a generic logger.
+- Record route ID, outcome/status, latency and request ID. Propagate correlation into internal AI/external-call observations, not into user-identifying third-party campaign data.
+- **Before implementation:** install/provision the selected integrations with the user's explicit provisioning approval, pull environment names without exposing secrets, install official provider skills where offered, and verify supported Next/Node, FastAPI and React Native paths. Dash0's Vercel drain alone cannot claim FastAPI/mobile coverage or crash symbolication; PostHog's flags guide cannot claim product analytics. Confirm consent-before-init, bypassing default capture, retention/region controls and deletion support. If a required capability is absent, return to Prateek before changing providers.
+
+#### Ordered implementation phases
+
+0. **Privacy gate and baseline:** remove/sanitise the identified birth-place/coordinate/error-content logs; inventory additional message placeholders; add secret/PII payload tests before remote collection starts.
+1. **Correlation + structured diagnostics:** shared request IDs, sanitised route/outcome/latency logs in FastAPI and Next; no vendor needed and no product analytics yet.
+2. **Reliability export:** verified Dash0 path with 30-day retention and dashboard-only reporting; backend/Next errors and process-local AI/cache health exported with no duplicate per-worker aggregation claims. Native/error-symbolication coverage is verified explicitly rather than assumed.
+3. **Business + AI measurements:** backend authoritative signup/kundli/payment/AI events, including simulation labels and no duplicated polling effects. This complements rather than pre-empts TASK-062 token accounting.
+4. **Consented product analytics:** opt-in UX, identity lifecycle, allow-listed campaign persistence, queue purge and PostHog event path after capability validation. No events before consent or after withdrawal.
+5. **Dashboards + launch verification:** reliability, AI, funnel and campaign views with explicit client-hint/server-truth distinctions, documented review cadence and no outbound alert channel in this phase.
+
+#### Acceptance criteria
+
+- [ ] An automated contract rejects unknown events/properties and sensitive field patterns in all three surfaces; attachment of raw URL/body/error payloads is impossible through public wrappers.
+- [ ] Existing identified location/content logs are sanitised and regression-tested before remote error/log collection.
+- [ ] A simulated request from web and mobile can be followed by one request ID through Next and FastAPI; synthetic correlation tests cover direct mobile, encrypted/multipart and auth paths without exposing credentials.
+- [ ] Development/preview produces no remote product analytics or observability payload; production uses an explicit consistent environment gate across Vercel/Cloud Run/EAS, not `NODE_ENV` alone.
+- [ ] Before opt-in, no product provider call/persistent identity/campaign storage/queue exists. Withdrawal and sign-out stop and purge locally; data-deletion semantics and retention settings are verified on the chosen provider.
+- [ ] UTM tests preserve only validated fields under last-non-direct/30-day rules. No raw destination/referrer can enter the event stream, and reports distinguish outbound contact clicks from booked consultations.
+- [ ] Simulated payment success is labelled and excluded from revenue. Client polling cannot duplicate backend transition events; web/native signup measurement is comparable.
+- [ ] Dash0/PostHog provider capabilities and 30-day free-allowance limits are evidenced during provisioning. No unsupported native-crash, backend-trace, product-analytics or deletion claim is made.
+- [ ] Dashboard checks and a documented manual review replace outbound alert delivery for the initial rollout.
+
+**Done when:** the phased implementation above lands with its verification evidence and TASK-072's provider/attribution/reporting conditions. Merely installing SDKs, emitting console logs or building a landing CTA event does not close either task.
+
+### P0-1 Foundation Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Deliver a verified privacy foundation and FastAPI request-ID propagation, without emitting remote analytics, before later provider/export and web/mobile plans.
+
+**Architecture:** First provision and validate the selected integrations without assuming catalog descriptions prove capability. Sanitise the identified existing logs, then add a dependency-free ASGI request-ID boundary and context accessor. Later plans will propagate the same UUID through Next/mobile and add allow-listed telemetry adapters; this plan deliberately does not add a generic request-body logger, analytics SDK, API behavior change or remote product tracking.
+
+**Tech Stack:** FastAPI/ASGI/Python 3.11+, pytest, React Native + TypeScript/Jest, Vercel integration CLI, canonical Markdown task ledger.
+
+**Spec:** `docs/tasks.md` → TASK-041 → “Reconciled implementation design (2026-12-13)” (approved by Prateek 2026-12-13) and TASK-072 provider/attribution requirements.
+
+**Plan status:** DRAFT pending Prateek's plan review and execution-method choice. No implementation is authorised merely by writing this plan.
+
+## Global Constraints
+
+- Work in an isolated branch/worktree created through the required worktree skill when execution begins; do not commit directly on `main`.
+- No provider feature flags, session replay, auto/form capture, raw destination URLs, full referrers, IP enrichment, request/response bodies or raw exception payloads.
+- Explicit opt-in and remote erasure requirements remain unchanged. This foundation plan enables **no product analytics**, so there is no permitted workaround that starts sending client events early.
+- Do not change public API error responses, chart generation, timezone fallbacks, notification behavior, auth or payment flows in this plan.
+- Do not log or print secret env values. `.env*` and `.vercel/` must not be committed. Use the provider's official installation skills instead of remembered SDK setup.
+- No commit without Prateek's explicit request. If a commit is authorised, set/verify the repo-local Self identity required by the root instructions and include the required Claude Code attribution. Do not change global git config.
+- If provider capability validation fails, stop before Tasks 2–3 and return to Prateek; do not silently swap providers, weaken a privacy requirement or proceed with flags-only analytics.
+
+## Review Focus
+
+1. Raw birthplace, coordinates or provider exception text in a **failure log**, not only a happy-path log → Task 2's caplog tests use sentinels in both request values and raised exceptions.
+2. A full mobile notification response being serialised → Task 2's listener test puts sensitive sentinels in every content field and requires none in console output.
+3. Malformed/arbitrary `X-Request-Id` input being reflected or logged → Task 3 tests an invalid ID containing birthplace-like text and requires a generated UUID, never the supplied string.
+4. Exception responses and subsequent requests losing/reusing correlation state → Task 3 tests a 500 response with an ID and a following clean request with a different ID.
+5. Browser clients unable to read an echoed correlation ID → Task 3 tests CORS exposure; credential/auth headers must remain excluded from telemetry.
+
+---
+
+#### Task 1: Provision and validate Dash0 + PostHog capabilities
+
+**Files:**
+- Modify: `docs/tasks.md` (append factual provisioning/capability results under this plan)
+- CLI/generated and not committed: `frontend/.vercel/`, `frontend/.env.local`, provider-installed skills where the CLI puts them
+
+**Interfaces:**
+- Consumes: the design's provider decisions and approval to begin provisioning.
+- Produces: evidence that the Vercel project has real Dash0/PostHog integrations; official supported product-analytics/observability paths and official skills/docs for later tasks; actual processing region, retention, consent/deletion and environment-variable **names**. No credentials or invented service capabilities.
+
+- [ ] **Step 1: Inspect existing installation/link state**
+
+Run from `frontend/`:
+
+```bash
+vercel integration list
+```
+
+Expected: identify whether these integrations already exist, without creating a duplicate. If the project is not linked, use `vercel link` and stop for Prateek to confirm the correct team/project selection.
+
+- [ ] **Step 2: Provision each selected integration**
+
+With Prateek's provisioning approval, run once per missing integration:
+
+```bash
+vercel integration add dash0/dash0-subscription --no-claim
+vercel integration add posthog --no-claim
+```
+
+Expected: each either provisions successfully or returns an exact account/dashboard action. If interactive account authorisation is required, stop and ask Prateek to complete the named step. Do not rerun a successful installation to attempt a second copy, and do not substitute a mock resource.
+
+- [ ] **Step 3: Read installed provider skills/docs and pull environment names**
+
+Run `vercel integration list` and, from the linked `frontend/` directory, `vercel env pull --yes`. Follow the official provider skills and installation docs rather than the Flags SDK guide. Do not print `.env.local`.
+
+Expected: an official supported path for Dash0 Vercel/export plus FastAPI evaluation, and PostHog product analytics with consent-before-init and no flags/session-replay/autocapture adoption. If official skills cannot be installed but resources exist, stop for the CLI's specific manual-skill recovery command rather than provisioning again.
+
+- [ ] **Step 4: Verify and record the capability gate**
+
+Add a dated table under this task recording only evidence-backed results for: actual product/resource IDs (not secrets), SDK/runtime support, processing region, 30-day retention controls, free-allowance limits, paths for FastAPI/mobile errors, PostHog product-event ingestion, deletion completion/retry evidence, and consent/withdrawal behavior.
+
+Expected: every required field is supported and linked to official provider evidence, or the plan explicitly stops at `BLOCKED — provider capability mismatch` with the exact unmet requirement. Flags-only PostHog and Vercel-only Dash0 are not full coverage.
+
+- [ ] **Step 5: Checkpoint**
+
+No application code should have changed. Confirm `git status --short` does not expose `.env*`/`.vercel/` for accidental staging. Commit only if Prateek explicitly authorises it; otherwise leave results in the working tree.
+
+#### Task 2: Remove existing sensitive-data logging and pin it with tests
+
+**Files:**
+- Create: `backend/tests/test_logging_privacy.py`
+- Modify: `backend/app/services/chart_service.py:163-179,255-267`
+- Modify: `backend/app/routers/chart.py:254-268`
+- Modify: `backend/app/routers/dream.py:209-218`
+- Modify: `mobile/lib/notifications.ts:181-191`
+- Create: `mobile/lib/__tests__/notifications-privacy.test.ts`
+
+**Interfaces:**
+- Consumes: current `logger` calls and `addNotificationResponseListener` callback.
+- Produces: `logNotificationResponse(): void`, exported from `mobile/lib/notifications.ts`, which emits only a static, content-free console message. Backend functions retain signatures/results/errors; only their logging payload changes.
+
+- [ ] **Step 1: Write the failing privacy tests**
+
+Create `backend/tests/test_logging_privacy.py` using existing pytest/caplog/monkeypatch patterns and sentinels `"Mumbai"`, `"19.0760"`, `"72.8777"` and `"private-kundli-id"`:
+
+- `test_timezone_failure_log_omits_coordinates_and_provider_error`: force the finder to raise `"Mumbai 19.0760 72.8777"`, call `_resolve_timezone`, and require `None` plus no sentinel in `caplog.text`.
+- `test_chart_geocode_logs_omit_place_coordinates_kundli_and_error`: exercise both geocoding success/failure logging paths with a mocked record/provider; assert place, coordinate, kundli and raw exception sentinels never appear in `caplog.text`.
+- `test_geocode_route_error_log_omits_place_and_provider_error`: make `geocode_place` fail; preserve the existing `HTTPException` status and ensure sentinels do not appear in `caplog.text`.
+- `test_dream_geocode_failure_log_omits_location_and_error`: at the existing dream geocode seam, use a failure echoing the location; require the existing 422 behavior with no sentinels in `caplog.text`.
+
+Create `mobile/lib/__tests__/notifications-privacy.test.ts` with a response whose title/body/data each contain sensitive sentinels. Spy on `console.log`, invoke `logNotificationResponse()` and require only the static message; no JSON-serialised content is allowed anywhere in the spy arguments.
+
+- [ ] **Step 2: Run the new tests and confirm they fail for the existing code**
+
+```bash
+cd backend && .venv/bin/pytest tests/test_logging_privacy.py -q
+cd ../mobile && npx jest lib/__tests__/notifications-privacy.test.ts --runInBand
+```
+
+Expected: backend privacy assertions fail because current logs include place/coordinates/kundli/error values; mobile fails because the exported function does not exist while the current listener prints the full content object. Any unrelated setup error must be fixed before treating these as meaningful red tests.
+
+- [ ] **Step 3: Apply only allow-listed log changes**
+
+In the listed backend call sites, remove all place/coordinate/kundli arguments and replace dynamic exception interpolation with the exception **class name only**:
+
+- Timezone: `Timezone lookup failed (%s)` + `type(exc).__name__`.
+- Chart geocode: `Geocoding attempt for stored birth record`; `Geocoding succeeded for stored birth record`; `Geocoding failed (%s)` + class name.
+- Geocode route: `Geocoding error (%s)` + class name.
+- Dream: `Dream geocoding failed (%s)` + class name.
+
+Preserve raised exception messages and public response behavior; this task remediates logs only. In mobile, implement `export function logNotificationResponse(): void` to log exactly `[Notifications] User responded to a notification`, and call it from `addNotificationResponseListener` without passing the response.
+
+- [ ] **Step 4: Run targeted and neighboring regression tests**
+
+```bash
+cd backend && .venv/bin/pytest tests/test_logging_privacy.py tests/test_chart_service.py tests/test_dream.py -q
+cd ../mobile && npx jest lib/__tests__/notifications-privacy.test.ts --runInBand
+```
+
+Expected: PASS, no raw sentinel appears in captured logs/output, and public route/chart/notification behavior is unchanged outside logs.
+
+- [ ] **Step 5: Checkpoint**
+
+Record the exact pass counts under this task. Commit only with explicit authorisation; never stage provider env files or unrelated marketing artifacts.
+
+#### Task 3: Add validated FastAPI request-ID propagation and context reset
+
+**Files:**
+- Create: `backend/app/request_id.py`
+- Create: `backend/tests/test_request_id.py`
+- Modify: `backend/app/main.py:1-4,89-103`
+
+**Interfaces:**
+- Produces for later Next/mobile/error-log tasks:
+  - `normalize_request_id(candidate: str | None) -> str`: return a lower-case canonical UUID for a valid incoming value; otherwise generate a fresh UUID4. Reject whitespace/control characters and arbitrary text.
+  - `get_request_id() -> str | None`: read the current request's ContextVar, returning `None` outside a request.
+  - `RequestIdMiddleware`: pure ASGI middleware accepting `app`; propagates a UUID for HTTP requests, echoes `X-Request-Id`, and resets context in `finally`.
+- Consumes: no provider SDK and no request/response body. Existing CORS/router/lifespan behavior remains unchanged.
+
+- [ ] **Step 1: Write failing ASGI middleware tests**
+
+Create `backend/tests/test_request_id.py` with a minimal test application, a request-ID echo route and a `/boom` route, using the repo's existing ASGI test-client pattern:
+
+- `test_valid_uuid_is_reused_and_echoed`: supply a known UUID; body and `X-Request-Id` response header match its lower-case canonical value.
+- `test_arbitrary_input_is_replaced_not_reflected`: send `Mumbai-19.0760-72.8777` and assert both IDs are freshly generated UUIDs and neither contains the input.
+- `test_500_response_has_request_id_and_next_request_does_not_leak`: return 500 without rethrowing, assert the response UUID and `get_request_id()` behavior during the request, then make an unrelated request and assert a different UUID and no stale context.
+- `test_non_http_scope_passes_through_and_cors_exposes_header`: ensure non-HTTP scopes are untouched and a permitted Origin receives `X-Request-Id` in `Access-Control-Expose-Headers`.
+
+Additionally unit-test uppercase UUID canonicalisation and whitespace/control-character rejection through `normalize_request_id`.
+
+- [ ] **Step 2: Run the tests and verify the red baseline**
+
+```bash
+cd backend && .venv/bin/pytest tests/test_request_id.py -q
+```
+
+Expected: FAIL with `ModuleNotFoundError: app.request_id` or the exact equivalent import error—not an unrelated fixture failure.
+
+- [ ] **Step 3: Implement `app/request_id.py`**
+
+Use stdlib `uuid`, `contextvars` and ASGI `scope`/`receive`/`send` only. For HTTP, normalise the incoming raw-byte header without decoding/logging arbitrary content unless it is valid ASCII UUID input; non-HTTP scopes pass through unchanged. Set the context before calling the downstream app and reset it in `finally`. On `http.response.start`, replace any existing `x-request-id` header with the current UUID and append it if missing, including exception responses handled by the server/middleware stack. Do not inspect bodies, query params, route params or auth headers and do not log the supplied raw header.
+
+- [ ] **Step 4: Register middleware and CORS exposure without disrupting existing middleware**
+
+Import `RequestIdMiddleware` and register it before the existing `CORSMiddleware` call so CORS remains the outer stack. Add `expose_headers=["X-Request-Id"]` while preserving every existing origin/credentials/method/header setting.
+
+Expected: `/health` and all existing routes now carry the header; MCP's own agent auth and mount behavior are untouched.
+
+- [ ] **Step 5: Run targeted and full backend verification**
+
+```bash
+cd backend && .venv/bin/pytest tests/test_request_id.py tests/test_logging_privacy.py -q
+cd backend && .venv/bin/pytest -q
+```
+
+Expected: targeted PASS and no new full-suite regression. Record exact counts and disclose any pre-existing failure rather than reporting a blanket green run.
+
+- [ ] **Step 6: Checkpoint and hand off verified interfaces**
+
+Record pass counts and the exact `normalize_request_id` / `get_request_id` / middleware interfaces under this task. A later plan may now consume the UUID in Next/mobile outbound wrappers and allow-listed observability logs; do not declare full end-to-end correlation, provider export or product analytics complete. Commit only if explicitly authorised.
+
+## Foundation plan self-review
+
+- Scope is deliberately limited to a working early slice of the approved six-phase design. Later plans remain required for Next/mobile propagation, Dash0 export, business/AI events, consent+PostHog ingestion and dashboards/erasure verification; this plan does not silently mark those complete.
+- `kundli_created` remains a **backend/server-confirmed event in the later event plan**; "backend confirmed" refers to the trusted shared route, not that FastAPI always performs creation directly.
+- Every Review Focus case has an owning test/check above. There is no generic log sanitizer, arbitrary property map, pre-consent event or provider-specific API assumption hidden in the foundation.
+- No commit/deploy is part of plan authorisation; those remain separate explicit approvals.
 
 ---
 
@@ -391,6 +805,146 @@ already shipped in TASK-031d is sufficient signal on its own.
 - **3D orrery in a real browser:** confirm the wheel renders, orbs ease (not snap) on scrub/refresh, and the full ring + ticks + labels are visible at rest (Task 4's two Critical fixes were verified numerically, not visually — see above).
 - **Glyph tofu check:** the rashi/zodiac glyphs (♈…♓) and graha glyphs (☉☾☿♀♂♃♄)+℞ across the Moon card, list, SVG wheel and 3D scene labels — confirm none render as tofu boxes on the fonts actually shipped.
 - **AT (assistive tech) behaviour:** the SVG fallback's orb `role="group"` + label flattening and the scene's a11y were unit-shaped only; a VoiceOver/NVDA pass over the section is still owed.
+
+---
+
+### TASK-067 — Multichannel campaign promise, visual direction and reusable message/design kit
+
+**Added:** 2026-12-13 · **Priority:** high for the baseline decision, then medium for creative execution · **Scope:** marketing creative/copy and editable source templates · **Status:** NOT STARTED · **Supersedes proposed aliases:** MKT-001–MKT-004.
+
+**What to build:**
+1. Choose the first campaign's single audience need, primary response (WhatsApp contact or website visit) and launch window. Write one approved message hierarchy shared by all channels.
+2. Explore image-first visual directions rather than automatically continuing the paused coffee-to-cosmos videos. Show distinct references and one keyframe per direction; Prateek must approve one before batch production.
+3. Create the reusable design kit: brand colours/type, logo or mark treatment, approved imagery, CTA lockup, channel safe-area rules and editable templates.
+4. Create the core message pack: short hook, service explanation, consultation CTA, website CTA, alt-text patterns and longer/shorter variants suitable for professional, consumer-social, conversational and Product Hunt contexts.
+
+**Baseline decision (2026-12-13):** the primary launch conversion is backend-confirmed sign-up followed by first `kundli_created`, measured through the TASK-041/TASK-072 unified event contract. Days 1–7 after instrumentation form the baseline, compared with days 8–14; no invented uplift target. The campaign's creative promise, CTA wording and launch window still need approval as part of this task.
+
+**Shared campaign constraints:** verified brand/contact details only (WhatsApp +91 77955 32803 and coffee-with-astro.vercel.app); English first; no predictions, guarantees, fear claims, invented testimonials, prices or changing offers without approval. Every image gets alt text, every audio-dependent video gets captions, and the core message must work muted. Confirm current platform specs immediately before export. No sensitive birth/chart/consultation content in campaign analytics. No publishing, Product Hunt submission, deployment or commit without explicit authorisation.
+
+**Acceptance Criteria:**
+- [ ] One campaign promise, CTA and launch window is approved.
+- [ ] One fresh visual direction is approved before any asset family or video is produced.
+- [ ] Editable source templates preserve the brand tokens and channel safe areas.
+- [ ] Contact and service copy is approved, readable at phone scale and has accessible alternatives.
+
+**Done when:** the approved brief, design kit and message pack are stored with the reusable source, and channel production can begin without inventing claims or visual rules.
+
+---
+
+### TASK-068 — LinkedIn campaign images, video, copy and launch preflight
+
+**Added:** 2026-12-13 · **Priority:** medium · **Scope:** LinkedIn-ready still images, motion asset, copy/hashtags, attribution and QA · **Depends on:** TASK-067; video also depends on separate creative approval · **Status:** NOT STARTED · **Supersedes proposed aliases:** MKT-LI-01–MKT-LI-04.
+
+**What to build:**
+- Image kit: feed landscape and square variants, plus a brand/launch banner only if useful. Preserve service value and CTA through feed cropping.
+- Video kit: landscape-native short introduction with a strong first frame, captions where needed and a stable readable CTA. Use a vertical cut only if its composition is independently valid.
+- Professional launch and consultation-focused post variants, concise relevant hashtags, alt text and a TASK-072 attributed website URL. Do not reuse an Instagram caption or long generic hashtag block unchanged.
+- Preflight actual exports/crops, spelling, tags, destination and attribution.
+
+**Acceptance Criteria:**
+- [ ] Approved editable image exports pass a LinkedIn feed crop and phone-readability check.
+- [ ] Approved video export is understandable muted, has no black/logo-only opening and has verified caption/audio/contact details.
+- [ ] Copy, accessibility descriptions, relevant tags and UTM links are documented and reviewed.
+
+**Done when:** all chosen LinkedIn deliverables have approved editable source and exports, and a human preflight passes without publication being implied or performed.
+
+---
+
+### TASK-069 — Instagram campaign images, video, copy and launch preflight
+
+**Added:** 2026-12-13 · **Priority:** medium · **Scope:** Instagram feed/Story/Reel assets, copy/hashtags, attribution and QA · **Depends on:** TASK-067; video also depends on separate creative approval · **Status:** NOT STARTED · **Supersedes proposed aliases:** MKT-IG-01–MKT-IG-04.
+
+**What to build:**
+- Image kit: portrait and square feed posts, vertical Story creative and coherent cover/thumbnail, respecting the current platform UI safe zones.
+- Video kit: a new vertical Reel/Story concept with a visual hook in frame 0, captions when needed, reviewed audio and a stable CTA frame. This does not resume the rejected coffee film.
+- Consumer-facing hook/CTA, a small reviewed relevant hashtag set, accessibility alt text, optional location/topic metadata and a TASK-072 attributed URL.
+- Phone-scale, safe-zone, thumbnail, exact contact spelling and UTM destination preflight.
+
+**Acceptance Criteria:**
+- [ ] Approved feed/Story images are correctly composed and readable in current Instagram crops.
+- [ ] Approved Reel/Story video passes phone-size visual, caption, sound and CTA review.
+- [ ] Post copy, alt text, discovery tags and attributed destination are documented without irrelevant tag stuffing.
+
+**Done when:** approved editable source and final exports exist for the chosen Instagram placements, and all preflight checks pass without publication being implied or performed.
+
+---
+
+### TASK-070 — WhatsApp Status/share images, video, forwarding copy and launch preflight
+
+**Added:** 2026-12-13 · **Priority:** medium · **Scope:** WhatsApp Status creative, link-share image/video, conversational copy and QA · **Depends on:** TASK-067 and TASK-073's share metadata; video also depends on separate creative approval · **Status:** NOT STARTED · **Supersedes proposed aliases:** MKT-WA-01–MKT-WA-04.
+
+**What to build:**
+- Status vertical image kit plus a link-share/OG creative. Reuse Instagram artwork only after checking WhatsApp UI and text placement independently.
+- Short vertical Status video with readable direct contact details and no sound dependency; split a longer sequence only if each segment remains coherent.
+- Concise conversational share message, direct WhatsApp/contact CTA, attributed website URL and optional approved forwarding text. Hashtags are not required merely because other channels use them.
+- Test real share preview, WhatsApp/phone destination, Status readability and attributed website visit.
+
+**Acceptance Criteria:**
+- [ ] Approved Status and share images and video remain legible in a real WhatsApp preview.
+- [ ] Forwarding/copy text has the correct contact and destination, with no channel-inappropriate tag block.
+- [ ] UTM attribution survives the intended share route and all exports pass phone review.
+
+**Done when:** the chosen WhatsApp assets and copy have approved editable source and exports, and real preview/link checks pass without sending or publishing them.
+
+---
+
+### TASK-071 — Product Hunt launch gallery, real-product video, topics and launch readiness
+
+**Added:** 2026-12-13 · **Priority:** medium · **Scope:** Product Hunt images, product walkthrough, launch copy/topics and preflight · **Depends on:** TASK-067; video also depends on separate creative approval · **Status:** NOT STARTED · **Supersedes proposed aliases:** MKT-PH-01–MKT-PH-04.
+
+**What to build:**
+- Current-spec launch thumbnail, gallery images and any required profile/project assets, using genuine product screens rather than fabricated UI.
+- Launch/product walkthrough with real website workflows and meaningful screen activity. A cinematic brand teaser cannot substitute for this.
+- Product name, tagline, short/long description, maker/launch copy, first comment, relevant Product Hunt topics and attributed destinations. No fake social proof or review solicitation.
+- Draft-page asset/link/credits review, current launch-rule check and final approval retained with Prateek before any submission.
+
+**Acceptance Criteria:**
+- [ ] Approved gallery assets match current Product Hunt specifications and truthfully demonstrate the product.
+- [ ] Walkthrough video shows verified live workflows and accurate labels with readable captions/end CTA.
+- [ ] Complete launch copy, topics, attribution and required credits are documented and checked.
+
+**Done when:** all chosen Product Hunt assets and copy have approved source/exports and a launch-readiness checklist passes; submission itself remains a separate authorised action.
+
+---
+
+### TASK-072 — Campaign analytics integrated with product observability, privacy, attribution and reporting
+
+**Added:** 2026-12-13 · **Priority:** high for planning and privacy decisions, then medium for implementation · **Scope:** analytics/measurement on web and any relevant backend/mobile surface · **Depends on:** shared planning with TASK-041 before provider implementation · **Status:** NOT STARTED · **Supersedes proposed aliases:** ANA-001–ANA-004.
+
+**What to build:**
+1. **Measurement plan/privacy boundary:** define launch success and required events (landing views, primary CTA clicks, WhatsApp clicks, website/consult interactions, referral/channel source and legitimate completion events). Write an event dictionary with allowed properties and non-goals. Never send birth details, chart inputs, names, consultation text, tokens or other sensitive values to analytics. Reconcile TASK-041's existing reliability/product observability design before selecting a provider.
+2. **Integration:** after reviewing deployment and consent, implement production-only page views and approved events without duplicate React/SSR firing, blocking core user actions or development-data pollution.
+3. **Attribution:** document one launch URL builder. Proposed `utm_campaign=coffee_with_astro_launch`; `utm_source=linkedin|instagram|whatsapp|producthunt`; `utm_medium=social|launch`; unique `utm_content` per creative/placement.
+4. **Reporting/QA:** test every event and channel referral, configure a small launch dashboard/report and document ownership/review cadence.
+
+**Acceptance Criteria:**
+- [ ] A single approved event/property dictionary reconciles campaign analytics with TASK-041 and excludes all sensitive payload fields.
+- [ ] Provider/consent/retention decisions precede implementation; the intended production events fire exactly once per user action in the actual flow.
+- [ ] Every channel URL has correct source/medium/campaign/content attribution and reaches its expected page.
+- [ ] A tested dashboard/report shows channel and primary-conversion results, with known limits documented.
+
+**Done when:** the approved analytics and attribution work is verified in the real user flow with no known duplicate/dropped primary CTA events or sensitive payloads, and reporting has a named review cadence.
+
+---
+
+### TASK-073 — Technical/content SEO, social sharing metadata and deployed verification
+
+**Added:** 2026-12-13 · **Priority:** high for baseline and share prerequisites, then medium for remaining implementation · **Scope:** public web routes, search/social metadata and content · **Status:** NOT STARTED · **Supersedes proposed aliases:** SEO-001–SEO-004.
+
+**What to build:**
+1. **Baseline:** inspect existing public routes, title/description uniqueness, canonicals, headings, indexability, internal/broken links, accessibility, mobile layout and Core Web Vitals. Record actual findings before edits.
+2. **Search/social foundation:** implement missing route metadata, canonical/robots rules, sitemap, robots.txt, Open Graph/Twitter metadata and a dedicated share image. Coordinate the WhatsApp preview with TASK-070.
+3. **Content/structured data:** map genuine astrology/Vastu service language and user questions to useful visible pages/sections; add only accurate JSON-LD matching visible content. No fabricated reviews, hidden FAQ schema or unsupported claims.
+4. **Verification:** validate sitemap/robots/metadata on the deployed site, test social unfurls, configure/inspect search coverage where authorised, relate approved analytics evidence and prioritise the remaining follow-ups.
+
+**Acceptance Criteria:**
+- [ ] Baseline findings are recorded before changes and every public route has an intentional title, description and canonical/indexing decision.
+- [ ] Sitemap and robots rules validate; social-preview images and metadata resolve correctly on production.
+- [ ] Structured data validates and exactly matches reviewed visible content.
+- [ ] Deployed verification, link/share checks and search-coverage results are recorded with any follow-up limits.
+
+**Done when:** technical/search/social changes and content are verified on the deployed site, the share flow works, and follow-up priorities are recorded. Rankings or traffic improvements must not be claimed before they are observed.
 
 ---
 
