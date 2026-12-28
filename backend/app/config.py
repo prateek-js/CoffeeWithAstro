@@ -29,6 +29,9 @@ _PLACEHOLDER_AGENT_SECRET = "change-me-agent-token-secret-dev-only"
 
 class Settings(BaseSettings):
     DATABASE_URL: str = ""
+    # Number of deployment-verified reverse proxies permitted to append
+    # X-Forwarded-For. Zero ignores the header and uses the direct peer.
+    PUBLIC_SKY_TRUSTED_PROXY_HOPS: int = 0
     EPHE_PATH: str = "./ephe"
     ALLOWED_ORIGINS: str = "http://localhost:3000"
     SECRET_KEY: str = _PLACEHOLDER_SECRET
@@ -66,6 +69,13 @@ class Settings(BaseSettings):
     # free-tier "instant/lite" model; GEMINI_PREMIUM_MODEL is the thinking
     # model used for premium users' prediction reports.
     GEMINI_PREMIUM_MODEL: str = "gemini-3.1-pro-preview"
+
+    @field_validator("PUBLIC_SKY_TRUSTED_PROXY_HOPS")
+    @classmethod
+    def validate_public_sky_proxy_hops(cls, v: int) -> int:
+        if not 0 <= v <= 5:
+            raise ValueError("PUBLIC_SKY_TRUSTED_PROXY_HOPS must be between 0 and 5.")
+        return v
 
     @field_validator("SECRET_KEY")
     @classmethod

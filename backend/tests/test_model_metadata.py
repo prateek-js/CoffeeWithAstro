@@ -13,7 +13,14 @@ green throughout.
 """
 from __future__ import annotations
 
+from pathlib import Path
+import re
+
 import pytest
+from sqlalchemy import CHAR, DateTime, Integer, String
+from sqlalchemy.dialects.postgresql import JSONB
+
+from app.models.sky_public import SkyPlaceCache, SkyPlaceProviderState, SkyPublicUsage
 from sqlalchemy.exc import NoReferencedTableError
 
 from app.database import Base
@@ -60,3 +67,133 @@ def _raises_unresolved(fk) -> bool:
         return False
     except NoReferencedTableError:
         return True
+
+
+class TestSkyPublicPrismaParity:
+    """Every public-sky column/default/key/index mirrors migration 0021."""
+
+    _EXPECTED = {
+        "sky_place_provider_state": {
+            "columns": {
+                "id": (Integer, None, "1", '"id" INTEGER NOT NULL DEFAULT 1'),
+                "nextAllowedAt": (
+                    DateTime,
+                    3,
+                    "now()",
+                    '"nextAllowedAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP',
+                ),
+            },
+            "pk": ("id",),
+            "indexes": {},
+        },
+        "sky_place_cache": {
+            "columns": {
+                "queryHash": (CHAR, 64, None, '"queryHash" CHAR(64) NOT NULL'),
+                "results": (JSONB, None, None, '"results" JSONB NOT NULL'),
+                "createdAt": (
+                    DateTime,
+                    3,
+                    "now()",
+                    '"createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP',
+                ),
+                "expiresAt": (DateTime, 3, None, '"expiresAt" TIMESTAMPTZ(3) NOT NULL'),
+            },
+            "pk": ("queryHash",),
+            "indexes": {"sky_place_cache_expiresAt_idx": ("expiresAt",)},
+        },
+        "sky_public_usage": {
+            "columns": {
+                "key": (CHAR, 64, None, '"key" CHAR(64) NOT NULL'),
+                "kind": (String, None, None, '"kind" TEXT NOT NULL'),
+                "windowStart": (DateTime, 3, None, '"windowStart" TIMESTAMPTZ(3) NOT NULL'),
+                "requestCount": (Integer, None, None, '"requestCount" INTEGER NOT NULL'),
+                "expiresAt": (DateTime, 3, None, '"expiresAt" TIMESTAMPTZ(3) NOT NULL'),
+            },
+            "pk": ("key", "kind", "windowStart"),
+            "indexes": {"sky_public_usage_expiresAt_idx": ("expiresAt",)},
+        },
+    }
+
+    def test_every_column_type_nullability_and_server_default_matches(self):
+        migration = " ".join(
+            (
+                Path(__file__).parents[2]
+                / "frontend/prisma/migrations/0021_sky_public_guardrails/migration.sql"
+            )
+            .read_text()
+            .split()
+        )
+        for model in (SkyPlaceProviderState, SkyPlaceCache, SkyPublicUsage):
+            table = model.__table__
+            expected = self._EXPECTED[table.name]
+            assert set(table.c.keys()) == set(expected["columns"])
+            for name, (kind, size_or_precision, default, ddl) in expected["columns"].items():
+                column = table.c[name]
+                assert isinstance(column.type, kind), (table.name, name, column.type)
+                if kind is CHAR:
+                    assert column.type.length == size_or_precision
+                elif kind is String:
+                    assert column.type.length is None
+                elif kind is DateTime:
+                    assert column.type.precision == size_or_precision
+                    assert column.type.timezone is True
+                assert column.nullable is False
+                if column.server_default is None:
+                    actual_default = None
+                elif isinstance(column.server_default.arg, str):
+                    actual_default = column.server_default.arg
+                else:
+                    actual_default = str(column.server_default.arg)
+                assert actual_default == default, (table.name, name)
+                assert ddl in migration
+
+    def test_all_five_timestamps_are_timezone_bearing_in_prisma_and_migration(self):
+        root = Path(__file__).parents[2]
+        schema = (root / "frontend/prisma/schema.prisma").read_text()
+        migration = (
+            root
+            / "frontend/prisma/migrations/0021_sky_public_guardrails/migration.sql"
+        ).read_text()
+        expected_columns = {
+            "nextAllowedAt",
+            "createdAt",
+            "expiresAt",
+            "windowStart",
+        }
+        # There are five column occurrences (expiresAt appears in two tables).
+        timestamp_ddl = re.compile(
+            r'"(nextAllowedAt|createdAt|expiresAt|windowStart)"\s+'
+            r'(?:TIMESTAMPTZ\(3\)|TIMESTAMP\(3\)\s+WITH\s+TIME\s+ZONE)(?=\s|,)',
+            re.IGNORECASE,
+        )
+        assert schema.count("@db.Timestamptz(3)") == 5
+        matches = list(timestamp_ddl.finditer(migration))
+        assert len(matches) == 5
+        assert {match.group(1) for match in matches} == expected_columns
+
+    def test_primary_keys_and_all_secondary_index_names_and_columns_match(self):
+        migration = " ".join(
+            (
+                Path(__file__).parents[2]
+                / "frontend/prisma/migrations/0021_sky_public_guardrails/migration.sql"
+            )
+            .read_text()
+            .split()
+        )
+        for model in (SkyPlaceProviderState, SkyPlaceCache, SkyPublicUsage):
+            table = model.__table__
+            expected = self._EXPECTED[table.name]
+            assert tuple(column.name for column in table.primary_key.columns) == expected["pk"]
+            primary_key_name = table.primary_key.name or f"{table.name}_pkey"
+            assert primary_key_name == f'{table.name}_pkey'
+            actual_indexes = {
+                index.name: tuple(column.name for column in index.columns)
+                for index in table.indexes
+            }
+            assert actual_indexes == expected["indexes"]
+            for index_name, columns in expected["indexes"].items():
+                ddl = (
+                    f'CREATE INDEX "{index_name}" ON "{table.name}"'
+                    f'({", ".join(chr(34) + column + chr(34) for column in columns)})'
+                )
+                assert ddl in migration

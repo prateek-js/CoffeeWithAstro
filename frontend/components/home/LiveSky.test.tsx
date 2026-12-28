@@ -9,6 +9,58 @@ import { renderToString } from "react-dom/server";
 import { LiveSky } from "./LiveSky";
 import { formatSkyDate, formatSkyTime } from "./MoonCard";
 import { addMonthsClamped, buildLiveSky, type LiveSkyView } from "@/lib/live-sky";
+import type { SkyOverheadResponse } from "@/lib/local-sky-contract";
+import { formatSkyLocalTime } from "@/lib/local-sky-present";
+
+const mockDateStates: Array<{ date: Date | null; isLive: boolean }> = [];
+const mockLocalSkyProps: Array<{ date: Date | null; isLive: boolean }> = [];
+const mockOrreryProps: Array<{ orbs: LiveSkyView["orbs"] }> = [];
+
+// Instrument props at the component boundaries without replacing the real
+// components. The integrated empty/search states below therefore exercise the
+// actual LocalCosmicSky tree rather than a mount-only test double.
+jest.mock("@/hooks/useLiveSkyDate", () => {
+  const actual = jest.requireActual<typeof import("@/hooks/useLiveSkyDate")>(
+    "@/hooks/useLiveSkyDate",
+  );
+  return {
+    ...actual,
+    useLiveSkyDate: () => {
+      const state = actual.useLiveSkyDate();
+      mockDateStates.push({ date: state.date, isLive: state.isLive });
+      return state;
+    },
+  };
+});
+
+jest.mock("@/lib/live-sky", () => {
+  const actual = jest.requireActual<typeof import("@/lib/live-sky")>("@/lib/live-sky");
+  return { ...actual, buildLiveSky: jest.fn(actual.buildLiveSky) };
+});
+
+jest.mock("./LocalCosmicSky", () => {
+  const actual = jest.requireActual<typeof import("./LocalCosmicSky")>("./LocalCosmicSky");
+  const React = jest.requireActual<typeof import("react")>("react");
+  return {
+    ...actual,
+    LocalCosmicSky: (props: { date: Date | null; isLive: boolean }) => {
+      mockLocalSkyProps.push(props);
+      return React.createElement(actual.LocalCosmicSky, props);
+    },
+  };
+});
+
+jest.mock("./SkyOrrery", () => {
+  const actual = jest.requireActual<typeof import("./SkyOrrery")>("./SkyOrrery");
+  const React = jest.requireActual<typeof import("react")>("react");
+  return {
+    ...actual,
+    SkyOrrery: (props: { orbs: LiveSkyView["orbs"] }) => {
+      mockOrreryProps.push(props);
+      return React.createElement(actual.SkyOrrery, props);
+    },
+  };
+});
 
 // The engine (via buildLiveSky) reads the wall clock at render time; fake
 // timers pin that clock so the rendered sky is deterministic. Expectations
@@ -19,12 +71,19 @@ const FIXED_NOW = new Date(2026, 11, 1, 9, 15, 0);
 let VIEW: LiveSkyView;
 
 describe("LiveSky", () => {
+  const originalFetch = global.fetch;
+
   beforeEach(() => {
     jest.useFakeTimers({ now: FIXED_NOW });
+    mockDateStates.length = 0;
+    mockLocalSkyProps.length = 0;
+    mockOrreryProps.length = 0;
+    jest.mocked(buildLiveSky).mockClear();
     VIEW = buildLiveSky(FIXED_NOW);
   });
 
   afterEach(() => {
+    global.fetch = originalFetch;
     jest.useRealTimers();
   });
 
@@ -45,6 +104,207 @@ describe("LiveSky", () => {
       target: { value: "1" },
     });
   }
+
+  function scrubWithRealArrowRight() {
+    const slider = screen.getByRole("slider", { name: /sky time/i });
+    slider.focus();
+    fireEvent.keyDown(slider, { key: "ArrowRight", code: "ArrowRight" });
+    // JSDOM does not synthesize a range's native value change after ArrowRight.
+    // Supply its resulting native input event; actual Chromium sends the key.
+    fireEvent.change(slider, { target: { value: "1" } });
+  }
+
+  it("reflows the full long scrub stamp without a local card or sky request, then restores short live text", () => {
+    global.fetch = jest.fn() as unknown as typeof fetch;
+    renderLiveSky();
+
+    const liveText = `As of ${formatSkyTime(VIEW.asOf)}`;
+    expect(screen.getByTestId("live-sky-as-of")).toHaveTextContent(liveText);
+    expect(screen.queryByRole("heading", { name: /^Sky at / })).not.toBeInTheDocument();
+
+    act(() => scrubWithRealArrowRight());
+
+    const scrubbed = addMonthsClamped(FIXED_NOW, 1);
+    const completeText = `As of ${formatSkyDate(scrubbed)} at ${formatSkyTime(scrubbed)} · scrubbed`;
+    const stamp = screen.getByTestId("live-sky-as-of");
+    expect(stamp).toHaveTextContent(completeText);
+    expect(stamp.parentElement).toHaveClass(
+      "flex-col",
+      "min-w-0",
+      "gap-1",
+      "sm:flex-row",
+      "sm:items-baseline",
+      "sm:justify-between",
+    );
+    expect(stamp).toHaveClass("min-w-0", "max-w-full", "break-words", "tabular-nums", "text-foreground/80", "sm:shrink-0");
+    expect(stamp).not.toHaveClass("shrink-0");
+    expect(mockLocalSkyProps.at(-1)?.date).toBe(mockDateStates.at(-1)?.date);
+    expect(jest.mocked(buildLiveSky).mock.calls.at(-1)?.[0]).toBe(mockLocalSkyProps.at(-1)?.date);
+    expect(global.fetch).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: /back to today/i }));
+    expect(screen.getByTestId("live-sky-as-of")).toHaveTextContent(liveText);
+    expect(screen.getByTestId("live-sky-as-of")).not.toHaveTextContent(completeText);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it("mounts the real no-place local panel below the global scrubber on the exact shared instant", () => {
+    global.fetch = jest.fn() as unknown as typeof fetch;
+
+    renderLiveSky();
+
+    const localHeading = screen.getByRole("heading", {
+      name: "The sky over your chosen place",
+    });
+    const slider = screen.getByRole("slider", { name: /sky time/i });
+    expect(slider.compareDocumentPosition(localHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "City, state or country" })).toBeInTheDocument();
+    expect(screen.getByText(/Global rashi and nakshatra positions do not change with place/i)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /^Sky at / })).not.toBeInTheDocument();
+    expect(screen.queryAllByTestId("overhead-body-row")).toHaveLength(0);
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(mockLocalSkyProps.at(-1)?.date).toBe(mockDateStates.at(-1)?.date);
+    expect(mockLocalSkyProps.at(-1)?.isLive).toBe(true);
+  });
+
+  it("hands the exact scrubbed and returned-to-today date/live state to the local panel", () => {
+    renderLiveSky();
+
+    act(() => scrubToScrubbedInstant());
+    expect(mockLocalSkyProps.at(-1)?.date).toBe(mockDateStates.at(-1)?.date);
+    expect(mockLocalSkyProps.at(-1)?.isLive).toBe(false);
+    expect(mockLocalSkyProps.at(-1)?.date).toEqual(addMonthsClamped(FIXED_NOW, 1));
+
+    fireEvent.click(screen.getByRole("button", { name: /back to today/i }));
+    expect(mockLocalSkyProps.at(-1)?.date).toBe(mockDateStates.at(-1)?.date);
+    expect(mockLocalSkyProps.at(-1)?.isLive).toBe(true);
+    expect(mockLocalSkyProps.at(-1)?.date).toEqual(FIXED_NOW);
+  });
+
+  it("keeps the global engine payload and orrery props untouched when a real place is selected", async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        candidates: [
+          {
+            label: "Bengaluru, Karnataka, India",
+            lat: 12.9715987,
+            lng: 77.5945667,
+            placeKind: "locality",
+          },
+          {
+            label: "Karnataka, India",
+            lat: 15.3172775,
+            lng: 75.7138884,
+            placeKind: "administrative-area",
+          },
+        ],
+      }),
+    }) as unknown as typeof fetch;
+
+    renderLiveSky();
+    const pristinePayload = JSON.stringify({
+      orbs: VIEW.orbs,
+      grahas: VIEW.grahas,
+      moon: VIEW.moon,
+    });
+    const initialOrbs = mockOrreryProps.at(-1)?.orbs;
+    const pristineGlobalText = screen.getAllByTestId("graha-row").map((row) => row.textContent);
+
+    fireEvent.change(screen.getByRole("textbox", { name: "City, state or country" }), {
+      target: { value: "Bengaluru" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Find places" }));
+    const choice = await screen.findByRole("button", {
+      name: "Use Bengaluru, Karnataka, India",
+    });
+    await act(async () => fireEvent.click(choice));
+
+    expect(screen.getByRole("heading", { name: "Sky at Bengaluru, Karnataka, India" })).toBeInTheDocument();
+    const builtView = jest.mocked(buildLiveSky).mock.results.at(-1)?.value as LiveSkyView;
+    expect(JSON.stringify({ orbs: builtView.orbs, grahas: builtView.grahas, moon: builtView.moon })).toBe(pristinePayload);
+    expect(mockOrreryProps.at(-1)?.orbs).toBe(initialOrbs);
+    expect(mockOrreryProps.at(-1)?.orbs).toEqual(VIEW.orbs);
+    expect(screen.getAllByTestId("graha-row").map((row) => row.textContent)).toEqual(pristineGlobalText);
+
+    fireEvent.click(screen.getByRole("button", { name: "Find places" }));
+    const administrativeChoice = await screen.findByRole("button", { name: "Use Karnataka, India" });
+    await act(async () => fireEvent.click(administrativeChoice));
+    expect(screen.getByText("Provider representative point; not representative of the entire region.")).toBeInTheDocument();
+    expect(screen.getByText("Observer: 15.3173° N, 75.7139° E")).toBeInTheDocument();
+    expect(mockOrreryProps.at(-1)?.orbs).toBe(initialOrbs);
+    expect(screen.getByText(/Global rashi and nakshatra positions do not change with place/i)).toBeInTheDocument();
+    expect(screen.getAllByTestId("graha-row").map((row) => row.textContent)).toEqual(pristineGlobalText);
+  });
+
+  it("keeps one actual selected-place shared Date between global/local views while the long stamp reflows", async () => {
+    const overheadResponses: SkyOverheadResponse[] = [];
+    global.fetch = jest.fn(async (url: string, options: RequestInit) => {
+      if (url === "/api/sky/places/search") {
+        return {
+          ok: true, status: 200,
+          json: async () => ({ candidates: [{ label: "Bengaluru, Karnataka, India", lat: 12.9715987, lng: 77.5945667, placeKind: "locality" }] }),
+        } as Response;
+      }
+      const body = JSON.parse(String(options.body)) as { asOf: string };
+      const names = ["Sun", "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn"];
+      const response: SkyOverheadResponse = {
+        asOf: body.asOf,
+        timeZoneName: "Asia/Kolkata",
+        timeDisplayBasis: "selected-place",
+        altitudeModel: "geometric-sea-level",
+        bodies: names.map((bodyName, index) => ({
+          body: bodyName as SkyOverheadResponse["bodies"][number]["body"],
+          trueAltitudeDeg: index - 3,
+          azimuthDeg: index * 15,
+          aboveHorizon: index > 3,
+        })) as SkyOverheadResponse["bodies"],
+      };
+      overheadResponses.push(response);
+      return { ok: true, status: 200, json: async () => response } as Response;
+    }) as unknown as typeof fetch;
+
+    renderLiveSky();
+    fireEvent.change(screen.getByRole("textbox", { name: "City, state or country" }), { target: { value: "Bengaluru" } });
+    fireEvent.click(screen.getByRole("button", { name: "Find places" }));
+    const choice = await screen.findByRole("button", { name: "Use Bengaluru, Karnataka, India" });
+    await act(async () => fireEvent.click(choice));
+    expect(await screen.findAllByTestId("overhead-body-row")).toHaveLength(7);
+
+    act(() => scrubWithRealArrowRight());
+
+    const scrubbed = addMonthsClamped(FIXED_NOW, 1);
+    const sharedDate = mockLocalSkyProps.at(-1)?.date;
+    expect(sharedDate).toBe(mockDateStates.at(-1)?.date);
+    expect(sharedDate).toEqual(scrubbed);
+    expect(jest.mocked(buildLiveSky).mock.calls.at(-1)?.[0]).toBe(sharedDate);
+    expect(screen.getByTestId("live-sky-as-of")).toHaveTextContent(
+      `As of ${formatSkyDate(scrubbed)} at ${formatSkyTime(scrubbed)} · scrubbed`,
+    );
+
+    await act(async () => jest.advanceTimersByTime(250));
+    const settled = overheadResponses.at(-1);
+    if (settled === undefined) throw new Error("The controlled selected-place response was not exercised");
+    expect(settled.asOf).toBe(scrubbed.toISOString());
+    expect(screen.getByText(formatSkyLocalTime(settled).text, { exact: false })).toBeInTheDocument();
+    expect(screen.getAllByTestId("graha-row")).toHaveLength(8);
+
+    fireEvent.click(screen.getByRole("button", { name: /back to today/i }));
+    expect(mockLocalSkyProps.at(-1)?.date).toBe(mockDateStates.at(-1)?.date);
+    expect(mockLocalSkyProps.at(-1)?.date).toBe(jest.mocked(buildLiveSky).mock.calls.at(-1)?.[0]);
+    expect(mockLocalSkyProps.at(-1)?.isLive).toBe(true);
+    expect(screen.getByTestId("live-sky-as-of")).toHaveTextContent(`As of ${formatSkyTime(VIEW.asOf)}`);
+
+    await act(async () => jest.advanceTimersByTime(250));
+    const returnedResponse = overheadResponses.at(-1);
+    if (returnedResponse === undefined) throw new Error("The return-to-today response was not exercised");
+    const returnedDate = mockLocalSkyProps.at(-1)?.date;
+    expect(returnedDate).toBeInstanceOf(Date);
+    if (returnedDate === null || returnedDate === undefined) throw new Error("The shared return-to-today Date was not exercised");
+    expect(returnedResponse.asOf).toBe(returnedDate.toISOString());
+    expect(await screen.findByText(formatSkyLocalTime(returnedResponse).text, { exact: false })).toBeInTheDocument();
+  });
 
   it("renders the skeleton before mount with no time-dependent values", () => {
     // render() flushes effects inside act, so the mounted tree always shows

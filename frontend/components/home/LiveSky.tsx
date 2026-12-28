@@ -3,6 +3,7 @@
 import { useMemo, type JSX } from "react";
 
 import { GrahaList } from "./GrahaList";
+import { LocalCosmicSky } from "./LocalCosmicSky";
 import { MoonCard, formatSkyDate, formatSkyTime } from "./MoonCard";
 import { SkyOrrery } from "./SkyOrrery";
 import { SkyScrubber } from "./SkyScrubber";
@@ -53,14 +54,14 @@ export function LiveSky(): JSX.Element {
 
         {/* Graha list pane */}
         <div className="rounded-2xl border border-border/70 bg-surface/75 p-5 shadow-sm backdrop-blur-xl sm:p-6 lg:col-span-6">
-          <div className="flex items-baseline justify-between gap-3">
+          <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
             <h3 className="font-serif text-xl font-semibold tracking-tight text-foreground">
               The Grahas
             </h3>
             {view !== null && (
               <p
                 data-testid="live-sky-as-of"
-                className="shrink-0 font-mono text-xs tabular-nums text-foreground/60"
+                className="min-w-0 max-w-full break-words font-mono text-xs tabular-nums text-foreground/80 sm:shrink-0"
               >
                 {isLive ? (
                   <>As of {formatSkyTime(view.asOf)}</>
@@ -82,6 +83,10 @@ export function LiveSky(): JSX.Element {
             {view === null ? <GrahaListSkeleton /> : <GrahaList grahas={view.grahas} />}
           </div>
         </div>
+      </div>
+
+      <div className="mt-10">
+        <LocalCosmicSky date={date} isLive={isLive} />
       </div>
     </section>
   );

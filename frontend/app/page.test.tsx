@@ -118,6 +118,40 @@ describe("Home navigation and live sky section", () => {
     }
   });
 
+  it("gives every real landing anchor a responsive sticky-header offset", async () => {
+    const { container } = await renderHome();
+
+    for (const id of ["daily-brew", "live-sky", "philosophy"]) {
+      expect(container.querySelector(`[id="${id}"]`)).toHaveClass("scroll-mt-40", "md:scroll-mt-24");
+    }
+    const getStarted = container.querySelector("#get-started");
+    expect(getStarted?.parentElement).toHaveClass(
+      "[&>#get-started]:scroll-mt-40",
+      "md:[&>#get-started]:scroll-mt-24",
+    );
+  });
+
+  it("keeps compact branding accessible without losing desktop wordmark or header actions", async () => {
+    await renderHome();
+
+    const brand = screen.getByRole("link", { name: "CoffeeWithAstro" });
+    expect(brand).toHaveAttribute("aria-label", "CoffeeWithAstro");
+    expect(brand).toHaveClass("min-h-11", "min-w-11");
+    const wordmark = brand.querySelector("span.whitespace-nowrap");
+    expect(wordmark).toHaveClass("hidden", "lg:inline", "font-semibold");
+    expect(wordmark).not.toHaveClass("font-bold");
+
+    const headerLinks = screen.getAllByRole("link").filter((link) => link.closest("header"));
+    for (const link of headerLinks) expect(link).toHaveClass("min-h-11", "min-w-11");
+
+    for (const name of ["Daily Brew", "Live Sky", "Philosophy", "Get started"]) {
+      // Both desktop navigation and the swipeable mobile anchor row survive.
+      expect(screen.getAllByRole("link", { name })).toHaveLength(2);
+    }
+    expect(screen.getAllByRole("link", { name: "Contact Us" }).length).toBeGreaterThan(0);
+    expect(screen.getByRole("link", { name: "Sign In" })).toBeInTheDocument();
+  });
+
   it("keeps the flag-gated Pricing link and Contact Us link in the nav", async () => {
     await renderHome();
 

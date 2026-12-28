@@ -746,3 +746,35 @@ model OauthRefreshToken {
   @@index([grantId])
   @@map("oauth_refresh_tokens")
 }
+
+// Anonymous local-sky operational guardrails (TASK-076). Raw place queries
+// and client IPs are never stored: both identities are SHA-256 hashes. The
+// FastAPI service updates these mirrors atomically with database time.
+model SkyPlaceProviderState {
+  id            Int      @id @default(1)
+  nextAllowedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@map("sky_place_provider_state")
+}
+
+model SkyPlaceCache {
+  queryHash String   @id @db.Char(64)
+  results   Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  expiresAt DateTime @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("sky_place_cache")
+}
+
+model SkyPublicUsage {
+  key          String   @db.Char(64)
+  kind         String
+  windowStart  DateTime @db.Timestamptz(3)
+  requestCount Int
+  expiresAt    DateTime @db.Timestamptz(3)
+
+  @@id([key, kind, windowStart])
+  @@index([expiresAt])
+  @@map("sky_public_usage")
+}

@@ -22,13 +22,13 @@ export default async function Home() {
   return (
     <div className="relative z-10 flex min-h-screen flex-col">
       {/* Top Navigation Bar */}
-      <header className="sticky top-0 z-50 border-b border-border/60 bg-background/85 px-6 py-4 backdrop-blur-xl sm:px-10">
+      <header className="sticky top-0 z-50 border-b border-primary bg-background px-6 py-4 sm:px-10">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
-          <Link href="/" className="flex items-center gap-2.5 shrink-0">
+          <Link href="/" aria-label="CoffeeWithAstro" className="flex min-h-11 min-w-11 items-center gap-2.5 shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-accent text-lg shadow-md shadow-primary/20">
               ☕
             </span>
-            <span className="font-serif text-xl font-bold tracking-tight text-foreground whitespace-nowrap">
+            <span className="hidden lg:inline font-serif text-xl font-semibold tracking-tight text-foreground whitespace-nowrap">
               CoffeeWithAstro
             </span>
           </Link>
@@ -37,39 +37,39 @@ export default async function Home() {
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-foreground/80">
             <a
               href="#daily-brew"
-              className="whitespace-nowrap shrink-0 transition-colors hover:text-primary"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap shrink-0 rounded-md transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               Daily Brew
             </a>
             <a
               href="#live-sky"
-              className="whitespace-nowrap shrink-0 transition-colors hover:text-primary"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap shrink-0 rounded-md transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               Live Sky
             </a>
             <a
               href="#philosophy"
-              className="whitespace-nowrap shrink-0 transition-colors hover:text-primary"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap shrink-0 rounded-md transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               Philosophy
             </a>
             <a
               href="#get-started"
-              className="whitespace-nowrap shrink-0 transition-colors hover:text-primary"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap shrink-0 rounded-md transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               Get started
             </a>
             {showPricing && (
               <Link
                 href="/pricing"
-                className="whitespace-nowrap shrink-0 transition-colors hover:text-primary"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap shrink-0 rounded-md transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
                 Pricing
               </Link>
             )}
             <Link
               href="/contact-us"
-              className="whitespace-nowrap shrink-0 transition-colors hover:text-primary"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap shrink-0 rounded-md transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               Contact Us
             </Link>
@@ -79,14 +79,14 @@ export default async function Home() {
           <div className="flex items-center gap-3 shrink-0">
             <Link
               href="/contact-us"
-              className="md:hidden whitespace-nowrap shrink-0 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-foreground transition-colors hover:bg-surface-muted"
+              className="md:hidden inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap shrink-0 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-foreground transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               Contact Us
             </Link>
             <ThemeToggle />
             <Link
               href="/signin"
-              className="whitespace-nowrap shrink-0 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-md shadow-primary/20 transition-all hover:-translate-y-0.5 hover:bg-primary/90"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap shrink-0 rounded-xl border border-primary bg-surface px-4 py-2 text-sm font-semibold text-primary transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               Sign In
             </Link>
@@ -97,39 +97,39 @@ export default async function Home() {
         <nav className="md:hidden mt-3 flex items-center gap-5 overflow-x-auto border-t border-border/40 pt-3 text-xs font-medium text-foreground/80">
           <a
             href="#daily-brew"
-            className="whitespace-nowrap shrink-0 transition-colors hover:text-primary"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap shrink-0 rounded-md transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             Daily Brew
           </a>
           <a
             href="#live-sky"
-            className="whitespace-nowrap shrink-0 transition-colors hover:text-primary"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap shrink-0 rounded-md transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             Live Sky
           </a>
           <a
             href="#philosophy"
-            className="whitespace-nowrap shrink-0 transition-colors hover:text-primary"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap shrink-0 rounded-md transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             Philosophy
           </a>
           <a
             href="#get-started"
-            className="whitespace-nowrap shrink-0 transition-colors hover:text-primary"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap shrink-0 rounded-md transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             Get started
           </a>
           {showPricing && (
             <Link
               href="/pricing"
-              className="whitespace-nowrap shrink-0 transition-colors hover:text-primary"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap shrink-0 rounded-md transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               Pricing
             </Link>
           )}
           <Link
             href="/contact-us"
-            className="whitespace-nowrap shrink-0 transition-colors hover:text-primary"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap shrink-0 rounded-md transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             Contact Us
           </Link>
@@ -162,7 +162,7 @@ export default async function Home() {
             </p>
 
             {/* Live Interactive Hero Brew Experience */}
-            <div id="daily-brew" className="mt-12">
+            <div id="daily-brew" className="mt-12 scroll-mt-40 md:scroll-mt-24">
               <CosmicHeroBrew />
             </div>
           </div>
@@ -171,20 +171,22 @@ export default async function Home() {
         {/* Live Sky Section */}
         <section
           id="live-sky"
-          className="relative border-t border-border/40 bg-surface/30 px-6 py-16 sm:px-10 lg:py-20"
+          className="relative scroll-mt-40 border-t border-border/40 bg-surface/30 px-6 py-16 md:scroll-mt-24 sm:px-10 lg:py-20"
         >
           <div className="mx-auto max-w-6xl">
             <div className="text-center max-w-2xl mx-auto mb-10">
               <span className="text-xs uppercase font-bold tracking-widest text-primary">
-                Right Now, Overhead
+                Global zodiac, your local horizon
               </span>
               <h2 className="font-serif text-3xl sm:text-4xl font-semibold mt-2 text-foreground">
                 The Sky as It Stands This Minute
               </h2>
               <p className="mt-4 text-sm sm:text-base text-foreground/70">
-                The real positions of the nine grahas, computed in your
-                browser, verified against Swiss Ephemeris. Scrub forward a
-                month or a year to see the wheel turn.
+                Explore the global, geocentric zodiac positions of the nine
+                grahas, then optionally choose a place for its physical local
+                horizon. Both views share the same UTC instant; changing place
+                never changes rashi or nakshatra. Scrub forward a month or a
+                year to see them together.
               </p>
             </div>
             <LiveSky />
@@ -194,7 +196,7 @@ export default async function Home() {
         {/* The 3 Pillars Section */}
         <section
           id="philosophy"
-          className="relative border-t border-border/40 bg-surface/30 px-6 py-14 sm:px-10 lg:py-16"
+          className="relative scroll-mt-40 border-t border-border/40 bg-surface/30 px-6 py-14 md:scroll-mt-24 sm:px-10 lg:py-16"
         >
           <div className="mx-auto max-w-6xl">
             <div className="text-center max-w-2xl mx-auto mb-12">
@@ -261,12 +263,14 @@ export default async function Home() {
         </section>
 
         {/* Get Started: plans and 1-on-1 consults in one tabbed band */}
-        <GetStartedBand
+        <div className="[&>#get-started]:scroll-mt-40 md:[&>#get-started]:scroll-mt-24">
+          <GetStartedBand
           packages={packages}
           contactInfo={contactInfo}
           showPlans={showPricing}
           defaultWhatsAppUrl={defaultWhatsAppUrl}
-        />
+          />
+        </div>
       </main>
 
       {/* Footer */}

@@ -12,7 +12,7 @@
 > - When adding an item, fill every field — the Repro and Done-when sections
 >   are mandatory. Include real file paths and line numbers.
 >
-> Last updated: 2026-10-09
+> Last updated: 2026-12-28 (registered open inherited BUG-023 for stored-theme hydration and resolved BUG-022 plus BUG-024 with actual Chromium verification during TASK-076)
 
 ---
 
@@ -32,6 +32,18 @@
 ---
 
 ## Open
+
+### BUG-023 — Stored light theme hydrates against the dark SSR default (INHERITED)
+
+**Reported:** 2026-12-28 during TASK-076 independent whole-branch review. **Scope:** disclosed inherited work only; ThemeProvider is not authorized to change in this feature wave.
+
+**Files/root cause:** `frontend/lib/theme-provider.tsx:87-108` uses the default theme for server output but synchronously reads local storage for unauthenticated client initialization; `frontend/components/chrome/ThemeToggle.tsx` renders theme-dependent values immediately. This is not a new local-sky API or scene regression.
+
+**Repro:** in actual Chromium persist Stardust Latte/light, then reload `/` where SSR produces Midnight Roast/dark. React reports a ThemeToggle hydration mismatch: client `aria-checked=false`, Switch to Midnight Roast label/title and translated thumb/sun SVG differ from the SSR checked true/Stardust Latte/moon markup. The exact original stack/attribute diff is preserved in `.superpowers/sdd/TASK076-canonical-ledger/task-7-ux-browser-console.txt`.
+
+**Done when:** an approved provider hydration solution keeps the correct stored theme, label, title, thumb position and icon through SSR and client hydration, with a real browser persisted-light regression and no hydration mismatch. `suppressHydrationWarning`, hiding console output, disabling light-theme testing, or merely accepting mismatched attributes is not a fix.
+
+---
 
 ### BUG-001 — Location autocomplete (SOLVED, needs verification on prod)
 
@@ -90,6 +102,65 @@
 ---
 
 ## Resolved
+
+### RESOLVED-2026-12-28 — Long global scrubbed-date stamp caused phone document overflow (BUG-024, INHERITED)
+
+**Reported and original repro preserved:** 2026-12-28 during the scoped TASK-076 re-review. On a pristine 375px page, with no selected place, local article or `/api/sky` requests, actual ArrowRight on the global range changed root scroll/client width from **367/367 to 390/367**. The exact inherited full `As of ... at ... · scrubbed` text and its text Range reached **390.3203125px**. Back to today restored the short live clock and **367/367**. This was independent of the new local selected-place pending target and distinct from BUG-022's anchor occlusion. The opened pre-fix image is `.superpowers/sdd/TASK076-canonical-ledger/bug-024-before-no-place-375.png`.
+
+**Root cause:** the original `frontend/components/home/LiveSky.tsx:57-78` combined `flex items-baseline justify-between gap-3` with a non-wrapping `shrink-0` absolute-date stamp. That minimum-content width cannot fit beside the Grahas title at phone width. The earlier provisional GlassCard attribution was incorrect; the pristine reproduction identifies the global Grahas stamp itself. No GlassCard styles, local target/accepted typography or anchor fixes were reopened.
+
+**Fix (uncommitted; not an independent TASK-076 approval):** the row is `flex min-w-0 flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3`. The stamp has `min-w-0 max-w-full break-words` below `sm` and preserves `font-mono text-xs tabular-nums`, with `sm:shrink-0` restoring the historical desktop row. Text and date/live branches are unchanged: nothing is truncated, removed, hidden, reduced in font size, or masked by root/page overflow CSS. Because the original `/60` light stamp measured **4.37:1**, only its existing semantic foreground opacity was considered; the intermediate `/70` dark measurement was **4.434:1**, so final `text-foreground/80` measures **5.233:1 dark / 8.577:1 light** on the actual alpha-composited CSS surfaces. Hue, family, 12px size and tabular numerals remain unchanged.
+
+**Actual Chromium verification after fix:** both themes used the real visible Live Sky Link keyboard Enter and native range ArrowRight; the hash stayed `#live-sky`, target top was **160.09** versus header bottom **154**, and all visible header targets remained at least **44×44**. Fresh no-place cases had zero sky requests and no local article. Root remained **367/367** when scrubbed in both themes; the full stamp row occupied **45–322px** and the complete text Range **45–311.414px** (266.414px wide), inside the 375px viewport/card. The inspected relocated phone captures show the entire complete stamp `As of 28 Jan 2027 at 15:27 · scrubbed` below the sticky header. Back to today restored the complete short live `As of HH:MM` string, with text Range ending **124.203px** and no absolute-date/scrubbed qualifier.
+
+A real candidate selection then used only valid synthetic responses on the two existing `/api/sky` routes, never a geocoder/provider. Actual same-place ArrowRight requests were **2027-01-28T09:54:50.124Z** dark and **2027-01-28T09:54:58.782Z** light. Each pending card kept its previous 28 Dec 2026 local reading and all seven physical rows beside the distinct exact request-derived UTC target; settlement produced `28 Jan 2027, 15:24:50 GMT+5:30` / `28 Jan 2027, 15:24:58 GMT+5:30`, while the global stamp independently formatted the same request ISO as `As of 28 Jan 2027 at 15:24 · scrubbed`. The instrumented real-component tests also prove object-identical `Date` identity across `buildLiveSky`, LocalCosmicSky and the shared state. Local card bounds were **24–343px**, card text Range **40–326px**, target text bounds **41–326px**, with no target overflow. Physical rows are Sun, Moon, Mercury, Venus, Mars, Jupiter, Saturn only; the explanatory Rahu/Ketu orbital-node note is retained rather than treated as a physical row. Eight global Graha rows, including Rahu and Ketu, remain.
+
+At widths **640/767/768/1280**, computed root scroll/client widths are **632/632, 759/759, 760/760, 1272/1272**, and computed row direction is the original `row`; full text Range right edges are **567, 694, 695, 1187px** respectively. At 375 it is `column`. Computed local card and text Range bounds remain within these viewports. No formatters, astronomy data, request DTOs, visibility gates or fallback behavior changed. Back to today's real Today stop was verified before the intermediate-width scrub.
+
+**Automated and integrity evidence:** corrected initial layout RED was **1 failed / 14 passed** against the old non-stacking row (`bug-024-red.txt`); the permitted opacity follow-up also had a dedicated RED (`bug-024-contrast-red.txt`). Final focused LiveSky/local/hook/home verification is **5 suites, 61/61 tests** in 1.803s. Complete `npm --prefix frontend test -- --runInBand` is **171 suites, 1861/1861 tests, 0 snapshots** in 23.025s (`bug-024-full-frontend.txt`), with no surviving React `act` warning. `tsc --noEmit --incremental false -p frontend/tsconfig.json` exits 0. A callback-closure narrowing error and an incorrect initial-clock assumption in the new controlled fixture were corrected test-only; its return-to-today response now settles under `act` and is tied to the exact current shared Date rather than the initial fake clock. All nine scoped pre-check categories passed; `git diff --check` passed and the index was empty. No backend/PostgreSQL rerun was needed for these CSS-only production edits. The deprecated interactive `next lint` setup remains unrelated and no lint pass is claimed.
+
+**Opened evidence and retained boundaries:** all six final images were opened: `.superpowers/sdd/TASK076-canonical-ledger/bug-024-after-no-place-{dark,light}-375.png`, `bug-024-after-selected-pending-{dark,light}-375.png`, and `bug-024-after-selected-{dark,light}-1280.png`. The final screenshot pass rechecked real anchor/hash state and zero no-place sky requests. The runnable MCP probe is `bug024_verify_current.js` in that ignored ledger. The full matrix returned **five copied instances of the existing ThemeToggle hydration error and two existing `THREE.Clock` deprecation warnings**, not a clean-console claim; `bug-024-browser-console.txt` is a latest-navigation extract of that same DOM mismatch. **BUG-023 remains Open**, normal WebGL/device/provider latency was not newly qualified, and TASK-076 Step 7's local review completion now has independent confirmation; production trusted-proxy acceptance remains open. No copy UI was activated and no provider, production database, deployment, commit, staging, push or migration action occurred.
+
+---
+
+
+
+### RESOLVED-2026-12-28 — Landing anchor targets sat beneath the mobile sticky header (BUG-022)
+
+**Reported:** 2026-12-28 by independent TASK-076 review; the target-offset omission predates the local sky branch.
+
+**Root cause:** `frontend/app/page.tsx:25` has a sticky two-row mobile header, while the targets for its existing same-page links had no responsive scroll margin. Direct article `scrollIntoView()` in earlier table captures can also put an individual card under the sticky header; that capture behavior is separate from this real-Link defect.
+
+**Original repro:** actual 375px click on the visible **Live Sky** link yielded section top approximately **0.09**, sticky header bottom **154** and section heading y **97.09–169.09**, partially obscuring it. At 1280 the same link worked, with header bottom **77** and heading top **112.84**.
+
+**Fix (uncommitted final TASK-076 review-fix wave):** the existing `#daily-brew`, `#live-sky` and `#philosophy` targets in `frontend/app/page.tsx` now use `scroll-mt-40 md:scroll-mt-24`. A page-scoped wrapper selector, `[&>#get-started]:scroll-mt-40 md:[&>#get-started]:scroll-mt-24`, supplies the same offset to the existing GetStartedBand section without changing that separately owned component. IDs, links, keyboard/click navigation, labels, controls and the mobile nav's intentional horizontal scrolling are unchanged; no global scroll padding or overflow suppression was added.
+
+**Actual Chromium verification after fix:** all four actual mobile link destinations have **160px** scroll margin, target top approximately **160**, header bottom **154**, and visible headings with clearance **31.09 Daily Brew / 103.09 Live Sky / 95.09 Philosophy / 110.84 Get started**. All four desktop destinations have **96px** scroll margin, target top **96.09/95.84/95.84/107.09**, header bottom **77**, and visible headings with clearance **52.09/131.84/115.84/151.09**. The last desktop target is constrained by the page's lower scroll range but remains visible. Live Sky was activated with actual keyboard Enter; other links were clicked. A repeat hash-asserted capture pass returned exactly `#daily-brew`, `#live-sky`, `#philosophy`, `#get-started` for all mobile anchors. Root scroll/client is **375: 367/367**, **767: 759/759**, **768: 760/760**, **1280: 1272/1272**; every visible header target remains at least **44×44**, and the mobile nav computes `overflow-x:auto`.
+
+**Opened screenshots:** `.superpowers/sdd/TASK076-canonical-ledger/task-7-final-anchor-daily-brew-375.png`, `task-7-final-anchor-live-sky-375.png`, `task-7-final-anchor-philosophy-375.png`, and `task-7-final-anchor-get-started-375.png` were actually inspected and show the real destination headings below the sticky header. The first screenshot-only pass lost the Get Started hash due to a dev-server reload; that partial URL result was discarded, not counted as navigation proof, and superseded by the hash-asserted pass above.
+
+**Done when met:** every original landing header destination is visibly reachable at 375 and 1280 without clipped headings or altered IDs, with actual keyboard/pointer navigation, stable root/target dimensions and inspected narrow captures. Production navigation was not contacted, and this does not independently approve TASK-076.
+
+### RESOLVED-2026-12-28 — Landing header overflowed on phone and the `md` breakpoint (BUG-021)
+
+**Reported:** 2026-12-28, during TASK-076's actual Chromium 159 verification. The local-sky integration had changed only explanatory home copy, not the landing-header sizing.
+
+**Root cause and original evidence:** the full 161.86px `whitespace-nowrap` wordmark, `shrink-0` brand/control groups, and non-wrapping primary actions exceeded the available minimum-content width. At 375px the baseline root was **503/367** and Sign In ended at **502.87**; at 768px the desktop nav also activated, producing root **894/760** and Sign In at **893.90**. Wordmark display was `block` and white-space `nowrap` in both cases. The inspected baseline images are `.superpowers/sdd/TASK076-canonical-ledger/task-7-header-before-375-dark.png` and `task-7-header-before-768-dark.png`.
+
+**Fix applied (uncommitted, TASK-076 review scope):** `frontend/app/page.tsx` gives the brand Link `aria-label="CoffeeWithAstro"` and changes only the wordmark to `hidden lg:inline`. The accessible compact icon therefore serves small and `md` widths while full branding restores at `lg`. No navigation/action was removed or hidden to mask root overflow; the existing mobile anchor row and its intentional internal horizontal scrolling are unchanged.
+
+**Verification:** the focused new assertion initially failed while all seven prior `page.test.tsx` cases passed; after the fix, focused **8/8** passed. Full frontend Jest is **170/170 suites, 1849/1849 tests**, TypeScript `--noEmit --incremental false` exits 0, and header pre-check is clean. TypeScript initially rejected four unsupported Testing Library `exact` role options in the new test; removing those test-only options preserved exact string-name behavior and passed cleanly. Backend was deliberately not rerun for this header-only change (the separate TASK-076 result remains 1605 passed + eight opt-in skips).
+
+**Real Chromium DOM measurements after fix:** root scroll/client and Sign In right at each width are **375: 367/367, 343**; **767: 759/759, 719**; **768: 760/760, 722.04**; **1024: 1016/1016, 976**; **1280: 1272/1272, 1232**. The phone wordmark computes to `display:none` with a named 36px brand; at 1024 and 1280 it computes to `block` and is 161.86px wide. Contact/theme/Sign In remain within the viewport; the mobile nav retains `overflow-x:auto` and **380/319** internal scroll/client width at 375. Inspected after images are `.superpowers/sdd/TASK076-canonical-ledger/task-7-header-after-375-dark.png`, `task-7-header-after-375-light.png`, `task-7-header-after-1280-dark.png`, and `task-7-header-after-1280-light.png`.
+
+**Resolved-scope UX annotation (2026-12-28):** the subsequent TASK-076 review-fix round preserved the compact brand and every CTA/nav target while enlarging their hit areas to at least 44px. Final actual root/client and Sign-In-right measurements are **375: 367/367, 343**; **767: 759/759, 719**; **768: 760/760, 732.04**; **1280: 1272/1272, 1232**. Visible measured target widths/heights include compact brand **44×44**, Contact Us **90.70×44**, theme switch **64×44**, Sign In **78.30×44**, mobile links **46.05–90.70×44**, and desktop links **53.73–201.90×44**. The full wordmark restores at desktop with computed weight **600**, 20/28px Lora serif; the visible compact brand glyph is unchanged. This additional audit does not reopen BUG-021.
+
+Keyboard focus rings select the actual nonzero-alpha outer 2px primary ring, not the transparent/inset shadow tail: measured contrast is **6.08:1 dark** and **5.60:1 light**; the switch outer ring shares its measured **5.69:1/6.03:1** primary boundary. Opaque header/switch surfaces have `backdrop-filter:none`. Stable computed dark/light text ratios are wordmark **17.02/15.14**, nav **10.98/8.18**, Sign In **5.69/6.03**, helper **8.48/5.98**, local timezone **7.30/5.14**, and table name/value **15.92/16.30 / 11.70/10.22**. Computed body/helper text is 12–14px; hero headings are 36/41.4px at 375 and 72/82.8px at 1280. Screenshots `task-7-ux-{cosmic-dark,latte-light}-{375,1280}.png`, `task-7-ux-table-{cosmic-dark,latte-light}-{375,1280}.png`, `task-7-ux-table-{cosmic-dark,latte-light}-375-viewport.png`, and the copy/motion images in `.superpowers/sdd/TASK076-canonical-ledger/` were actually inspected. Contrast uses alpha-composited CSS/base surfaces, not per-pixel sampling of the fixed decorative canvas.
+
+**Residual boundaries:** normal R3F/WebGL was not re-qualified by this header fix, and TASK-076's production trusted-proxy verification remains open. No backend production behavior, dependency, other page, global theme rule, commit/staging, push or deploy was involved.
+
+---
+
 
 ### RESOLVED-2026-10-09 — Planetary Positions card grid was bulky and repetitive (BUG-015)
 **Reported:** 2026-10-08 (user: "planetary position cards which we show at the bottom takes lot of real estate and looks repitative, some good way to design and show it")

@@ -14,6 +14,23 @@ _NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 _USER_AGENT = "CoffeeWithAstro/1.0"
 
 
+async def _nominatim_search(query: str, limit: int) -> list[dict]:
+    """Call the one existing Nominatim endpoint with bounded caller options."""
+    params = {
+        "q": query,
+        "format": "json",
+        "limit": limit,
+    }
+    headers = {"User-Agent": _USER_AGENT}
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        response = await client.get(_NOMINATIM_URL, params=params, headers=headers)
+        response.raise_for_status()
+        results = response.json()
+    if not isinstance(results, list):
+        raise ValueError("Nominatim returned an invalid search response shape.")
+    return results
+
+
 async def geocode_place(place: str) -> tuple[float, float, str]:
     """
     Resolve a place name to geographic coordinates using Nominatim.
@@ -29,20 +46,7 @@ async def geocode_place(place: str) -> tuple[float, float, str]:
         ValueError: If Nominatim returns no results for the place string.
         httpx.HTTPError: On network errors or non-2xx responses.
     """
-    params = {
-        "q": place,
-        "format": "json",
-        "limit": 1,
-    }
-    headers = {
-        "User-Agent": _USER_AGENT,
-    }
-
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        response = await client.get(_NOMINATIM_URL, params=params, headers=headers)
-        response.raise_for_status()
-        results = response.json()
-
+    results = await _nominatim_search(place, 1)
     if not results:
         raise ValueError(f"No geocoding results found for place: {place!r}")
 

@@ -17,7 +17,7 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
       aria-checked={isDark}
       aria-label={`Switch to ${isDark ? "Stardust Latte" : "Midnight Roast"} theme`}
       onClick={toggleTheme}
-      className={`group relative inline-flex h-9 w-16 items-center rounded-full border border-border bg-surface/80 p-1 shadow-inner backdrop-blur-md transition-all duration-300 hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${className}`}
+      className={`group relative inline-flex h-11 w-16 items-center rounded-full border border-primary bg-surface p-1 shadow-inner focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${className}`}
       title={isDark ? "Switch to Stardust Latte" : "Switch to Midnight Roast"}
     >
       {/* Background Icons */}
@@ -30,7 +30,7 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
 
       {/* Sliding Thumb */}
       <span
-        className={`relative z-10 flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-primary to-accent text-primary-foreground shadow-md transition-transform duration-300 ease-spring ${
+        className={`relative z-10 flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-primary to-accent text-primary-foreground shadow-md transition-transform duration-150 ease-out motion-reduce:transition-none ${
           isDark ? "translate-x-0" : "translate-x-7"
         }`}
       >

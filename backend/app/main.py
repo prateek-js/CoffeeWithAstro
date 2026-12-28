@@ -21,6 +21,7 @@ from app.routers.daily_brew import router as daily_brew_router
 from app.routers.discount_codes import router as discount_codes_router
 from app.routers.dream import router as dream_router
 from app.routers.jaimini_reading import router as jaimini_reading_router
+from app.routers.local_sky import router as local_sky_router
 from app.routers.yearly_report import router as yearly_report_router
 from app.routers.evaluate import router as evaluate_router
 from app.routers.mcp import mount_mcp_into_app, mcp_lifespan
@@ -130,6 +131,7 @@ def create_app() -> FastAPI:
     app.include_router(three_d_chart_router)
     app.include_router(transit_timeline_router)
     app.include_router(transit_snapshot_router)
+    app.include_router(local_sky_router)
     app.include_router(agent_router)
 
     # TASK-053 Phase 4: the MCP server at /mcp. The mount is wrapped in the

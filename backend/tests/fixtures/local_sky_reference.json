@@ -1,0 +1,148 @@
+{
+  "schema_version": 1,
+  "reference": {
+    "source": "Independent Astropy generator; no application or Swiss Ephemeris imports",
+    "script": "backend/scripts/generate_local_sky_reference.py",
+    "astropy_version": "7.2.4",
+    "python_version": "3.11.13",
+    "astropy_iers_data_version": "0.2026.12.28.0.32.20",
+    "ephemeris": "Astropy solar_system_ephemeris='builtin'",
+    "body_semantics": "get_body apparent body-center GCRS from EarthLocation, transformed to topocentric AltAz",
+    "time": {
+      "input_format": "ISO 8601 with explicit +00:00 offset",
+      "time_scale": "UTC",
+      "iers_auto_download": false,
+      "iers_degraded_accuracy": "error"
+    },
+    "horizontal": {
+      "frame": "astropy.coordinates.AltAz",
+      "location": "EarthLocation.from_geodetic (WGS84 ellipsoid)",
+      "height_m": 0.0,
+      "pressure_hpa": 0.0,
+      "temperature_c": 0.0,
+      "relative_humidity": 0.0,
+      "obswl_micron": 0.55,
+      "refraction": "disabled by pressure=0",
+      "altitude": "geometric true altitude; positive above horizon",
+      "azimuth": "north=0, clockwise east=90, south=180, west=270"
+    },
+    "tolerances": {
+      "absolute_altitude_deg": 0.25,
+      "circular_azimuth_deg": 0.25,
+      "skip_azimuth_only_when_abs_altitude_gte_deg": 89.0
+    }
+  },
+  "cases": [
+    {
+      "name": "bengaluru_2024_equinox",
+      "timestamp": "2024-03-20T03:06:24+00:00",
+      "latitude": 12.9716,
+      "longitude": 77.5946,
+      "height_m": 0.0,
+      "bodies": {
+        "Sun": {
+          "true_altitude_deg": 31.416655522459536,
+          "azimuth_deg": 98.08858873154175
+        },
+        "Moon": {
+          "true_altitude_deg": -53.08502767076312,
+          "azimuth_deg": 352.3644994188585
+        },
+        "Mercury": {
+          "true_altitude_deg": 18.136783806968268,
+          "azimuth_deg": 85.48123534658501
+        },
+        "Venus": {
+          "true_altitude_deg": 44.758766147279914,
+          "azimuth_deg": 116.95012747627042
+        },
+        "Mars": {
+          "true_altitude_deg": 51.73040224578997,
+          "azimuth_deg": 132.41629699315106
+        },
+        "Jupiter": {
+          "true_altitude_deg": -6.24093237963452,
+          "azimuth_deg": 72.49056192420782
+        },
+        "Saturn": {
+          "true_altitude_deg": 43.172324812280195,
+          "azimuth_deg": 115.09148625714272
+        }
+      }
+    },
+    {
+      "name": "london_2024_equinox",
+      "timestamp": "2024-09-22T12:44:18+00:00",
+      "latitude": 51.5074,
+      "longitude": -0.1278,
+      "height_m": 0.0,
+      "bodies": {
+        "Sun": {
+          "true_altitude_deg": 37.36375180482166,
+          "azimuth_deg": 196.2097423541238
+        },
+        "Moon": {
+          "true_altitude_deg": -4.992115094915817,
+          "azimuth_deg": 319.50605778213804
+        },
+        "Mercury": {
+          "true_altitude_deg": 40.46138106953424,
+          "azimuth_deg": 204.65172359622375
+        },
+        "Venus": {
+          "true_altitude_deg": 26.166107532724528,
+          "azimuth_deg": 164.13845173600382
+        },
+        "Mars": {
+          "true_altitude_deg": 17.12327027105586,
+          "azimuth_deg": 286.23402277181737
+        },
+        "Jupiter": {
+          "true_altitude_deg": 4.38539382615326,
+          "azimuth_deg": 301.2002436998854
+        },
+        "Saturn": {
+          "true_altitude_deg": -41.54540224870866,
+          "azimuth_deg": 35.20765382329247
+        }
+      }
+    },
+    {
+      "name": "longyearbyen_2024_solstice",
+      "timestamp": "2024-12-21T18:20:53+00:00",
+      "latitude": 78.2232,
+      "longitude": 15.6267,
+      "height_m": 0.0,
+      "bodies": {
+        "Sun": {
+          "true_altitude_deg": -27.210653199794326,
+          "azimuth_deg": 285.9397043727841
+        },
+        "Moon": {
+          "true_altitude_deg": -4.826268873051898,
+          "azimuth_deg": 32.37959399134908
+        },
+        "Mercury": {
+          "true_altitude_deg": -27.279146479659925,
+          "azimuth_deg": 310.34655469039075
+        },
+        "Venus": {
+          "true_altitude_deg": -12.009701739175034,
+          "azimuth_deg": 239.33869572506242
+        },
+        "Mars": {
+          "true_altitude_deg": 18.76293565110615,
+          "azimuth_deg": 69.521125954693
+        },
+        "Jupiter": {
+          "true_altitude_deg": 28.880485271980408,
+          "azimuth_deg": 123.96436887362712
+        },
+        "Saturn": {
+          "true_altitude_deg": 1.3748479358788603,
+          "azimuth_deg": 215.37919257277528
+        }
+      }
+    }
+  ]
+}
