@@ -13,6 +13,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { getBackendToken } from "@/lib/backend-token";
 import { prisma } from "@/lib/prisma";
+import { legacyMutableKundli, partnerChartLookup } from "@/lib/partner-chart-visibility";
 import { assertSameOrigin } from "@/lib/same-origin";
 import { resolveSession } from "@/lib/resolve-session";
 
@@ -37,7 +38,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   }
 
   const { id } = await params;
-  const kundli = await prisma.kundli.findUnique({ where: { id } });
+  const stored = await prisma.kundli.findUnique({ where: { id }, ...partnerChartLookup });
+  const kundli = legacyMutableKundli(stored);
 
   if (!kundli) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });

@@ -43,6 +43,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { getBackendToken } from "@/lib/backend-token";
 import { prisma } from "@/lib/prisma";
+import { partnerChartLookup, visibleOrdinaryKundli } from "@/lib/partner-chart-visibility";
 import { assertSameOrigin } from "@/lib/same-origin";
 import { resolveSession } from "@/lib/resolve-session";
 
@@ -74,7 +75,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "kundli_id is required" }, { status: 400 });
   }
 
-  const kundli = await prisma.kundli.findUnique({ where: { id: kundliId } });
+  const stored = await prisma.kundli.findUnique({ where: { id: kundliId }, ...partnerChartLookup });
+  const kundli = visibleOrdinaryKundli(stored);
   if (!kundli) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   }

@@ -29,6 +29,7 @@ from app.schemas.chart import (
 from app.services.chart_service import generate_chart, CALC_VERSION
 from app.services.geocoding import geocode_place
 from app.services.payload_crypto import encrypt_payload
+from app.services.chart_visibility import get_visible_kundli_for_user
 
 
 def _is_stale(chart_data: dict) -> bool:
@@ -73,19 +74,7 @@ async def post_chart(
     # Ownership check (same 404-before-403 convention as GET /chart/{id}):
     # resolve the kundli first so a caller cannot probe or generate charts
     # for kundlis they do not own.
-    result = await db.execute(select(Kundli).where(Kundli.id == request.kundli_id))
-    kundli = result.scalar_one_or_none()
-    if kundli is None:
-        raise HTTPException(
-            status_code=404, detail=f"Kundli not found: {request.kundli_id}"
-        )
-    if kundli.user_id != user.user_id and not user.is_admin:
-        raise HTTPException(
-            status_code=403,
-            detail=(
-                f"Kundli {request.kundli_id} does not belong to the requesting user"
-            ),
-        )
+    await get_visible_kundli_for_user(db, request.kundli_id, user)
 
     try:
         chart_data = await generate_chart(
@@ -122,15 +111,7 @@ async def get_chart(
     Returns 403 if the kundli belongs to another user.
     """
     # Check if kundli exists
-    result = await db.execute(select(Kundli).where(Kundli.id == kundli_id))
-    kundli = result.scalar_one_or_none()
-    if kundli is None:
-        raise HTTPException(status_code=404, detail=f"Kundli not found: {kundli_id}")
-    if kundli.user_id != user.user_id and not user.is_admin:
-        raise HTTPException(
-            status_code=403,
-            detail=f"Kundli {kundli_id} does not belong to the requesting user",
-        )
+    await get_visible_kundli_for_user(db, kundli_id, user)
 
     # Try to find the most recent cache entry for this kundli + house_system
     cache_result = await db.execute(
@@ -189,15 +170,7 @@ async def get_divisional_chart(
     Returns 403 if the kundli belongs to another user.
     """
     # Check kundli exists
-    kundli_result = await db.execute(select(Kundli).where(Kundli.id == kundli_id))
-    kundli = kundli_result.scalar_one_or_none()
-    if kundli is None:
-        raise HTTPException(status_code=404, detail=f"Kundli not found: {kundli_id}")
-    if kundli.user_id != user.user_id and not user.is_admin:
-        raise HTTPException(
-            status_code=403,
-            detail=f"Kundli {kundli_id} does not belong to the requesting user",
-        )
+    await get_visible_kundli_for_user(db, kundli_id, user)
 
     # Fetch most recent natal cache entry
     cache_result = await db.execute(

@@ -76,10 +76,13 @@ type CapturedConfig = {
     signIn: (args: { user: CallbackUser }) => Promise<void>;
   };
 };
-type Authorize = (credentials: {
-  login?: unknown;
-  password?: unknown;
-}) => Promise<User | null>;
+type Authorize = (
+  credentials: {
+    login?: unknown;
+    password?: unknown;
+  },
+  request?: Request,
+) => Promise<User | null>;
 
 const mockedNextAuth = NextAuth as unknown as jest.Mock;
 const mockedCredentials = Credentials as unknown as jest.Mock;
@@ -148,7 +151,9 @@ describe("integration credentials provider", () => {
       accountKind: "INTEGRATION",
       credentialsVersion: 3,
     });
-    expect(mockedVerify).toHaveBeenCalledWith("acme.partner", "correct-password");
+    expect(mockedVerify).toHaveBeenCalledWith("acme.partner", "correct-password", {
+      networkKey: undefined,
+    });
   });
 
   it("rejects personal, unknown, and wrong-password attempts identically", async () => {
@@ -163,6 +168,25 @@ describe("integration credentials provider", () => {
     await expect(
       authorize({ login: "acme.partner", password: "wrong-password" }),
     ).resolves.toBeNull();
+  });
+
+  it("ignores spoofable forwarding headers unless a trusted proxy is explicitly configured", async () => {
+    mockedVerify.mockResolvedValue({ id: "integration-1", credentialsVersion: 3 });
+    const forwarded = new Request("http://localhost/api/auth/callback/credentials", {
+      headers: { "x-forwarded-for": "198.51.100.8, 203.0.113.10" },
+    });
+    delete process.env.INTEGRATION_AUTH_TRUST_PROXY;
+    await authorize({ login: "acme.partner", password: "correct-password" }, forwarded);
+    expect(mockedVerify).toHaveBeenLastCalledWith("acme.partner", "correct-password", {
+      networkKey: undefined,
+    });
+
+    process.env.INTEGRATION_AUTH_TRUST_PROXY = "true";
+    await authorize({ login: "acme.partner", password: "correct-password" }, forwarded);
+    expect(mockedVerify).toHaveBeenLastCalledWith("acme.partner", "correct-password", {
+      networkKey: "203.0.113.10",
+    });
+    delete process.env.INTEGRATION_AUTH_TRUST_PROXY;
   });
 
   it("rejects malformed credential values without interpreting them", async () => {

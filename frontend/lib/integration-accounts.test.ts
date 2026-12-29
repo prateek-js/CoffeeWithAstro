@@ -30,6 +30,8 @@ jest.mock("@/lib/prisma", () => ({
       create: jest.fn(),
     },
     $transaction: jest.fn(),
+    $queryRaw: jest.fn(),
+    $executeRaw: jest.fn(),
   },
 }));
 
@@ -56,6 +58,8 @@ const mockedPrisma = prisma as unknown as {
   agentGrant: { updateMany: jest.Mock };
   integrationAuditEvent: { create: jest.Mock };
   $transaction: jest.Mock;
+  $queryRaw: jest.Mock;
+  $executeRaw: jest.Mock;
 };
 
 const ACTOR_ID = "admin-user-1";
@@ -75,6 +79,8 @@ beforeEach(() => {
   mockedPrisma.user.updateMany.mockResolvedValue({ count: 1 });
   mockedPrisma.user.deleteMany.mockResolvedValue({ count: 1 });
   mockedPrisma.agentGrant.updateMany.mockResolvedValue({ count: 1 });
+  mockedPrisma.$queryRaw.mockResolvedValue([]);
+  mockedPrisma.$executeRaw.mockResolvedValue(1);
 });
 
 describe("provisionIntegration", () => {
@@ -183,6 +189,7 @@ describe("verifyIntegrationCredentials", () => {
     await expect(
       verifyIntegrationCredentials("unknown", "correct-password"),
     ).resolves.toBeNull();
+    expect(compare).toHaveBeenCalledTimes(3);
   });
 
   it("rejects old credentials when reset completes during bcrypt comparison", async () => {
@@ -220,7 +227,7 @@ describe("verifyIntegrationCredentials", () => {
     finishComparison(true);
 
     await expect(verification).resolves.toBeNull();
-    expect(mockedPrisma.user.findUnique).toHaveBeenCalledTimes(2);
+    expect(mockedPrisma.user.findUnique).toHaveBeenCalledTimes(3);
     expect(mockedPrisma.user.updateMany).toHaveBeenCalledWith({
       where: { id: INTEGRATION_ID, accountKind: "INTEGRATION" },
       data: {

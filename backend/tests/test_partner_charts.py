@@ -242,6 +242,8 @@ async def test_create_commits_owned_resources_before_real_engine_invocation(pg_s
         assert chart.status == "READY"
         assert chart.kundli_id == observed["kundli_id"]
         assert chart.consent_policy_version == "2026-12-29"
+        assert chart.actor_grant_id == "task-9-grant"
+        assert chart.actor_client_id == "task-9-client"
         assert chart.consent_purposes == [
             "chart_generation",
             "gemini_question_interpretation",
@@ -253,6 +255,53 @@ async def test_create_commits_owned_resources_before_real_engine_invocation(pg_s
         assert submission.state == "SUCCEEDED"
         assert submission.response["idempotent_replay"] is False
         assert submission.response["question_refs"] == response.question_refs
+
+
+@pytest.mark.asyncio
+async def test_actor_attribution_survives_grant_rotation_and_revocation(pg_sessions):
+    factory, prefix = pg_sessions
+    agent = await create_owner(factory, f"{prefix}_owner")
+    first_client = f"{prefix}_oauth_client_one"
+    second_client = f"{prefix}_oauth_client_two"
+    first_grant = f"{prefix}_grant_one"
+    second_grant = f"{prefix}_grant_two"
+    async with factory() as db:
+        for client_id in (first_client, second_client):
+            await db.execute(
+                text('INSERT INTO oauth_clients (id, name, "redirectUris") VALUES (:id, :name, CAST(:uris AS jsonb))'),
+                {"id": client_id, "name": "Attribution fixture", "uris": "[]"},
+            )
+        for grant_id, client_id in ((first_grant, first_client), (second_grant, second_client)):
+            await db.execute(
+                text('INSERT INTO agent_grants (id, "userId", "clientId", scopes) VALUES (:id, :owner, :client, :scopes)'),
+                {"id": grant_id, "owner": agent.user_id, "client": client_id, "scopes": "charts:write"},
+            )
+        await db.commit()
+    try:
+        first_agent = agent.model_copy(update={"grant_id": first_grant, "client_id": first_client})
+        first = await call_create(factory, first_agent, chart_request(), AsyncMock(return_value={}))
+        second_agent = agent.model_copy(update={"grant_id": second_grant, "client_id": second_client})
+        second = await call_create(
+            factory, second_agent, chart_request("task9-second-submission"), AsyncMock(return_value={}),
+        )
+        async with factory() as db:
+            await db.execute(
+                text('UPDATE agent_grants SET "revokedAt" = CURRENT_TIMESTAMP WHERE id = :id'),
+                {"id": first_grant},
+            )
+            await db.commit()
+            original = await owned_chart(db, agent, first.chart_ref)
+            rotated = await owned_chart(db, agent, second.chart_ref)
+            assert (original.actor_grant_id, original.actor_client_id) == (first_grant, first_client)
+            assert (rotated.actor_grant_id, rotated.actor_client_id) == (second_grant, second_client)
+            assert original.integration_user_id == rotated.integration_user_id == agent.user_id
+    finally:
+        async with factory() as db:
+            usage_key = hashlib.sha256(f"partner-usage:{agent.user_id}".encode()).hexdigest()
+            await db.execute(text('DELETE FROM partner_usage WHERE key = :key'), {"key": usage_key})
+            await db.execute(text('DELETE FROM users WHERE id = :owner'), {"owner": agent.user_id})
+            await db.execute(text('DELETE FROM oauth_clients WHERE id = :first OR id = :second'), {"first": first_client, "second": second_client})
+            await db.commit()
 
 
 @pytest.mark.asyncio

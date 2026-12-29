@@ -13,11 +13,15 @@ from app.models.partner import (
     PartnerQuestion,
     PartnerSubmission,
     PartnerUsage,
+    IntegrationLoginThrottle,
 )
 
 ROOT = Path(__file__).parents[2]
-MIGRATION_PATH = ROOT / "frontend/prisma/migrations/0023_partner_ingestion/migration.sql"
-MODELS = (PartnerChart, PartnerQuestion, PartnerSubmission, PartnerUsage)
+MIGRATION_PATHS = (
+    ROOT / "frontend/prisma/migrations/0023_partner_ingestion/migration.sql",
+    ROOT / "frontend/prisma/migrations/0024_partner_hardening/migration.sql",
+)
+MODELS = (PartnerChart, PartnerQuestion, PartnerSubmission, PartnerUsage, IntegrationLoginThrottle)
 
 # Each expected column is (SQLAlchemy type, length/precision, nullable, server default).
 EXPECTED = {
@@ -26,6 +30,8 @@ EXPECTED = {
         "chartRef": (String, None, False, None),
         "kundliId": (String, None, False, None),
         "integrationUserId": (String, None, False, None),
+        "actorGrantId": (String, None, True, None),
+        "actorClientId": (String, None, True, None),
         "consentPolicy": (String, None, False, "'subject_consent'"),
         "consentPolicyVersion": (String, None, False, None),
         "consentPurposes": (JSONB, None, False, None),
@@ -62,6 +68,14 @@ EXPECTED = {
         "createdAt": (DateTime, 3, False, "now()"),
         "updatedAt": (DateTime, 3, False, "now()"),
     },
+    "integration_login_throttles": {
+        "key": (CHAR, 64, False, None),
+        "failureCount": (Integer, None, False, "0"),
+        "windowStartedAt": (DateTime, 3, False, None),
+        "lockedUntil": (DateTime, 3, True, None),
+        "expiresAt": (DateTime, 3, False, None),
+        "updatedAt": (DateTime, 3, False, "now()"),
+    },
     "partner_usage": {
         "key": (CHAR, 64, False, None),
         "kind": (String, None, False, None),
@@ -72,9 +86,16 @@ EXPECTED = {
 }
 
 PYTHON_FIELDS = {
+    "integration_login_throttles": {
+        "key": "key", "failureCount": "failure_count",
+        "windowStartedAt": "window_started_at", "lockedUntil": "locked_until",
+        "expiresAt": "expires_at", "updatedAt": "updated_at",
+    },
     "partner_charts": {
         "id": "id", "chartRef": "chart_ref", "kundliId": "kundli_id",
-        "integrationUserId": "integration_user_id", "consentPolicy": "consent_policy",
+        "integrationUserId": "integration_user_id",
+        "actorGrantId": "actor_grant_id", "actorClientId": "actor_client_id",
+        "consentPolicy": "consent_policy",
         "consentPolicyVersion": "consent_policy_version", "consentPurposes": "consent_purposes",
         "consentAttestedAt": "consent_attested_at", "retention": "retention", "status": "status",
         "failureCode": "failure_code", "createdAt": "created_at", "updatedAt": "updated_at",
@@ -108,7 +129,7 @@ def _server_default(column):
 
 
 def test_columns_types_nullability_defaults_and_python_mappings_match():
-    migration = " ".join(MIGRATION_PATH.read_text().split())
+    migration = " ".join((" ".join(path.read_text() for path in MIGRATION_PATHS)).split())
     for model in MODELS:
         table = model.__table__
         expected = EXPECTED[table.name]
@@ -127,7 +148,7 @@ def test_columns_types_nullability_defaults_and_python_mappings_match():
 
 
 def test_unique_references_idempotency_and_usage_keys_are_real_constraints():
-    migration = " ".join(MIGRATION_PATH.read_text().split())
+    migration = " ".join((" ".join(path.read_text() for path in MIGRATION_PATHS)).split())
     expected_unique = {
         "partner_charts": {
             "partner_charts_chartRef_key": ("chartRef",),
@@ -142,6 +163,7 @@ def test_unique_references_idempotency_and_usage_keys_are_real_constraints():
             ),
         },
         "partner_usage": {},
+        "integration_login_throttles": {},
     }
     for model in MODELS:
         table = model.__table__
@@ -166,6 +188,7 @@ def test_cascade_relations_resolve_without_mapping_prisma_owned_users():
         "partner_questions": {"chartId": "partner_charts.id"},
         "partner_submissions": {"chartId": "partner_charts.id"},
         "partner_usage": {},
+        "integration_login_throttles": {},
     }
     for model in MODELS:
         table = model.__table__
@@ -178,7 +201,7 @@ def test_cascade_relations_resolve_without_mapping_prisma_owned_users():
     assert "users" not in Base.metadata.tables
     Base.metadata.sorted_tables
 
-    migration = " ".join(MIGRATION_PATH.read_text().split())
+    migration = " ".join((" ".join(path.read_text() for path in MIGRATION_PATHS)).split())
     for table, column, target in (
         ("partner_charts", "integrationUserId", "users"),
         ("partner_charts", "kundliId", "kundlis"),
@@ -194,15 +217,16 @@ def test_cascade_relations_resolve_without_mapping_prisma_owned_users():
 
 def test_every_partner_timestamp_is_utc_precision_three_in_both_mirrors():
     schema = (ROOT / "frontend/prisma/schema.prisma").read_text()
-    migration = MIGRATION_PATH.read_text()
+    migration = (" ".join(path.read_text() for path in MIGRATION_PATHS))
     timestamp_fields = {
         "PartnerChart": {"consentAttestedAt", "createdAt", "updatedAt"},
         "PartnerQuestion": {"createdAt", "updatedAt"},
         "PartnerSubmission": {"leaseExpiresAt", "createdAt", "updatedAt"},
         "PartnerUsage": {"windowStart", "expiresAt"},
+        "IntegrationLoginThrottle": {"windowStartedAt", "lockedUntil", "expiresAt", "updatedAt"},
     }
     bodies = re.findall(
-        r"model (PartnerChart|PartnerQuestion|PartnerSubmission|PartnerUsage) \{(.*?)\n\}",
+        r"model (PartnerChart|PartnerQuestion|PartnerSubmission|PartnerUsage|IntegrationLoginThrottle) \{(.*?)\n\}",
         schema,
         flags=re.DOTALL,
     )
@@ -211,7 +235,7 @@ def test_every_partner_timestamp_is_utc_precision_three_in_both_mirrors():
         for field in timestamp_fields[name]:
             assert re.search(rf"^  {field} +DateTime\?? .*@db\.Timestamptz\(3\)$", body, re.MULTILINE)
     occurrences = re.findall(
-        r'"(?:consentAttestedAt|createdAt|updatedAt|leaseExpiresAt|windowStart|expiresAt)"'
+        r'"(?:consentAttestedAt|createdAt|updatedAt|leaseExpiresAt|windowStart|windowStartedAt|lockedUntil|expiresAt)"'
         r" TIMESTAMPTZ\(3\)",
         migration,
     )

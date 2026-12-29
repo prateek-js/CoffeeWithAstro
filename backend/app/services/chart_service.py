@@ -36,6 +36,7 @@ from app.astro.kp import (
     compute_kp_significators,
 )
 from app.services.geocoding import geocode_place
+from app.services.chart_visibility import load_kundli_for_chart_engine
 from app.astro.dignity import compute_dignity
 from app.astro.jaimini import compute_jaimini
 from app.astro.karakas import compute_chara_karakas
@@ -241,10 +242,7 @@ async def generate_chart(
     # ------------------------------------------------------------------
     # Step 1: Fetch kundli
     # ------------------------------------------------------------------
-    result = await db.execute(select(Kundli).where(Kundli.id == kundli_id))
-    kundli = result.scalar_one_or_none()
-    if kundli is None:
-        raise ValueError(f"Kundli not found: {kundli_id}")
+    kundli = await load_kundli_for_chart_engine(db, kundli_id)
 
     # ------------------------------------------------------------------
     # Step 2: Geocode if coordinates are missing

@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/app/generated/prisma/client";
 import { DEFAULT_SIGNUP_PROFILE, LEGACY_PROFILE } from "@/lib/user-profile";
 import { verifyIntegrationCredentials } from "@/lib/integration-accounts";
+import { trustedIntegrationNetworkKey } from "@/lib/integration-login-throttle";
 
 /**
  * Case-insensitive match against `ADMIN_EMAIL` -- Google account emails can
@@ -73,13 +74,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         login: { label: "Integration username", type: "text" },
         password: { label: "Integration password", type: "password" },
       },
-      async authorize(credentials) {
+      async authorize(credentials, request?: Request) {
         if (typeof credentials?.login !== "string" || typeof credentials?.password !== "string") {
           return null;
         }
         const verified = await verifyIntegrationCredentials(
           credentials.login,
           credentials.password,
+          { networkKey: trustedIntegrationNetworkKey(request) },
         );
         if (!verified) return null;
 

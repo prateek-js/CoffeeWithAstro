@@ -42,6 +42,7 @@ from app.services.ai_provider import FALLBACK_MARKER, generate_text, is_ai_failu
 from app.ai_quota_config import FEATURE_DREAM
 from app.services.ai_quota import check_and_consume_quota, refund_quota
 from app.services.chart_service import generate_chart
+from app.services.chart_visibility import get_visible_kundli_for_user
 from app.services.chat_service import _summarize_chart
 from app.services.daily_brew_service import _current_dasha_lords
 from app.services.geocoding import geocode_place
@@ -201,7 +202,10 @@ async def post_dream_interpret(
     are attached as enrichment. The tier-appropriate model serves the
     call (Task 46 pattern: premium → thinking model).
     """
-    # Quota first — fail closed before geocoding, Yama resolution, or AI.
+    if request.kundli_id:
+        await get_visible_kundli_for_user(db, request.kundli_id, user)
+
+    # Quota first after chart visibility — hidden partner charts consume no credits.
     quota = await check_and_consume_quota(
         user.user_id, db, feature=FEATURE_DREAM, is_admin=user.is_admin
     )
@@ -227,22 +231,6 @@ async def post_dream_interpret(
     kundli_enriched = False
     natal_section = ""
     if request.kundli_id:
-        result = await db.execute(
-            select(Kundli).where(Kundli.id == request.kundli_id)
-        )
-        kundli = result.scalar_one_or_none()
-        if kundli is None:
-            raise HTTPException(
-                status_code=404, detail=f"Kundli not found: {request.kundli_id}"
-            )
-        if kundli.user_id != user.user_id and not user.is_admin:
-            raise HTTPException(
-                status_code=403,
-                detail=(
-                    f"Kundli {request.kundli_id} does not belong to the "
-                    "requesting user"
-                ),
-            )
         chart = await generate_chart(
             kundli_id=request.kundli_id,
             house_system="P",

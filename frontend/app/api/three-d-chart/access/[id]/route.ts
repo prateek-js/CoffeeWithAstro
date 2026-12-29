@@ -12,6 +12,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { getBackendToken } from "@/lib/backend-token";
 import { prisma } from "@/lib/prisma";
+import { partnerChartLookup, visibleOrdinaryKundli } from "@/lib/partner-chart-visibility";
 import { resolveSession } from "@/lib/resolve-session";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -28,7 +29,8 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   }
 
   const { id } = await params;
-  const kundli = await prisma.kundli.findUnique({ where: { id } });
+  const stored = await prisma.kundli.findUnique({ where: { id }, ...partnerChartLookup });
+  const kundli = visibleOrdinaryKundli(stored);
 
   if (!kundli) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });

@@ -2,6 +2,13 @@ import { randomBytes } from "node:crypto";
 import { compare, hash } from "bcryptjs";
 
 import { prisma } from "@/lib/prisma";
+import {
+  clearIntegrationLoginThrottle,
+  integrationLoginThrottled,
+  recordIntegrationLoginFailure,
+  safeLoginIdentity,
+  type LoginThrottleOptions,
+} from "@/lib/integration-login-throttle";
 
 const BCRYPT_COST = 12;
 const LOGIN_PATTERN = /^[a-z0-9][a-z0-9._-]*[a-z0-9]$/;
@@ -12,6 +19,8 @@ type LifecycleTransaction = Pick<
   | "subscription"
   | "agentGrant"
   | "integrationAuditEvent"
+  | "$queryRaw"
+  | "$executeRaw"
 >;
 
 interface AuditInput {
@@ -122,47 +131,71 @@ export async function provisionIntegration(
   };
 }
 
+const DUMMY_PASSWORD_HASH = "$2b$12$lRMVKA3i.Nhn1zCPNaiGdeRkHt3rBB1sy50MtJMKYCdn6RwPAX8RC";
+
+type VerificationOptions = Omit<LoginThrottleOptions, "db"> & {
+  /** Full Prisma client used only as a server/test dependency. */
+  db?: typeof prisma;
+};
+
 export async function verifyIntegrationCredentials(
   login: string,
   password: string,
+  options: VerificationOptions = {},
 ): Promise<{ id: string; credentialsVersion: number } | null> {
-  let normalized: string;
+  const db = options.db ?? prisma;
+  const moment = options.now ?? new Date();
+  const identity = safeLoginIdentity(login);
+  let normalized: string | null = null;
   try {
     normalized = normalizeIntegrationLogin(login);
   } catch {
-    return null;
+    // Malformed and unknown logins still receive throttle + dummy-bcrypt work.
   }
 
-  const user = await prisma.user.findUnique({
-    where: { integrationLogin: normalized },
-    select: {
-      id: true,
-      accountKind: true,
-      credentialsVersion: true,
-      disabledAt: true,
-      passwordHash: true,
-    },
-  });
-  if (
-    !user ||
-    user.accountKind !== "INTEGRATION" ||
-    user.disabledAt !== null ||
-    !user.passwordHash
-  ) {
-    return null;
-  }
-
+  const locked = await integrationLoginThrottled(
+    db,
+    identity,
+    moment,
+    options.networkKey,
+  );
+  const user = normalized
+    ? await db.user.findUnique({
+        where: { integrationLogin: normalized },
+        select: {
+          id: true,
+          accountKind: true,
+          credentialsVersion: true,
+          disabledAt: true,
+          passwordHash: true,
+        },
+      })
+    : null;
+  const eligible = Boolean(
+    user &&
+      user.accountKind === "INTEGRATION" &&
+      user.disabledAt === null &&
+      user.passwordHash,
+  );
+  let matches = false;
   try {
-    if (!(await compare(password, user.passwordHash))) {
-      return null;
-    }
+    matches = await compare(
+      password,
+      eligible && user?.passwordHash ? user.passwordHash : DUMMY_PASSWORD_HASH,
+    );
   } catch {
+    matches = false;
+  }
+
+  if (locked) return null;
+  if (!eligible || !matches || !user) {
+    await recordIntegrationLoginFailure(db, identity, moment, options.networkKey);
     return null;
   }
 
   // bcrypt yields while a reset can atomically rotate both hash and version.
   // Claim success only if the exact credentials we checked are still current.
-  const current = await prisma.user.findUnique({
+  const current = await db.user.findUnique({
     where: { id: user.id },
     select: {
       accountKind: true,
@@ -180,7 +213,10 @@ export async function verifyIntegrationCredentials(
   ) {
     return null;
   }
-
+  if (await integrationLoginThrottled(db, identity, moment, options.networkKey)) {
+    return null;
+  }
+  await clearIntegrationLoginThrottle(db, identity, options.networkKey);
   return { id: user.id, credentialsVersion: current.credentialsVersion };
 }
 
@@ -200,6 +236,16 @@ export async function resetIntegrationPassword(
       },
     });
     requireMatchedRow(updated.count, "Integration account not found");
+    const integration = await tx.user.findUnique({
+      where: { id: integrationId },
+      select: { integrationLogin: true },
+    });
+    if (integration?.integrationLogin) {
+      await clearIntegrationLoginThrottle(
+        tx,
+        safeLoginIdentity(integration.integrationLogin),
+      );
+    }
     await recordAudit(tx, {
       actorUserId,
       integrationUserId: integrationId,

@@ -39,6 +39,7 @@ from app.services.ai_cache import CachePolicy
 from app.services.ai_provider import generate_text, is_ai_failure
 from app.services.ai_quota import check_and_consume_quota, refund_quota
 from app.services.chart_service import generate_chart
+from app.services.chart_visibility import get_visible_kundli_for_user
 from app.services.jaimini_reading_service import (
     READING_SYSTEM_PROMPT,
     build_reading_input,
@@ -57,20 +58,7 @@ async def post_jaimini_reading(
     db: AsyncSession = Depends(get_db),
 ):
     """Serve one Jaimini life reading for a kundli the caller owns."""
-    result = await db.execute(select(Kundli).where(Kundli.id == request.kundli_id))
-    kundli = result.scalar_one_or_none()
-    if kundli is None:
-        raise HTTPException(
-            status_code=404, detail=f"Kundli not found: {request.kundli_id}"
-        )
-    if kundli.user_id != user.user_id and not user.is_admin:
-        raise HTTPException(
-            status_code=403,
-            detail=(
-                f"Kundli {request.kundli_id} does not belong to the "
-                "requesting user"
-            ),
-        )
+    await get_visible_kundli_for_user(db, request.kundli_id, user)
 
     # Quota first — fail closed before computing the chart or calling the AI.
     quota = await check_and_consume_quota(

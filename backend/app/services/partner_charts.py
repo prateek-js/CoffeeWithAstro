@@ -22,6 +22,7 @@ from app.models.kundli import Kundli
 from app.models.partner import PartnerChart, PartnerQuestion, PartnerSubmission
 from app.schemas.partner import PartnerChartCreateRequest, PartnerChartResponse
 from app.services.chart_service import generate_chart
+from app.services.chart_visibility import allow_partner_chart_processing
 from app.services.partner_birth_time import (
     CivilBirthTimeValidationError,
     validate_civil_birth_time,
@@ -375,6 +376,8 @@ async def create_partner_chart(
         chart_ref=new_public_ref("chart"),
         kundli_id=candidate_kundli.id,
         integration_user_id=agent.user_id,
+        actor_grant_id=agent.grant_id,
+        actor_client_id=agent.client_id,
         consent_policy_version=request.consent.policy_version,
         consent_purposes=list(request.consent.purposes),
         consent_attested_at=now,
@@ -497,12 +500,15 @@ async def create_partner_chart(
             kundli.latitude,
             kundli.longitude,
         )
-        await chart_fn(
-            kundli.id,
-            house_system="P",
-            transit_date=None,
-            db=db,
-        )
+        async with allow_partner_chart_processing(
+            db, kundli.id, agent_user_id=agent.user_id
+        ):
+            await chart_fn(
+                kundli.id,
+                house_system="P",
+                transit_date=None,
+                db=db,
+            )
     except BirthPlaceNotFound:
         error = _safe_error(
             "birth_place_not_found",

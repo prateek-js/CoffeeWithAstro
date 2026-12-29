@@ -35,6 +35,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { requireAdminBackendToken } from "@/lib/admin-guard";
 import { prisma } from "@/lib/prisma";
+import { ordinaryKundliVisibility, partnerChartLookup, visibleOrdinaryKundli } from "@/lib/partner-chart-visibility";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -43,6 +44,7 @@ export async function GET() {
   if ("error" in guard) return guard.error;
 
   const kundlis = await prisma.kundli.findMany({
+    where: ordinaryKundliVisibility,
     orderBy: { createdAt: "desc" },
     select: {
       id: true,
@@ -87,7 +89,8 @@ export async function POST(request: NextRequest) {
 
   // Admins may verify against any saved kundli, but a stale/removed
   // kundli id should surface as a clean 404 before FastAPI is called.
-  const kundli = await prisma.kundli.findUnique({ where: { id: kundliId } });
+  const stored = await prisma.kundli.findUnique({ where: { id: kundliId }, ...partnerChartLookup });
+  const kundli = visibleOrdinaryKundli(stored);
   if (!kundli) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   }

@@ -32,6 +32,7 @@ from app.services.ai_provider import FALLBACK_MARKER, generate_vision, is_ai_fai
 from app.ai_quota_config import FEATURE_COFFEE_READING
 from app.services.ai_quota import check_and_consume_quota, refund_quota
 from app.services.chart_service import generate_chart
+from app.services.chart_visibility import get_visible_kundli_for_user
 from app.services.chat_service import _summarize_chart
 
 logger = logging.getLogger(__name__)
@@ -177,15 +178,7 @@ async def post_coffee_reading(
             detail="Image exceeds the 5MB size limit",
         )
 
-    result = await db.execute(select(Kundli).where(Kundli.id == kundli_id))
-    kundli = result.scalar_one_or_none()
-    if kundli is None:
-        raise HTTPException(status_code=404, detail=f"Kundli not found: {kundli_id}")
-    if kundli.user_id != user.user_id and not user.is_admin:
-        raise HTTPException(
-            status_code=403,
-            detail=f"Kundli {kundli_id} does not belong to the requesting user",
-        )
+    await get_visible_kundli_for_user(db, kundli_id, user)
 
     # Quota first — fail closed before chart resolution or the AI call.
     quota = await check_and_consume_quota(

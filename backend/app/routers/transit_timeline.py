@@ -28,6 +28,7 @@ from app.schemas.transit_timeline import (
     TransitTimelineConfigUpdate,
 )
 from app.services import transit_timeline_service
+from app.services.chart_visibility import get_visible_kundli_for_user
 
 router = APIRouter(tags=["transit_timeline"])
 
@@ -59,15 +60,7 @@ async def get_transit_timeline_access(
     Returns 403 if the kundli belongs to another user.
     """
     # Ownership check (same 404-before-403 convention as GET /chart/{id}).
-    result = await db.execute(select(Kundli).where(Kundli.id == kundli_id))
-    kundli = result.scalar_one_or_none()
-    if kundli is None:
-        raise HTTPException(status_code=404, detail=f"Kundli not found: {kundli_id}")
-    if kundli.user_id != user.user_id and not user.is_admin:
-        raise HTTPException(
-            status_code=403,
-            detail=f"Kundli {kundli_id} does not belong to the requesting user",
-        )
+    await get_visible_kundli_for_user(db, kundli_id, user)
 
     if user.is_admin:
         config = await transit_timeline_service.get_config(db)

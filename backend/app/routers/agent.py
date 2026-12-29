@@ -335,21 +335,7 @@ async def get_agent_charts(
     """
     _enforce_rate_limit(agent)
 
-    result = await db.execute(
-        select(Kundli)
-        .where(Kundli.user_id == agent.user_id)
-        .order_by(Kundli.created_at.desc())
-    )
-    kundlis = result.scalars().all()
-    return [
-        AgentChartSummary(
-            id=k.id,
-            name=k.name,
-            birth_date=k.date_of_birth.date().isoformat(),
-            birth_place=k.place_of_birth,
-        )
-        for k in kundlis
-    ]
+    return [AgentChartSummary(**chart) for chart in await agent_tools.list_charts(db, agent)]
 
 
 # ---------------------------------------------------------------------------

@@ -18,6 +18,7 @@ from app.schemas.daily_brew import DailyBrewResponse, PanchangResponse, EnergyBa
 from app.schemas.moon_cycle import MoonCycleResponse, CurrentMoonPhase, UpcomingMoonPhase
 from app.services.daily_brew_service import get_daily_brew_profile
 from app.services.chart_service import generate_chart
+from app.services.chart_visibility import get_visible_kundli_for_user
 from app.astro.ephemeris import get_julian_day
 from app.astro.panchang import calculate_panchang, calculate_energy_barometers
 from app.astro.moon_phase import get_current_moon_phase, get_upcoming_moon_phases
@@ -39,15 +40,7 @@ async def get_daily_brew_panchang(
     Compute Tithi, Nakshatra, Yoga, current Hora, and Energy Barometers
     for a given date and location based on the kundli.
     """
-    result = await db.execute(select(Kundli).where(Kundli.id == kundli_id))
-    kundli = result.scalar_one_or_none()
-    if kundli is None:
-        raise HTTPException(status_code=404, detail=f"Kundli not found: {kundli_id}")
-    if kundli.user_id != user.user_id and not user.is_admin:
-        raise HTTPException(
-            status_code=403,
-            detail=f"Kundli {kundli_id} does not belong to the requesting user",
-        )
+    kundli = await get_visible_kundli_for_user(db, kundli_id, user)
 
     if date:
         try:
@@ -178,15 +171,7 @@ async def get_daily_brew(
     (403 otherwise), following the same ownership-check pattern as
     POST /synastry.
     """
-    result = await db.execute(select(Kundli).where(Kundli.id == kundli_id))
-    kundli = result.scalar_one_or_none()
-    if kundli is None:
-        raise HTTPException(status_code=404, detail=f"Kundli not found: {kundli_id}")
-    if kundli.user_id != user.user_id and not user.is_admin:
-        raise HTTPException(
-            status_code=403,
-            detail=f"Kundli {kundli_id} does not belong to the requesting user",
-        )
+    kundli = await get_visible_kundli_for_user(db, kundli_id, user)
 
     try:
         profile = await get_daily_brew_profile(kundli_id=kundli_id, db=db)

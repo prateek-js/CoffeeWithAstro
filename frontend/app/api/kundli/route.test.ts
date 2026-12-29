@@ -204,7 +204,7 @@ describe("GET /api/kundli", () => {
 
     expect(response.status).toBe(200);
     expect(mockedFindMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { userId: "user-1" } }),
+      expect.objectContaining({ where: expect.objectContaining({ userId: "user-1" }) }),
     );
     expect(body).toEqual([{ id: "k1", userId: "user-1" }]);
   });
@@ -699,7 +699,7 @@ describe("bearer token auth (mobile)", () => {
 
     expect(response.status).toBe(200);
     expect(mockedFindMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { userId: "user-mobile-1" } }),
+      expect.objectContaining({ where: expect.objectContaining({ userId: "user-mobile-1" }) }),
     );
     expect(body).toEqual([{ id: "k1", userId: "user-mobile-1" }]);
   });

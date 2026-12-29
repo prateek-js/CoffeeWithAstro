@@ -21,6 +21,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { getBackendToken } from "@/lib/backend-token";
 import { prisma } from "@/lib/prisma";
+import { visibleOrdinaryKundli } from "@/lib/partner-chart-visibility";
 import { assertSameOrigin } from "@/lib/same-origin";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -61,10 +62,11 @@ export async function POST(request: NextRequest) {
   // upstream and yields consistent 403/404 semantics).
   const kundlis = await prisma.kundli.findMany({
     where: { id: { in: [kundliIdA, kundliIdB] } },
-    select: { id: true, userId: true },
+    select: { id: true, userId: true, partnerChart: { select: { status: true } } },
   });
   for (const kundliId of [kundliIdA, kundliIdB]) {
-    const kundli = kundlis.find((k) => k.id === kundliId);
+    const stored = kundlis.find((k) => k.id === kundliId) ?? null;
+    const kundli = visibleOrdinaryKundli(stored);
     if (!kundli) {
       return NextResponse.json({ error: "not_found" }, { status: 404 });
     }

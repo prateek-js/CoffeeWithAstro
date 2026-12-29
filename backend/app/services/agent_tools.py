@@ -210,15 +210,15 @@ async def own_kundli_or_raise(
             status=404,
         )
     kundli, _, partner_status = _unpack_kundli_row(rows[0])
+    if partner_status is not None and partner_status != "READY":
+        raise AgentToolError(
+            code="not_found", message="Kundli not found", status=404
+        )
     if kundli.user_id != agent.user_id:
         raise AgentToolError(
             code="forbidden",
             message=f"Kundli {kundli_id} does not belong to the requesting user",
             status=403,
-        )
-    if partner_status is not None and partner_status != "READY":
-        raise AgentToolError(
-            code="not_found", message="Kundli not found", status=404
         )
     return kundli
 
@@ -356,7 +356,8 @@ async def ask_astrologer(
     # Ownership first (404 before 403), then tier, then cap — an
     # unauthorized question never touches the cap tally at all.
     if kundli_id is not None:
-        await own_kundli_or_raise(db, agent, kundli_id)
+        kundli = await own_kundli_or_raise(db, agent, kundli_id)
+        kundli_id = kundli.id
 
     tier = await subscription_service.get_subscription_tier(db, agent.user_id)
 
@@ -469,7 +470,8 @@ async def jaimini_reading(
     degraded AI response and an empty one all refund the user quota — and
     here the cap charge as well.
     """
-    await own_kundli_or_raise(db, agent, kundli_id)
+    kundli = await own_kundli_or_raise(db, agent, kundli_id)
+    kundli_id = kundli.id
 
     feature = FEATURE_JAIMINI_READING
     cap_state = await _consume_cap(db, agent, feature=feature)
@@ -572,7 +574,8 @@ async def prediction(
     via its `ai_failed` return key (TASK-053 Phase 4); the cap refund below
     rides on the same verdict, in lockstep.
     """
-    await own_kundli_or_raise(db, agent, kundli_id)
+    kundli = await own_kundli_or_raise(db, agent, kundli_id)
+    kundli_id = kundli.id
 
     feature = FEATURE_PREDICTION
     cap_state = await _consume_cap(db, agent, feature=feature)
@@ -647,7 +650,8 @@ async def transit_forecast(
     transit_forecast.py nor astro/sade_sati.py touches ai_quota, so there
     is no user credit consumption to mirror onto the cap.
     """
-    await own_kundli_or_raise(db, agent, kundli_id)
+    kundli = await own_kundli_or_raise(db, agent, kundli_id)
+    kundli_id = kundli.id
 
     try:
         chart = await generate_chart(

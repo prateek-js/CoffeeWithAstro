@@ -105,7 +105,7 @@ The authorization server uses OAuth 2.1 authorization code flow, mandatory S256 
 
 ## REST contract
 
-Every mutation requires `Authorization: Bearer <agent-access-token>` and a canonical JSON object. Unknown fields are rejected. Do not send owner IDs, integration IDs, timezone names, provider URLs/options, arbitrary metadata, or calculation-mode overrides; ownership comes only from the authenticated agent context.
+Every operation requires `Authorization: Bearer <agent-access-token>`. Chart-creation and question-add mutations require a canonical JSON object; unknown fields are rejected. DELETE is bodiless, as documented below. Do not send owner IDs, integration IDs, timezone names, provider URLs/options, arbitrary metadata, or calculation-mode overrides; ownership comes only from the authenticated agent context.
 
 ### Create or resume a chart
 
@@ -187,7 +187,7 @@ A new receipt returns HTTP `201`; an exact successful replay returns HTTP `200`:
 
 ### Hard-delete a chart
 
-`DELETE $BE/agent/v1/charts/{chart_ref}` requires `charts:delete`.
+`DELETE $BE/agent/v1/charts/{chart_ref}` requires `charts:delete`. It takes no JSON body, no `client_submission_key`, and no idempotency reservation.
 
 ```bash
 curl -sS -i -X DELETE "$BE/agent/v1/charts/cwr_..." \
@@ -204,7 +204,7 @@ Success is HTTP `204` with an empty body. Repeating deletion returns `404 chart_
 |---|---|
 | REST JSON body | At most **65,536 actual bytes**, including JSON whitespace. Larger bodies return `413 payload_too_large`; a misleading `Content-Length` does not bypass the streaming cap. |
 | Unknown fields | Rejected at every modeled level. Invalid pre-reservation requests do not burn their key. |
-| `client_submission_key` | Required for every mutation; **16–128** characters matching `[A-Za-z0-9._:-]+`. It must be non-PII and is both the bounded caller reference and idempotency key. |
+| `client_submission_key` | Required for chart creation and each question-add mutation; **16–128** characters matching `[A-Za-z0-9._:-]+`. It must be non-PII and is both the bounded caller reference and idempotency key. Not used by bodiless DELETE. |
 | `birth_details.name` | String trimmed to **1–120** characters. |
 | `birth_details.date_of_birth` | Real strict `YYYY-MM-DD`, from **1800-01-01** through the current UTC date. Invalid and non-zero-padded dates are rejected. |
 | `birth_details.time_of_birth` | Strict 24-hour `HH:MM`. This is civil time at the birth coordinates. Ambiguous or DST-nonexistent local times are rejected rather than shifted or guessed. |

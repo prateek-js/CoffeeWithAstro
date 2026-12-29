@@ -26,6 +26,7 @@ from app.database import get_db
 from app.models.kundli import Kundli
 from app.schemas.ai_chat import ChatRequest, ChatResponse
 from app.services import subscription_service
+from app.services.chart_visibility import get_visible_kundli_for_user
 from app.services.chat_service import (
     PremiumRequiredError,
     ThinkingUpgradeRequiredError,
@@ -63,17 +64,7 @@ async def post_ai_chat(
     {"error": "thinking_upgrade_required"} — the clear up-sell signal.
     """
     if request.kundli_id is not None:
-        result = await db.execute(select(Kundli).where(Kundli.id == request.kundli_id))
-        kundli = result.scalar_one_or_none()
-        if kundli is None:
-            raise HTTPException(
-                status_code=404, detail=f"Kundli not found: {request.kundli_id}"
-            )
-        if kundli.user_id != user.user_id and not user.is_admin:
-            raise HTTPException(
-                status_code=403,
-                detail=f"Kundli {request.kundli_id} does not belong to the requesting user",
-            )
+        await get_visible_kundli_for_user(db, request.kundli_id, user)
 
     tier = (
         subscription_service.PREMIUM_TIER

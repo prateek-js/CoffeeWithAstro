@@ -19,6 +19,7 @@ from app.database import get_db
 from app.models.kundli import Kundli
 from app.schemas.synastry import DualBlendInfo, SynastryRequest, SynastryResponse
 from app.services.chart_service import generate_chart
+from app.services.chart_visibility import get_visible_kundli_for_user
 from app.services.synastry_blend import compute_dual_blend
 
 logger = logging.getLogger(__name__)
@@ -49,16 +50,7 @@ async def post_synastry(
     # Fetch both kundli rows first: existence (404) and ownership (403).
     kundlis = []
     for kundli_id in (request.kundli_id_a, request.kundli_id_b):
-        result = await db.execute(select(Kundli).where(Kundli.id == kundli_id))
-        kundli = result.scalar_one_or_none()
-        if kundli is None:
-            raise HTTPException(status_code=404, detail=f"Kundli not found: {kundli_id}")
-        if kundli.user_id != user.user_id and not user.is_admin:
-            raise HTTPException(
-                status_code=403,
-                detail=f"Kundli {kundli_id} does not belong to the requesting user",
-            )
-        kundlis.append(kundli)
+        kundlis.append(await get_visible_kundli_for_user(db, kundli_id, user))
 
     # Resolve each Moon through the standard chart orchestration (cached or
     # computed — identical to what POST /chart would return).

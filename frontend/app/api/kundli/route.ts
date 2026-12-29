@@ -19,6 +19,7 @@ import { Prisma } from "@/app/generated/prisma/client";
 import { getMaxFreeKundlis } from "@/lib/app-settings";
 import { geocodePlace } from "@/lib/api";
 import { validateKundliInput } from "@/lib/kundli-validation";
+import { ordinaryKundliVisibility } from "@/lib/partner-chart-visibility";
 import { prisma } from "@/lib/prisma";
 import { assertSameOrigin } from "@/lib/same-origin";
 import { resolveSession } from "@/lib/resolve-session";
@@ -47,7 +48,7 @@ export async function GET(request: NextRequest) {
   }
 
   const kundlis = await prisma.kundli.findMany({
-    where: { userId: session.user.id },
+    where: { userId: session.user.id, ...ordinaryKundliVisibility },
     orderBy: { createdAt: "desc" },
   });
 

@@ -22,6 +22,7 @@ from app.auth import UserContext, get_current_user
 from app.database import get_db
 from app.models.kundli import Kundli
 from app.services.payload_crypto import encrypt_payload
+from app.services.chart_visibility import get_visible_kundli_for_user
 from app.services.transit_snapshot_service import get_transit_snapshot
 
 router = APIRouter(tags=["transit_snapshot"])
@@ -43,15 +44,7 @@ async def get_transit_snapshot_endpoint(
     Returns 404 if the kundli does not exist, 403 if it belongs to another
     user, 422 for a non-integer / out-of-range (1900-2200) timestamp.
     """
-    result = await db.execute(select(Kundli).where(Kundli.id == kundli_id))
-    kundli = result.scalar_one_or_none()
-    if kundli is None:
-        raise HTTPException(status_code=404, detail=f"Kundli not found: {kundli_id}")
-    if kundli.user_id != user.user_id and not user.is_admin:
-        raise HTTPException(
-            status_code=403,
-            detail=f"Kundli {kundli_id} does not belong to the requesting user",
-        )
+    await get_visible_kundli_for_user(db, kundli_id, user)
 
     ts = int(time.time()) if timestamp is None else timestamp
 

@@ -260,8 +260,10 @@ describe("IntegrationManager", () => {
         { method: "DELETE" },
       ),
     );
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.queryByText("partner_one")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Search integrations")).toHaveFocus();
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.queryByText("partner_one")).not.toBeInTheDocument();
+      expect(screen.getByLabelText("Search integrations")).toHaveFocus();
+    });
   });
 });

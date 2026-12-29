@@ -44,6 +44,12 @@ class PartnerChart(Base):
     integration_user_id: Mapped[str] = mapped_column(
         "integrationUserId", String, nullable=False
     )
+    actor_grant_id: Mapped[Optional[str]] = mapped_column(
+        "actorGrantId", String, nullable=True
+    )
+    actor_client_id: Mapped[Optional[str]] = mapped_column(
+        "actorClientId", String, nullable=True
+    )
     consent_policy: Mapped[str] = mapped_column(
         "consentPolicy", String, server_default=text("'subject_consent'"), nullable=False
     )
@@ -157,4 +163,28 @@ class PartnerUsage(Base):
     )
     expires_at: Mapped[datetime] = mapped_column(
         "expiresAt", _TIMESTAMP, nullable=False
+    )
+
+
+class IntegrationLoginThrottle(Base):
+    """Hashed shared login/network failure windows; never raw identifiers."""
+
+    __tablename__ = "integration_login_throttles"
+    __table_args__ = (Index("integration_login_throttles_expiresAt_idx", "expiresAt"),)
+
+    key: Mapped[str] = mapped_column(CHAR(64), primary_key=True)
+    failure_count: Mapped[int] = mapped_column(
+        "failureCount", Integer, server_default=text("0"), nullable=False
+    )
+    window_started_at: Mapped[datetime] = mapped_column(
+        "windowStartedAt", _TIMESTAMP, nullable=False
+    )
+    locked_until: Mapped[Optional[datetime]] = mapped_column(
+        "lockedUntil", _TIMESTAMP, nullable=True
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        "expiresAt", _TIMESTAMP, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        "updatedAt", _TIMESTAMP, server_default=func.now(), onupdate=func.now(), nullable=False
     )

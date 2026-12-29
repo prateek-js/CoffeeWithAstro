@@ -23,6 +23,7 @@ from app.database import get_db
 from app.models.kundli import Kundli
 from app.schemas.prediction import PredictionRequest, PredictionResponse
 from app.services.prediction_service import get_prediction
+from app.services.chart_visibility import get_visible_kundli_for_user
 
 logger = logging.getLogger(__name__)
 
@@ -48,17 +49,7 @@ async def post_prediction(
     the Task 46 ``engine`` marker ("premium_thinking" | "free_lite") that
     records which tier/model + ruleset produced the report.
     """
-    result = await db.execute(select(Kundli).where(Kundli.id == request.kundli_id))
-    kundli = result.scalar_one_or_none()
-    if kundli is None:
-        raise HTTPException(
-            status_code=404, detail=f"Kundli not found: {request.kundli_id}"
-        )
-    if kundli.user_id != user.user_id and not user.is_admin:
-        raise HTTPException(
-            status_code=403,
-            detail=f"Kundli {request.kundli_id} does not belong to the requesting user",
-        )
+    await get_visible_kundli_for_user(db, request.kundli_id, user)
 
     try:
         result = await get_prediction(
