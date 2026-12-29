@@ -1,5 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 
+import { INTEGRATION_WRITE_SCOPES } from "./integration-oauth";
+
 /**
  * Shared state and validation for the OAuth 2.1 authorization server
  * (TASK-053, Phase 2): the scope registry the consent page renders in
@@ -14,7 +16,12 @@ import { createHash, randomBytes, timingSafeEqual } from "crypto";
  */
 
 /** The scopes backend/app/agent_auth.py accepts (Phase 1). Keep in sync. */
-export const OAUTH_SCOPES = ["chat", "charts:read", "readings:read"] as const;
+export const OAUTH_SCOPES = [
+  "chat",
+  "charts:read",
+  "readings:read",
+  ...INTEGRATION_WRITE_SCOPES,
+] as const;
 export type OAuthScope = (typeof OAUTH_SCOPES)[number];
 
 /** Plain-words descriptions shown on the consent page. */
@@ -22,6 +29,9 @@ export const SCOPE_DESCRIPTIONS: Record<OAuthScope, string> = {
   chat: "Ask the AI astrologer questions on your behalf",
   "charts:read": "See the birth charts you have saved",
   "readings:read": "See your saved readings",
+  "charts:write": "Create birth charts on your behalf",
+  "questions:write": "Submit questions about your birth charts",
+  "charts:delete": "Permanently delete your birth charts",
 };
 
 export function isKnownScope(scope: string): scope is OAuthScope {

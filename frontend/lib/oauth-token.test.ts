@@ -14,6 +14,9 @@ import { jwtVerify } from "jose";
 
 jest.mock("@/lib/prisma", () => ({
   prisma: {
+    user: {
+      findUnique: jest.fn(),
+    },
     oauthAuthCode: {
       findUnique: jest.fn(),
       update: jest.fn(),
@@ -41,6 +44,9 @@ import {
 } from "./oauth-token";
 
 const mockedPrisma = prisma as unknown as {
+  user: {
+    findUnique: jest.Mock;
+  };
   oauthAuthCode: {
     findUnique: jest.Mock;
     update: jest.Mock;
@@ -164,6 +170,7 @@ describe("exchangeAuthorizationCode", () => {
     delete process.env.AUTH_SECRET;
     delete process.env.NEXTAUTH_SECRET;
     mockInteractiveTransaction();
+    mockedPrisma.user.findUnique.mockResolvedValue({ accountKind: "PERSONAL", disabledAt: null });
     // Default: the gated consume wins (code not previously used).
     mockedPrisma.oauthAuthCode.updateMany.mockResolvedValue({ count: 1 });
     mockedPrisma.agentGrant.upsert.mockResolvedValue({
@@ -227,6 +234,57 @@ describe("exchangeAuthorizationCode", () => {
     // The stored refresh token is a hash, not the raw token.
     const storedHash = mockedPrisma.oauthRefreshToken.create.mock.calls[0][0].data.tokenHash;
     expect(storedHash).not.toBe(result.issuance.refresh_token);
+  });
+
+  it("issues an integration-marked token for an enabled integration write grant", async () => {
+    mockedPrisma.oauthAuthCode.findUnique.mockResolvedValue(
+      codeRow({ scope: "charts:write" }),
+    );
+    mockedPrisma.user.findUnique.mockResolvedValue({ accountKind: "INTEGRATION", disabledAt: null });
+
+    const result = await exchangeAuthorizationCode(goodInput());
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const payload = await verifyAgentToken(result.issuance.access_token);
+    expect(payload.account_kind).toBe("INTEGRATION");
+    expect(payload.scope).toBe("charts:write");
+  });
+
+  it("rejects a personal account exchanging a code with a write scope", async () => {
+    mockedPrisma.oauthAuthCode.findUnique.mockResolvedValue(
+      codeRow({ scope: "charts:write" }),
+    );
+
+    const result = await exchangeAuthorizationCode(goodInput());
+
+    expect(result).toMatchObject({ ok: false, error: { code: "invalid_grant" } });
+    expect(mockedPrisma.agentGrant.upsert).not.toHaveBeenCalled();
+    expect(mockedPrisma.oauthAuthCode.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("rejects a disabled integration without consuming its authorization code", async () => {
+    mockedPrisma.oauthAuthCode.findUnique.mockResolvedValue(codeRow());
+    mockedPrisma.user.findUnique.mockResolvedValue({
+      accountKind: "INTEGRATION",
+      disabledAt: new Date("2026-12-29T00:00:00.000Z"),
+    });
+
+    const result = await exchangeAuthorizationCode(goodInput());
+
+    expect(result).toMatchObject({ ok: false, error: { code: "invalid_grant" } });
+    expect(mockedPrisma.agentGrant.upsert).not.toHaveBeenCalled();
+    expect(mockedPrisma.oauthAuthCode.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("rejects an exchange when the owner has been deleted", async () => {
+    mockedPrisma.oauthAuthCode.findUnique.mockResolvedValue(codeRow());
+    mockedPrisma.user.findUnique.mockResolvedValue(null);
+
+    const result = await exchangeAuthorizationCode(goodInput());
+
+    expect(result).toMatchObject({ ok: false, error: { code: "invalid_grant" } });
+    expect(mockedPrisma.agentGrant.upsert).not.toHaveBeenCalled();
   });
 
   it("race loser: when the gated consume matches 0 rows, no tokens are returned and the grant is revoked", async () => {
@@ -388,6 +446,7 @@ describe("rotateRefreshToken", () => {
     mockedPrisma.$transaction.mockImplementation(
       async (ops: unknown) => Promise.all(ops as Promise<unknown>[]),
     );
+    mockedPrisma.user.findUnique.mockResolvedValue({ accountKind: "PERSONAL", disabledAt: null });
     mockedPrisma.oauthRefreshToken.create.mockResolvedValue({});
   });
 
@@ -422,6 +481,48 @@ describe("rotateRefreshToken", () => {
     });
     const storedHash = mockedPrisma.oauthRefreshToken.create.mock.calls[0][0].data.tokenHash;
     expect(storedHash).not.toBe(result.issuance.refresh_token);
+  });
+
+  it("rotates an enabled integration write grant with the integration claim", async () => {
+    mockedPrisma.oauthRefreshToken.findUnique.mockResolvedValue(
+      refreshRow({ scope: "questions:write" }),
+    );
+    mockedPrisma.user.findUnique.mockResolvedValue({ accountKind: "INTEGRATION", disabledAt: null });
+    mockedPrisma.oauthRefreshToken.updateMany.mockResolvedValue({ count: 1 });
+
+    const result = await rotateRefreshToken(goodInput());
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const payload = await verifyAgentToken(result.issuance.access_token);
+    expect(payload.account_kind).toBe("INTEGRATION");
+    expect(payload.scope).toBe("questions:write");
+  });
+
+  it("rejects personal-account rotation of an altered write grant without consuming the token", async () => {
+    mockedPrisma.oauthRefreshToken.findUnique.mockResolvedValue(
+      refreshRow({ scope: "charts:delete chat" }),
+    );
+
+    const result = await rotateRefreshToken(goodInput());
+
+    expect(result).toMatchObject({ ok: false, error: { code: "invalid_grant" } });
+    expect(mockedPrisma.oauthRefreshToken.updateMany).not.toHaveBeenCalled();
+    expect(mockedPrisma.oauthRefreshToken.create).not.toHaveBeenCalled();
+  });
+
+  it("rejects a disabled integration refresh without consuming the token", async () => {
+    mockedPrisma.oauthRefreshToken.findUnique.mockResolvedValue(refreshRow());
+    mockedPrisma.user.findUnique.mockResolvedValue({
+      accountKind: "INTEGRATION",
+      disabledAt: new Date("2026-12-29T00:00:00.000Z"),
+    });
+
+    const result = await rotateRefreshToken(goodInput());
+
+    expect(result).toMatchObject({ ok: false, error: { code: "invalid_grant" } });
+    expect(mockedPrisma.oauthRefreshToken.updateMany).not.toHaveBeenCalled();
+    expect(mockedPrisma.oauthRefreshToken.create).not.toHaveBeenCalled();
   });
 
   it("reuse of a rotated refresh token revokes the whole grant", async () => {

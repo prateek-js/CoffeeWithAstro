@@ -10,6 +10,7 @@ import {
   validateAuthorizeQuery,
 } from "@/lib/oauth-authorize";
 import { SCOPE_DESCRIPTIONS } from "@/lib/oauth";
+import { scopesAllowedForAccount } from "@/lib/integration-oauth";
 import { prisma } from "@/lib/prisma";
 import { AuthorizeConsentForm } from "./AuthorizeConsentForm";
 
@@ -101,6 +102,21 @@ export default async function AuthorizePage({
     const signInUrl = new URL("/signin", `${proto}://${host}`);
     signInUrl.searchParams.set("callbackUrl", `/oauth/authorize?${flat.toString()}`);
     return redirect(signInUrl.toString());
+  }
+
+  // Integration sessions are re-read by the Auth.js JWT callback; disabled,
+  // reset, deleted, and wrong-kind sessions never reach this point. Personal
+  // sessions from before accountKind existed retain their read-only behavior.
+  const accountKind = session.user.accountKind ?? "PERSONAL";
+  if (!scopesAllowedForAccount(validation.scopes, accountKind, null)) {
+    const target = new URL(validation.redirectUri);
+    target.searchParams.set("error", "invalid_scope");
+    target.searchParams.set(
+      "error_description",
+      "Requested scopes are not allowed for this account.",
+    );
+    if (query.state) target.searchParams.set("state", query.state);
+    return redirect(target.toString());
   }
 
   const clientName = client?.name ?? "Unknown app";

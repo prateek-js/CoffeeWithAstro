@@ -33,7 +33,7 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials
 from jose import JWTError, jwt
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import JWT_ALGORITHM, _bearer_scheme, _unauthorized
@@ -47,8 +47,19 @@ AGENT_TOKEN_TTL_SECONDS = 3600
 SCOPE_CHAT = "chat"
 SCOPE_CHARTS_READ = "charts:read"
 SCOPE_READINGS_READ = "readings:read"
+SCOPE_CHARTS_WRITE = "charts:write"
+SCOPE_QUESTIONS_WRITE = "questions:write"
+SCOPE_CHARTS_DELETE = "charts:delete"
+PARTNER_WRITE_SCOPES: frozenset[str] = frozenset(
+    {SCOPE_CHARTS_WRITE, SCOPE_QUESTIONS_WRITE, SCOPE_CHARTS_DELETE}
+)
 ALL_SCOPES: frozenset[str] = frozenset(
-    {SCOPE_CHAT, SCOPE_CHARTS_READ, SCOPE_READINGS_READ}
+    {
+        SCOPE_CHAT,
+        SCOPE_CHARTS_READ,
+        SCOPE_READINGS_READ,
+        *PARTNER_WRITE_SCOPES,
+    }
 )
 
 _REQUIRED_CLAIMS = ("sub", "scope", "client_id", "grant_id", "exp", "aud")
@@ -61,6 +72,7 @@ class AgentContext(BaseModel):
     client_id: str
     grant_id: str
     scopes: frozenset[str]
+    account_kind: str = "PERSONAL"
 
 
 def mint_agent_token(
@@ -69,6 +81,7 @@ def mint_agent_token(
     client_id: str,
     grant_id: str,
     scopes: Iterable[str],
+    account_kind: str = "PERSONAL",
     expires_in: int = AGENT_TOKEN_TTL_SECONDS,
 ) -> str:
     """Sign an agent token with AGENT_TOKEN_SECRET. Rejects unknown scopes."""
@@ -78,6 +91,10 @@ def mint_agent_token(
         raise ValueError(f"Unknown agent scope(s): {', '.join(unknown)}")
     if not scope_list:
         raise ValueError("An agent token needs at least one scope")
+    if account_kind not in {"PERSONAL", "INTEGRATION"}:
+        raise ValueError("Unknown agent account kind")
+    if account_kind != "INTEGRATION" and PARTNER_WRITE_SCOPES.intersection(scope_list):
+        raise ValueError("Partner write scopes require an enabled integration account")
     now = int(time.time())
     payload = {
         "aud": AGENT_AUDIENCE,
@@ -88,6 +105,8 @@ def mint_agent_token(
         "iat": now,
         "exp": now + expires_in,
     }
+    if account_kind == "INTEGRATION":
+        payload["account_kind"] = "INTEGRATION"
     return jwt.encode(payload, settings.AGENT_TOKEN_SECRET, algorithm=JWT_ALGORITHM)
 
 
@@ -144,11 +163,35 @@ async def authenticate_agent_token(token: str, db: AsyncSession) -> AgentContext
     if not token_scopes <= grant.scope_set:
         raise _unauthorized("Token scopes exceed grant")
 
+    account_kind = payload.get("account_kind", "PERSONAL")
+    if account_kind not in {"PERSONAL", "INTEGRATION"}:
+        raise _unauthorized("Invalid account kind")
+    if account_kind != "INTEGRATION" and token_scopes & PARTNER_WRITE_SCOPES:
+        raise _unauthorized("Write scopes require an integration account")
+
+    if account_kind == "INTEGRATION":
+        owner = (
+            await db.execute(
+                text(
+                    'SELECT "accountKind", "disabledAt" FROM users '
+                    "WHERE id = :user_id"
+                ),
+                {"user_id": payload["sub"]},
+            )
+        ).mappings().first()
+        if (
+            owner is None
+            or owner.get("accountKind") != "INTEGRATION"
+            or owner.get("disabledAt") is not None
+        ):
+            raise _unauthorized("Integration account not available")
+
     return AgentContext(
         user_id=payload["sub"],
         client_id=payload["client_id"],
         grant_id=payload["grant_id"],
         scopes=token_scopes,
+        account_kind=account_kind,
     )
 
 

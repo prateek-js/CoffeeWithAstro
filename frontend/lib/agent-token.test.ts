@@ -96,6 +96,45 @@ describe("mintAgentTokenForGrant", () => {
     expect(payload.scope).toBe("chat readings:read");
   });
 
+  it("marks an integration token and permits its explicitly granted write scope", async () => {
+    const token = await mintAgentTokenForGrant({
+      userId: "integration-1",
+      clientId: "client-1",
+      grantId: "grant-1",
+      scopes: ["charts:write"],
+      accountKind: "INTEGRATION",
+    });
+
+    const payload = await verify(token);
+    expect(payload.account_kind).toBe("INTEGRATION");
+    expect(payload.scope).toBe("charts:write");
+  });
+
+  it("omits account_kind from legacy personal read-only tokens", async () => {
+    const token = await mintAgentTokenForGrant({
+      userId: "user-1",
+      clientId: "client-1",
+      grantId: "grant-1",
+      scopes: ["charts:read"],
+    });
+
+    expect(await verify(token)).not.toHaveProperty("account_kind");
+  });
+
+  it.each(["charts:write", "questions:write", "charts:delete"])(
+    "rejects personal-account minting of %s",
+    async (scope) => {
+      await expect(
+        mintAgentTokenForGrant({
+          userId: "user-1",
+          clientId: "client-1",
+          grantId: "grant-1",
+          scopes: [scope],
+        }),
+      ).rejects.toThrow(/only enabled integration accounts/i);
+    },
+  );
+
   it("throws when AGENT_TOKEN_SECRET is not configured (fail closed)", async () => {
     delete process.env.AGENT_TOKEN_SECRET;
     await expect(

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { scopesAllowedForAccount } from "@/lib/integration-oauth";
 import {
   generateToken,
   hashToken,
@@ -73,6 +74,17 @@ export async function POST(request: NextRequest) {
     // a POST that fails validation is a tampered/ forged form: refuse
     // without redirecting anywhere.
     return oauthErrorResponse(400, "invalid_request", "Invalid authorization request context.");
+  }
+
+  const owner = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: { accountKind: true, disabledAt: true },
+  });
+  if (
+    !owner ||
+    !scopesAllowedForAccount(validation.scopes, owner.accountKind, owner.disabledAt)
+  ) {
+    return oauthErrorResponse(400, "invalid_scope", "Requested scopes are not allowed for this account.");
   }
 
   if (decision === "deny") {

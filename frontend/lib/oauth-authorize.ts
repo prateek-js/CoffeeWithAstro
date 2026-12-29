@@ -116,7 +116,7 @@ export function validateAuthorizeQuery(
     return clientError(
       query.redirectUri,
       "invalid_scope",
-      "scope must be a space-separated list of known scopes (chat, charts:read, readings:read) without duplicates.",
+      "scope must be a space-separated list of known scopes without duplicates.",
     );
   }
 

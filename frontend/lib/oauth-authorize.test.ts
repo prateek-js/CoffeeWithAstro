@@ -169,6 +169,19 @@ describe("validateAuthorizeQuery", () => {
     expect(result).toMatchObject({ kind: "client", error: "invalid_scope" });
   });
 
+  it("recognizes the three integration write scopes during query validation", () => {
+    const result = validateAuthorizeQuery(
+      query({ scope: "charts:write questions:write charts:delete" }),
+      CLIENT,
+    );
+
+    expect(result).toEqual({
+      kind: "ok",
+      redirectUri: "https://claude.ai/callback",
+      scopes: ["charts:delete", "charts:write", "questions:write"],
+    });
+  });
+
   it("client error: over-broad/duplicated scope", () => {
     const result = validateAuthorizeQuery(query({ scope: "chat chat" }), CLIENT);
     expect(result).toMatchObject({ kind: "client", error: "invalid_scope" });

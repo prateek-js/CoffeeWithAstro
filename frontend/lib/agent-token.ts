@@ -1,5 +1,8 @@
 import { SignJWT } from "jose";
 
+import { scopesAllowedForAccount } from "./integration-oauth";
+import { OAUTH_SCOPES, type OAuthScope } from "./oauth";
+
 /**
  * Mints the FastAPI backend's agent token (TASK-053) from the Next.js side.
  *
@@ -32,7 +35,7 @@ export const AGENT_AUDIENCE = "cwa-agent";
 export const AGENT_TOKEN_TTL_SECONDS = 3600; // ~1h, matching the backend's mint_agent_token default
 
 /** The scopes backend/app/agent_auth.py accepts (Phase 1). Keep in sync. */
-const AGENT_SCOPES = ["chat", "charts:read", "readings:read"] as const;
+const AGENT_SCOPES = OAUTH_SCOPES;
 const JWT_ALGORITHM = "HS256";
 
 function getAgentSecret(): string {
@@ -69,6 +72,7 @@ export async function mintAgentTokenForGrant(params: {
   clientId: string;
   grantId: string;
   scopes: string[];
+  accountKind?: "PERSONAL" | "INTEGRATION";
   expiresInSeconds?: number;
 }): Promise<string> {
   const scopeList = Array.from(new Set(params.scopes)).sort();
@@ -81,6 +85,12 @@ export async function mintAgentTokenForGrant(params: {
   if (scopeList.length === 0) {
     throw new Error("An agent token needs at least one scope");
   }
+  const accountKind = params.accountKind ?? "PERSONAL";
+  if (!scopesAllowedForAccount(scopeList as OAuthScope[], accountKind, null)) {
+    throw new Error(
+      "Partner write scopes are restricted to only enabled integration accounts.",
+    );
+  }
 
   const nowSeconds = Math.floor(Date.now() / 1000);
   const expiresInSeconds = params.expiresInSeconds ?? AGENT_TOKEN_TTL_SECONDS;
@@ -90,6 +100,7 @@ export async function mintAgentTokenForGrant(params: {
     scope: scopeList.join(" "),
     client_id: params.clientId,
     grant_id: params.grantId,
+    ...(accountKind === "INTEGRATION" ? { account_kind: "INTEGRATION" } : {}),
   })
     .setProtectedHeader({ alg: JWT_ALGORITHM })
     .setSubject(params.userId)

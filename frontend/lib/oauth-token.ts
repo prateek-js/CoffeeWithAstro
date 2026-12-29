@@ -1,10 +1,12 @@
 import { prisma } from "@/lib/prisma";
 import { mintAgentTokenForGrant } from "@/lib/agent-token";
+import { scopesAllowedForAccount } from "@/lib/integration-oauth";
 import {
   deriveCodeChallenge,
   generateToken,
   hashToken,
   isValidCodeVerifier,
+  parseScopes,
   stringsEqual,
 } from "@/lib/oauth";
 
@@ -167,11 +169,23 @@ export async function exchangeAuthorizationCode(
     };
   }
 
+  const scopes = parseScopes(code.scope);
+  const owner = await prisma.user.findUnique({
+    where: { id: code.userId },
+    select: { accountKind: true, disabledAt: true },
+  });
+  if (
+    !scopes ||
+    !owner ||
+    !scopesAllowedForAccount(scopes, owner.accountKind, owner.disabledAt)
+  ) {
+    return { ok: false, error: tokenError("invalid_grant", "Invalid authorization code.") };
+  }
+
   // Upsert the grant: one row per (userId, clientId). A re-consent updates
   // scopes (never widening beyond what was just approved — the new value
   // replaces the old) and clears a previous revocation, because the user
   // has just explicitly re-approved the connection.
-  const scopes = code.scope.split(" ").filter((s) => s.length > 0);
   const grant = await prisma.agentGrant.upsert({
     where: { userId_clientId: { userId: code.userId, clientId: code.clientId } },
     create: {
@@ -196,6 +210,7 @@ export async function exchangeAuthorizationCode(
       clientId: code.clientId,
       grantId: grant.id,
       scopes,
+      accountKind: owner.accountKind,
     });
   } catch {
     return {
@@ -322,6 +337,19 @@ export async function rotateRefreshToken(
     return { ok: false, error: tokenError("invalid_grant", "Invalid refresh token.") };
   }
 
+  const scopes = parseScopes(stored.scope);
+  const owner = await prisma.user.findUnique({
+    where: { id: stored.grant.userId },
+    select: { accountKind: true, disabledAt: true },
+  });
+  if (
+    !scopes ||
+    !owner ||
+    !scopesAllowedForAccount(scopes, owner.accountKind, owner.disabledAt)
+  ) {
+    return { ok: false, error: tokenError("invalid_grant", "Invalid refresh token.") };
+  }
+
   // Single-use rotation: consume the presented row first, gated on
   // revokedAt: null. Row-level atomicity means concurrent replays have
   // exactly one winner; a count of 0 means the token was already rotated
@@ -352,7 +380,6 @@ export async function rotateRefreshToken(
     };
   }
 
-  const scopes = stored.scope.split(" ").filter((s) => s.length > 0);
   let accessToken: string;
   try {
     accessToken = await mintAgentTokenForGrant({
@@ -360,6 +387,7 @@ export async function rotateRefreshToken(
       clientId: stored.grant.clientId,
       grantId: stored.grant.id,
       scopes,
+      accountKind: owner.accountKind,
     });
   } catch {
     // The presented token is already consumed (rotation is single-use);

@@ -20,6 +20,9 @@ jest.mock("@/lib/prisma", () => ({
     oauthClient: {
       findUnique: jest.fn(),
     },
+    user: {
+      findUnique: jest.fn(),
+    },
     oauthAuthCode: {
       create: jest.fn(),
     },
@@ -34,6 +37,7 @@ import { POST } from "./route";
 const mockedAuth = auth as unknown as jest.Mock;
 const mockedFindClient = prisma.oauthClient.findUnique as jest.Mock;
 const mockedCreateCode = prisma.oauthAuthCode.create as jest.Mock;
+const mockedFindUser = prisma.user.findUnique as jest.Mock;
 
 const CLIENT_ID = "client-1";
 const REDIRECT_URI = "https://claude.ai/callback";
@@ -74,6 +78,7 @@ describe("POST /api/oauth/authorize", () => {
     jest.clearAllMocks();
     mockedAuth.mockResolvedValue({ user: { id: "user-1", name: "Test", email: "t@example.com" } });
     mockedFindClient.mockResolvedValue(client());
+    mockedFindUser.mockResolvedValue({ accountKind: "PERSONAL", disabledAt: null });
     mockedCreateCode.mockResolvedValue({});
   });
 
@@ -126,6 +131,56 @@ describe("POST /api/oauth/authorize", () => {
     mockedAuth.mockResolvedValue(null);
     const response = await POST(buildRequest({ ...VALID_CONTEXT, decision: "approve" }));
     expect(response.status).toBe(401);
+    expect(mockedCreateCode).not.toHaveBeenCalled();
+  });
+
+  it.each(["charts:write", "questions:write", "charts:delete"])(
+    "requires an enabled integration to approve %s",
+    async (scope) => {
+      mockedFindUser.mockResolvedValue({ accountKind: "INTEGRATION", disabledAt: null });
+      const response = await POST(
+        buildRequest({ ...VALID_CONTEXT, scope, decision: "approve" }),
+      );
+
+      expect(response.status).toBe(200);
+      expect(mockedCreateCode.mock.calls[0][0].data.scope).toBe(scope);
+    },
+  );
+
+  it.each(["charts:write", "questions:write", "charts:delete"])(
+    "rejects tampered personal-account consent for %s",
+    async (scope) => {
+      const response = await POST(
+        buildRequest({ ...VALID_CONTEXT, scope, decision: "approve" }),
+      );
+
+      expect(response.status).toBe(400);
+      expect(mockedCreateCode).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects consent from a disabled integration even for read-only scopes", async () => {
+    mockedFindUser.mockResolvedValue({
+      accountKind: "INTEGRATION",
+      disabledAt: new Date("2026-12-29T00:00:00.000Z"),
+    });
+
+    const response = await POST(
+      buildRequest({ ...VALID_CONTEXT, decision: "approve" }),
+    );
+
+    expect(response.status).toBe(400);
+    expect(mockedCreateCode).not.toHaveBeenCalled();
+  });
+
+  it("rejects consent when the authenticated owner no longer exists", async () => {
+    mockedFindUser.mockResolvedValue(null);
+
+    const response = await POST(
+      buildRequest({ ...VALID_CONTEXT, decision: "approve" }),
+    );
+
+    expect(response.status).toBe(400);
     expect(mockedCreateCode).not.toHaveBeenCalled();
   });
 
