@@ -216,6 +216,58 @@ test("verification prunes expired rows from an unrelated login before authentica
   }
 });
 
+test("expired-window rows cannot bypass a live lock, then prune after lock and nonlocked expiry", {
+  skip: !ENABLED, timeout: 30_000,
+}, async () => {
+  const lockedLogin = `live_lock_${randomUUID().replaceAll("-", "")}`;
+  const nonlockedLogin = `expired_open_${randomUUID().replaceAll("-", "")}`;
+  const unrelatedLogin = `pruning_actor_${randomUUID().replaceAll("-", "")}`;
+  await createIntegration(lockedLogin, await hash("correct-password", 12));
+  await createIntegration(nonlockedLogin, await hash("correct-password", 12));
+  const unrelatedId = await createIntegration(unrelatedLogin, await hash("correct-password", 12));
+  const lockedKey = throttleKey("login", lockedLogin);
+  const nonlockedKey = throttleKey("login", nonlockedLogin);
+  const windowStart = BASE;
+  const windowExpiry = new Date(BASE.getTime() + 60_000);
+  const liveLock = new Date(BASE.getTime() + 20 * 60_000);
+  const duringLock = new Date(BASE.getTime() + 2 * 60_000);
+  const afterLock = new Date(BASE.getTime() + 21 * 60_000);
+  try {
+    await prisma.$executeRaw`
+      INSERT INTO integration_login_throttles
+        (key, "failureCount", "windowStartedAt", "lockedUntil", "expiresAt", "updatedAt")
+      VALUES (${lockedKey}, 4, ${windowStart}, ${liveLock}, ${windowExpiry}, ${windowStart})
+    `;
+    await prisma.$executeRaw`
+      INSERT INTO integration_login_throttles
+        (key, "failureCount", "windowStartedAt", "lockedUntil", "expiresAt", "updatedAt")
+      VALUES (${nonlockedKey}, 1, ${windowStart}, NULL, ${windowExpiry}, ${windowStart})
+    `;
+
+    // The window is expired but the lock is not: pruning must retain this row,
+    // and even correct credentials cannot use a deleted row to bypass it.
+    assert.equal(await verifyIntegrationCredentials(lockedLogin, "correct-password", { now: duringLock }), null);
+    assert.equal((await prisma.$queryRaw<Array<unknown>>`
+      SELECT key FROM integration_login_throttles WHERE key = ${lockedKey} AND "lockedUntil" > ${duringLock}
+    `).length, 1);
+    assert.deepEqual(await prisma.$queryRaw`
+      SELECT key FROM integration_login_throttles WHERE key = ${nonlockedKey}
+    `, []);
+
+    // A different account drives the later prune, so deletion of the old lock
+    // cannot be attributed to that account's own successful reset/clear path.
+    assert.deepEqual(await verifyIntegrationCredentials(unrelatedLogin, "correct-password", { now: afterLock }), {
+      id: unrelatedId, credentialsVersion: 0,
+    });
+    assert.deepEqual(await prisma.$queryRaw`
+      SELECT key FROM integration_login_throttles WHERE key IN (${Prisma.join([lockedKey, nonlockedKey])})
+    `, []);
+    assert.deepEqual(await prisma.$queryRaw`SELECT key FROM integration_login_throttles`, []);
+  } finally {
+    await cleanup([lockedLogin, nonlockedLogin, unrelatedLogin]);
+  }
+});
+
 test.after(async () => {
   if (ENABLED) await prisma.$disconnect();
 });

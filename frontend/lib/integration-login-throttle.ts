@@ -150,11 +150,13 @@ export async function pruneExpiredIntegrationLoginThrottles(
   db: LoginThrottleDb,
   moment: Date,
 ): Promise<void> {
-  // One indexed, concurrency-safe delete on the real credential path. Rows
-  // inserted/updated by concurrent current attempts have future expiries and
-  // therefore cannot be removed by this older relative-time check.
+  // One indexed, concurrency-safe delete on the real credential path. A row
+  // is reusable only after BOTH its accounting window and any lock expire;
+  // cleanup must never erase a live lock whose window ended earlier.
   await db.$executeRaw`
-    DELETE FROM integration_login_throttles WHERE "expiresAt" <= ${moment}
+    DELETE FROM integration_login_throttles
+    WHERE "expiresAt" <= ${moment}
+      AND ("lockedUntil" IS NULL OR "lockedUntil" <= ${moment})
   `;
 }
 
