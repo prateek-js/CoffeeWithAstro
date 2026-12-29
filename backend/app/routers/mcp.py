@@ -74,12 +74,12 @@ from app.services.partner_submissions import PartnerSubmissionError
 from app.services.partner_usage import PartnerUsageLimitError
 
 class _MCPEnvelopeValidationLogFilter(logging.Filter):
-    """Redact only installed-SDK request-envelope validation records.
+    """Redact installed-SDK request envelopes while retaining safe events.
 
     MCP 1.30 logs raw Pydantic errors/messages through the root logger before
-    FastMCP tools run. Keep generic validation events visible but remove msg
-    interpolation, cached/dynamic message text, exceptions, and stacks only
-    for the three exact log statements in ``mcp.shared.session._receive_loop``.
+    FastMCP tools run. In-process clients also log complete outgoing requests.
+    Keep generic events visible but remove interpolation, cached message text,
+    exceptions, and stacks only for the exact SDK log statements below.
     """
 
     _SAFE_MESSAGES = (
@@ -89,6 +89,22 @@ class _MCPEnvelopeValidationLogFilter(logging.Filter):
     )
 
     def filter(self, record: logging.LogRecord) -> bool:
+        # An in-process installed-SDK client shares the application's root
+        # logger in real-client tests. Its raw outgoing envelope otherwise
+        # reproduces every submitted partner field at DEBUG.
+        if (
+            record.name == "mcp.client.streamable_http"
+            and record.funcName == "post_writer"
+            and str(record.msg).startswith("Sending client message:")
+        ):
+            record.msg = "Sending client message: details redacted"
+            record.args = ()
+            record.exc_info = None
+            record.exc_text = None
+            record.stack_info = None
+            if "message" in record.__dict__:
+                record.message = str(record.msg)
+            return True
         if record.pathname != sdk_session.__file__ or record.funcName != "_receive_loop":
             return True
         message = str(record.msg)
@@ -106,6 +122,9 @@ class _MCPEnvelopeValidationLogFilter(logging.Filter):
 
 
 logging.getLogger().addFilter(_MCPEnvelopeValidationLogFilter())
+logging.getLogger("mcp.client.streamable_http").addFilter(
+    _MCPEnvelopeValidationLogFilter()
+)
 
 logger = logging.getLogger(__name__)
 

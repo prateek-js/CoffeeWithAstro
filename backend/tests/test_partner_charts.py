@@ -50,8 +50,14 @@ async def pg_sessions():
     parsed = make_url(url)
     if parsed.host not in {"127.0.0.1", "localhost", "::1"}:
         raise RuntimeError("Partner tests require a loopback database")
-    if parsed.database != "cwa_partner_test":
-        raise RuntimeError("Partner tests require the cwa_partner_test disposable database")
+    expected_database = os.getenv("TEST_PARTNER_DATABASE_NAME", "cwa_partner_test")
+    if (
+        parsed.database != expected_database
+        or not expected_database.startswith("cwa_partner_")
+    ):
+        raise RuntimeError(
+            f"Partner tests require matching cwa_partner_* database: {expected_database}"
+        )
 
     prefix = f"task9_{uuid.uuid4().hex}"
     connections: list[asyncpg.Connection] = []

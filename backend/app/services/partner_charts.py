@@ -431,12 +431,14 @@ async def create_partner_chart(
             for _ in request.questions:
                 await reserve_partner_usage(db, agent.user_id, "question_day", now)
         else:
-            for candidate in (
-                *candidate_questions,
-                candidate_chart,
-                candidate_kundli,
-            ):
+            # Flush each child/parent layer explicitly so database cascades
+            # cannot run ahead of ORM deletes and produce zero-row warnings.
+            for candidate in candidate_questions:
                 await db.delete(candidate)
+            await db.flush()
+            await db.delete(candidate_chart)
+            await db.flush()
+            await db.delete(candidate_kundli)
             await db.flush()
         processing = (
             await db.execute(

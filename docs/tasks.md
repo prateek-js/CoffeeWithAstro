@@ -566,9 +566,9 @@ This is an uncommitted LiveSky-only correction after the scoped review's inherit
 
 ---
 
-### TASK-077 — Third-party integration identities, admin provisioning, credential lifecycle and Premium default (DISCOVERY)
+### TASK-077 — Third-party integration identities, admin provisioning, credential lifecycle and Premium default (LOCAL IMPLEMENTATION; COMPLETION OPEN)
 
-**Added:** 2026-12-28 · **Priority:** high for account/credential design, then phased implementation after TASK-053 hardening · **Scope:** integration-account ownership, Next.js admin/auth/OAuth, backend agent authentication/scopes, credential issuance/revocation and admin integration management · **Depends on:** TASK-053 Phase 5, TASK-039 server-side enforcement follow-ups, and TASK-041 sensitive-log/privacy baseline · **Status:** DISCOVERY — no new credential flow or account has been built.
+**Added:** 2026-12-28 · **Priority:** high for account/credential design, then phased implementation after TASK-053 hardening · **Scope:** integration-account ownership, Next.js admin/auth/OAuth, backend agent authentication/scopes, credential issuance/revocation and admin integration management · **Depends on:** TASK-053 Phase 5, TASK-039 server-side enforcement follow-ups, and TASK-041 sensitive-log/privacy baseline · **Status:** LOCAL IMPLEMENTATION VERIFIED BY AUTOMATED TESTS; COMPLETION OPEN — the real-browser admin/OAuth/credential-lifecycle sequence is unproven, and authorization-server discovery advertises only legacy scopes in `scopes_supported`.
 
 **User intent:** allow third-party apps to use our MCP-backed astrology workflow, give each integration a distinct manageable identity, let authorized users sign in as their integration, show/manage integration credentials in the admin UI and make newly provisioned integrations Premium by default.
 
@@ -583,18 +583,18 @@ This is an uncommitted LiveSky-only correction after the scoped review's inherit
 
 **Acceptance criteria:**
 - [x] Prateek selected standalone integration username/password accounts on 2026-12-28; authorized operators may sign in as their integration. Website passwords and agent tokens remain separate hashed/rotatable secrets, with no plaintext credential retrieval from admin.
-- [ ] An admin-provisioned integration has isolated resource ownership and PREMIUM entitlement by default, with no route allowing self-upgrade or cross-integration access through arbitrary IDs/claims.
-- [ ] Credential creation/listing never restores raw secrets; rotation/revocation is atomic for API/MCP data access and does not delete/relink resource history to the secret itself.
-- [ ] Scoped partner credentials cannot mutate data outside that integration, inherit unrelated admin powers, or bypass grant/tier/flag enforcement, including direct backend calls.
-- [ ] Real browser/OAuth/MCP-client verification, security abuse tests and audit evidence cover both the selected login flow and integration actor attribution.
+- [x] An admin-provisioned integration has isolated resource ownership and PREMIUM entitlement by default, with no route allowing self-upgrade or cross-integration access through arbitrary IDs/claims. Provisioning/unit/schema tests prove no `Payment` row and ordinary-account defaults remain unchanged.
+- [x] Credential creation/listing never restores raw secrets; rotation/revocation is atomic for API/MCP data access and does not delete/relink resource history to the secret itself. Frontend token/action tests and live-grant backend tests cover this behavior.
+- [x] Scoped partner credentials cannot mutate data outside that integration, inherit unrelated admin powers, or bypass grant/tier/flag enforcement, including direct backend calls. Full backend/frontend suites and direct-service/REST/MCP ownership tests pass.
+- [ ] Real browser/OAuth/MCP-client verification, security abuse tests and audit evidence cover both the selected login flow and integration actor attribution. Security abuse tests and installed-SDK MCP/REST real-client evidence are complete, but the **manual real-browser admin provision → integration sign-in → scoped OAuth consent → reset → disable/re-enable → grant-revoke sequence remains OPEN** and is not claimed by the automated bearer-grant tests. Discovery metadata also remains to be aligned with the three registered integration scopes.
 
 **Done when:** the approved identity/login model is implemented and verified end to end with hashed secret storage, safe admin management, least-privilege MCP access, revocation/rotation and the default Premium policy proven. Merely showing an integration key in the admin UI does not complete this task.
 
 ---
 
-### TASK-078 — Partner birth-detail and question ingestion through MCP/API with stable chart reference keys (DISCOVERY)
+### TASK-078 — Partner birth-detail and question ingestion through MCP/API with stable chart reference keys (LOCAL IMPLEMENTATION; COMPLETION OPEN)
 
-**Added:** 2026-12-28 · **Priority:** high after TASK-077 · **Scope:** MCP tool/API contract, input validation, chart creation/persistence, stable integration/resource identifiers and idempotent partner submissions · **Depends on:** TASK-077 and the relevant TASK-053 phases; raw birth/place/error logging identified in TASK-041 must not leak newly ingested partner data · **Status:** DISCOVERY — the first third-party application and exact transport/tool names are not yet specified.
+**Added:** 2026-12-28 · **Priority:** high after TASK-077 · **Scope:** MCP tool/API contract, input validation, chart creation/persistence, stable integration/resource identifiers and idempotent partner submissions · **Depends on:** TASK-077 and the relevant TASK-053 phases; raw birth/place/error logging identified in TASK-041 must not leak newly ingested partner data · **Status:** LOCAL IMPLEMENTATION VERIFIED BY AUTOMATED TESTS; COMPLETION OPEN — `ingestion_interrupted` reconciliation remains aligned to `ingestion_retryable` instead of the separately approved code, and no real commercial partner/production activation is claimed.
 
 **What to scope:**
 - Let an authorized partner submit birth details and one or more astrology questions using our documented MCP/API capability. Reuse existing birth-input, geocoding, timezone and genuine chart-generation computation rather than creating an approximate parallel chart.
@@ -604,13 +604,27 @@ This is an uncommitted LiveSky-only correction after the scoped review's inherit
 - Keep birth data, question text, place/coordinates, emitted answers, chart payloads, credentials and partner-query destinations out of telemetry/ordinary logs. Inputs carry strict size/range/type limits, canonical validation and no arbitrary metadata/query options.
 
 **Acceptance criteria:**
-- [ ] The first target app's MCP/tool/API contract, direction of calls, transport and supported birth/question fields are documented, with integration-scoped scopes/ownership proven on real clients.
-- [ ] A valid authorized request reuses the real chart engine and persists a chart linked to the integration and unguessable reference key, independently of credential rotation.
-- [ ] Duplicate/idempotent submission, failed charts, partner retries and concurrent requests have tested behavior; no duplicate AI processing/billing or cross-integration collision is possible.
-- [ ] Consent/purpose/retention and invalid/revoked/cross-owned requests are covered, including a verified deletion path. Partner birth/question data is absent from logs/analytics/error bodies except explicitly authorized in its response.
-- [ ] MCP transport schema validation, backward compatibility for existing read-only agent users and direct REST/MCP ownership enforcement pass.
+- [x] The approved generic target contract, direction of calls, transports and supported birth/question fields are documented in `docs/partner-api.md`, with integration-scoped scopes/ownership exercised by real REST and installed-SDK MCP clients.
+- [x] A valid authorized request reuses the real chart engine and persists a chart linked to the integration and unguessable reference key, independently of credential rotation. Real-PostgreSQL engine-equivalence, schema and ownership tests pass.
+- [x] Duplicate/idempotent submission, failed charts, partner retries and concurrent requests have tested behavior; no duplicate AI processing/billing or cross-integration collision is possible. Real-PostgreSQL concurrency/retry/fencing tests pass; ingestion tests assert no prediction or credit-debit call.
+- [x] Consent/purpose/retention and invalid/revoked/cross-owned requests are covered, including verified hard deletion. Root-`DEBUG` REST/MCP/log/error/replay/usage-key privacy regression passed with no submitted markers or test secrets.
+- [x] MCP transport schema validation, backward compatibility for existing read-only agent users and direct REST/MCP ownership enforcement pass.
+- [ ] Align interrupted-state reconciliation with the separately approved `503 ingestion_interrupted` contract. Current code and `docs/partner-api.md` explicitly record that this path still returns `ingestion_retryable`; this remains OPEN rather than being silently relabeled as complete.
 
 **Done when:** a real third-party/MCP client can create a genuine chart and submit a question whose owner/reference/idempotency/privacy boundaries are verified, without data leakage or duplicate processing. This task must not presume the answer or PDF workflow in TASK-079/080 is complete.
+
+**Task 13 verification evidence (2026-12-29; local loopback only):**
+- [x] `cd backend && ../.venv/bin/python -m pytest tests/test_partner_privacy_regression.py tests/test_partner_mcp.py tests/test_partner_api.py -q` without a real-DB URL: **47 passed, 2 skipped**.
+- [x] Fresh migration proof: created new loopback-only database `cwa_partner_verify_20261229` in container `cwa-partner-ingestion-postgres-20261229` without dropping any database. `cd frontend && npx prisma validate` passed; `DATABASE_URL='postgresql://postgres:postgres@127.0.0.1:55432/cwa_partner_verify_20261229?schema=public' npx prisma migrate deploy` applied **0001 through 0023** successfully to the empty database. These credentials are container-local dummy values, not deployment secrets.
+- [x] `cd backend && TEST_PARTNER_DATABASE_NAME='cwa_partner_verify_20261229' TEST_PARTNER_DATABASE_URL='postgresql+asyncpg://postgres:postgres@127.0.0.1:55432/cwa_partner_verify_20261229' ../.venv/bin/python -m pytest tests/test_partner_privacy_regression.py tests/test_partner_mcp.py tests/test_partner_api.py -q`: **49 passed**. Real HTTP REST and installed-SDK Streamable HTTP MCP clients ran against real PostgreSQL, controlled providers, seeded enabled integrations and live grant rows.
+- [x] The privacy regression used root logger `DEBUG`; actual malformed JSON, Pydantic failures and malformed MCP envelopes; permanent no-result replay; retryable provider and unexpected-compute recovery; success/question replay; cross-owner denial; hard delete/repeated delete/deleted-key reuse; unique birth/question/config-secret markers; and legacy chart/geocoding/timezone failures. Responses, tool errors, captured application/SDK logs, safe submission replay/error rows and usage keys contained none of the markers. The redacted generic SDK event remained visible.
+- [x] The new regression caught and now prevents two defects: application-import-sensitive retry cleanup could return `503` after cascaded zero-row `DELETE` warnings (fixed by ordered child/parent cleanup in `backend/app/services/partner_charts.py`), and in-process installed-SDK clients logged complete outgoing MCP envelopes at `DEBUG` (fixed by narrow event-preserving redaction in `backend/app/routers/mcp.py`). Before/after focused runs were red/green; no broad log suppression was added.
+- [x] Real-DB fixture verification accepted the new named database only when it exactly matched `TEST_PARTNER_DATABASE_NAME`; the default remains `cwa_partner_test`, and loopback/named-database checks remain enforced.
+- [x] `cd backend && ../.venv/bin/python -m pytest -q`: **1835 passed, 68 skipped** without `TEST_PARTNER_DATABASE_URL`.
+- [x] `cd backend && TEST_PARTNER_DATABASE_NAME='cwa_partner_verify_20261229' TEST_PARTNER_DATABASE_URL='postgresql+asyncpg://postgres:postgres@127.0.0.1:55432/cwa_partner_verify_20261229' ../.venv/bin/python -m pytest -q`: **1895 passed, 8 skipped** against the freshly migrated database.
+- [x] `cd frontend && npm test -- --runInBand`: **182 suites / 1988 tests passed**. `cd frontend && ./node_modules/.bin/tsc --noEmit`: clean. The existing Next.js multiple-lockfile warning and pre-existing numerical-engine comparison output were informational; no test failed. The generated `tsconfig.tsbuildinfo` change was restored after checking.
+- [x] Repository `pre-check` on the full branch plus Task 13 diff: all nine categories passed; no inline-style/Vue-style confirmations were needed. `git diff --check` also passed.
+- [ ] Manual real-browser admin provisioning → integration sign-in → scoped OAuth consent/token exchange → password reset → disable/re-enable → grant revoke **remains OPEN**. No real commercial partner, live external provider, production/Railway migration, production credential, external delivery, or real-browser OAuth success is claimed.
 
 ---
 
