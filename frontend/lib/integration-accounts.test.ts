@@ -1,5 +1,10 @@
 import { compare, hash } from "bcryptjs";
 
+jest.mock("bcryptjs", () => {
+  const actual = jest.requireActual<typeof import("bcryptjs")>("bcryptjs");
+  return { ...actual, compare: jest.fn(actual.compare) };
+});
+
 jest.mock("@/lib/prisma", () => ({
   prisma: {
     user: {
@@ -178,6 +183,51 @@ describe("verifyIntegrationCredentials", () => {
     await expect(
       verifyIntegrationCredentials("unknown", "correct-password"),
     ).resolves.toBeNull();
+  });
+
+  it("rejects old credentials when reset completes during bcrypt comparison", async () => {
+    let currentRow = integrationRow();
+    let comparisonStarted!: () => void;
+    let finishComparison!: (matches: boolean) => void;
+    const started = new Promise<void>((resolve) => {
+      comparisonStarted = resolve;
+    });
+    const comparison = new Promise<boolean>((resolve) => {
+      finishComparison = resolve;
+    });
+    (compare as jest.Mock).mockImplementationOnce(() => {
+      comparisonStarted();
+      return comparison;
+    });
+    mockedPrisma.user.findUnique.mockImplementation(async () => ({ ...currentRow }));
+    mockedPrisma.user.updateMany.mockImplementation(
+      async (update: {
+        data: { passwordHash: string; credentialsVersion: { increment: number } };
+      }) => {
+        currentRow = {
+          ...currentRow,
+          passwordHash: update.data.passwordHash,
+          credentialsVersion:
+            currentRow.credentialsVersion + update.data.credentialsVersion.increment,
+        };
+        return { count: 1 };
+      },
+    );
+
+    const verification = verifyIntegrationCredentials("acme.partner", "correct-password");
+    await started;
+    await resetIntegrationPassword(ACTOR_ID, INTEGRATION_ID);
+    finishComparison(true);
+
+    await expect(verification).resolves.toBeNull();
+    expect(mockedPrisma.user.findUnique).toHaveBeenCalledTimes(2);
+    expect(mockedPrisma.user.updateMany).toHaveBeenCalledWith({
+      where: { id: INTEGRATION_ID, accountKind: "INTEGRATION" },
+      data: {
+        credentialsVersion: { increment: 1 },
+        passwordHash: expect.any(String),
+      },
+    });
   });
 });
 

@@ -325,7 +325,16 @@ describe("integrationSignInAction", () => {
     });
   });
 
-  it.each(["https://outside.example", "//outside.example", "/\\\\outside.example"])(
+  it.each([
+    "https://outside.example",
+    "//outside.example",
+    "/\\outside.example",
+    "/dashboard\\outside.example",
+    "/\t/outside.example",
+    "/\n/outside.example",
+    "/\r/outside.example",
+    "/\u0000/dashboard",
+  ])(
     "falls back to /dashboard for invalid callback %s",
     async (callbackUrl) => {
       mockedSignIn.mockResolvedValue(undefined);

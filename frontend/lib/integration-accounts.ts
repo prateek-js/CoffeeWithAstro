@@ -160,7 +160,28 @@ export async function verifyIntegrationCredentials(
     return null;
   }
 
-  return { id: user.id, credentialsVersion: user.credentialsVersion };
+  // bcrypt yields while a reset can atomically rotate both hash and version.
+  // Claim success only if the exact credentials we checked are still current.
+  const current = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: {
+      accountKind: true,
+      credentialsVersion: true,
+      disabledAt: true,
+      passwordHash: true,
+    },
+  });
+  if (
+    !current ||
+    current.accountKind !== "INTEGRATION" ||
+    current.disabledAt !== null ||
+    current.passwordHash !== user.passwordHash ||
+    current.credentialsVersion !== user.credentialsVersion
+  ) {
+    return null;
+  }
+
+  return { id: user.id, credentialsVersion: current.credentialsVersion };
 }
 
 export async function resetIntegrationPassword(
