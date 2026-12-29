@@ -173,6 +173,10 @@ export function CosmicCanvasBackground() {
     let dpr = 1;
 
     const isLight = theme === "latte-light";
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     // Starfield
     const stars: Star[] = [];
@@ -208,9 +212,9 @@ export function CosmicCanvasBackground() {
       const primary = styles.getPropertyValue("--primary").trim();
       const accent = styles.getPropertyValue("--accent").trim();
       return {
-        primary: primary || (isLight ? "#b85d19" : "#e58e26"),
-        accent: accent || (isLight ? "#d97706" : "#f59e0b"),
-        bgRgb: isLight ? "251, 250, 248" : "21, 13, 9",
+        primary: primary || (isLight ? "#9a4e1c" : "#d97706"),
+        accent: accent || (isLight ? "#c8741e" : "#f5b041"),
+        bgRgb: isLight ? "250, 246, 240" : "19, 12, 8",
       };
     };
 
@@ -605,7 +609,9 @@ export function CosmicCanvasBackground() {
         ctx.fillText(planet.symbol, planetX, planetY - planet.size - 7);
       });
 
-      animationFrameId = requestAnimationFrame(render);
+      if (!prefersReducedMotion) {
+        animationFrameId = requestAnimationFrame(render);
+      }
     };
 
     window.addEventListener("resize", resize);
@@ -616,7 +622,7 @@ export function CosmicCanvasBackground() {
     return () => {
       window.removeEventListener("resize", resize);
       window.removeEventListener("mousemove", onMouseMove);
-      cancelAnimationFrame(animationFrameId);
+      if (animationFrameId) cancelAnimationFrame(animationFrameId);
     };
   }, [theme]);
 

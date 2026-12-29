@@ -299,6 +299,170 @@ body {
   animation: brew-liquid-rise 2.4s ease-in-out infinite;
 }
 
+/*
+ * Realistic hot-brewing coffee mug animations (CosmicHeroBrew).
+ * Pure transform/opacity GPU-composited animations for layered curling
+ * steam plumes, crema ripples, falling pour-over droplets, and warmth glow.
+ */
+@keyframes hot-steam-plume {
+  0% {
+    transform: translate3d(0, 12px, 0) scaleX(0.75) scaleY(0.7);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.62;
+  }
+  52% {
+    transform: translate3d(5px, -16px, 0) scaleX(1.12) scaleY(1.05);
+    opacity: 0.42;
+  }
+  80% {
+    transform: translate3d(-4px, -34px, 0) scaleX(1.38) scaleY(1.22);
+    opacity: 0.16;
+  }
+  100% {
+    transform: translate3d(3px, -48px, 0) scaleX(1.55) scaleY(1.32);
+    opacity: 0;
+  }
+}
+
+@keyframes hot-steam-wisp {
+  0% {
+    transform: translate3d(0, 10px, 0) scaleX(0.8);
+    opacity: 0;
+  }
+  22% {
+    opacity: 0.5;
+  }
+  58% {
+    transform: translate3d(-6px, -18px, 0) scaleX(1.15);
+    opacity: 0.34;
+  }
+  100% {
+    transform: translate3d(4px, -44px, 0) scaleX(1.45);
+    opacity: 0;
+  }
+}
+
+@keyframes hot-crema-ripple {
+  0% {
+    transform: scale(0.25);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: scale(1.15);
+    opacity: 0;
+  }
+}
+
+@keyframes hot-coffee-drip {
+  0%,
+  55% {
+    transform: translate3d(0, -24px, 0) scaleY(0.65);
+    opacity: 0;
+  }
+  66% {
+    transform: translate3d(0, -18px, 0) scaleY(1.15);
+    opacity: 0.9;
+  }
+  88% {
+    transform: translate3d(0, 8px, 0) scaleY(1.35);
+    opacity: 0.95;
+  }
+  96%,
+  100% {
+    transform: translate3d(0, 12px, 0) scaleY(0.4);
+    opacity: 0;
+  }
+}
+
+@keyframes hot-crema-swirl {
+  0%,
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scale(1.03, 0.97) translateY(-0.6px);
+    opacity: 1;
+  }
+}
+
+@keyframes hot-warmth-breathe {
+  0%,
+  100% {
+    transform: scale(0.96);
+    opacity: 0.68;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+.hot-steam-1 {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: hot-steam-plume 3.6s ease-out infinite;
+}
+
+.hot-steam-2 {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: hot-steam-wisp 4.2s ease-out -1.1s infinite;
+}
+
+.hot-steam-3 {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: hot-steam-plume 3.9s ease-out -2.2s infinite;
+}
+
+.hot-steam-4 {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: hot-steam-wisp 4.6s ease-out -2.9s infinite;
+}
+
+.hot-steam-5 {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: hot-steam-plume 3.3s ease-out -0.5s infinite;
+}
+
+.hot-crema-ripple-1 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hot-crema-ripple 2.8s cubic-bezier(0.16, 1, 0.3, 1) -0.2s infinite;
+}
+
+.hot-crema-ripple-2 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hot-crema-ripple 2.8s cubic-bezier(0.16, 1, 0.3, 1) -1.6s infinite;
+}
+
+.hot-coffee-drip {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hot-coffee-drip 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.hot-crema-swirl {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hot-crema-swirl 4.2s ease-in-out infinite;
+}
+
+.hot-warmth-breathe {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hot-warmth-breathe 3.8s ease-in-out infinite;
+}
+
 .cosmic-glow-gold {
   box-shadow: 0 0 25px -5px color-mix(in srgb, var(--primary) 30%, transparent);
 }
@@ -339,7 +503,17 @@ body {
   .solar-orbit-4,
   .solar-orbit-nodes,
   .brew-progress-indeterminate,
-  .brew-liquid-simmer {
+  .brew-liquid-simmer,
+  .hot-steam-1,
+  .hot-steam-2,
+  .hot-steam-3,
+  .hot-steam-4,
+  .hot-steam-5,
+  .hot-crema-ripple-1,
+  .hot-crema-ripple-2,
+  .hot-coffee-drip,
+  .hot-crema-swirl,
+  .hot-warmth-breathe {
     animation: none !important;
   }
 }

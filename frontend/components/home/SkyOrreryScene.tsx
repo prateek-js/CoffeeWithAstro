@@ -10,42 +10,30 @@ import { attachContextLossHandler } from "@/lib/webgl-context-loss";
 import { THEMES } from "@/lib/design-tokens";
 import { useTheme } from "@/lib/theme-provider";
 
-/**
- * Geocentric orrery scene (R3F). Same wheel as the SVG fallback: Earth at
- * the centre, an outer 12-rashi ring with 27 nakshatra ticks, one orbit
- * circle per Chaldean orbit index, and each graha as an orb at its real
- * sidereal longitude (0 deg Aries at -z, clockwise from above — the
- * `orbPosition` convention, verified in Task 2).
- *
- * Motion contract (spec): orbs move ONLY when the data changes — the live
- * refresh or the scrubber — eased toward the new position; there is no
- * decorative spin. Only the background stars drift.
- *
- * Colors come from `design-tokens.ts`'s THEMES via useTheme: WebGL
- * materials need literal color strings (CSS custom properties do not
- * resolve inside three.js), so the theme object is the token source here —
- * the same reasoning DesignSystemModal.tsx documents for its swatches.
- */
-
-/** Scene radii, in the same fan-out spirit as the SVG fallback. */
-const ORBIT_RADII = [30, 44, 58, 72, 86, 100, 112, 124, 130] as const;
-/** Small phones drop to these two orbits to keep the wheel legible. */
+const ORBIT_RADII = [32, 46, 60, 74, 88, 102, 114, 126, 134] as const;
 const COMPACT_ORBIT_RADII = [52, 108] as const;
 const RASHI_RING_RADIUS = 148;
-const NAKSHATRA_TICK_INNER = 134;
+const NAKSHATRA_TICK_INNER = 136;
+
+const ORB_TINTS: Record<string, string> = {
+  Sun: "#f59e0b",
+  Moon: "#f1f5f9",
+  Mars: "#ea580c",
+  Mercury: "#10b981",
+  Jupiter: "#eab308",
+  Venus: "#f472b6",
+  Saturn: "#94a3b8",
+  Rahu: "#a78bfa",
+  Ketu: "#c084fc",
+};
 
 function orbitRadius(orbit: number, compact: boolean): number {
   if (compact) {
-    // Two bands: inner bodies vs outer, by Chaldean index.
     return orbit <= 4 ? COMPACT_ORBIT_RADII[0] : COMPACT_ORBIT_RADII[1];
   }
   return ORBIT_RADII[Math.min(Math.max(orbit, 1), ORBIT_RADII.length) - 1];
 }
 
-/**
- * A line circle on the y=0 plane. `segmentCount` stays modest: rings are
- * redrawn per orbit index, never per frame.
- */
 function OrbitRing({
   radius,
   opacity,
@@ -78,18 +66,45 @@ function OrbitRing({
   return <primitive object={new THREE.Line(geometry, material)} />;
 }
 
-/**
- * One graha orb. Eases toward the position derived from the incoming orbs
- * data on every change; it never moves on its own (no spin, no idle drift).
- */
+function RadialLine({
+  start,
+  end,
+  color,
+  opacity,
+}: {
+  start: [number, number, number];
+  end: [number, number, number];
+  color: string;
+  opacity: number;
+}) {
+  const geometry = useMemo(
+    () => new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...start), new THREE.Vector3(...end)]),
+    [start, end],
+  );
+  const material = useMemo(
+    () =>
+      new THREE.LineBasicMaterial({
+        color: new THREE.Color(color),
+        transparent: true,
+        opacity,
+      }),
+    [color, opacity],
+  );
+  return <primitive object={new THREE.Line(geometry, material)} />;
+}
+
 function SkyOrb({
   orb,
   radius,
   colors,
+  isSelected,
+  onSelect,
 }: {
   orb: OrreryOrb;
   radius: number;
   colors: { accent: string; foreground: string; background: string };
+  isSelected: boolean;
+  onSelect?: (name: string) => void;
 }) {
   const groupRef = useRef<THREE.Group>(null);
   const [hovered, setHovered] = useState(false);
@@ -99,12 +114,6 @@ function SkyOrb({
     return new THREE.Vector3(x, 0, z);
   }, [orb.longitude, radius]);
 
-  // The initial position is set imperatively, ONCE, and never as a
-  // declarative prop: R3F v9 diffs declarative props at commit and
-  // `applyProps` would snap `group.position` to the new `target`
-  // synchronously before any frame runs, killing the lerp below (orbs
-  // teleporting on every refresh/scrub). After this effect the lerp owns
-  // position exclusively.
   useLayoutEffect(() => {
     groupRef.current?.position.copy(target);
   }, []);
@@ -112,8 +121,6 @@ function SkyOrb({
   useFrame((_, delta) => {
     const group = groupRef.current;
     if (!group) return;
-    // Frame-rate-independent ease (exponential smoothing). Runs only while
-    // the position is not yet reached, so a settled wheel costs no frames.
     const distance = group.position.distanceTo(target);
     if (distance > 0.01) {
       const t = 1 - Math.exp(-6 * delta);
@@ -121,7 +128,9 @@ function SkyOrb({
     }
   });
 
-  const label = `${orb.name}, ${orb.signName}, ${orb.nakshatraName} pada ${orb.pada}`;
+  const tint = ORB_TINTS[orb.name] ?? colors.accent;
+  const emphasized = hovered || isSelected;
+  const detailLabel = `${orb.signName} · ${orb.nakshatraName} P${orb.pada}`;
 
   return (
     <group
@@ -131,53 +140,57 @@ function SkyOrb({
         setHovered(true);
       }}
       onPointerOut={() => setHovered(false)}
+      onClick={(e) => {
+        e.stopPropagation();
+        onSelect?.(orb.name);
+      }}
     >
-      <mesh scale={hovered ? 1.35 : 1}>
-        <sphereGeometry args={[1.6, 24, 24]} />
+      <mesh scale={emphasized ? 1.45 : 1}>
+        <sphereGeometry args={[2.1, 24, 24]} />
         <meshStandardMaterial
-          color={colors.foreground}
-          emissive={colors.accent}
-          emissiveIntensity={hovered ? 1.1 : 0.6}
+          color={tint}
+          emissive={tint}
+          emissiveIntensity={emphasized ? 1.0 : 0.45}
           roughness={0.3}
-          metalness={0.4}
+          metalness={0.35}
         />
       </mesh>
-      <Billboard position={[0, 3.2, 0]}>
+      <Billboard position={[0, 4.8, 0]}>
         <Text
-          fontSize={2.4}
-          color={colors.accent}
+          fontSize={emphasized ? 4.4 : 3.6}
+          color={emphasized ? colors.accent : colors.foreground}
           anchorX="center"
           anchorY="middle"
-          outlineWidth={0.12}
+          outlineWidth={0.22}
           outlineColor={colors.background}
         >
-          {orb.glyph}
+          {`${orb.glyph} ${orb.name}`}
         </Text>
       </Billboard>
-      {/* Hover/tap detail, matching the graha list wording. */}
-      <Billboard position={[0, -3.4, 0]} visible={hovered}>
+      <Billboard position={[0, -4.6, 0]} visible={emphasized}>
         <Text
-          fontSize={1.7}
+          fontSize={2.8}
           color={colors.foreground}
           anchorX="center"
           anchorY="middle"
-          outlineWidth={0.1}
+          outlineWidth={0.18}
           outlineColor={colors.background}
         >
-          {label}
+          {detailLabel}
         </Text>
       </Billboard>
     </group>
   );
 }
 
-/** The 12-rashi ring with glyph+name labels and 27 nakshatra ticks. */
 function ZodiacRing({
   colors,
   compact,
+  selectedSignIndex,
 }: {
   colors: { accent: string; foreground: string; background: string };
   compact: boolean;
+  selectedSignIndex: number;
 }) {
   const ringGeometry = useMemo(() => {
     const points: THREE.Vector3[] = [];
@@ -196,29 +209,38 @@ function ZodiacRing({
       new THREE.LineBasicMaterial({
         color: new THREE.Color(colors.accent),
         transparent: true,
-        opacity: 0.5,
+        opacity: 0.55,
       }),
     [colors.accent],
   );
 
   const rashiLabels = useMemo(() => {
     return RASHI_LABELS.map((label, i) => {
-      // Sign midpoint in orbPosition convention: 0 deg Aries at -z,
-      // longitude increasing clockwise from above.
       const deg = i * 30 + 15;
-      const { x, z } = orbPosition(deg, RASHI_RING_RADIUS + 12);
-      return { ...label, position: [x, 0, z] as [number, number, number] };
+      const { x, z } = orbPosition(deg, RASHI_RING_RADIUS + 14);
+      return { ...label, index: i, position: [x, 0, z] as [number, number, number] };
+    });
+  }, []);
+
+  const signSpokes = useMemo(() => {
+    return Array.from({ length: 12 }, (_, i) => {
+      const deg = i * 30;
+      const inner = orbPosition(deg, 20);
+      const outer = orbPosition(deg, RASHI_RING_RADIUS);
+      return {
+        key: `spoke-${i}`,
+        start: [inner.x, 0, inner.z] as [number, number, number],
+        end: [outer.x, 0, outer.z] as [number, number, number],
+      };
     });
   }, []);
 
   const nakshatraTicks = useMemo(() => {
-    // Small phones: one tick per nakshatra instead of four (one per pada),
-    // a third of the line segments.
-    const padas = compact ? 1 : 4;
+    const padas = compact ? 1 : 2;
     const ticks: { key: string; start: [number, number, number]; end: [number, number, number] }[] = [];
     for (let i = 0; i < 27; i++) {
       for (let p = 0; p < padas; p++) {
-        const deg = i * (360 / 27) + p * (360 / 27) / padas;
+        const deg = i * (360 / 27) + (p * (360 / 27)) / padas;
         const inner = orbPosition(deg, NAKSHATRA_TICK_INNER);
         const outer = orbPosition(deg, RASHI_RING_RADIUS);
         ticks.push({
@@ -234,54 +256,45 @@ function ZodiacRing({
   return (
     <group>
       <primitive object={new THREE.Line(ringGeometry, ringMaterial)} />
+      {signSpokes.map((spoke) => (
+        <RadialLine
+          key={spoke.key}
+          start={spoke.start}
+          end={spoke.end}
+          color={colors.foreground}
+          opacity={0.18}
+        />
+      ))}
       {nakshatraTicks.map((tick) => (
-        <NakshatraTick key={tick.key} start={tick.start} end={tick.end} color={colors.accent} />
+        <RadialLine
+          key={tick.key}
+          start={tick.start}
+          end={tick.end}
+          color={colors.accent}
+          opacity={0.24}
+        />
       ))}
-      {rashiLabels.map((label) => (
-        <Billboard key={label.name} position={label.position}>
-          <Text
-            fontSize={5}
-            color={colors.foreground}
-            anchorX="center"
-            anchorY="middle"
-            outlineWidth={0.25}
-            outlineColor={colors.background}
-          >
-            {`${label.symbol} ${label.name}`}
-          </Text>
-        </Billboard>
-      ))}
+      {rashiLabels.map((label) => {
+        const active = label.index === selectedSignIndex;
+        return (
+          <Billboard key={label.name} position={label.position}>
+            <Text
+              fontSize={active ? 6.2 : 5.2}
+              color={active ? colors.accent : colors.foreground}
+              anchorX="center"
+              anchorY="middle"
+              outlineWidth={0.28}
+              outlineColor={colors.background}
+            >
+              {`${label.symbol} ${label.name}`}
+            </Text>
+          </Billboard>
+        );
+      })}
     </group>
   );
 }
 
-/** One fine nakshatra/pada tick between the inner ring and the rashi ring. */
-function NakshatraTick({
-  start,
-  end,
-  color,
-}: {
-  start: [number, number, number];
-  end: [number, number, number];
-  color: string;
-}) {
-  const geometry = useMemo(
-    () => new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...start), new THREE.Vector3(...end)]),
-    [start, end],
-  );
-  const material = useMemo(
-    () =>
-      new THREE.LineBasicMaterial({
-        color: new THREE.Color(color),
-        transparent: true,
-        opacity: 0.22,
-      }),
-    [color],
-  );
-  return <primitive object={new THREE.Line(geometry, material)} />;
-}
-
-/** Earth at the geocentric centre. */
 function Earth({
   colors,
 }: {
@@ -290,21 +303,21 @@ function Earth({
   return (
     <group>
       <mesh>
-        <sphereGeometry args={[2.2, 24, 24]} />
+        <sphereGeometry args={[3.0, 24, 24]} />
         <meshStandardMaterial
           color={colors.accent}
           emissive={colors.accent}
-          emissiveIntensity={0.7}
+          emissiveIntensity={0.65}
           roughness={0.3}
         />
       </mesh>
-      <Billboard position={[0, 4.4, 0]}>
+      <Billboard position={[0, 6.0, 0]}>
         <Text
-          fontSize={2}
+          fontSize={3.4}
           color={colors.foreground}
           anchorX="center"
           anchorY="middle"
-          outlineWidth={0.1}
+          outlineWidth={0.18}
           outlineColor={colors.background}
         >
           Earth
@@ -314,8 +327,13 @@ function Earth({
   );
 }
 
-export default function SkyOrreryScene(props: { orbs: OrreryOrb[]; onContextLost: () => void }) {
-  const { orbs, onContextLost } = props;
+export default function SkyOrreryScene(props: {
+  orbs: OrreryOrb[];
+  onContextLost: () => void;
+  selectedOrbName?: string | null;
+  onSelectOrb?: (name: string) => void;
+}) {
+  const { orbs, onContextLost, selectedOrbName = null, onSelectOrb } = props;
   const { theme } = useTheme();
   const palette = THEMES[theme].colors;
 
@@ -328,8 +346,6 @@ export default function SkyOrreryScene(props: { orbs: OrreryOrb[]; onContextLost
     [palette.accent, palette.foreground, palette.background],
   );
 
-  // Small phones (CSS breakpoint ~sm): fewer orbit bands, fewer ticks and
-  // stars, so the wheel stays legible and the GPU cost stays low.
   const [compact, setCompact] = useState(false);
   useEffect(() => {
     const query = window.matchMedia("(max-width: 639px)");
@@ -343,11 +359,23 @@ export default function SkyOrreryScene(props: { orbs: OrreryOrb[]; onContextLost
     return Array.from(new Set(orbs.map((orb) => orbitRadius(orb.orbit, compact))));
   }, [orbs, compact]);
 
-  // WebGL context loss (GPU reset, tab restore, driver crash) must degrade
-  // to the SVG wheel, not leave a dead canvas. The handler is read through
-  // a ref so a re-render cannot re-run the `onCreated` wiring; Canvas has
-  // no unmount cleanup for `onCreated`, so the listener lives on the canvas
-  // element, which the browser discards with the unmounted DOM node.
+  const selectedOrb = useMemo(
+    () => (selectedOrbName ? orbs.find((o) => o.name === selectedOrbName) ?? null : null),
+    [orbs, selectedOrbName],
+  );
+  const selectedSignIndex = selectedOrb
+    ? Math.floor((((selectedOrb.longitude % 360) + 360) % 360) / 30)
+    : -1;
+
+  const selectedSightline = useMemo(() => {
+    if (!selectedOrb) return null;
+    const rim = orbPosition(selectedOrb.longitude, RASHI_RING_RADIUS);
+    return {
+      start: [0, 0.2, 0] as [number, number, number],
+      end: [rim.x, 0.2, rim.z] as [number, number, number],
+    };
+  }, [selectedOrb]);
+
   const handleContextLostRef = useRef(onContextLost);
   handleContextLostRef.current = onContextLost;
 
@@ -363,57 +391,61 @@ export default function SkyOrreryScene(props: { orbs: OrreryOrb[]; onContextLost
       data-testid="sky-orrery-scene"
       className="relative h-full w-full cursor-grab select-none active:cursor-grabbing"
     >
-      {/* Camera framing (verified): distance sqrt(318^2 + 360^2) ~ 480 with
-            fov 45 on a square container puts the 148-radius ring at NDC x
-            [-0.74, +0.74], y [-0.64, +0.40] (labels ring at x 0.80) — the
-            whole wheel fits with margin. The earlier [0, 150, 170] framing
-            clipped the ring (NDC x ~1.8). maxDistance stays above the
-            initial distance so OrbitControls never snaps the framing. */}
       <Canvas
-        camera={{ position: [0, 318, 360], fov: 45 }}
+        camera={{ position: [0, 390, 220], fov: 44 }}
         gl={{ antialias: true, alpha: true }}
         onCreated={onCanvasCreated}
       >
-        <ambientLight intensity={0.8} />
-        {/* Warm key light at the geocentric centre; the tint follows the
-            theme's warning token (a soft gold in both themes). */}
+        <ambientLight intensity={0.85} />
         <pointLight
           position={[0, 0, 0]}
           intensity={2}
           color={palette.warning}
-          distance={400}
+          distance={420}
         />
         <directionalLight position={[60, 120, 80]} intensity={0.9} />
 
-        {/* Ambient starfield — the only thing allowed to drift. */}
         <Stars
           radius={320}
           depth={80}
-          count={compact ? 1200 : 2600}
-          factor={5}
-          saturation={0.4}
+          count={compact ? 900 : 1800}
+          factor={4.5}
+          saturation={0.3}
           fade
-          speed={0.6}
+          speed={0.4}
         />
 
         <Earth colors={colors} />
-        <ZodiacRing colors={colors} compact={compact} />
+        <ZodiacRing colors={colors} compact={compact} selectedSignIndex={selectedSignIndex} />
         {uniqueOrbitRadii.map((radius) => (
-          <OrbitRing key={radius} radius={radius} opacity={0.3} color={colors.accent} />
+          <OrbitRing key={radius} radius={radius} opacity={0.2} color={colors.accent} />
         ))}
+        {selectedSightline && (
+          <RadialLine
+            start={selectedSightline.start}
+            end={selectedSightline.end}
+            color={colors.accent}
+            opacity={0.75}
+          />
+        )}
         {orbs.map((orb) => (
-          <SkyOrb key={orb.name} orb={orb} radius={orbitRadius(orb.orbit, compact)} colors={colors} />
+          <SkyOrb
+            key={orb.name}
+            orb={orb}
+            radius={orbitRadius(orb.orbit, compact)}
+            colors={colors}
+            isSelected={selectedOrbName === orb.name}
+            onSelect={onSelectOrb}
+          />
         ))}
 
-        {/* Gentle tilt-limited controls: mostly a top-down wheel view, with
-            a modest tilt range and zoom bounds; no pan. */}
         <OrbitControls
           enableDamping
           dampingFactor={0.08}
           enablePan={false}
-          minDistance={90}
-          maxDistance={560}
-          minPolarAngle={0.35}
+          minDistance={120}
+          maxDistance={580}
+          minPolarAngle={0.22}
           maxPolarAngle={Math.PI / 3}
         />
       </Canvas>
@@ -421,7 +453,6 @@ export default function SkyOrreryScene(props: { orbs: OrreryOrb[]; onContextLost
   );
 }
 
-/** Glyph+name pairs for the outer ring, Aries first (index = sign index). */
 const RASHI_LABELS = [
   { name: "Aries", symbol: "♈" },
   { name: "Taurus", symbol: "♉" },

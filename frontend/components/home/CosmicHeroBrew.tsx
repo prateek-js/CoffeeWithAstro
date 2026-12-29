@@ -1,379 +1,669 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
-import { CoffeeCupArt } from "@/components/ui/CoffeeCupArt";
-import { GlassCard } from "@/components/ui/GlassCard";
+import { useState, type JSX } from "react";
 
-interface SignProfile {
+import { BrandMark } from "@/components/chrome/BrandMark";
+import { ClockIcon, CompassIcon, SparkleIcon } from "@/components/chrome/HomeIcons";
+import { QuickGoogleSignInButton } from "@/components/home/HomeAuthButton";
+
+interface SignBrew {
+  id: string;
   name: string;
+  vedicName: string;
   symbol: string;
   element: "Fire" | "Earth" | "Air" | "Water";
-  brewName: string;
-  planetaryGovernor: string;
-  governorPlanet: string;
-  flavorNotes: string[];
-  vibe: string;
-  bestHora: string;
-  energy: {
-    focus: number;
-    vitality: number;
-    serenity: number;
-    creativity: number;
-  };
+  ruler: string;
+  brewTitle: string;
+  roastProfile: string;
+  tastingNotes: readonly string[];
+  ritualWindow: string;
+  toneSummary: string;
+  mindfulCue: string;
 }
 
-const ZODIAC_PROFILES: Record<string, SignProfile> = {
-  Aries: {
+const SIGN_BREWS: readonly SignBrew[] = [
+  {
+    id: "aries",
     name: "Aries",
+    vedicName: "Mesha",
     symbol: "♈",
     element: "Fire",
-    brewName: "Cinnamon Red-Eye Espresso",
-    planetaryGovernor: "Mangala (Mars)",
-    governorPlanet: "♂ Mars",
-    flavorNotes: ["Dark Cacao", "Fiery Cinnamon", "Volcanic Crema"],
-    vibe: "High momentum, pioneering energy, courageous breakthrough.",
-    bestHora: "07:15 AM – 08:30 AM (Mars Hora)",
-    energy: { focus: 95, vitality: 98, serenity: 60, creativity: 88 },
+    ruler: "Mars",
+    brewTitle: "Spiced Cardamom Pour-Over",
+    roastProfile: "Bright Light Roast",
+    tastingNotes: ["Green Cardamom", "Blood Orange", "Raw Jaggery"],
+    ritualWindow: "Mars Hora · 06:00–07:00 AM",
+    toneSummary: "Direct momentum favors starting one bold task early before distractions build.",
+    mindfulCue: "Take three unhurried sips before checking messages so your drive stays deliberate.",
   },
-  Taurus: {
+  {
+    id: "taurus",
     name: "Taurus",
+    vedicName: "Vrishabha",
     symbol: "♉",
     element: "Earth",
-    brewName: "Velveteen Hazelnut Cortado",
-    planetaryGovernor: "Shukra (Venus)",
-    governorPlanet: "♀ Venus",
-    flavorNotes: ["Roasted Hazelnut", "Brown Butter", "Bourbon Vanilla"],
-    vibe: "Grounded abundance, artisanal pleasure, serene perseverance.",
-    bestHora: "09:00 AM – 10:45 AM (Venus Hora)",
-    energy: { focus: 88, vitality: 82, serenity: 96, creativity: 84 },
+    ruler: "Venus",
+    brewTitle: "Velvet Hazelnut Cortado",
+    roastProfile: "Medium Honey Process",
+    tastingNotes: ["Toasted Hazelnut", "Cacao Nib", "Wildflower Honey"],
+    ritualWindow: "Venus Hora · 07:00–08:00 AM",
+    toneSummary: "Steady focus rewards patient craft, financial clarity, and unhurried conversations.",
+    mindfulCue: "Warm the cup in both hands and choose one thing to finish well today.",
   },
-  Gemini: {
+  {
+    id: "gemini",
     name: "Gemini",
+    vedicName: "Mithuna",
     symbol: "♊",
     element: "Air",
-    brewName: "Cascara Starlight Cold Brew",
-    planetaryGovernor: "Budha (Mercury)",
-    governorPlanet: "☿ Mercury",
-    flavorNotes: ["Meyer Lemon Zest", "Bergamot", "Sparkling Caramel"],
-    vibe: "Electric curiosity, witty conversations, rapid connections.",
-    bestHora: "11:00 AM – 12:15 PM (Mercury Hora)",
-    energy: { focus: 92, vitality: 90, serenity: 70, creativity: 98 },
+    ruler: "Mercury",
+    brewTitle: "Citrus Yuzu Espresso Tonic",
+    roastProfile: "Washed Ethiopian",
+    tastingNotes: ["Yuzu Zest", "Jasmine Blossom", "Crisp Bergamot"],
+    ritualWindow: "Mercury Hora · 08:00–09:00 AM",
+    toneSummary: "Sharp communication makes this an ideal window for writing, calls, and decisions.",
+    mindfulCue: "Jot down your top two priorities on paper while the brew blooms.",
   },
-  Cancer: {
+  {
+    id: "cancer",
     name: "Cancer",
+    vedicName: "Karka",
     symbol: "♋",
     element: "Water",
-    brewName: "Oat Milk Moonlit Latte",
-    planetaryGovernor: "Chandra (Moon)",
-    governorPlanet: "☽ Moon",
-    flavorNotes: ["Steamed Sweet Oats", "Nutmeg", "White Peach Crema"],
-    vibe: "Gentle intuition, emotional sanctuary, cozy creative warmth.",
-    bestHora: "08:15 AM – 09:30 AM (Moon Hora)",
-    energy: { focus: 78, vitality: 80, serenity: 98, creativity: 90 },
+    ruler: "Moon",
+    brewTitle: "Saffron Vanilla Oat Latte",
+    roastProfile: "Smooth Malabar Medium",
+    tastingNotes: ["Kashmiri Saffron", "Madagascar Vanilla", "Warm Oat"],
+    ritualWindow: "Moon Hora · 06:30–07:30 AM",
+    toneSummary: "Intuition runs clear today — trust quiet first impressions over noisy urgency.",
+    mindfulCue: "Sit by natural daylight for five minutes and let the day set its own pace.",
   },
-  Leo: {
+  {
+    id: "leo",
     name: "Leo",
+    vedicName: "Simha",
     symbol: "♌",
     element: "Fire",
-    brewName: "Golden Solar Crema Americano",
-    planetaryGovernor: "Surya (Sun)",
-    governorPlanet: "☉ Sun",
-    flavorNotes: ["Blood Orange", "Golden Honeycomb", "Toasted Pecan"],
-    vibe: "Radiant self-expression, natural leadership, infectious warmth.",
-    bestHora: "06:30 AM – 08:00 AM (Sun Hora)",
-    energy: { focus: 96, vitality: 99, serenity: 75, creativity: 94 },
+    ruler: "Sun",
+    brewTitle: "Cinnamon Gold French Press",
+    roastProfile: "Single-Origin Full Body",
+    tastingNotes: ["Ceylon Cinnamon", "Caramelized Fig", "Dark Cocoa"],
+    ritualWindow: "Sun Hora · 06:00–07:00 AM",
+    toneSummary: "Visible leadership and creative decisions land cleanly when backed by calm conviction.",
+    mindfulCue: "Name the single outcome that would make today feel genuinely meaningful.",
   },
-  Virgo: {
+  {
+    id: "virgo",
     name: "Virgo",
+    vedicName: "Kanya",
     symbol: "♍",
     element: "Earth",
-    brewName: "Single-Origin Yirgacheffe Pour-Over",
-    planetaryGovernor: "Budha (Mercury)",
-    governorPlanet: "☿ Mercury",
-    flavorNotes: ["Jasmine Blossoms", "Lemongrass", "Crisp Green Apple"],
-    vibe: "Refined precision, crystal-clear strategy, practical magic.",
-    bestHora: "10:00 AM – 11:30 AM (Mercury Hora)",
-    energy: { focus: 98, vitality: 85, serenity: 88, creativity: 86 },
+    ruler: "Mercury",
+    brewTitle: "Crisp Chikmagalur Filter",
+    roastProfile: "Clean Medium-Light",
+    tastingNotes: ["Roasted Almond", "Lemongrass", "Clean Finish"],
+    ritualWindow: "Mercury Hora · 08:00–09:00 AM",
+    toneSummary: "Systems, editing, and organizing complex details come effortlessly in the morning.",
+    mindfulCue: "Clear your desk before the first sip — outer order unlocks quiet focus.",
   },
-  Libra: {
+  {
+    id: "libra",
     name: "Libra",
+    vedicName: "Tula",
     symbol: "♎",
     element: "Air",
-    brewName: "Rose Water Honey Macchiato",
-    planetaryGovernor: "Shukra (Venus)",
-    governorPlanet: "♀ Venus",
-    flavorNotes: ["Damascus Rose", "Wildflower Honey", "Almond Silk"],
-    vibe: "Harmonious partnerships, aesthetic elegance, balanced diplomacy.",
-    bestHora: "02:00 PM – 03:30 PM (Venus Hora)",
-    energy: { focus: 84, vitality: 82, serenity: 94, creativity: 96 },
+    ruler: "Venus",
+    brewTitle: "Rosewater Cappuccino",
+    roastProfile: "Balanced Colombian",
+    tastingNotes: ["Damask Rose", "Milk Chocolate", "Sweet Cream"],
+    ritualWindow: "Venus Hora · 07:30–08:30 AM",
+    toneSummary: "Partnerships, design choices, and delicate negotiations benefit from gentle diplomacy.",
+    mindfulCue: "Pair your cup with a moment of stillness before stepping into meetings.",
   },
-  Scorpio: {
+  {
+    id: "scorpio",
     name: "Scorpio",
+    vedicName: "Vrishchika",
     symbol: "♏",
     element: "Water",
-    brewName: "Black Obsidian Chili Dark Mocha",
-    planetaryGovernor: "Ketu & Mangala",
-    governorPlanet: "♂ Mars",
-    flavorNotes: ["85% Dark Chocolate", "Smoked Ancho", "Espresso Crema"],
-    vibe: "Deep metamorphosis, penetrating insight, magnetic focus.",
-    bestHora: "01:15 PM – 02:45 PM (Mars Hora)",
-    energy: { focus: 99, vitality: 92, serenity: 76, creativity: 92 },
+    ruler: "Mars",
+    brewTitle: "Dark Cocoa Double Ristretto",
+    roastProfile: "Deep Estate Espresso",
+    tastingNotes: ["70% Dark Cacao", "Black Cherry", "Smoked Clove"],
+    ritualWindow: "Mars Hora · 06:00–07:00 AM",
+    toneSummary: "Deep research and high-focus problem solving thrive when you guard uninterrupted time.",
+    mindfulCue: "Silence notifications for your first hour and go deep on one real problem.",
   },
-  Sagittarius: {
+  {
+    id: "sagittarius",
     name: "Sagittarius",
+    vedicName: "Dhanu",
     symbol: "♐",
     element: "Fire",
-    brewName: "Jupiter Spiced Cardamom Flat White",
-    planetaryGovernor: "Brihaspati (Jupiter)",
-    governorPlanet: "♃ Jupiter",
-    flavorNotes: ["Green Cardamom", "Star Anise", "Velvet Espresso"],
-    vibe: "Expansive philosophy, serendipitous luck, thirst for adventure.",
-    bestHora: "08:45 AM – 10:15 AM (Jupiter Hora)",
-    energy: { focus: 90, vitality: 96, serenity: 86, creativity: 98 },
+    ruler: "Jupiter",
+    brewTitle: "Nutmeg & Ginger Chemex",
+    roastProfile: "High-Altitude Kenyan",
+    tastingNotes: ["Fresh Ginger", "Grated Nutmeg", "Spiced Plum"],
+    ritualWindow: "Jupiter Hora · 07:00–08:00 AM",
+    toneSummary: "Big-picture planning, study, and long-horizon decisions carry clear perspective today.",
+    mindfulCue: "Zoom out for two minutes and ask what will still matter six months from now.",
   },
-  Capricorn: {
+  {
+    id: "capricorn",
     name: "Capricorn",
+    vedicName: "Makara",
     symbol: "♑",
     element: "Earth",
-    brewName: "Slow-Drip Kyoto Style Dark Roast",
-    planetaryGovernor: "Shani (Saturn)",
-    governorPlanet: "♄ Saturn",
-    flavorNotes: ["Smoked Oak", "Dark Molasses", "Blackberry Reduction"],
-    vibe: "Steadfast mastery, long-term legacy, quiet unstoppable resolve.",
-    bestHora: "06:00 AM – 07:30 AM (Saturn Hora)",
-    energy: { focus: 98, vitality: 88, serenity: 90, creativity: 82 },
+    ruler: "Saturn",
+    brewTitle: "Traditional South Indian Decoction",
+    roastProfile: "Classic Peaberry Blend",
+    tastingNotes: ["Chicory Depth", "Molasses", "Roasted Walnut"],
+    ritualWindow: "Saturn Hora · 06:30–07:30 AM",
+    toneSummary: "Disciplined execution compounds quietly — steady blocks beat rushed sprints today.",
+    mindfulCue: "Commit to one non-negotiable milestone before noon and protect it.",
   },
-  Aquarius: {
+  {
+    id: "aquarius",
     name: "Aquarius",
+    vedicName: "Kumbha",
     symbol: "♒",
     element: "Air",
-    brewName: "Nitro Cold Brew with Nebula Foam",
-    planetaryGovernor: "Rahu & Shani",
-    governorPlanet: "♄ Saturn",
-    flavorNotes: ["Nitro Cascade", "Blue Lotus Essence", "Roasted Cacao Nibs"],
-    vibe: "Futuristic visions, community resonance, unconventional brilliance.",
-    bestHora: "03:30 PM – 05:00 PM (Saturn Hora)",
-    energy: { focus: 92, vitality: 91, serenity: 84, creativity: 99 },
+    ruler: "Saturn",
+    brewTitle: "Cold-Steeped Cascara Brew",
+    roastProfile: "Natural Process Anaerobic",
+    tastingNotes: ["Dried Hibiscus", "Tamarind", "Crisp Apricot"],
+    ritualWindow: "Saturn Hora · 08:00–09:00 AM",
+    toneSummary: "Unconventional ideas and community projects spark when you break routine slightly.",
+    mindfulCue: "Change your morning seat or route to invite a fresh angle on an old question.",
   },
-  Pisces: {
+  {
+    id: "pisces",
     name: "Pisces",
+    vedicName: "Meena",
     symbol: "♓",
     element: "Water",
-    brewName: "Lavender Moonlight Coconut Steam",
-    planetaryGovernor: "Brihaspati (Jupiter)",
-    governorPlanet: "♃ Jupiter",
-    flavorNotes: ["French Lavender", "Coconut Cream", "Vanilla Orchid"],
-    vibe: "Mystical daydreaming, boundless empathy, artistic transcendence.",
-    bestHora: "09:30 AM – 11:00 AM (Jupiter Hora)",
-    energy: { focus: 75, vitality: 80, serenity: 99, creativity: 98 },
+    ruler: "Jupiter",
+    brewTitle: "Star Anise Honey Pour-Over",
+    roastProfile: "Soft Washed Coorg",
+    tastingNotes: ["Star Anise", "Clover Honey", "Orange Blossom"],
+    ritualWindow: "Jupiter Hora · 07:00–08:00 AM",
+    toneSummary: "Creative imagination and compassionate listening are your quiet superpowers today.",
+    mindfulCue: "Capture any morning ideas in a quick note before the noise of the day arrives.",
   },
-};
+];
 
-const ZODIAC_KEYS = Object.keys(ZODIAC_PROFILES);
+function PourOverIllustration({ sign }: { sign: SignBrew }): JSX.Element {
+  return (
+    <div className="relative flex flex-col items-center justify-center rounded-2xl border border-border/70 bg-background/60 px-6 py-7 backdrop-blur-xs">
+      <svg
+        viewBox="0 0 240 225"
+        fill="none"
+        aria-hidden="true"
+        className="h-48 w-48 text-foreground sm:h-52 sm:w-52"
+      >
+        <defs>
+          {/* Warm ambient brew glow behind and above the hot mug */}
+          <radialGradient id="brew-warm-aura" cx="50%" cy="48%" r="48%">
+            <stop offset="0%" stopColor="#F59E0B" stopOpacity="0.28" />
+            <stop offset="55%" stopColor="#D97706" stopOpacity="0.1" />
+            <stop offset="100%" stopColor="#D97706" stopOpacity="0" />
+          </radialGradient>
 
-export function CosmicHeroBrew() {
-  const [selectedSign, setSelectedSign] = useState<string>("Leo");
-  const [isBrewing, setIsBrewing] = useState<boolean>(false);
+          {/* Realistic 3D-shaded artisanal ceramic mug body */}
+          <linearGradient id="brew-ceramic-body" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#2B1D14" />
+            <stop offset="18%" stopColor="#4A3325" />
+            <stop offset="34%" stopColor="#6B4C38" />
+            <stop offset="55%" stopColor="#3B271B" />
+            <stop offset="85%" stopColor="#241710" />
+            <stop offset="100%" stopColor="#170E09" />
+          </linearGradient>
 
-  const currentProfile = ZODIAC_PROFILES[selectedSign];
+          {/* Glossy vertical glaze reflection on left curve of mug */}
+          <linearGradient id="brew-glaze-highlight" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#FFF7ED" stopOpacity="0.34" />
+            <stop offset="50%" stopColor="#FED7AA" stopOpacity="0.1" />
+            <stop offset="100%" stopColor="#FFF7ED" stopOpacity="0" />
+          </linearGradient>
 
-  const handleSelectSign = (sign: string) => {
-    setIsBrewing(true);
-    setSelectedSign(sign);
-    setTimeout(() => {
-      setIsBrewing(false);
-    }, 400);
-  };
+          {/* Ceramic rim interior shadow */}
+          <linearGradient id="brew-rim-inner" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#1F130C" />
+            <stop offset="100%" stopColor="#4A3122" />
+          </linearGradient>
 
-  const handleRandomize = () => {
-    setIsBrewing(true);
-    const otherSigns = ZODIAC_KEYS.filter((k) => k !== selectedSign);
-    const randomSign = otherSigns[Math.floor(Math.random() * otherSigns.length)];
-    setSelectedSign(randomSign);
-    setTimeout(() => {
-      setIsBrewing(false);
-    }, 450);
-  };
+          {/* Rich hot espresso + golden caramel crema surface */}
+          <radialGradient id="brew-hot-coffee" cx="46%" cy="44%" r="54%">
+            <stop offset="0%" stopColor="#3A1D0E" />
+            <stop offset="48%" stopColor="#5C2D14" />
+            <stop offset="76%" stopColor="#B45309" />
+            <stop offset="92%" stopColor="#E6A146" />
+            <stop offset="100%" stopColor="#F5C97B" />
+          </radialGradient>
+
+          {/* Saucer metallic/ceramic shading */}
+          <linearGradient id="brew-saucer-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#23160F" />
+            <stop offset="30%" stopColor="#543A2A" />
+            <stop offset="62%" stopColor="#352318" />
+            <stop offset="100%" stopColor="#180F0A" />
+          </linearGradient>
+
+          {/* Translucent soft hot steam gradient */}
+          <linearGradient id="brew-steam-grad" x1="0%" y1="100%" x2="0%" y2="0%">
+            <stop offset="0%" stopColor="#FDE68A" stopOpacity="0.05" />
+            <stop offset="28%" stopColor="#FFFBEB" stopOpacity="0.55" />
+            <stop offset="68%" stopColor="#FDE68A" stopOpacity="0.28" />
+            <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+          </linearGradient>
+
+          {/* Soft gaussian blur for lifelike vaporous steam */}
+          <filter id="brew-steam-blur" x="-40%" y="-40%" width="180%" height="180%">
+            <feGaussianBlur stdDeviation="2.6" />
+          </filter>
+
+          <filter id="brew-soft-shadow" x="-25%" y="-25%" width="150%" height="150%">
+            <feGaussianBlur stdDeviation="4" />
+          </filter>
+
+          <clipPath id="brew-liquid-clip">
+            <ellipse cx="116" cy="100" rx="44" ry="11.5" />
+          </clipPath>
+        </defs>
+
+        {/* Breathing warm ambient halo */}
+        <circle cx="118" cy="112" r="94" fill="url(#brew-warm-aura)" className="hot-warmth-breathe" />
+
+        {/* Subtle celestial orbit ring framing the brewing cup */}
+        <circle
+          cx="118"
+          cy="112"
+          r="88"
+          stroke="currentColor"
+          strokeOpacity="0.14"
+          strokeWidth="1"
+          strokeDasharray="2 5"
+        />
+        <path
+          d="M 48 68 A 86 86 0 0 1 188 68"
+          stroke="var(--accent)"
+          strokeOpacity="0.45"
+          strokeWidth="1.1"
+          strokeLinecap="round"
+        />
+
+        {/* Selected zodiac glyph perched quietly on the celestial arc */}
+        <text
+          x="184"
+          y="55"
+          textAnchor="middle"
+          fill="var(--accent)"
+          fontSize="16"
+          opacity="0.88"
+        >
+          {sign.symbol}
+        </text>
+
+        {/* Layered, realistic curling hot steam plumes rising from the mug */}
+        <g filter="url(#brew-steam-blur)">
+          <path
+            d="M 96 94 C 88 78, 104 66, 94 48 C 88 38, 98 28, 94 18"
+            stroke="url(#brew-steam-grad)"
+            strokeWidth="7"
+            strokeLinecap="round"
+            className="hot-steam-1"
+          />
+          <path
+            d="M 114 92 C 106 74, 126 60, 114 42 C 108 30, 120 20, 116 10"
+            stroke="url(#brew-steam-grad)"
+            strokeWidth="9"
+            strokeLinecap="round"
+            className="hot-steam-2"
+          />
+          <path
+            d="M 134 94 C 126 78, 144 64, 134 46 C 128 36, 138 26, 132 16"
+            stroke="url(#brew-steam-grad)"
+            strokeWidth="6.5"
+            strokeLinecap="round"
+            className="hot-steam-3"
+          />
+          <path
+            d="M 105 90 C 115 74, 98 58, 108 40 C 114 30, 103 20, 109 12"
+            stroke="url(#brew-steam-grad)"
+            strokeWidth="5"
+            strokeLinecap="round"
+            className="hot-steam-4"
+          />
+          <path
+            d="M 124 90 C 116 74, 132 58, 123 40"
+            stroke="url(#brew-steam-grad)"
+            strokeWidth="5.5"
+            strokeLinecap="round"
+            className="hot-steam-5"
+          />
+        </g>
+
+        {/* Delicate crisp inner steam wisps for close-up clarity */}
+        <g opacity="0.55">
+          <path
+            d="M 108 88 C 103 74, 115 62, 109 48"
+            stroke="#FEF3C7"
+            strokeWidth="1.2"
+            strokeLinecap="round"
+            className="hot-steam-5"
+          />
+          <path
+            d="M 124 89 C 129 74, 118 62, 124 46"
+            stroke="#FDE68A"
+            strokeWidth="1.1"
+            strokeLinecap="round"
+            className="hot-steam-2"
+          />
+        </g>
+
+        {/* Soft table shadow beneath saucer */}
+        <ellipse
+          cx="118"
+          cy="196"
+          rx="68"
+          ry="11"
+          fill="#000000"
+          fillOpacity="0.34"
+          filter="url(#brew-soft-shadow)"
+        />
+
+        {/* Ceramic saucer */}
+        <ellipse
+          cx="118"
+          cy="184"
+          rx="66"
+          ry="13"
+          fill="url(#brew-saucer-grad)"
+          stroke="#926A4E"
+          strokeOpacity="0.45"
+          strokeWidth="1.1"
+        />
+        <ellipse
+          cx="118"
+          cy="182"
+          rx="42"
+          ry="7"
+          fill="#1B110B"
+          fillOpacity="0.65"
+          stroke="#C28E62"
+          strokeOpacity="0.22"
+          strokeWidth="0.8"
+        />
+
+        {/* Mug handle (3D double-stroke for depth + rim highlight) */}
+        <path
+          d="M 160 112 H 176 C 190 112 198 122 198 136 C 198 150 189 161 174 161 H 155"
+          stroke="#2A1C13"
+          strokeWidth="11"
+          strokeLinecap="round"
+        />
+        <path
+          d="M 160 112 H 176 C 190 112 198 122 198 136 C 198 150 189 161 174 161 H 155"
+          stroke="#6A4A35"
+          strokeWidth="6.5"
+          strokeLinecap="round"
+        />
+        <path
+          d="M 163 110.5 H 176 C 187 110.5 194 118 195 129"
+          stroke="#E7C29F"
+          strokeOpacity="0.35"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+        />
+
+        {/* Mug outer ceramic body */}
+        <path
+          d="M 68 98 H 164 L 156 160 C 154 176 140 186 123 186 H 109 C 92 186 78 176 76 160 L 68 98 Z"
+          fill="url(#brew-ceramic-body)"
+          stroke="#9C7152"
+          strokeOpacity="0.5"
+          strokeWidth="1.2"
+          strokeLinejoin="round"
+        />
+
+        {/* Glossy ceramic specular reflection on left wall */}
+        <path
+          d="M 80 110 L 86 162 C 88 171 95 177 104 179 L 97 110 Z"
+          fill="url(#brew-glaze-highlight)"
+        />
+
+        {/* Subtle golden ceramic band emblem on mug front */}
+        <path
+          d="M 111 139 L 116 129 L 121 139 L 116 149 Z"
+          fill="var(--accent)"
+          fillOpacity="0.28"
+          stroke="var(--accent)"
+          strokeOpacity="0.55"
+          strokeWidth="0.9"
+        />
+
+        {/* Ceramic mug outer rim lip */}
+        <ellipse
+          cx="116"
+          cy="98"
+          rx="48"
+          ry="13.5"
+          fill="url(#brew-rim-inner)"
+          stroke="#B58763"
+          strokeOpacity="0.65"
+          strokeWidth="1.8"
+        />
+
+        {/* Hot brewing coffee & living crema clipped inside the mug opening */}
+        <g clipPath="url(#brew-liquid-clip)">
+          <ellipse
+            cx="116"
+            cy="101"
+            rx="44.5"
+            ry="11.5"
+            fill="url(#brew-hot-coffee)"
+            className="hot-crema-swirl"
+          />
+
+          {/* Subtle golden crema swirl highlight */}
+          <path
+            d="M 84 102 C 95 95, 118 94, 138 99 C 145 101, 149 104, 144 106"
+            stroke="#FDE68A"
+            strokeOpacity="0.38"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            className="hot-crema-swirl"
+          />
+
+          {/* Expanding concentric brewing ripples from the center */}
+          <ellipse
+            cx="116"
+            cy="101"
+            rx="24"
+            ry="6.5"
+            stroke="#FDE68A"
+            strokeOpacity="0.7"
+            strokeWidth="1.2"
+            className="hot-crema-ripple-1"
+          />
+          <ellipse
+            cx="116"
+            cy="101"
+            rx="24"
+            ry="6.5"
+            stroke="#F59E0B"
+            strokeOpacity="0.6"
+            strokeWidth="1"
+            className="hot-crema-ripple-2"
+          />
+
+          {/* Micro-crema foam bubbles along the hot rim */}
+          <circle cx="88" cy="100" r="1.4" fill="#FDE68A" fillOpacity="0.65" />
+          <circle cx="93" cy="103" r="1" fill="#FDE68A" fillOpacity="0.5" />
+          <circle cx="141" cy="99" r="1.3" fill="#FDE68A" fillOpacity="0.6" />
+          <circle cx="136" cy="104" r="0.9" fill="#FED7AA" fillOpacity="0.55" />
+          <circle cx="122" cy="96" r="1.1" fill="#FEF3C7" fillOpacity="0.5" />
+        </g>
+
+        {/* Falling hot pour-over amber coffee droplet landing into the crema */}
+        <path
+          d="M 116 82 C 116 82, 119.5 87.5, 119.5 89.8 C 119.5 91.8, 117.9 93.3, 116 93.3 C 114.1 93.3, 112.5 91.8, 112.5 89.8 C 112.5 87.5, 116 82, 116 82 Z"
+          fill="#D97706"
+          stroke="#FDE68A"
+          strokeOpacity="0.6"
+          strokeWidth="0.7"
+          className="hot-coffee-drip"
+        />
+
+        {/* Crisp front specular rim shine */}
+        <path
+          d="M 74 103 A 46 12.5 0 0 0 112 111"
+          stroke="#FFF7ED"
+          strokeOpacity="0.4"
+          strokeWidth="1.3"
+          strokeLinecap="round"
+        />
+      </svg>
+
+      <div className="mt-1 text-center">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">
+          {sign.name} · {sign.vedicName}
+        </p>
+        <p className="mt-1 text-xs text-foreground/60">
+          {sign.roastProfile} · Ruled by {sign.ruler}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+interface CosmicHeroBrewProps {
+  isSignedIn?: boolean;
+}
+
+export function CosmicHeroBrew({ isSignedIn = false }: CosmicHeroBrewProps): JSX.Element {
+  const [selectedId, setSelectedId] = useState<string>("aries");
+  const activeSign = SIGN_BREWS.find((s) => s.id === selectedId) ?? SIGN_BREWS[0];
 
   return (
-    <div className="relative w-full max-w-4xl mx-auto">
-      {/* Decorative cosmic glow behind the widget */}
-      <div className="pointer-events-none absolute -inset-4 rounded-3xl bg-gradient-to-r from-primary/20 via-accent/25 to-primary/10 blur-3xl opacity-70" />
-
-      <GlassCard glow className="relative z-10 p-6 sm:p-8">
-        {/* Widget Top Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/60 pb-5">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15 text-xl text-primary ring-1 ring-primary/30">
-              ☕
-            </span>
-            <div>
-              <h3 className="font-serif text-xl sm:text-2xl font-semibold tracking-tight">
-                Daily Cosmic Brew Bar
-              </h3>
-              <p className="text-xs sm:text-sm text-foreground/70">
-                Align your morning roast with your planetary transit
-              </p>
-            </div>
+    <div className="overflow-hidden rounded-3xl border border-border/80 bg-surface/85 shadow-xl backdrop-blur-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-4 sm:px-7">
+        <div className="flex items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-primary/30 bg-primary/10 text-primary">
+            <BrandMark className="h-5 w-5" />
+          </span>
+          <div>
+            <h2 className="font-serif text-lg font-semibold tracking-tight text-foreground">
+              Daily Cosmic Brew Bar
+            </h2>
+            <p className="text-xs text-foreground/65">
+              Pick your Moon or Sun sign for today&apos;s Vedic brew &amp; mindful hour
+            </p>
           </div>
+        </div>
+        <span className="text-xs font-medium text-foreground/60">
+          {activeSign.element} Element · {activeSign.ruler}
+        </span>
+      </div>
 
-          <div className="flex items-center gap-2">
+      <div
+        role="tablist"
+        aria-label="Choose a zodiac sign"
+        className="flex items-center gap-1 overflow-x-auto border-b border-border/60 bg-background/40 px-4 py-2.5 sm:px-6"
+      >
+        {SIGN_BREWS.map((sign) => {
+          const isActive = sign.id === activeSign.id;
+          return (
             <button
+              key={sign.id}
               type="button"
-              onClick={handleRandomize}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-border/80 bg-surface px-3 py-1.5 text-xs font-medium text-foreground/80 shadow-sm transition-all hover:border-primary/50 hover:bg-surface-muted hover:text-foreground"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => setSelectedId(sign.id)}
+              className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                isActive
+                  ? "bg-primary text-primary-foreground shadow-xs"
+                  : "text-foreground/70 hover:bg-surface-muted hover:text-foreground"
+              }`}
             >
-              <span className="text-accent">✨</span> Lucky Planetary Pour
+              <span aria-hidden="true" className="text-sm leading-none">
+                {sign.symbol}
+              </span>
+              <span>{sign.name}</span>
             </button>
-          </div>
+          );
+        })}
+      </div>
+
+      <div className="grid gap-6 p-5 sm:p-7 lg:grid-cols-12 lg:items-center lg:gap-8">
+        <div className="lg:col-span-5">
+          <PourOverIllustration sign={activeSign} />
         </div>
 
-        {/* Zodiac Sign Carousel / Pills */}
-        <div className="mt-5">
-          <p className="text-xs font-medium uppercase tracking-wider text-foreground/60">
-            Choose Your Celestial Sign
-          </p>
-          <div className="mt-2.5 flex gap-2 overflow-x-auto pb-2 scrollbar-thin">
-            {ZODIAC_KEYS.map((sign) => {
-              const item = ZODIAC_PROFILES[sign];
-              const isSelected = sign === selectedSign;
-              return (
-                <button
-                  key={sign}
-                  type="button"
-                  onClick={() => handleSelectSign(sign)}
-                  className={`flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-medium transition-all ${
-                    isSelected
-                      ? "bg-primary text-primary-foreground shadow-md shadow-primary/25 ring-2 ring-primary"
-                      : "bg-surface/80 text-foreground/80 ring-1 ring-border hover:bg-surface-muted hover:text-foreground"
-                  }`}
-                >
-                  <span className="text-sm">{item.symbol}</span>
-                  <span>{item.name}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Main Brew Presentation Area */}
-        <div className={`mt-6 grid grid-cols-1 md:grid-cols-12 gap-8 items-center transition-all duration-300 ${
-          isBrewing ? "opacity-40 scale-[0.99]" : "opacity-100 scale-100"
-        }`}>
-          {/* Left Column: Animated Cosmic Cup & Planet Governor */}
-          <div className="md:col-span-5 flex flex-col items-center justify-center text-center p-4">
-            <CoffeeCupArt size="lg" />
-            <div className="mt-3 flex items-center gap-2 rounded-full border border-border/80 bg-surface/90 px-3.5 py-1 text-xs font-medium shadow-sm">
-              <span className="h-2 w-2 rounded-full bg-accent animate-pulse" />
-              <span>Governed by {currentProfile.governorPlanet}</span>
-            </div>
-            <p className="mt-2 text-xs text-foreground/60">
-              Element: <span className="font-medium text-foreground">{currentProfile.element}</span> • Auspicious Timing
+        <div className="flex flex-col justify-between gap-5 lg:col-span-7">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+              Today&apos;s Suggested Pour
+            </p>
+            <h3 className="mt-1.5 font-serif text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+              {activeSign.brewTitle}
+            </h3>
+            <p className="mt-2 text-sm text-foreground/70">
+              {activeSign.tastingNotes.join(" · ")}
             </p>
           </div>
 
-          {/* Right Column: Brew Details & Energy Barometers */}
-          <div className="md:col-span-7 flex flex-col gap-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-2xl">{currentProfile.symbol}</span>
-                <span className="text-xs font-semibold uppercase tracking-widest text-primary">
-                  {currentProfile.name} • Today's Cosmic Blend
-                </span>
-              </div>
-              <h4 className="font-serif text-2xl sm:text-3xl font-medium tracking-tight mt-1 text-foreground">
-                {currentProfile.brewName}
-              </h4>
-              <p className="text-sm text-foreground/80 mt-1.5 leading-relaxed">
-                {currentProfile.vibe}
-              </p>
-            </div>
-
-            {/* Flavor Notes */}
-            <div>
-              <p className="text-xs font-medium text-foreground/60 mb-1.5">Tasting Notes</p>
-              <div className="flex flex-wrap gap-1.5">
-                {currentProfile.flavorNotes.map((note) => (
-                  <span
-                    key={note}
-                    className="inline-flex items-center gap-1 rounded-lg border border-border/80 bg-surface px-2.5 py-1 text-xs font-medium text-foreground/90 shadow-sm"
-                  >
-                    <span className="text-accent">◈</span> {note}
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            {/* Auspicious Hour Card */}
-            <div className="rounded-xl border border-accent/40 bg-accent/5 p-3.5 flex items-center justify-between">
+          <dl className="divide-y divide-border/60 border-y border-border/60 text-sm">
+            <div className="flex items-start gap-3 py-3">
+              <CompassIcon className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
               <div>
-                <p className="text-[11px] uppercase tracking-wider font-semibold text-accent">
-                  Prime Planetary Window (Hora)
-                </p>
-                <p className="text-sm font-medium text-foreground mt-0.5">
-                  {currentProfile.bestHora}
-                </p>
-              </div>
-              <span className="rounded-full bg-accent/20 px-2.5 py-1 text-xs font-semibold text-accent">
-                Peak Flow
-              </span>
-            </div>
-
-            {/* Energy Barometers */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-              <div className="rounded-lg border border-border/60 bg-surface/60 p-2 text-center">
-                <p className="text-[10px] text-foreground/60 uppercase">Focus</p>
-                <p className="font-mono text-sm font-semibold text-primary">{currentProfile.energy.focus}%</p>
-                <div className="mt-1 h-1 w-full bg-surface-muted rounded-full overflow-hidden">
-                  <div className="h-full bg-primary rounded-full" style={{ width: `${currentProfile.energy.focus}%` }} />
-                </div>
-              </div>
-
-              <div className="rounded-lg border border-border/60 bg-surface/60 p-2 text-center">
-                <p className="text-[10px] text-foreground/60 uppercase">Vitality</p>
-                <p className="font-mono text-sm font-semibold text-accent">{currentProfile.energy.vitality}%</p>
-                <div className="mt-1 h-1 w-full bg-surface-muted rounded-full overflow-hidden">
-                  <div className="h-full bg-accent rounded-full" style={{ width: `${currentProfile.energy.vitality}%` }} />
-                </div>
-              </div>
-
-              <div className="rounded-lg border border-border/60 bg-surface/60 p-2 text-center">
-                <p className="text-[10px] text-foreground/60 uppercase">Serenity</p>
-                <p className="font-mono text-sm font-semibold text-success">{currentProfile.energy.serenity}%</p>
-                <div className="mt-1 h-1 w-full bg-surface-muted rounded-full overflow-hidden">
-                  <div className="h-full bg-success rounded-full" style={{ width: `${currentProfile.energy.serenity}%` }} />
-                </div>
-              </div>
-
-              <div className="rounded-lg border border-border/60 bg-surface/60 p-2 text-center">
-                <p className="text-[10px] text-foreground/60 uppercase">Creativity</p>
-                <p className="font-mono text-sm font-semibold text-primary">{currentProfile.energy.creativity}%</p>
-                <div className="mt-1 h-1 w-full bg-surface-muted rounded-full overflow-hidden">
-                  <div className="h-full bg-primary rounded-full" style={{ width: `${currentProfile.energy.creativity}%` }} />
-                </div>
+                <dt className="text-[11px] font-semibold uppercase tracking-wider text-foreground/55">
+                  Today&apos;s Focus
+                </dt>
+                <dd className="mt-0.5 leading-relaxed text-foreground/90">
+                  {activeSign.toneSummary}
+                </dd>
               </div>
             </div>
 
-            {/* Action CTA */}
-            <div className="pt-2 flex flex-col sm:flex-row items-center gap-3">
-              <Link
-                href="/signin"
-                className="w-full sm:w-auto flex-1 flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 font-semibold text-primary-foreground shadow-lg shadow-primary/25 transition-all hover:-translate-y-0.5 hover:bg-primary/90"
-              >
-                <span>Brew My Full Chart & Forecast</span>
-                <span>→</span>
-              </Link>
-              <Link
-                href="/dashboard"
-                className="w-full sm:w-auto inline-flex items-center justify-center rounded-xl border border-border bg-surface px-4 py-3 text-xs font-semibold text-foreground/80 hover:bg-surface-muted hover:text-foreground transition-all"
-              >
-                Explore Dashboard
-              </Link>
+            <div className="flex items-start gap-3 py-3">
+              <SparkleIcon className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+              <div>
+                <dt className="text-[11px] font-semibold uppercase tracking-wider text-foreground/55">
+                  Morning Ritual
+                </dt>
+                <dd className="mt-0.5 leading-relaxed text-foreground/90">
+                  {activeSign.mindfulCue}
+                </dd>
+              </div>
             </div>
+
+            <div className="flex items-start gap-3 py-3">
+              <ClockIcon className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+              <div>
+                <dt className="text-[11px] font-semibold uppercase tracking-wider text-foreground/55">
+                  Peak Planetary Window
+                </dt>
+                <dd className="mt-0.5 font-medium text-foreground">
+                  {activeSign.ritualWindow}
+                </dd>
+              </div>
+            </div>
+          </dl>
+
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="max-w-sm text-xs leading-relaxed text-foreground/65">
+              Want this tailored to your exact birth date, time &amp; city instead of a general sign?
+            </p>
+            <QuickGoogleSignInButton
+              isSignedIn={isSignedIn}
+              label="Brew My Personal Chart"
+              signedInLabel="Open My Chart"
+              className="shrink-0"
+            />
           </div>
         </div>
-      </GlassCard>
+      </div>
     </div>
   );
 }

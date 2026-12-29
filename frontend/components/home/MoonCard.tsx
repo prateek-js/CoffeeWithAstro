@@ -2,118 +2,124 @@
 
 import type { JSX } from "react";
 
-import { MoonGraphic } from "@/components/dashboard/MoonGraphic";
 import type { MoonCardView } from "@/lib/live-sky";
 
-/**
- * Formats a sky instant as a bare clock time in the visitor's timezone.
- * Exported for the LiveSky "as of" stamp and the Moon ingress line so the
- * whole section shows one consistent time format.
- */
+const MOON_RING_SIZE = 52;
+const MOON_RING_RADIUS = 20;
+const MOON_RING_CIRCUMFERENCE = 2 * Math.PI * MOON_RING_RADIUS;
+
 export function formatSkyTime(date: Date): string {
-  return date.toLocaleTimeString(undefined, {
-    hour: "2-digit",
+  return new Intl.DateTimeFormat(undefined, {
+    hour: "numeric",
     minute: "2-digit",
-  });
+  }).format(date);
 }
 
-/**
- * Formats a sky instant as a short absolute date in the visitor's locale.
- * Exported for the LiveSky scrubbed "as of" stamp: while the section is
- * pinned to a scrubbed instant the clock alone is ambiguous — the scrub
- * stops preserve time-of-day, so a +1 month or +1 year scrub would leave
- * the clock text identical to the live stamp with no date on screen.
- */
 export function formatSkyDate(date: Date): string {
-  return date.toLocaleDateString(undefined, {
-    day: "numeric",
+  return new Intl.DateTimeFormat(undefined, {
     month: "short",
-    year: "numeric",
-  });
+    day: "numeric",
+  }).format(date);
 }
 
-/**
- * Relative-day qualifier for the Moon ingress line, computed from the
- * instant the card describes (the section's displayed sky instant — the
- * wall clock while live, the scrub pin otherwise — never the wall clock
- * behind a scrub, so the wording stays consistent with the pinned stamp).
- * The Moon changes sign at most ~2.5 days out, so three shapes cover every
- * case: "tonight at 03:00", "tomorrow at 03:00", "on 12 Feb at 03:00".
- */
-function ingressDayQualifier(from: Date, to: Date): string {
-  const startOfDay = (d: Date) =>
-    new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const days = Math.round((startOfDay(to) - startOfDay(from)) / 86_400_000);
-  if (days <= 0) return "tonight";
-  if (days === 1) return "tomorrow";
-  return `on ${to.toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
-}
-
-/**
- * `asOf` is the instant the card describes — the section's displayed sky
- * instant — so the ingress line's relative-day wording ("tonight",
- * "tomorrow") matches the instant the visitor is actually looking at.
- */
-export function MoonCard(props: { moon: MoonCardView; asOf: Date }): JSX.Element {
-  const { moon, asOf } = props;
+export function MoonCard(props: {
+  moon: MoonCardView;
+  isSelected?: boolean;
+  onSelect?: () => void;
+}): JSX.Element {
+  const { moon, isSelected = false, onSelect } = props;
+  const clamped = Math.max(0, Math.min(100, moon.illuminationPct));
+  const strokeDashoffset = MOON_RING_CIRCUMFERENCE * (1 - clamped / 100);
 
   return (
     <div
       data-testid="live-sky-moon-card"
-      className="flex flex-col gap-5 sm:flex-row sm:items-center"
+      onClick={onSelect}
+      className={`rounded-2xl border p-5 transition-colors ${
+        onSelect ? "cursor-pointer" : ""
+      } ${
+        isSelected
+          ? "border-primary/60 bg-primary/10"
+          : "border-border/70 bg-surface/75 hover:border-border"
+      }`}
     >
-      <div className="flex flex-col items-center gap-2">
-        <MoonGraphic
-          size="lg"
-          illuminationPercent={moon.illuminationPct}
-          waxing={moon.waxing}
-        />
-        <span
-          data-testid="live-sky-moon-illumination"
-          className="inline-flex w-fit items-center rounded-full border border-accent/40 bg-surface-muted px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-accent"
+      <div className="flex items-center gap-4">
+        <div
+          aria-hidden="true"
+          className="relative flex h-[52px] w-[52px] shrink-0 items-center justify-center"
         >
-          {moon.illuminationPct}% illuminated
-        </span>
-      </div>
-
-      <div className="min-w-0 flex-1">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-          The Moon right now
-        </p>
-        <h3 className="mt-1 font-serif text-2xl font-semibold tracking-tight text-foreground">
-          {moon.phaseName}
-        </h3>
-        <p className="mt-1 text-sm text-foreground/75">
-          {moon.paksha} Paksha · {moon.tithiName} Tithi · {moon.illuminationPct}% lit
-        </p>
-
-        <dl className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <div className="rounded-xl border border-border/70 bg-surface/60 px-3 py-2">
-            <dt className="text-[11px] font-semibold uppercase tracking-wider text-foreground/55">
-              Rashi
-            </dt>
-            <dd className="mt-0.5 text-sm font-medium text-foreground">
-              {moon.signName}
-            </dd>
-          </div>
-          <div className="rounded-xl border border-border/70 bg-surface/60 px-3 py-2">
-            <dt className="text-[11px] font-semibold uppercase tracking-wider text-foreground/55">
-              Nakshatra
-            </dt>
-            <dd className="mt-0.5 text-sm font-medium text-foreground">
-              {moon.nakshatraName} · Pada {moon.pada}
-            </dd>
-          </div>
-        </dl>
-
-        <p className="mt-4 flex items-center gap-2 rounded-xl border border-accent/40 bg-accent/5 px-3.5 py-2.5 text-sm text-foreground">
-          <span className="h-2 w-2 shrink-0 rounded-full bg-accent animate-pulse" aria-hidden="true" />
-          <span>
-            Moves into {moon.nextSignName} {ingressDayQualifier(asOf, moon.nextSignAt)}{" "}
-            at {formatSkyTime(moon.nextSignAt)}
+          <svg
+            width={MOON_RING_SIZE}
+            height={MOON_RING_SIZE}
+            viewBox={`0 0 ${MOON_RING_SIZE} ${MOON_RING_SIZE}`}
+            className="-rotate-90"
+          >
+            <circle
+              cx={MOON_RING_SIZE / 2}
+              cy={MOON_RING_SIZE / 2}
+              r={MOON_RING_RADIUS}
+              fill="none"
+              stroke="var(--border)"
+              strokeWidth="4"
+            />
+            <circle
+              cx={MOON_RING_SIZE / 2}
+              cy={MOON_RING_SIZE / 2}
+              r={MOON_RING_RADIUS}
+              fill="none"
+              stroke="var(--accent)"
+              strokeWidth="4"
+              strokeLinecap="round"
+              strokeDasharray={MOON_RING_CIRCUMFERENCE}
+              strokeDashoffset={strokeDashoffset}
+            />
+          </svg>
+          <span className="absolute text-base text-accent" aria-hidden="true">
+            ☽
           </span>
-        </p>
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+            Moon Right Now
+          </p>
+          <p className="mt-0.5 text-base font-semibold text-foreground">
+            {moon.phaseName}{" "}
+            <span className="font-normal text-foreground/65">
+              · {moon.illuminationPct}% lit
+            </span>
+          </p>
+          <p className="mt-0.5 text-xs text-foreground/65">
+            {moon.paksha} Paksha · {moon.tithiName}
+          </p>
+        </div>
       </div>
+
+      <dl className="mt-4 grid grid-cols-1 gap-3 border-t border-border/60 pt-3.5 text-sm sm:grid-cols-3">
+        <div>
+          <dt className="text-[11px] font-semibold uppercase tracking-wider text-foreground/55">
+            Sign (Rashi)
+          </dt>
+          <dd className="mt-0.5 font-semibold text-foreground">{moon.signName}</dd>
+        </div>
+        <div>
+          <dt className="text-[11px] font-semibold uppercase tracking-wider text-foreground/55">
+            Star (Nakshatra)
+          </dt>
+          <dd className="mt-0.5 font-medium text-foreground/90">
+            {moon.nakshatraName} · Pada {moon.pada}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-[11px] font-semibold uppercase tracking-wider text-foreground/55">
+            Next Sign Shift
+          </dt>
+          <dd className="mt-0.5 font-medium text-foreground/90">
+            {moon.nextSignName} on {formatSkyDate(moon.nextSignAt)},{" "}
+            {formatSkyTime(moon.nextSignAt)}
+          </dd>
+        </div>
+      </dl>
     </div>
   );
 }

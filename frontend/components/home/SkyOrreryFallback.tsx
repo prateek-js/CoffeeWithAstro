@@ -5,138 +5,243 @@ import type { JSX } from "react";
 import { orbPosition, type OrreryOrb } from "@/lib/live-sky";
 import { ZODIAC_SIGNS, ZODIAC_SYMBOLS } from "@/lib/moon-transit-engine";
 
-/**
- * Shared geometry for the geocentric wheel, exported so tests (and the 3D
- * scene) can place markers from the same numbers the fallback draws.
- * `WHEEL_CENTER` is the SVG viewBox centre in px; the zodiac convention is
- * `orbPosition`'s: 0 deg Aries at the top (-z / -y), longitude increasing
- * clockwise from above.
- */
-export const WHEEL_CENTER = 150;
-export const RASHI_RING_RADIUS = 138;
-/** Label ring sits just inside the zodiac ring so the text never clips. */
-export const RASHI_LABEL_RADIUS = RASHI_RING_RADIUS - 20;
-/** Orbit 1..9 fan out between these radii (Moon innermost, nodes outermost). */
-const ORBIT_RADII = [30, 44, 58, 72, 86, 100, 112, 124, 130] as const;
+const VIEWBOX_SIZE = 400;
+export const WHEEL_CENTER = VIEWBOX_SIZE / 2;
+export const RASHI_RING_RADIUS = 148;
+export const RASHI_LABEL_RADIUS = 176;
+const INNER_WEDGE_RADIUS = 24;
+const NAKSHATRA_TICK_INNER = 138;
+const ORBIT_RADII = [34, 48, 62, 76, 90, 104, 116, 126, 134] as const;
 
-/** Radius in scene units for a Chaldean orbit index (1 = Moon innermost). */
+const ORB_SHORT_LABELS: Record<string, string> = {
+  Sun: "Sun",
+  Moon: "Moon",
+  Mars: "Mar",
+  Mercury: "Mer",
+  Jupiter: "Jup",
+  Venus: "Ven",
+  Saturn: "Sat",
+  Rahu: "Rah",
+  Ketu: "Ket",
+};
+
+const ORB_COLORS: Record<string, string> = {
+  Sun: "#f59e0b",
+  Moon: "#e2e8f0",
+  Mars: "#ea580c",
+  Mercury: "#10b981",
+  Jupiter: "#eab308",
+  Venus: "#f472b6",
+  Saturn: "#94a3b8",
+  Rahu: "#a78bfa",
+  Ketu: "#c084fc",
+};
+
 export function fallbackOrbitRadius(orbit: number): number {
-  return ORBIT_RADII[Math.min(Math.max(orbit, 1), ORBIT_RADII.length) - 1];
+  const index = Math.min(Math.max(orbit, 1), ORBIT_RADII.length) - 1;
+  return ORBIT_RADII[index];
 }
 
-/**
- * Accessible label for one orb, worded so it reads the same as the graha
- * list row: "Saturn, Pisces, Uttara Bhadrapada pada 3".
- */
 export function orbAriaLabel(orb: OrreryOrb): string {
   return `${orb.name}, ${orb.signName}, ${orb.nakshatraName} pada ${orb.pada}`;
 }
 
-/**
- * SVG fallback for the orrery: a static geocentric zodiac wheel with the
- * same orb placements as the 3D scene. No transitions — when WebGL is
- * unavailable or the visitor prefers reduced motion, the wheel still shows
- * the real sidereal longitudes at every data change, just without motion.
- */
-export function SkyOrreryFallback(props: { orbs: OrreryOrb[] }): JSX.Element {
-  const { orbs } = props;
+function pointOnWheel(longitudeDeg: number, radius: number): { x: number; y: number } {
+  const { x, z } = orbPosition(longitudeDeg, radius);
+  return { x: WHEEL_CENTER + x, y: WHEEL_CENTER + z };
+}
+
+function signWedgePath(signIndex: number): string {
+  const startDeg = signIndex * 30;
+  const endDeg = startDeg + 30;
+  const outerStart = pointOnWheel(startDeg, RASHI_RING_RADIUS);
+  const outerEnd = pointOnWheel(endDeg, RASHI_RING_RADIUS);
+  const innerEnd = pointOnWheel(endDeg, INNER_WEDGE_RADIUS);
+  const innerStart = pointOnWheel(startDeg, INNER_WEDGE_RADIUS);
+
+  return [
+    `M ${outerStart.x} ${outerStart.y}`,
+    `A ${RASHI_RING_RADIUS} ${RASHI_RING_RADIUS} 0 0 1 ${outerEnd.x} ${outerEnd.y}`,
+    `L ${innerEnd.x} ${innerEnd.y}`,
+    `A ${INNER_WEDGE_RADIUS} ${INNER_WEDGE_RADIUS} 0 0 0 ${innerStart.x} ${innerStart.y}`,
+    "Z",
+  ].join(" ");
+}
+
+interface SkyOrreryFallbackProps {
+  orbs: OrreryOrb[];
+  selectedOrbName?: string | null;
+  onSelectOrb?: (name: string) => void;
+}
+
+export function SkyOrreryFallback({
+  orbs,
+  selectedOrbName = null,
+  onSelectOrb,
+}: SkyOrreryFallbackProps): JSX.Element {
+  const uniqueOrbits = Array.from(new Set(orbs.map((o) => fallbackOrbitRadius(o.orbit))));
+  const selectedOrb = selectedOrbName
+    ? orbs.find((o) => o.name === selectedOrbName) ?? null
+    : null;
+  const selectedSignIndex = selectedOrb ? Math.floor((((selectedOrb.longitude % 360) + 360) % 360) / 30) : -1;
 
   return (
-    <div data-testid="sky-orrery-fallback" className="relative w-full">
-      {/* role="group", not "img": ARIA 1.2 makes img children-presentational
-          and Chromium/Firefox do not rescue nested roles, so an img root
-          would suppress the per-orb role="img" labels below. A labelled
-          group keeps the wheel summary AND the per-orb labels reachable. */}
+    <div
+      data-testid="sky-orrery-fallback"
+      className="flex h-full w-full items-center justify-center p-1 sm:p-2"
+    >
       <svg
-        viewBox={`0 0 ${WHEEL_CENTER * 2} ${WHEEL_CENTER * 2}`}
-        className="mx-auto h-auto w-full max-w-md sm:max-w-lg"
+        viewBox={`0 0 ${VIEWBOX_SIZE} ${VIEWBOX_SIZE}`}
+        className="h-full w-full max-w-[460px] select-none"
         role="group"
-        aria-label="Geocentric zodiac wheel with the nine grahas at their current sidereal longitudes"
+        aria-label="Current sidereal zodiac wheel with Earth at the centre and nine Vedic grahas across twelve signs"
       >
-        {/* Orbit rings, faint, under everything. Small phones see the same
-            two-band reduction as the 3D scene (hidden below sm) so the
-            wheel stays legible at 390 px. */}
-        {ORBIT_RADII.map((radius, i) => (
-          <circle
-            key={radius}
-            data-testid="sky-orbit-ring"
-            cx={WHEEL_CENTER}
-            cy={WHEEL_CENTER}
-            r={radius}
-            className={`fill-none stroke-border/50 ${i % 2 === 1 ? "hidden sm:block" : ""}`}
-            strokeWidth={1}
+        <defs>
+          <radialGradient id="wheel-core-glow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="var(--primary)" stopOpacity="0.12" />
+            <stop offset="100%" stopColor="var(--primary)" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+
+        <circle cx={WHEEL_CENTER} cy={WHEEL_CENTER} r={RASHI_RING_RADIUS} fill="url(#wheel-core-glow)" />
+
+        {selectedSignIndex >= 0 && (
+          <path
+            d={signWedgePath(selectedSignIndex)}
+            fill="var(--primary)"
+            fillOpacity="0.14"
+            stroke="var(--primary)"
+            strokeOpacity="0.35"
+            strokeWidth="1"
           />
-        ))}
+        )}
 
-        {/* Outer zodiac ring */}
-        <circle
-          cx={WHEEL_CENTER}
-          cy={WHEEL_CENTER}
-          r={RASHI_RING_RADIUS}
-          className="fill-none stroke-border"
-          strokeWidth={1.5}
-        />
-
-        {/* Rashi boundary ticks: 12 spokes at 0/30/.../330 deg */}
-        {[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((deg) => {
-          const inner = svgPoint(WHEEL_CENTER, RASHI_RING_RADIUS - 12, deg);
-          const outer = svgPoint(WHEEL_CENTER, RASHI_RING_RADIUS, deg);
+        {ZODIAC_SIGNS.map((sign, i) => {
+          const inner = pointOnWheel(i * 30, INNER_WEDGE_RADIUS);
+          const outer = pointOnWheel(i * 30, RASHI_RING_RADIUS);
           return (
             <line
-              key={deg}
+              key={`spoke-${sign}`}
               x1={inner.x}
               y1={inner.y}
               x2={outer.x}
               y2={outer.y}
-              className="stroke-border/70"
-              strokeWidth={1}
+              stroke="var(--border)"
+              strokeWidth="0.85"
+              strokeOpacity="0.7"
             />
           );
         })}
 
-        {/* Earth at the centre of the geocentric wheel */}
         <circle
           cx={WHEEL_CENTER}
           cy={WHEEL_CENTER}
-          r={6}
-          className="fill-primary/30 stroke-primary"
-          strokeWidth={1.5}
+          r={RASHI_RING_RADIUS}
+          fill="none"
+          stroke="var(--accent)"
+          strokeOpacity="0.55"
+          strokeWidth="1.25"
         />
-        <text
-          x={WHEEL_CENTER}
-          y={WHEEL_CENTER + 4}
-          textAnchor="middle"
-          className="fill-foreground text-[9px]"
-          aria-hidden="true"
-        >
-          ⊕
-        </text>
 
-        {/* 12 rashi labels on the outer ring, each at its sign midpoint */}
+        {Array.from({ length: 27 }, (_, i) => {
+          const deg = i * (360 / 27);
+          const inner = pointOnWheel(deg, NAKSHATRA_TICK_INNER);
+          const outer = pointOnWheel(deg, RASHI_RING_RADIUS);
+          return (
+            <line
+              key={i}
+              x1={inner.x}
+              y1={inner.y}
+              x2={outer.x}
+              y2={outer.y}
+              stroke="var(--accent)"
+              strokeOpacity="0.32"
+              strokeWidth="0.75"
+            />
+          );
+        })}
+
+        {uniqueOrbits.map((radius) => (
+          <circle
+            key={radius}
+            cx={WHEEL_CENTER}
+            cy={WHEEL_CENTER}
+            r={radius}
+            fill="none"
+            stroke="var(--foreground)"
+            strokeOpacity="0.1"
+            strokeWidth="0.7"
+            strokeDasharray="2 3"
+          />
+        ))}
+
+        {selectedOrb && (() => {
+          const rim = pointOnWheel(selectedOrb.longitude, RASHI_RING_RADIUS);
+          return (
+            <line
+              x1={WHEEL_CENTER}
+              y1={WHEEL_CENTER}
+              x2={rim.x}
+              y2={rim.y}
+              stroke="var(--accent)"
+              strokeWidth="1.2"
+              strokeDasharray="3 3"
+              strokeOpacity="0.8"
+            />
+          );
+        })()}
+
         {ZODIAC_SIGNS.map((sign, i) => {
-          const point = svgPoint(WHEEL_CENTER, RASHI_LABEL_RADIUS, i * 30 + 15);
+          const { x, y } = pointOnWheel(i * 30 + 15, RASHI_LABEL_RADIUS);
+          const isSelectedSign = i === selectedSignIndex;
           return (
             <text
               key={sign}
               data-testid="sky-rashi-label"
-              data-sign={sign}
-              x={point.x}
-              y={point.y}
+              x={x}
+              y={y}
               textAnchor="middle"
-              className="fill-foreground/80 text-[11px] font-medium"
+              dominantBaseline="central"
+              fill={isSelectedSign ? "var(--accent)" : "var(--foreground)"}
+              fillOpacity={isSelectedSign ? 1 : 0.78}
+              fontSize={isSelectedSign ? "10" : "9"}
+              fontWeight={isSelectedSign ? 700 : 500}
             >
               {ZODIAC_SYMBOLS[i]} {sign}
             </text>
           );
         })}
 
-        {/* One marker per graha at its real sidereal longitude */}
+        <circle
+          cx={WHEEL_CENTER}
+          cy={WHEEL_CENTER}
+          r={18}
+          fill="var(--surface)"
+          stroke="var(--accent)"
+          strokeOpacity="0.65"
+          strokeWidth="1.2"
+        />
+        <circle cx={WHEEL_CENTER} cy={WHEEL_CENTER} r={4.5} fill="var(--accent)" />
+        <text
+          x={WHEEL_CENTER}
+          y={WHEEL_CENTER + 12.5}
+          textAnchor="middle"
+          fill="var(--foreground)"
+          fillOpacity="0.72"
+          fontSize="7.5"
+          fontWeight={600}
+        >
+          Earth
+        </text>
+
         {orbs.map((orb) => {
-          const point = svgPoint(
-            WHEEL_CENTER,
-            fallbackOrbitRadius(orb.orbit),
-            orb.longitude,
-          );
+          const radius = fallbackOrbitRadius(orb.orbit);
+          const { x, y } = pointOnWheel(orb.longitude, radius);
+          const isSelected = selectedOrbName === orb.name;
+          const orbColor = ORB_COLORS[orb.name] ?? "var(--accent)";
+          const shortName = ORB_SHORT_LABELS[orb.name] ?? orb.name.slice(0, 3);
+          const labelOffsetY = y < WHEEL_CENTER ? -11 : 14;
+
           return (
             <g
               key={orb.name}
@@ -144,21 +249,53 @@ export function SkyOrreryFallback(props: { orbs: OrreryOrb[] }): JSX.Element {
               data-orb={orb.name}
               role="img"
               aria-label={orbAriaLabel(orb)}
+              tabIndex={onSelectOrb ? 0 : undefined}
+              onClick={onSelectOrb ? () => onSelectOrb(orb.name) : undefined}
+              onKeyDown={
+                onSelectOrb
+                  ? (e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onSelectOrb(orb.name);
+                      }
+                    }
+                  : undefined
+              }
+              className={onSelectOrb ? "cursor-pointer focus:outline-none" : undefined}
             >
+              <title>{orbAriaLabel(orb)}</title>
               <circle
-                cx={point.x}
-                cy={point.y}
-                r={9}
-                className="fill-surface stroke-primary"
-                strokeWidth={1.5}
+                cx={x}
+                cy={y}
+                r={isSelected ? 7.2 : 5.4}
+                fill={orbColor}
+                stroke={isSelected ? "var(--foreground)" : "var(--background)"}
+                strokeWidth={isSelected ? 2 : 1.4}
               />
+              {isSelected && (
+                <circle
+                  cx={x}
+                  cy={y}
+                  r={11.5}
+                  fill="none"
+                  stroke="var(--accent)"
+                  strokeWidth="1.2"
+                  strokeOpacity="0.85"
+                />
+              )}
               <text
-                x={point.x}
-                y={point.y + 4.5}
+                x={x}
+                y={y + labelOffsetY}
                 textAnchor="middle"
-                className="fill-foreground text-[11px] font-semibold"
+                fill={isSelected ? "var(--accent)" : "var(--foreground)"}
+                fontSize={isSelected ? "10" : "8.8"}
+                fontWeight={isSelected ? 700 : 600}
+                paintOrder="stroke"
+                stroke="var(--background)"
+                strokeWidth="2.8"
+                strokeLinejoin="round"
               >
-                {orb.glyph}
+                {orb.glyph} {shortName}
               </text>
             </g>
           );
@@ -166,14 +303,4 @@ export function SkyOrreryFallback(props: { orbs: OrreryOrb[] }): JSX.Element {
       </svg>
     </div>
   );
-}
-
-/** Polar helper shared by the wheel's static decorations (ticks). */
-function svgPoint(
-  center: number,
-  radius: number,
-  longitudeDeg: number,
-): { x: number; y: number } {
-  const { x, z } = orbPosition(longitudeDeg, radius);
-  return { x: center + x, y: center + z };
 }

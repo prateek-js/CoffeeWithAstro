@@ -6,6 +6,12 @@ import { render, screen } from "@testing-library/react";
 
 import type { ConsultationPackage } from "@/lib/contact-config";
 
+jest.mock("@/auth", () => ({
+  auth: jest.fn().mockResolvedValue(null),
+}));
+jest.mock("next-auth/react", () => ({
+  signIn: jest.fn().mockResolvedValue(undefined),
+}));
 jest.mock("@/components/chrome/ThemeToggle", () => ({ ThemeToggle: () => null }));
 jest.mock("@/components/home/CosmicHeroBrew", () => ({ CosmicHeroBrew: () => null }));
 jest.mock("@/components/home/LiveSky", () => ({ LiveSky: () => <div data-testid="mock-live-sky" /> }));
@@ -16,12 +22,14 @@ jest.mock("@/lib/consultation-packages-server", () => ({
   loadConsultationPackages: jest.fn(),
 }));
 
+import { auth } from "@/auth";
 import { getContactInfo } from "@/lib/contact-config";
 import { loadConsultationPackages } from "@/lib/consultation-packages-server";
 import { loadFeatureModes } from "@/lib/feature-flags-server";
 
 import Home from "./page";
 
+const authMock = auth as jest.Mock;
 const loader = loadConsultationPackages as jest.Mock;
 const featureModesLoader = loadFeatureModes as jest.Mock;
 
@@ -45,6 +53,7 @@ async function renderHome() {
 describe("Home consultation pricing list", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    authMock.mockResolvedValue(null);
     featureModesLoader.mockResolvedValue({ pricing_page: "VISIBLE" });
   });
 
@@ -84,6 +93,7 @@ describe("Home consultation pricing list", () => {
 describe("Home navigation and live sky section", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    authMock.mockResolvedValue(null);
     featureModesLoader.mockResolvedValue({ pricing_page: "VISIBLE" });
     loader.mockResolvedValue([pkg("quick-chat", "Quick Chat", 275, "01")]);
   });
@@ -95,9 +105,6 @@ describe("Home navigation and live sky section", () => {
     const liveSkySection = screen.getByTestId("mock-live-sky").closest("section#live-sky");
     expect(liveSkySection).not.toBeNull();
 
-    // `main [id]` is required for #daily-brew: it sits inside the hero
-    // section (wrapping CosmicHeroBrew), not as a direct child of main.
-    // Document order makes this a real betweenness assertion.
     const order = Array.from(container.querySelectorAll("main section, main [id]")).map(
       (node) => node.id,
     );
@@ -113,7 +120,6 @@ describe("Home navigation and live sky section", () => {
       const links = screen
         .getAllByRole("link")
         .filter((link) => link.getAttribute("href") === anchor);
-      // Desktop nav plus the mobile anchor row.
       expect(links.length).toBeGreaterThanOrEqual(2);
     }
   });
@@ -145,11 +151,21 @@ describe("Home navigation and live sky section", () => {
     for (const link of headerLinks) expect(link).toHaveClass("min-h-11", "min-w-11");
 
     for (const name of ["Daily Brew", "Live Sky", "Philosophy", "Get started"]) {
-      // Both desktop navigation and the swipeable mobile anchor row survive.
       expect(screen.getAllByRole("link", { name })).toHaveLength(2);
     }
     expect(screen.getAllByRole("link", { name: "Contact Us" }).length).toBeGreaterThan(0);
-    expect(screen.getByRole("link", { name: "Sign In" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign In" })).toBeInTheDocument();
+  });
+
+  it("shows a direct Dashboard link in the header when the visitor is already signed in", async () => {
+    authMock.mockResolvedValueOnce({ user: { id: "u1", name: "Prateek" } });
+    await renderHome();
+
+    const dashboardLinks = screen
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("href") === "/dashboard");
+    expect(dashboardLinks.length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByRole("button", { name: "Sign In" })).not.toBeInTheDocument();
   });
 
   it("keeps the flag-gated Pricing link and Contact Us link in the nav", async () => {
@@ -158,7 +174,7 @@ describe("Home navigation and live sky section", () => {
     const pricingLinks = screen
       .getAllByRole("link")
       .filter((link) => link.getAttribute("href") === "/pricing");
-    expect(pricingLinks.length).toBeGreaterThanOrEqual(2); // nav + footer
+    expect(pricingLinks.length).toBeGreaterThanOrEqual(2);
     expect(
       screen.getAllByRole("link").filter((link) => link.getAttribute("href") === "/contact-us")
         .length,
@@ -174,7 +190,6 @@ describe("Home navigation and live sky section", () => {
     ).toEqual([]);
     expect(screen.queryByRole("tab", { name: "Plans" })).not.toBeInTheDocument();
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
-    // The consults list stays reachable.
     expect(
       screen.getAllByRole("link").filter((link) => link.getAttribute("href")?.startsWith("/contact-us?plan="))
         .length,
