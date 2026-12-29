@@ -166,7 +166,13 @@ class TestSkyPublicPrismaParity:
             r'(?:TIMESTAMPTZ\(3\)|TIMESTAMP\(3\)\s+WITH\s+TIME\s+ZONE)(?=\s|,)',
             re.IGNORECASE,
         )
-        assert schema.count("@db.Timestamptz(3)") == 5
+        sky_model_bodies = re.findall(
+            r"model (?:SkyPlaceProviderState|SkyPlaceCache|SkyPublicUsage) \{(.*?)\n\}",
+            schema,
+            flags=re.DOTALL,
+        )
+        assert len(sky_model_bodies) == 3
+        assert "\n".join(sky_model_bodies).count("@db.Timestamptz(3)") == 5
         matches = list(timestamp_ddl.finditer(migration))
         assert len(matches) == 5
         assert {match.group(1) for match in matches} == expected_columns

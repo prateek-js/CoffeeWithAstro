@@ -11,7 +11,7 @@
  * without a Prisma round-trip.
  */
 import type { DefaultSession } from "next-auth";
-import type { Role, UserProfile } from "@/app/generated/prisma/client";
+import type { AccountKind, Role, UserProfile } from "@/app/generated/prisma/client";
 
 declare module "next-auth" {
   interface Session {
@@ -19,12 +19,16 @@ declare module "next-auth" {
       id: string;
       role: Role;
       profileType: UserProfile;
+      accountKind?: AccountKind;
+      credentialsVersion?: number;
     } & DefaultSession["user"];
   }
 
   interface User {
     role?: Role;
     profileType?: UserProfile;
+    accountKind?: AccountKind;
+    credentialsVersion?: number;
   }
 }
 
@@ -32,6 +36,8 @@ declare module "next-auth/jwt" {
   interface JWT {
     role?: Role;
     profileType?: UserProfile;
+    accountKind?: AccountKind;
+    credentialsVersion?: number;
   }
 }
 
@@ -44,5 +50,7 @@ declare module "@auth/core/jwt" {
   interface JWT {
     role?: Role;
     profileType?: UserProfile;
+    accountKind?: AccountKind;
+    credentialsVersion?: number;
   }
 }

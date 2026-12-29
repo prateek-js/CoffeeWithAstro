@@ -20,6 +20,11 @@ enum Role {
   ADMIN
 }
 
+enum AccountKind {
+  PERSONAL
+  INTEGRATION
+}
+
 // ---------------------------------------------------------------------------
 // UserProfile (TASK-055) — which experience the user sees, independent of
 // the ADMIN access Role. `ASTROLOGER` = the full practitioner UI (charts,
@@ -40,7 +45,12 @@ model User {
   emailVerified       DateTime?
   image               String?
   role                Role        @default(USER)
-  createdAt           DateTime    @default(now())
+  accountKind        AccountKind @default(PERSONAL)
+  integrationLogin   String?     @unique
+  passwordHash       String?
+  disabledAt         DateTime?   @db.Timestamptz(3)
+  credentialsVersion Int         @default(0)
+  createdAt          DateTime     @default(now())
   /// Nullable: `null` means no preference has been chosen yet, in which
   /// case callers fall back to `DEFAULT_THEME_NAME`
   /// (`frontend/lib/design-tokens.ts`). Set via
@@ -92,6 +102,19 @@ model User {
   aiResponseCaches        AiResponseCache[]
 
   @@map("users")
+}
+
+model IntegrationAuditEvent {
+  id                String   @id @default(cuid())
+  actorUserId       String
+  integrationUserId String
+  grantId           String?
+  action            String
+  outcome           String
+  createdAt         DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([integrationUserId, createdAt])
+  @@map("integration_audit_events")
 }
 
 model Account {
