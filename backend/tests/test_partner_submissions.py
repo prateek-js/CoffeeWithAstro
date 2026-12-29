@@ -14,6 +14,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.models.partner import PartnerChart, PartnerQuestion, PartnerSubmission
+import app.services.partner_submissions as submission_service
 from app.services.partner_submissions import (
     PartnerSubmissionError,
     mark_submission_failed,
@@ -480,3 +481,115 @@ async def test_real_pg_concurrent_retry_has_one_fence_increment(pg_sessions):
         assert row.attempt == 2
         assert row.state == "PROCESSING"
         assert await db.scalar(select(func.count()).select_from(PartnerChart)) == 1
+
+
+def pause_first_submission_read(monkeypatch, submission_id: str):
+    """Pause a real expired read until a separate session completes attempt 1."""
+    original = submission_service._existing_submission
+    observed = asyncio.Event()
+    resume = asyncio.Event()
+    paused = False
+
+    async def pause_after_read(db, **kwargs):
+        nonlocal paused
+        result = await original(db, **kwargs)
+        if not paused and result is not None and result[0].id == submission_id:
+            paused = True
+            observed.set()
+            await resume.wait()
+        return result
+
+    monkeypatch.setattr(submission_service, "_existing_submission", pause_after_read)
+    return observed, resume
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("terminal_state", ["SUCCEEDED", "FAILED_PERMANENT"])
+async def test_real_pg_lost_acquisition_replays_terminal_completion(
+    pg_sessions, monkeypatch, terminal_state
+):
+    factory, prefix = pg_sessions
+    owner = f"{prefix}_owner"
+    await create_owner(factory, owner)
+    created = await create_submission(factory, owner, "terminal_race", f"{prefix}_chart", "cwr_terminal_race")
+    observed, resume = pause_first_submission_read(monkeypatch, created.submission_id)
+    safe_response = {"chart_ref": "cwr_terminal_race", "status": "READY"}
+    safe_error = {"error": "birth_time_invalid", "message": "Birth time is not supported"}
+
+    async def acquire_after_expiry():
+        async with factory() as db:
+            return await reserve(
+                db,
+                owner_id=owner,
+                key="terminal_race",
+                resource_ref="cwr_terminal_race",
+                now=NOW + timedelta(minutes=11),
+            )
+
+    acquisition = asyncio.create_task(acquire_after_expiry())
+    await asyncio.wait_for(observed.wait(), timeout=2)
+    async with factory() as completion_db:
+        if terminal_state == "SUCCEEDED":
+            completed = await mark_submission_succeeded(
+                completion_db,
+                submission_id=created.submission_id,
+                expected_attempt=1,
+                response=safe_response,
+            )
+        else:
+            completed = await mark_submission_failed(
+                completion_db,
+                submission_id=created.submission_id,
+                expected_attempt=1,
+                error=safe_error,
+                permanent=True,
+            )
+        assert completed
+        await completion_db.commit()
+    resume.set()
+    outcome = await asyncio.wait_for(acquisition, timeout=5)
+    print(f"REAL_PG_{terminal_state}_ACQUISITION_RACE action={outcome.action} attempt={outcome.attempt}")
+    assert outcome.action == "replay"
+    assert outcome.attempt == outcome.fence == 1
+    assert outcome.response == (safe_response if terminal_state == "SUCCEEDED" else None)
+    assert outcome.error == (safe_error if terminal_state == "FAILED_PERMANENT" else None)
+    assert outcome.chart_ref == outcome.resource_ref == "cwr_terminal_race"
+
+
+@pytest.mark.asyncio
+async def test_real_pg_lost_acquisition_retries_retryable_completion_once(
+    pg_sessions, monkeypatch
+):
+    factory, prefix = pg_sessions
+    owner = f"{prefix}_owner"
+    await create_owner(factory, owner)
+    created = await create_submission(factory, owner, "retryable_race", f"{prefix}_chart", "cwr_retryable_race")
+    observed, resume = pause_first_submission_read(monkeypatch, created.submission_id)
+
+    async def acquire_after_expiry():
+        async with factory() as db:
+            return await reserve(
+                db,
+                owner_id=owner,
+                key="retryable_race",
+                resource_ref="cwr_retryable_race",
+                now=NOW + timedelta(minutes=11),
+            )
+
+    acquisition = asyncio.create_task(acquire_after_expiry())
+    await asyncio.wait_for(observed.wait(), timeout=2)
+    async with factory() as completion_db:
+        assert await mark_submission_failed(
+            completion_db,
+            submission_id=created.submission_id,
+            expected_attempt=1,
+            error={"error": "ingestion_retryable"},
+            permanent=False,
+        )
+        await completion_db.commit()
+    resume.set()
+    outcome = await asyncio.wait_for(acquisition, timeout=5)
+    assert outcome.action == "retry"
+    assert outcome.attempt == outcome.fence == 2
+    assert outcome.chart_ref == outcome.resource_ref == "cwr_retryable_race"
+    assert outcome.response is outcome.error is None

@@ -126,6 +126,7 @@ async def _existing_submission(
             PartnerSubmission.operation == operation,
             PartnerSubmission.client_submission_key == key,
         )
+        .execution_options(populate_existing=True)
     )
     row = result.one_or_none()
     if row is None:
@@ -214,55 +215,64 @@ async def reserve_submission(
     existing = await _existing_submission(
         db, owner_id=owner_id, operation=operation, key=key
     )
-    if existing is None:  # A conflicting transaction rolled back; caller may retry.
-        raise PartnerSubmissionError(
-            "submission_in_progress", "The identical submission is not yet available"
-        )
-    submission, chart_ref = existing
-    if submission.request_fingerprint != request_hmac:
-        raise PartnerSubmissionError(
-            "idempotency_conflict",
-            "The submission key was already used for a different request",
-        )
+    # A terminal completion or another acquisition may win between our read
+    # and conditional UPDATE. Re-read and classify that state, allowing one
+    # bounded second acquisition when the winner left a retryable failure.
+    for acquisition_round in range(3):
+        if existing is None:  # A conflicting transaction rolled back; caller may retry.
+            raise PartnerSubmissionError(
+                "submission_in_progress", "The identical submission is not yet available"
+            )
+        submission, chart_ref = existing
+        if submission.request_fingerprint != request_hmac:
+            raise PartnerSubmissionError(
+                "idempotency_conflict",
+                "The submission key was already used for a different request",
+            )
+        if submission.state in {"SUCCEEDED", "FAILED_PERMANENT"}:
+            return _reservation("replay", submission, chart_ref)
+        if submission.state == "PROCESSING" and (
+            submission.lease_expires_at is None or submission.lease_expires_at > moment
+        ):
+            return _in_progress(submission, chart_ref, moment)
+        if submission.state not in {"FAILED_RETRYABLE", "PROCESSING"}:
+            raise RuntimeError("Invalid persisted partner submission state")
+        if acquisition_round == 2:
+            break
 
-    if submission.state in {"SUCCEEDED", "FAILED_PERMANENT"}:
-        return _reservation("replay", submission, chart_ref)
-    if submission.state == "PROCESSING" and (
-        submission.lease_expires_at is None or submission.lease_expires_at > moment
-    ):
-        return _in_progress(submission, chart_ref, moment)
-    if submission.state not in {"FAILED_RETRYABLE", "PROCESSING"}:
-        raise RuntimeError("Invalid persisted partner submission state")
-
-    acquire = update(PartnerSubmission).where(
-        PartnerSubmission.id == submission.id,
-        PartnerSubmission.attempt == submission.attempt,
-        PartnerSubmission.state == submission.state,
-    )
-    if submission.state == "PROCESSING":
-        acquire = acquire.where(
-            PartnerSubmission.lease_expires_at.is_not(None),
-            PartnerSubmission.lease_expires_at <= moment,
+        acquire = update(PartnerSubmission).where(
+            PartnerSubmission.id == submission.id,
+            PartnerSubmission.attempt == submission.attempt,
+            PartnerSubmission.state == submission.state,
         )
-    acquired = (
-        await db.execute(
-            acquire.values(
-                state="PROCESSING",
-                attempt=PartnerSubmission.attempt + 1,
-                lease_expires_at=moment + LEASE_DURATION,
-                response=None,
-                error=None,
-                updated_at=moment,
-            ).returning(PartnerSubmission.id)
+        if submission.state == "PROCESSING":
+            acquire = acquire.where(
+                PartnerSubmission.lease_expires_at.is_not(None),
+                PartnerSubmission.lease_expires_at <= moment,
+            )
+        acquired = (
+            await db.execute(
+                acquire.values(
+                    state="PROCESSING",
+                    attempt=PartnerSubmission.attempt + 1,
+                    lease_expires_at=moment + LEASE_DURATION,
+                    response=None,
+                    error=None,
+                    updated_at=moment,
+                )
+                .returning(PartnerSubmission.id)
+                .execution_options(synchronize_session=False)
+            )
+        ).scalar_one_or_none()
+        existing = await _existing_submission(
+            db, owner_id=owner_id, operation=operation, key=key
         )
-    ).scalar_one_or_none()
-    current = await _existing_submission(
-        db, owner_id=owner_id, operation=operation, key=key
+        if acquired is not None:
+            submission, chart_ref = existing
+            return _reservation("retry", submission, chart_ref)
+    raise PartnerSubmissionError(
+        "submission_in_progress", "Submission reservation remained contended"
     )
-    submission, chart_ref = current
-    if acquired is not None:
-        return _reservation("retry", submission, chart_ref)
-    return _in_progress(submission, chart_ref, moment)
 
 
 async def mark_submission_succeeded(
