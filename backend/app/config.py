@@ -25,6 +25,9 @@ _PLACEHOLDER_CHART_KEY = "Q0hBTkdFLU1FLUlOLVBST0RVQ1RJT04tMzJCWVRFUyE="
 # a web/mobile token are never signed with the same key. Rejected in real
 # deployments (DATABASE_URL set), exactly like SECRET_KEY.
 _PLACEHOLDER_AGENT_SECRET = "change-me-agent-token-secret-dev-only"
+# Local-only HMAC key. Production must provide an independent secret so
+# fingerprints never fall back to a public or credential-signing key.
+_PLACEHOLDER_PARTNER_IDEMPOTENCY_SECRET = "change-me-partner-idempotency-dev-only"
 
 
 class Settings(BaseSettings):
@@ -42,6 +45,10 @@ class Settings(BaseSettings):
     # verify as an agent token. See backend/app/agent_auth.py. Must be declared
     # after SECRET_KEY/DATABASE_URL (validators read earlier fields).
     AGENT_TOKEN_SECRET: str = _PLACEHOLDER_AGENT_SECRET
+
+    # HMAC key for canonical partner idempotency fingerprints. It is separate
+    # from token-signing and payload-encryption credentials by design.
+    PARTNER_IDEMPOTENCY_HMAC_SECRET: str = _PLACEHOLDER_PARTNER_IDEMPOTENCY_SECRET
 
     # Public base URL of the web frontend (TASK-053). The MCP server's 401
     # challenge points clients at the frontend's RFC 9728 protected-resource
@@ -116,6 +123,21 @@ class Settings(BaseSettings):
                     "AGENT_TOKEN_SECRET must differ from SECRET_KEY: agent "
                     "tokens need their own signing key."
                 )
+        return v
+
+    @field_validator("PARTNER_IDEMPOTENCY_HMAC_SECRET")
+    @classmethod
+    def reject_bad_partner_idempotency_secret_in_deployments(
+        cls, v: str, info: ValidationInfo
+    ) -> str:
+        if info.data.get("DATABASE_URL") and (
+            not v or v == _PLACEHOLDER_PARTNER_IDEMPOTENCY_SECRET
+        ):
+            raise ValueError(
+                "PARTNER_IDEMPOTENCY_HMAC_SECRET is unset or still the "
+                "placeholder while DATABASE_URL is configured. Refusing to "
+                "boot with an insecure public fallback."
+            )
         return v
 
     @field_validator("CHART_PAYLOAD_KEY")

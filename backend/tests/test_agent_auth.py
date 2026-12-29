@@ -528,6 +528,7 @@ class TestConfigGuard:
             DATABASE_URL="postgresql://x/y",
             SECRET_KEY="a-real-secret",
             AGENT_TOKEN_SECRET="a-different-real-secret",
+            PARTNER_IDEMPOTENCY_HMAC_SECRET="a-partner-idempotency-secret-for-tests",
             CHART_PAYLOAD_KEY="Zm9vYmFyYmF6cXV4Zm9vYmFyYmF6cXV4Zm9vYmFyYmE=",
         )
         assert s.AGENT_TOKEN_SECRET == "a-different-real-secret"
