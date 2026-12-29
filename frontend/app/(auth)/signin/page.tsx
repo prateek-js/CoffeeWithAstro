@@ -3,6 +3,7 @@ import { signIn } from "@/auth";
 import { CoffeeCupArt } from "@/components/ui/CoffeeCupArt";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { ThemeToggle } from "@/components/chrome/ThemeToggle";
+import { IntegrationSignInForm } from "@/components/auth/IntegrationSignInForm";
 
 /**
  * TASK-053 Phase 2: the OAuth consent flow sends the user here with a
@@ -165,6 +166,8 @@ export default async function SignInPage({
                   <span className="text-primary group-hover:translate-x-1 transition-transform">→</span>
                 </button>
               </form>
+
+              <IntegrationSignInForm callbackUrl={callbackUrl} />
 
               {/* Trust & Guarantee Badges */}
               <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 pt-2 text-[11px] text-foreground/60 border-t border-border/40 w-full">

@@ -15,6 +15,7 @@ import type { AccountKind, Role, UserProfile } from "@/app/generated/prisma/clie
 
 declare module "next-auth" {
   interface Session {
+    integrationDenied?: boolean;
     user: {
       id: string;
       role: Role;
@@ -35,6 +36,7 @@ declare module "next-auth" {
 declare module "next-auth/jwt" {
   interface JWT {
     role?: Role;
+    integrationDenied?: boolean;
     profileType?: UserProfile;
     accountKind?: AccountKind;
     credentialsVersion?: number;
@@ -49,6 +51,7 @@ declare module "next-auth/jwt" {
 declare module "@auth/core/jwt" {
   interface JWT {
     role?: Role;
+    integrationDenied?: boolean;
     profileType?: UserProfile;
     accountKind?: AccountKind;
     credentialsVersion?: number;

@@ -25,9 +25,16 @@ export const authConfig: NextAuthConfig = {
   providers: [],
   callbacks: {
     async session({ session, token }) {
+      session.integrationDenied = token.integrationDenied === true;
+      if (token.integrationDenied) {
+        Reflect.deleteProperty(session, "user");
+        return session;
+      }
       if (session.user) {
         session.user.id = token.sub ?? "";
         session.user.role = (token.role as "USER" | "ADMIN") ?? "USER";
+        session.user.accountKind = token.accountKind;
+        session.user.credentialsVersion = token.credentialsVersion;
         // TASK-055: the experience profile travels with the session the
         // same way role does (auth.ts's jwt callback sets it at sign-in).
         // Informational only — pages re-resolve it from the DB per render

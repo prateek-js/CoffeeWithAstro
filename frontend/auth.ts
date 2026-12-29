@@ -1,11 +1,13 @@
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
+import Credentials from "next-auth/providers/credentials";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 
 import { authConfig } from "@/auth.config";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/app/generated/prisma/client";
 import { DEFAULT_SIGNUP_PROFILE, LEGACY_PROFILE } from "@/lib/user-profile";
+import { verifyIntegrationCredentials } from "@/lib/integration-accounts";
 
 /**
  * Case-insensitive match against `ADMIN_EMAIL` -- Google account emails can
@@ -64,7 +66,32 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     authConfig.secret ||
     "coffeewithastro-jwt-auth-secret-32-chars-minimum-length",
   adapter: PrismaAdapter(prisma),
-  providers: [Google],
+  providers: [
+    Google,
+    Credentials({
+      credentials: {
+        login: { label: "Integration username", type: "text" },
+        password: { label: "Integration password", type: "password" },
+      },
+      async authorize(credentials) {
+        if (typeof credentials?.login !== "string" || typeof credentials?.password !== "string") {
+          return null;
+        }
+        const verified = await verifyIntegrationCredentials(
+          credentials.login,
+          credentials.password,
+        );
+        if (!verified) return null;
+
+        return {
+          id: verified.id,
+          role: "USER" as const,
+          accountKind: "INTEGRATION" as const,
+          credentialsVersion: verified.credentialsVersion,
+        };
+      },
+    }),
+  ],
   events: {
     async createUser({ user }) {
       if (!user.id) return;
@@ -87,22 +114,28 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (!user.id) return;
       const isAdmin = Boolean(isAdminEmail(user.email));
       const dbUser = await prisma.user.findUnique({ where: { id: user.id } });
-      const isEffectiveAdmin = isAdmin || dbUser?.role === "ADMIN";
+      const isIntegration =
+        user.accountKind === "INTEGRATION" || dbUser?.accountKind === "INTEGRATION";
+      const isEffectiveAdmin = !isIntegration && (isAdmin || dbUser?.role === "ADMIN");
 
       await prisma.subscription.upsert({
         where: { userId: user.id },
         create: {
           userId: user.id,
-          tier: isEffectiveAdmin ? "PREMIUM" : "FREE",
+          tier: isIntegration || isEffectiveAdmin ? "PREMIUM" : "FREE",
         },
-        update: isEffectiveAdmin ? { tier: "PREMIUM" } : {},
+        update: !isIntegration && isEffectiveAdmin ? { tier: "PREMIUM" } : {},
       });
     },
   },
   callbacks: {
     ...authConfig.callbacks,
-    async signIn({ user }) {
-      if (user.email && isAdminEmail(user.email)) {
+    async signIn({ user, account }) {
+      const isIntegration = user.accountKind === "INTEGRATION";
+      if (isIntegration && account?.provider !== "credentials") {
+        return false;
+      }
+      if (!isIntegration && user.email && isAdminEmail(user.email)) {
         try {
           await prisma.user.update({
             where: { email: user.email },
@@ -124,16 +157,44 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       return true;
     },
     async jwt({ token, user }) {
-      if (user?.id) {
-        const dbUser = await prisma.user.findUnique({
-          where: { id: user.id },
-        });
-        token.sub = user.id;
-        token.role = dbUser?.role ?? "USER";
-        // TASK-055: carry the experience profile in the JWT the same way
-        // role travels. Informational — dashboard pages re-read the row
-        // per render so an admin flip applies without a new sign-in.
-        token.profileType = dbUser?.profileType ?? LEGACY_PROFILE;
+      const isIntegration =
+        user?.accountKind === "INTEGRATION" || token.accountKind === "INTEGRATION";
+      if (user?.id || isIntegration) {
+        const userId = user?.id ?? token.sub;
+        const dbUser = userId
+          ? await prisma.user.findUnique({
+              where: { id: userId },
+              select: {
+                role: true,
+                profileType: true,
+                accountKind: true,
+                disabledAt: true,
+                credentialsVersion: true,
+              },
+            })
+          : null;
+
+        if (userId) token.sub = userId;
+        if (isIntegration) {
+          if (user?.accountKind === "INTEGRATION") {
+            token.credentialsVersion = user.credentialsVersion;
+          }
+          token.accountKind = "INTEGRATION";
+          token.role = "USER";
+          token.profileType = dbUser?.profileType ?? LEGACY_PROFILE;
+          token.integrationDenied =
+            !dbUser ||
+            dbUser.accountKind !== "INTEGRATION" ||
+            dbUser.disabledAt !== null ||
+            typeof token.credentialsVersion !== "number" ||
+            dbUser.credentialsVersion !== token.credentialsVersion;
+        } else if (user?.id) {
+          token.role = dbUser?.role ?? "USER";
+          // TASK-055: carry the experience profile in the JWT the same way
+          // role travels. Informational — dashboard pages re-read the row
+          // per render so an admin flip applies without a new sign-in.
+          token.profileType = dbUser?.profileType ?? LEGACY_PROFILE;
+        }
       }
       return token;
     },
