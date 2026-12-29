@@ -98,9 +98,97 @@ def _token(owner_id: str, grant_id: str, client_id: str) -> str:
     )
 
 
-def _assert_no_markers(rendered: str) -> None:
-    leaks = [marker for marker in MARKERS if marker in rendered]
-    assert not leaks, f"Sensitive values leaked: {leaks}"
+def _leak_indexes(rendered: str, credentials=()) -> list[int]:
+    """Return opaque indexes only; never put credential values in failures."""
+    return [
+        index
+        for index, value in enumerate((*MARKERS, *credentials))
+        if value in rendered
+    ]
+
+
+def _assert_no_markers(rendered: str, credentials=()) -> None:
+    leaks = _leak_indexes(rendered, credentials)
+    assert not leaks, f"Sensitive marker indexes leaked: {leaks}"
+
+
+def _assert_no_credentials(rendered: str, credentials) -> None:
+    credential_start = len(MARKERS)
+    leaks = [
+        index - credential_start
+        for index in _leak_indexes(rendered, credentials)
+        if index >= credential_start
+    ]
+    assert not leaks, f"Credential indexes leaked: {leaks}"
+
+
+def _record_leaks(records, credentials=()) -> list[dict]:
+    leaks = []
+    for record in records:
+        surfaces = {
+            "formatted_message": record.getMessage(),
+            "raw_msg": str(record.msg),
+            "raw_args": str(record.args),
+            "exception_text": record.exc_text or "",
+            "stack_info": record.stack_info or "",
+        }
+        for surface, rendered in surfaces.items():
+            indexes = _leak_indexes(rendered, credentials)
+            if indexes:
+                leaks.append(
+                    {
+                        "logger": record.name,
+                        "function": record.funcName,
+                        "surface": surface,
+                        "marker_indexes": indexes,
+                    }
+                )
+    return leaks
+
+
+def _assert_records_safe(records, credentials=()) -> None:
+    leaks = _record_leaks(records, credentials)
+    assert not leaks, f"Sensitive log locations: {leaks}"
+
+
+def _assert_real_client_privacy(
+    rendered, caplog, env, *, authorized_rendered=()
+) -> None:
+    responses = chr(10).join(rendered)
+    _assert_no_markers(responses, env.credentials)
+    _assert_no_credentials(
+        responses + chr(10).join(authorized_rendered), env.credentials
+    )
+    _assert_no_markers(caplog.text, env.credentials)
+    _assert_records_safe(caplog.records, env.credentials)
+    assert any(
+        record.name == "uvicorn.access" for record in env.observability_records
+    ), "Live Uvicorn access sink capture must not be empty"
+    _assert_records_safe(env.observability_records, env.credentials)
+
+
+class _RedactedCredentials(tuple):
+    def __new__(cls, values):
+        return super().__new__(cls, values)
+
+    def __repr__(self):
+        return "<credentials redacted>"
+
+    __str__ = __repr__
+
+
+class _TestEnvironment(SimpleNamespace):
+    def __repr__(self):
+        return "<local test environment; credentials redacted>"
+
+
+class _AppendLogRecords(logging.Handler):
+    def __init__(self, records):
+        super().__init__()
+        self.records = records
+
+    def emit(self, record):
+        self.records.append(record)
 
 
 class _Hooks:
@@ -222,12 +310,20 @@ async def _real_clients(monkeypatch, *, genuine_chart=False):
             app,
             host="127.0.0.1",
             port=port,
-            log_level="critical",
-            access_log=False,
+            log_level="info",
+            access_log=True,
         )
     )
     task = asyncio.create_task(server.serve())
     base_url = f"http://127.0.0.1:{port}"
+    observability_records: list[logging.LogRecord] = []
+    access_logger = logging.getLogger("uvicorn.access")
+    error_logger = logging.getLogger("uvicorn.error")
+    observability_handler = _AppendLogRecords(observability_records)
+    middleware_names = tuple(
+        f"{middleware.cls.__module__}.{middleware.cls.__name__}"
+        for middleware in app.user_middleware
+    )
     try:
         async with factory() as db:
             await db.execute(
@@ -261,20 +357,25 @@ async def _real_clients(monkeypatch, *, genuine_chart=False):
                 await task
             await asyncio.sleep(0.05)
         assert server.started
-        yield SimpleNamespace(
+        access_logger.addHandler(observability_handler)
+        error_logger.addHandler(observability_handler)
+        owner_token = _token(owner_id, owner_grant, client_id)
+        other_token = _token(other_id, other_grant, client_id)
+        yield _TestEnvironment(
             base_url=base_url,
             factory=factory,
             hooks=hooks,
             owner_id=owner_id,
             other_id=other_id,
-            owner_headers={
-                "Authorization": f"Bearer {_token(owner_id, owner_grant, client_id)}"
-            },
-            other_headers={
-                "Authorization": f"Bearer {_token(other_id, other_grant, client_id)}"
-            },
+            credentials=_RedactedCredentials((owner_token, other_token)),
+            observability_records=observability_records,
+            middleware_names=middleware_names,
+            owner_headers={"Authorization": f"Bearer {owner_token}"},
+            other_headers={"Authorization": f"Bearer {other_token}"},
         )
     finally:
+        access_logger.removeHandler(observability_handler)
+        error_logger.removeHandler(observability_handler)
         server.should_exit = True
         await task
         app.dependency_overrides.clear()
@@ -551,14 +652,33 @@ async def test_real_client_privacy_across_failures_replays_ownership_and_deletio
             assert submissions
             rendered.append(json.dumps(safe_stored, default=str))
 
-    _assert_no_markers(chr(10).join(rendered))
-    leak_locations = sorted({
-        (record.name, record.filename, record.funcName)
-        for record in caplog.records
-        if any(marker in record.getMessage() for marker in MARKERS)
-    })
-    assert not leak_locations, f"Sensitive log locations: {leak_locations}"
-    _assert_no_markers(caplog.text)
+    _assert_real_client_privacy(rendered, caplog, env)
+
+
+def test_sensitive_detection_sanity_uses_only_a_benign_fixture(caplog):
+    """Prove marker checks work without logging a real credential/value."""
+    marker = "TASK13-BENIGN-SANITY-NOT-A-CREDENTIAL"
+    record = logging.LogRecord(
+        "privacy.sanity",
+        logging.DEBUG,
+        __file__,
+        1,
+        "benign %s",
+        (marker,),
+        None,
+    )
+    caplog.handler.emit(record)
+    sanity_index = len(MARKERS)
+    assert _leak_indexes(caplog.text, (marker,)) == [sanity_index]
+    surfaces = {
+        (entry["surface"], tuple(entry["marker_indexes"]))
+        for entry in _record_leaks([record], (marker,))
+    }
+    assert ("formatted_message", (sanity_index,)) in surfaces
+    assert ("raw_args", (sanity_index,)) in surfaces
+    with pytest.raises(AssertionError) as detected:
+        _assert_no_markers(marker, (marker,))
+    assert marker not in str(detected.value)
 
 
 @pytest.mark.asyncio
@@ -571,6 +691,8 @@ async def test_installed_mcp_client_creates_reads_and_deletes_genuine_chart(
 
     payload = _chart_payload("genuine-mcp-task13-6201", "success")
     payload["questions"] = []
+    rendered: list[str] = []
+    authorized_rendered: list[str] = []
     async with _real_clients(monkeypatch, genuine_chart=True) as env:
         async with streamablehttp_client(
             f"{env.base_url}/mcp", headers=env.owner_headers
@@ -582,6 +704,7 @@ async def test_installed_mcp_client_creates_reads_and_deletes_genuine_chart(
                 )
                 assert created_result.isError is False, created_result.content
                 created = json.loads(created_result.content[0].text)
+                rendered.append(created_result.content[0].text)
                 assert created["status"] == "READY"
                 assert created["question_refs"] == []
                 assert created["idempotent_replay"] is False
@@ -591,6 +714,7 @@ async def test_installed_mcp_client_creates_reads_and_deletes_genuine_chart(
                 )
                 assert chart_result.isError is False, chart_result.content
                 chart = json.loads(chart_result.content[0].text)
+                authorized_rendered.append(chart_result.content[0].text)
                 assert len(chart["planets"]) == 13
                 assert len(chart["house_cusps"]["cusps"]) == 12
                 assert {"Sun", "Moon"} <= {
@@ -605,6 +729,7 @@ async def test_installed_mcp_client_creates_reads_and_deletes_genuine_chart(
                     "delete_partner_chart", {"chart_ref": created["chart_ref"]}
                 )
                 assert deleted_result.isError is False, deleted_result.content
+                rendered.append(deleted_result.content[0].text)
                 assert json.loads(deleted_result.content[0].text) == {
                     "chart_ref": created["chart_ref"],
                     "deleted": True,
@@ -623,7 +748,9 @@ async def test_installed_mcp_client_creates_reads_and_deletes_genuine_chart(
                 )
             ) is None
 
-    _assert_no_markers(caplog.text)
+        _assert_real_client_privacy(
+            rendered, caplog, env, authorized_rendered=authorized_rendered
+        )
 
 
 @pytest.mark.asyncio
@@ -669,5 +796,6 @@ async def test_legacy_chart_timezone_and_geocoding_failures_remain_safe_at_debug
 
     _assert_no_markers(str(safe_chart_error.value) + str(safe_provider_error.value))
     _assert_no_markers(caplog.text)
+    _assert_records_safe(caplog.records)
     assert "chart_timezone_lookup_failed" in caplog.text
     assert "chart_geocode_failed" in caplog.text

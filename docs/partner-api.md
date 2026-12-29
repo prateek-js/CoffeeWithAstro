@@ -260,7 +260,7 @@ MCP tool failures use `isError: true` and text JSON with the same stable codes. 
 | `429` | `rate_limited` or `cap_reached`; use bounded retry metadata. |
 | `503` | `ingestion_retryable` for recorded temporary provider/computation failures, or `ingestion_interrupted` for interrupted processing reconciliation. Retry the same key/payload; active different-attempt processing remains `409`. |
 
-Operational errors, tool errors, logs, and replay metadata must not contain submitted names, DOB/time/place, coordinates, question text, credentials, provider response bodies, SQL, or stack traces.
+Operational errors, tool errors, Python/SDK logs (including Uvicorn access/error records), and replay metadata must not contain submitted names, DOB/time/place, coordinates, question text, credentials, provider response bodies, SQL, or stack traces. The partner route/service path currently registers no analytics, tracing, or external telemetry exporter; any future observability integration must preserve these same exclusions.
 
 ## MCP Streamable HTTP example
 
