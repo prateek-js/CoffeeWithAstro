@@ -20,7 +20,7 @@ An administrator provisions the integration in **Admin → Integrations**. Provi
 
 The operator signs in through the integration username/password sign-in path, then approves OAuth access for a public client using authorization code + PKCE. Website passwords and agent tokens are separate credentials. Password reset invalidates website sessions without relinking resource ownership.
 
-Only enabled integration accounts can receive or use these three additional scopes, and each requires explicit consent:
+Only enabled integration accounts can receive or use these three additional scopes, and each requires explicit consent. Authorization-server discovery advertises the shared registry, including these capabilities; advertising them does not make personal accounts eligible for them:
 
 | Scope | Allows |
 |---|---|
@@ -227,10 +227,8 @@ Canonical validation happens before reservation, so a client may correct an inva
 - **Same key + different payload:** `409 idempotency_conflict`; the original resource is untouched.
 - **Identical request with an active unexpired lease:** `409 submission_in_progress`. REST includes bounded `retry_after_seconds` and a `Retry-After` header when available.
 - **Retryable failure:** the attempt returns `503 ingestion_retryable`. Manually retry the same key and canonical payload. The server acquires a new lease and resumes the **same original resource/reference**; it does not create a replacement chart.
-- **Crash/interrupted recovery:** processing leases last **10 minutes**. After expiry, the same-key retry increments the persisted attempt/fencing version and resumes the original resource. A late worker from an older attempt cannot finalize or overwrite the newer attempt. There is no autonomous background retry. A new key never adopts an abandoned partial chart.
+- **Crash/interrupted recovery:** processing leases last **10 minutes**. If current-attempt reconciliation finds an interrupted `PROCESSING` state, it returns `503 ingestion_interrupted` with guidance to retry the same `client_submission_key`. While a different attempt is actively processing, the response remains `409 submission_in_progress`. After lease expiry, the same-key retry increments the persisted attempt/fencing version and resumes the original resource. A late worker from an older attempt cannot finalize or overwrite the newer attempt. There is no autonomous background retry. A new key never adopts an abandoned partial chart. Recorded provider/computation failures remain `503 ingestion_retryable`; they are not relabeled as interrupted.
 - **Finalization:** chart readiness and submission success commit together. Only `READY` charts enter ordinary reads or accept questions. Non-ready/failed records remain quarantined.
-
-`ingestion_interrupted` is an approved design distinction for interrupted-state reconciliation, but the current implementation still exposes `ingestion_retryable` on that path. This is an explicit unresolved implementation/documentation alignment item, not a second error code clients can rely on today; see `docs/tasks.md` TASK-078 verification notes.
 
 ## Limits and retention
 
@@ -260,7 +258,7 @@ MCP tool failures use `isError: true` and text JSON with the same stable codes. 
 | `413` | `payload_too_large` above 65,536 REST body bytes. |
 | `422` | `invalid_request`, `birth_place_not_found`, or `birth_time_invalid`. Permanent recorded failures replay. |
 | `429` | `rate_limited` or `cap_reached`; use bounded retry metadata. |
-| `503` | `ingestion_retryable`; retry the same key/payload to resume. See the interrupted-code limitation above. |
+| `503` | `ingestion_retryable` for recorded temporary provider/computation failures, or `ingestion_interrupted` for interrupted processing reconciliation. Retry the same key/payload; active different-attempt processing remains `409`. |
 
 Operational errors, tool errors, logs, and replay metadata must not contain submitted names, DOB/time/place, coordinates, question text, credentials, provider response bodies, SQL, or stack traces.
 

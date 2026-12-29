@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { OAUTH_SCOPES } from "@/lib/oauth";
+
 /**
  * OAuth 2.0 Authorization Server Metadata (RFC 8414), the discovery
  * document MCP clients fetch before starting the connect flow (TASK-053,
@@ -28,7 +30,7 @@ function metadataDocument(issuer: string) {
     authorization_endpoint: `${issuer}/oauth/authorize`,
     token_endpoint: `${issuer}/oauth/token`,
     registration_endpoint: `${issuer}/oauth/register`,
-    scopes_supported: ["chat", "charts:read", "readings:read"],
+    scopes_supported: [...OAUTH_SCOPES],
     response_types_supported: ["code"],
     response_modes_supported: ["query"],
     grant_types_supported: ["authorization_code", "refresh_token"],

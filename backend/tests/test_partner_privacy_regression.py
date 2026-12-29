@@ -29,7 +29,7 @@ from app.services import partner_charts
 from app.services.agent_rate_limit import reset_rate_limiter
 from app.services.partner_geocoding import BirthPlaceNotFound, BirthPlaceProviderUnavailable
 
-SCOPES = "charts:write questions:write charts:delete"
+SCOPES = "charts:write questions:write charts:delete charts:read"
 NAME = "Task13 private subject Omega-6201"
 DATE = "1991-07-13"
 TIME = "07:42"
@@ -137,7 +137,7 @@ class _Hooks:
 
 
 @asynccontextmanager
-async def _real_clients(monkeypatch):
+async def _real_clients(monkeypatch, *, genuine_chart=False):
     """Serve real routes with a loopback database and two live OAuth grants."""
     url = os.getenv("TEST_PARTNER_DATABASE_URL")
     if not url:
@@ -195,12 +195,21 @@ async def _real_clients(monkeypatch):
             now_fn=lambda: datetime(2026, 12, 29, 12, 0, tzinfo=timezone.utc),
         )
 
+    async def genuine_create(db, agent, request):
+        async def reject_geocoder(*args):
+            raise AssertionError("Fixed-coordinate genuine chart must not geocode")
+
+        return await real_create(
+            db, agent, request, geocode_fn=reject_geocoder
+        )
+
     async def real_db():
         async with factory() as db:
             yield db
 
-    monkeypatch.setattr("app.routers.partner.create_partner_chart", controlled_create)
-    monkeypatch.setattr("app.routers.mcp.create_partner_chart", controlled_create)
+    create_adapter = genuine_create if genuine_chart else controlled_create
+    monkeypatch.setattr("app.routers.partner.create_partner_chart", create_adapter)
+    monkeypatch.setattr("app.routers.mcp.create_partner_chart", create_adapter)
     app.dependency_overrides[get_db] = real_db
     reset_rate_limiter()
     with socket.socket() as sock:
@@ -549,6 +558,71 @@ async def test_real_client_privacy_across_failures_replays_ownership_and_deletio
         if any(marker in record.getMessage() for marker in MARKERS)
     })
     assert not leak_locations, f"Sensitive log locations: {leak_locations}"
+    _assert_no_markers(caplog.text)
+
+
+@pytest.mark.asyncio
+async def test_installed_mcp_client_creates_reads_and_deletes_genuine_chart(
+    monkeypatch, caplog
+):
+    """The real MCP route composes with the actual ephemeris chart engine."""
+    from mcp import ClientSession
+    from mcp.client.streamable_http import streamablehttp_client
+
+    payload = _chart_payload("genuine-mcp-task13-6201", "success")
+    payload["questions"] = []
+    async with _real_clients(monkeypatch, genuine_chart=True) as env:
+        async with streamablehttp_client(
+            f"{env.base_url}/mcp", headers=env.owner_headers
+        ) as (read, write, _):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                created_result = await session.call_tool(
+                    "create_partner_chart", payload
+                )
+                assert created_result.isError is False, created_result.content
+                created = json.loads(created_result.content[0].text)
+                assert created["status"] == "READY"
+                assert created["question_refs"] == []
+                assert created["idempotent_replay"] is False
+
+                chart_result = await session.call_tool(
+                    "get_chart", {"kundli_id": created["chart_ref"]}
+                )
+                assert chart_result.isError is False, chart_result.content
+                chart = json.loads(chart_result.content[0].text)
+                assert len(chart["planets"]) == 13
+                assert len(chart["house_cusps"]["cusps"]) == 12
+                assert {"Sun", "Moon"} <= {
+                    planet["name"] for planet in chart["planets"]
+                }
+                assert all(
+                    isinstance(planet["longitude"], (int, float))
+                    for planet in chart["planets"]
+                )
+
+                deleted_result = await session.call_tool(
+                    "delete_partner_chart", {"chart_ref": created["chart_ref"]}
+                )
+                assert deleted_result.isError is False, deleted_result.content
+                assert json.loads(deleted_result.content[0].text) == {
+                    "chart_ref": created["chart_ref"],
+                    "deleted": True,
+                }
+
+        async with env.factory() as db:
+            assert await db.scalar(
+                select(PartnerChart).where(
+                    PartnerChart.chart_ref == created["chart_ref"]
+                )
+            ) is None
+            assert await db.scalar(
+                select(PartnerSubmission).where(
+                    PartnerSubmission.client_submission_key
+                    == "genuine-mcp-task13-6201"
+                )
+            ) is None
+
     _assert_no_markers(caplog.text)
 
 

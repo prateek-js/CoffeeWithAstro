@@ -35,7 +35,14 @@ describe("GET /.well-known/oauth-authorization-server", () => {
     expect(doc.response_types_supported).toEqual(["code"]);
     expect(doc.grant_types_supported).toEqual(["authorization_code", "refresh_token"]);
     expect(doc.code_challenge_methods_supported).toEqual(["S256"]);
-    expect(doc.scopes_supported).toEqual(["chat", "charts:read", "readings:read"]);
+    expect(doc.scopes_supported).toEqual([
+      "chat",
+      "charts:read",
+      "readings:read",
+      "charts:write",
+      "questions:write",
+      "charts:delete",
+    ]);
     expect(doc.token_endpoint_auth_methods_supported).toEqual(["none"]);
   });
 

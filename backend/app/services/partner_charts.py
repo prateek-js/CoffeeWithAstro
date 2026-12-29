@@ -255,12 +255,20 @@ async def _reconcile_current(
         return _replay_response(submission.response)
     if submission.state == "FAILED_PERMANENT" and isinstance(submission.error, dict):
         _raise_recorded_error(submission.error)
-    if submission.attempt != reservation.attempt and submission.state == "PROCESSING":
+    if submission.state == "PROCESSING":
+        if submission.attempt != reservation.attempt:
+            raise _safe_error(
+                "submission_in_progress",
+                "An identical submission is still being processed",
+                status=409,
+            )
         raise _safe_error(
-            "submission_in_progress",
-            "An identical submission is still being processed",
-            status=409,
+            "ingestion_interrupted",
+            "Partner chart ingestion was interrupted; "
+            "retry with the same client_submission_key",
+            status=503,
         )
+    # Recorded retryable outcomes retain their original classification.
     raise _safe_error(
         "ingestion_retryable",
         "Partner chart ingestion is temporarily unavailable",

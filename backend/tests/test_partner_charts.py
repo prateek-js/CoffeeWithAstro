@@ -574,6 +574,168 @@ async def test_expired_processing_can_retry_after_crash_before_engine_commit(pg_
         ) == 1
 
 
+def _reconciliation_reservation(submission, chart, *, attempt=None):
+    from app.services.partner_submissions import Reservation
+
+    return Reservation(
+        action="retry",
+        submission_id=submission.id,
+        attempt=submission.attempt if attempt is None else attempt,
+        response=None,
+        error=None,
+        chart_id=chart.id,
+        chart_ref=chart.chart_ref,
+        resource_kind=submission.resource_kind,
+        resource_ref=submission.resource_ref,
+    )
+
+
+@pytest.mark.asyncio
+async def test_interrupted_processing_reconciliation_is_safe_and_same_key_recovers(
+    pg_sessions, monkeypatch
+):
+    import app.services.partner_charts as charts
+
+    factory, prefix = pg_sessions
+    agent = await create_owner(factory, f"{prefix}_owner")
+    compute = AsyncMock(return_value={"planets": []})
+    original_finalize = charts._finalize_success
+    monkeypatch.setattr(
+        charts,
+        "_finalize_success",
+        AsyncMock(side_effect=RuntimeError("controlled-finalization-interruption")),
+    )
+
+    with pytest.raises(PartnerSubmissionError) as interrupted:
+        await call_create(factory, agent, chart_request(), compute)
+
+    assert interrupted.value.code == "ingestion_interrupted"
+    assert interrupted.value.status == 503
+    assert interrupted.value.message == (
+        "Partner chart ingestion was interrupted; "
+        "retry with the same client_submission_key"
+    )
+    assert "controlled-finalization-interruption" not in str(interrupted.value)
+    async with factory() as db:
+        chart = await db.scalar(
+            select(PartnerChart).where(PartnerChart.integration_user_id == agent.user_id)
+        )
+        submission = await db.scalar(
+            select(PartnerSubmission).where(PartnerSubmission.chart_id == chart.id)
+        )
+        assert chart.status == "PROCESSING"
+        assert submission.state == "PROCESSING"
+        assert submission.attempt == 1
+
+    monkeypatch.setattr(charts, "_finalize_success", original_finalize)
+    async with factory() as retry_db:
+        resumed = await charts.create_partner_chart(
+            retry_db,
+            agent,
+            chart_request(),
+            chart_fn=compute,
+            now_fn=lambda: NOW + timedelta(minutes=10),
+        )
+    assert resumed.status == "READY"
+    assert resumed.chart_ref == chart.chart_ref
+    assert resumed.idempotent_replay is False
+    assert compute.await_count == 2
+    async with factory() as db:
+        submission = await db.scalar(
+            select(PartnerSubmission).where(PartnerSubmission.chart_id == chart.id)
+        )
+        assert submission.state == "SUCCEEDED"
+        assert submission.attempt == 2
+
+
+@pytest.mark.asyncio
+async def test_recorded_retryable_reconciliation_is_not_relabeled_interrupted(pg_sessions):
+    import app.services.partner_charts as charts
+
+    factory, prefix = pg_sessions
+    agent = await create_owner(factory, f"{prefix}_owner")
+    request = chart_request()
+    request = request.model_copy(
+        update={
+            "birth_details": request.birth_details.model_copy(
+                update={"latitude": None, "longitude": None}
+            )
+        }
+    )
+    with pytest.raises(PartnerSubmissionError) as failure:
+        await call_create(
+            factory,
+            agent,
+            request,
+            AsyncMock(return_value={"planets": []}),
+            geocode_fn=AsyncMock(side_effect=BirthPlaceProviderUnavailable),
+        )
+    assert failure.value.code == "ingestion_retryable"
+
+    async with factory() as db:
+        chart = await db.scalar(
+            select(PartnerChart).where(PartnerChart.integration_user_id == agent.user_id)
+        )
+        submission = await db.scalar(
+            select(PartnerSubmission).where(PartnerSubmission.chart_id == chart.id)
+        )
+        assert submission.state == "FAILED_RETRYABLE"
+        with pytest.raises(PartnerSubmissionError) as reconciled:
+            await charts._reconcile_current(
+                db, agent, _reconciliation_reservation(submission, chart)
+            )
+        assert reconciled.value.code == "ingestion_retryable"
+        assert reconciled.value.status == 503
+
+
+@pytest.mark.asyncio
+async def test_other_attempt_processing_reconciliation_remains_active(pg_sessions):
+    import app.services.partner_charts as charts
+
+    factory, prefix = pg_sessions
+    agent = await create_owner(factory, f"{prefix}_owner")
+    request = chart_request()
+    request = request.model_copy(
+        update={
+            "birth_details": request.birth_details.model_copy(
+                update={"latitude": None, "longitude": None}
+            )
+        }
+    )
+    with pytest.raises(PartnerSubmissionError):
+        await call_create(
+            factory,
+            agent,
+            request,
+            AsyncMock(return_value={"planets": []}),
+            geocode_fn=AsyncMock(side_effect=BirthPlaceProviderUnavailable),
+        )
+
+    async with factory() as db:
+        chart = await db.scalar(
+            select(PartnerChart).where(PartnerChart.integration_user_id == agent.user_id)
+        )
+        submission = await db.scalar(
+            select(PartnerSubmission).where(PartnerSubmission.chart_id == chart.id)
+        )
+        original_attempt = submission.attempt
+        chart.status = "PROCESSING"
+        chart.failure_code = None
+        submission.state = "PROCESSING"
+        submission.attempt += 1
+        await db.commit()
+        with pytest.raises(PartnerSubmissionError) as active:
+            await charts._reconcile_current(
+                db,
+                agent,
+                _reconciliation_reservation(
+                    submission, chart, attempt=original_attempt
+                ),
+            )
+        assert active.value.code == "submission_in_progress"
+        assert active.value.status == 409
+
+
 @pytest.mark.asyncio
 async def test_stale_worker_cannot_finalize_a_newer_attempt(pg_sessions, monkeypatch):
     import app.services.partner_charts as charts
