@@ -18,7 +18,10 @@ from app.agent_auth import (
     SCOPE_QUESTIONS_WRITE,
     mint_agent_token,
 )
-from app.schemas.partner import PartnerChartResponse, PartnerQuestionResponse
+from app.schemas.partner import (
+    PartnerChartResponse,
+    PartnerQuestionResponse,
+)
 from app.services.agent_rate_limit import reset_rate_limiter
 from app.services.partner_submissions import PartnerSubmissionError
 from tests.conftest import FakeDB, clear_app_overrides, make_test_client, override_app_with_db
@@ -147,7 +150,8 @@ def test_exact_chart_replay_returns_200():
     with patch("app.routers.partner.create_partner_chart", new_callable=AsyncMock, return_value=replay):
         response = client.post("/agent/v1/charts", json=CHART_REQUEST, headers=_headers(SCOPE_CHARTS_WRITE))
     assert response.status_code == 200
-    assert response.json()["idempotent_replay"] is True
+    original = CHART_RESPONSE.model_dump(mode="json")
+    assert response.json() == {**original, "idempotent_replay": True}
 
 
 def test_add_question_delegates_to_shared_service_with_new_and_replay_statuses():
@@ -161,7 +165,8 @@ def test_add_question_delegates_to_shared_service_with_new_and_replay_statuses()
                 headers=_headers(SCOPE_QUESTIONS_WRITE),
             )
         assert response.status_code == expected_status
-        assert response.json() == result.model_dump(mode="json")
+        original = QUESTION_RESPONSE.model_dump(mode="json")
+        assert response.json() == {**original, "idempotent_replay": replay}
         args = service.await_args.args
         assert args[0] is db
         assert args[1].user_id == USER_ID
@@ -199,7 +204,7 @@ def test_missing_scope_and_invalid_credential_are_denied(method, path, scope, bo
 
 
 
-def test_revoked_and_disabled_integrations_are_denied_before_ingestion():
+def test_revoked_integration_is_denied_before_ingestion():
     revoked = _grant(
         scopes=SCOPE_CHARTS_WRITE,
         revoked_at=datetime.now(timezone.utc),
@@ -208,15 +213,6 @@ def test_revoked_and_disabled_integrations_are_denied_before_ingestion():
     client.app.dependency_overrides.clear()
     db = FakeDB([revoked])
     override_app_with_db(client.app, db)
-    with patch("app.routers.partner.create_partner_chart", new_callable=AsyncMock) as service:
-        response = client.post("/agent/v1/charts", json=CHART_REQUEST, headers=_headers(SCOPE_CHARTS_WRITE))
-    assert response.status_code == 401
-    assert service.await_count == 0
-
-    client, _ = _client(
-        SCOPE_CHARTS_WRITE,
-        owner={"accountKind": "INTEGRATION", "disabledAt": datetime.now(timezone.utc)},
-    )
     with patch("app.routers.partner.create_partner_chart", new_callable=AsyncMock) as service:
         response = client.post("/agent/v1/charts", json=CHART_REQUEST, headers=_headers(SCOPE_CHARTS_WRITE))
     assert response.status_code == 401
@@ -358,3 +354,130 @@ def test_partner_routes_use_the_existing_grant_rate_limiter():
         response = client.post("/agent/v1/charts", json=CHART_REQUEST, headers=_headers(SCOPE_CHARTS_WRITE))
     assert response.status_code == 201
     rate_limit.assert_called_once()
+
+
+
+@pytest.mark.parametrize(
+    "method,path,scope,body",
+    [
+        ("post", "/agent/v1/charts", SCOPE_CHARTS_WRITE, CHART_REQUEST),
+        ("post", f"/agent/v1/charts/{CHART_REF}/questions", SCOPE_QUESTIONS_WRITE, QUESTION_REQUEST),
+        ("delete", f"/agent/v1/charts/{CHART_REF}", SCOPE_CHARTS_DELETE, None),
+    ],
+)
+def test_disabled_integration_is_forbidden_on_every_mutation_route(
+    method, path, scope, body
+):
+    client, _ = _client(
+        scope,
+        owner={"accountKind": "INTEGRATION", "disabledAt": datetime.now(timezone.utc)},
+    )
+    with (
+        patch("app.routers.partner.create_partner_chart", new_callable=AsyncMock) as create,
+        patch("app.routers.partner.add_partner_question", new_callable=AsyncMock) as question,
+        patch("app.routers.partner.delete_partner_chart", new_callable=AsyncMock) as delete,
+    ):
+        kwargs = {"headers": _headers(scope)}
+        if body is not None:
+            kwargs["json"] = body
+        response = getattr(client, method)(path, **kwargs)
+    assert response.status_code == 403
+    assert response.json()["detail"] == {
+        "error": "integration_disabled",
+        "message": "Integration account is disabled",
+    }
+    assert create.await_count == 0
+    assert question.await_count == 0
+    assert delete.await_count == 0
+
+
+@pytest.mark.parametrize(
+    "birth_changes,expected_fields",
+    [
+        ({"date_of_birth": "2023-02-30"}, {"birth_details.date_of_birth"}),
+        ({"date_of_birth": "1990-5-12"}, {"birth_details.date_of_birth"}),
+        ({"time_of_birth": "2:35pm"}, {"birth_details.time_of_birth"}),
+        (
+            {"latitude": float("nan"), "longitude": 0.0},
+            {"birth_details.latitude"},
+        ),
+        (
+            {"latitude": 0.0, "longitude": float("inf")},
+            {"birth_details.longitude"},
+        ),
+        (
+            {"latitude": 91.0, "longitude": 181.0},
+            {"birth_details.latitude", "birth_details.longitude"},
+        ),
+    ],
+)
+def test_malformed_birth_fields_are_bounded_safe_and_never_ingested(
+    birth_changes, expected_fields, caplog
+):
+    client, _ = _client(SCOPE_CHARTS_WRITE)
+    payload = copy.deepcopy(CHART_REQUEST)
+    payload["birth_details"].update(birth_changes)
+    payload[MARKER] = MARKER
+    with patch("app.routers.partner.create_partner_chart", new_callable=AsyncMock) as service:
+        response = client.post(
+            "/agent/v1/charts",
+            content=json.dumps(payload).encode(),
+            headers={**_headers(SCOPE_CHARTS_WRITE), "Content-Type": "application/json"},
+        )
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert detail["error"] == "invalid_request"
+    assert detail["message"] == "Request validation failed"
+    assert all(set(error) == {"field", "code"} for error in detail["errors"])
+    assert expected_fields <= {error["field"] for error in detail["errors"]}
+    assert all(error["code"] for error in detail["errors"])
+    assert service.await_count == 0
+    assert MARKER not in response.text
+    assert MARKER not in caplog.text
+
+
+def test_streaming_route_stops_reading_immediately_after_the_overflow_byte():
+    from app.main import app
+
+    _client(SCOPE_CHARTS_WRITE)
+    calls = 0
+
+    async def receive():
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return {"type": "http.request", "body": b"x" * 65_536, "more_body": True}
+        if calls == 2:
+            return {"type": "http.request", "body": b"y", "more_body": True}
+        raise AssertionError("framework or route read beyond the 65,537-byte boundary")
+
+    sent = []
+
+    async def send(message):
+        sent.append(message)
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": "/agent/v1/charts",
+        "raw_path": b"/agent/v1/charts",
+        "query_string": b"",
+        "root_path": "",
+        "headers": [
+            (b"authorization", f"Bearer {_token(SCOPE_CHARTS_WRITE)}".encode()),
+            (b"content-type", b"application/json"),
+            # An understated declaration must not bypass the streaming byte cap.
+            (b"content-length", b"1"),
+        ],
+        "client": ("testclient", 50000),
+        "server": ("testserver", 80),
+    }
+    with patch("app.routers.partner.create_partner_chart", new_callable=AsyncMock) as service:
+        asyncio.run(app(scope, receive, send))
+    start = next(message for message in sent if message["type"] == "http.response.start")
+    assert start["status"] == 413
+    assert calls == 2
+    assert service.await_count == 0

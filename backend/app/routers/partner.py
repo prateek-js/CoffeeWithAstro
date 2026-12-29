@@ -7,15 +7,19 @@ from typing import Any, TypeVar
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, ValidationError
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth import _bearer_scheme
 from app.agent_auth import (
     SCOPE_CHARTS_DELETE,
     SCOPE_CHARTS_WRITE,
     SCOPE_QUESTIONS_WRITE,
     AgentContext,
     get_agent_user,
+    verify_agent_token,
 )
 from app.database import get_db
 from app.routers.agent import _enforce_rate_limit
@@ -53,6 +57,50 @@ _SAFE_FIELDS = frozenset(
     }
 )
 _SAFE_CODE = re.compile(r"[a-z0-9_.-]{1,64}")
+
+
+def _partner_agent_user(required_scope: str):
+    """Translate only the verified disabled-integration case to HTTP 403."""
+    agent_dependency = get_agent_user(required_scope)
+
+    async def _dependency(
+        credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+        db: AsyncSession = Depends(get_db),
+    ) -> AgentContext:
+        try:
+            return await agent_dependency(credentials, db)
+        except HTTPException as exc:
+            if (
+                exc.status_code != 401
+                or exc.detail != "Integration account not available"
+                or credentials is None
+            ):
+                raise
+            payload = verify_agent_token(credentials.credentials)
+            owner = (
+                await db.execute(
+                    text(
+                        'SELECT "accountKind", "disabledAt" FROM users '
+                        "WHERE id = :user_id"
+                    ),
+                    {"user_id": payload["sub"]},
+                )
+            ).mappings().first()
+            if (
+                owner is None
+                or owner.get("accountKind") != "INTEGRATION"
+                or owner.get("disabledAt") is None
+            ):
+                raise
+            raise HTTPException(
+                status_code=403,
+                detail={
+                    "error": "integration_disabled",
+                    "message": "Integration account is disabled",
+                },
+            ) from None
+
+    return _dependency
 
 
 def _is_partner_request(method: str, path: str) -> bool:
@@ -137,15 +185,20 @@ async def _canonical_body(request: Request, model: type[_Model]) -> _Model:
                 http_status=status.HTTP_413_CONTENT_TOO_LARGE,
             )
 
-    # Request.body() is Starlette's cached byte representation. Both limits are
-    # checked before JSON decoding or Pydantic can retain submitted values.
-    raw = await request.body()
-    if len(raw) > MAX_PARTNER_JSON_BYTES:
-        raise _request_problem(
-            code="payload_too_large",
-            message="JSON request body must not exceed 65536 bytes",
-            http_status=status.HTTP_413_CONTENT_TOO_LARGE,
-        )
+    # No BaseModel parameter is bound by FastAPI, so this is the first body
+    # read. Keep at most one overflow byte and stop the ASGI stream immediately.
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_PARTNER_JSON_BYTES:
+            remaining = MAX_PARTNER_JSON_BYTES + 1 - len(body)
+            body.extend(chunk[:remaining])
+            raise _request_problem(
+                code="payload_too_large",
+                message="JSON request body must not exceed 65536 bytes",
+                http_status=status.HTTP_413_CONTENT_TOO_LARGE,
+            )
+        body.extend(chunk)
+    raw = bytes(body)
     try:
         data = json.loads(raw)
     except (json.JSONDecodeError, UnicodeDecodeError):
@@ -185,7 +238,7 @@ def _raise_service_http(exc: PartnerSubmissionError | PartnerUsageLimitError) ->
 @router.post("/charts", response_model=PartnerChartResponse, status_code=201)
 async def post_partner_chart(
     request: Request,
-    agent: AgentContext = Depends(get_agent_user(SCOPE_CHARTS_WRITE)),
+    agent: AgentContext = Depends(_partner_agent_user(SCOPE_CHARTS_WRITE)),
     db: AsyncSession = Depends(get_db),
 ):
     _enforce_rate_limit(agent)
@@ -204,7 +257,7 @@ async def post_partner_chart(
 async def post_partner_question(
     chart_ref: str,
     request: Request,
-    agent: AgentContext = Depends(get_agent_user(SCOPE_QUESTIONS_WRITE)),
+    agent: AgentContext = Depends(_partner_agent_user(SCOPE_QUESTIONS_WRITE)),
     db: AsyncSession = Depends(get_db),
 ):
     _enforce_rate_limit(agent)
@@ -222,7 +275,7 @@ async def post_partner_question(
 @router.delete("/charts/{chart_ref}", status_code=204)
 async def delete_partner_chart_rest(
     chart_ref: str,
-    agent: AgentContext = Depends(get_agent_user(SCOPE_CHARTS_DELETE)),
+    agent: AgentContext = Depends(_partner_agent_user(SCOPE_CHARTS_DELETE)),
     db: AsyncSession = Depends(get_db),
 ):
     _enforce_rate_limit(agent)
