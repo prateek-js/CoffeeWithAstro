@@ -207,6 +207,9 @@ class TestMcpToolsListing:
                 "prediction",
                 "transit_forecast",
                 "get_credit_balance",
+                "create_partner_chart",
+                "add_partner_question",
+                "delete_partner_chart",
             }
             # Cost disclosure: charged tools say so; free ones say free.
             assert "COSTS" in tools["ask_astrologer"]["description"]
@@ -214,6 +217,10 @@ class TestMcpToolsListing:
             assert "COSTS" in tools["prediction"]["description"]
             assert "FREE" in tools["transit_forecast"]["description"]
             assert "FREE" in tools["get_credit_balance"]["description"]
+            assert "FREE" in tools["create_partner_chart"]["description"]
+            assert "FREE" in tools["add_partner_question"]["description"]
+            assert "FREE" in tools["delete_partner_chart"]["description"]
+            assert "RECEIVED" in tools["add_partner_question"]["description"]
         finally:
             _close(client)
 
@@ -974,6 +981,9 @@ class TestMcpSdkClient:
                         "prediction",
                         "transit_forecast",
                         "get_credit_balance",
+                        "create_partner_chart",
+                        "add_partner_question",
+                        "delete_partner_chart",
                     }
                     with (
                         patch.object(

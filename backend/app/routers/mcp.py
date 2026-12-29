@@ -39,21 +39,38 @@ from __future__ import annotations
 import json
 import logging
 from contextlib import asynccontextmanager
-from typing import Any, Dict, List, Optional
+from typing import Annotated, Any, Dict, List, Literal, Optional, TypedDict
 
 from fastapi import APIRouter, HTTPException
+from pydantic import Field, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.routing import Route
 
 from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.fastmcp.exceptions import ToolError
+from mcp.server.fastmcp.tools import Tool
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, TextContent
 
 from app.agent_auth import AgentContext, authenticate_agent_token
 from app.config import settings
 from app.database import get_db
+from app.routers.partner import _safe_errors, _safe_field
+from app.schemas.partner import (
+    ClientSubmissionKey,
+    PartnerBirthDetails,
+    PartnerChartCreateRequest,
+    PartnerChartResponse,
+    PartnerConsent,
+    PartnerQuestionCreateRequest,
+    PartnerQuestionResponse,
+)
 from app.services import agent_tools
 from app.services.agent_tools import AgentToolError
+from app.services.partner_charts import create_partner_chart, delete_partner_chart
+from app.services.partner_questions import add_partner_question
+from app.services.partner_submissions import PartnerSubmissionError
+from app.services.partner_usage import PartnerUsageLimitError
 
 logger = logging.getLogger(__name__)
 
@@ -324,14 +341,21 @@ mcp = FastMCP(
     name="coffeewithastro",
     instructions=(
         "CoffeeWithAstro: Vedic astrology over the user's own saved birth "
-        "charts. All tools act on ONE user — the one who connected this "
-        "agent — and can only read that user's charts. list_charts first "
+        "charts. Personal read/chat tools act on ONE user — the one who "
+        "connected this agent — and only access that user's charts. "
+        "list_charts first "
         "to discover chart ids. Several tools consume the user's credits: "
         "ask_astrologer, jaimini_reading and prediction each debit the "
         "user's free-question allowance or token balance AND count against "
         "a per-app daily credit cap that resets at 00:00 UTC. Use "
         "get_credit_balance to check allowance, balance and the daily cap "
-        "before spending. transit_forecast and get_credit_balance are free."
+        "before spending. transit_forecast and get_credit_balance are free. "
+        "Partner ingestion is separate: create_partner_chart, "
+        "add_partner_question and delete_partner_chart act only on the "
+        "authenticated integration account, require their named write/delete "
+        "scopes, and are FREE of personal AI credits. A partner question "
+        "result with status RECEIVED is only a durable receipt, never an "
+        "answer or interpretation; do not present it as one."
     ),
     stateless_http=True,
     json_response=True,
@@ -348,6 +372,200 @@ mcp = FastMCP(
         enable_dns_rebinding_protection=False
     ),
 )
+
+
+class _SafePartnerTool(Tool):
+    """Keep SDK validation typed while replacing its value-echoing errors.
+
+    FastMCP validates function arguments before the decorated function (and
+    therefore before ``_run_tool``) executes. Its default ToolError contains
+    Pydantic's raw error string, including rejected input values. This
+    adapter uses the same generated argument/output models, but converts
+    only ValidationError to the REST-safe field/code shape. Operational
+    errors still use ``_run_tool``'s AgentToolError -> CallToolResult path.
+    """
+
+    async def run(
+        self,
+        arguments: dict[str, Any],
+        context: Context | None = None,
+        convert_result: bool = False,
+    ) -> Any:
+        try:
+            # Delay conversion so an output-typed tool can still return an
+            # unstructured, structured-error CallToolResult safely.
+            result = await super().run(arguments, context, convert_result=False)
+        except ToolError as exc:
+            if isinstance(exc.__cause__, ValidationError):
+                return CallToolResult(
+                    content=[TextContent(
+                        type="text",
+                        text=json.dumps({
+                            "error": "invalid_request",
+                            "message": "Request validation failed",
+                            "errors": _safe_errors(exc.__cause__.errors()),
+                        }),
+                    )],
+                    isError=True,
+                )
+            raise
+        if isinstance(result, CallToolResult) and result.isError:
+            return result
+        return self.fn_metadata.convert_result(result) if convert_result else result
+
+
+def _partner_tool(*, name: str, description: str):
+    """Register typed partner tools with top-level unknown-field rejection."""
+    def decorator(fn):
+        tool = _SafePartnerTool.from_function(
+            fn,
+            name=name,
+            description=description,
+            structured_output=True,
+        )
+        arg_model = tool.fn_metadata.arg_model
+        # The SDK's generated function-argument model otherwise ignores
+        # unknown top-level keys even though nested PartnerContract models
+        # forbid them. Rebuild that same typed model, never an Any/dict DTO.
+        arg_model.model_config = {**arg_model.model_config, "extra": "forbid"}
+        arg_model.model_rebuild(force=True)
+        tool.parameters = arg_model.model_json_schema(by_alias=True)
+        # FastMCP 1.30 exposes Tool.from_function but no custom Tool-class
+        # registration hook. Store the fully SDK-native Tool in its existing
+        # manager rather than wrapping/parsing JSON-RPC ourselves.
+        mcp._tool_manager._tools[name] = tool  # noqa: SLF001
+        return fn
+    return decorator
+
+
+def _as_agent_tool_error(
+    exc: PartnerSubmissionError | PartnerUsageLimitError,
+) -> AgentToolError:
+    """Translate safe partner domain failures into the shared tool shape."""
+    extra: dict[str, Any] = {}
+    if isinstance(exc, PartnerSubmissionError):
+        field = getattr(exc, "field", None)
+        if isinstance(field, str):
+            safe_field = _safe_field(field.split("."))
+            if safe_field != "body":
+                extra["field"] = safe_field
+        retry_after = getattr(exc, "retry_after_seconds", None)
+        if isinstance(retry_after, int) and not isinstance(retry_after, bool):
+            extra["retry_after_seconds"] = max(1, retry_after)
+        status = exc.status
+    else:
+        status = 429
+        extra = {
+            key: value
+            for key, value in exc.payload().items()
+            if key not in {"error", "message"}
+        }
+    return AgentToolError(
+        code=exc.code,
+        message=exc.message,
+        status=status,
+        extra=extra or None,
+    )
+
+
+class PartnerChartDeleteResult(TypedDict):
+    chart_ref: str
+    deleted: Literal[True]
+
+
+@_partner_tool(
+    name="create_partner_chart",
+    description=(
+        "Create or idempotently resume one genuine chart owned by the "
+        "authenticated integration account, with optional question receipts. "
+        "FREE of personal AI credits and never calls Gemini. Consent is "
+        "required. Scope required: charts:write."
+    ),
+)
+async def _tool_create_partner_chart(
+    context: Context,
+    client_submission_key: ClientSubmissionKey,
+    birth_details: PartnerBirthDetails,
+    consent: PartnerConsent,
+    questions: list[Annotated[str, Field(min_length=1, max_length=4000)]] = Field(
+        default_factory=list,
+        max_length=20,
+    ),
+) -> PartnerChartResponse:
+    # Validate the flattened MCP arguments as the exact same canonical REST
+    # model before entering _run_tool, so the safe SDK adapter catches any
+    # remaining strip-whitespace/model-level validation errors.
+    request = PartnerChartCreateRequest(
+        client_submission_key=client_submission_key,
+        birth_details=birth_details,
+        questions=questions,
+        consent=consent,
+    )
+
+    async def body(agent: AgentContext, db: AsyncSession):
+        _require_scope(agent, "charts:write")
+        agent_tools.enforce_rate_limit(agent)
+        try:
+            return await create_partner_chart(db, agent, request)
+        except (PartnerSubmissionError, PartnerUsageLimitError) as exc:
+            raise _as_agent_tool_error(exc) from None
+
+    return await _run_tool(context, body)
+
+
+@_partner_tool(
+    name="add_partner_question",
+    description=(
+        "Add or idempotently replay one question receipt on an owned READY "
+        "partner chart. FREE of personal AI credits and never calls Gemini. "
+        "Status RECEIVED is only a receipt, NOT an astrological answer or "
+        "interpretation. Scope required: questions:write."
+    ),
+)
+async def _tool_add_partner_question(
+    context: Context,
+    chart_ref: str,
+    client_submission_key: ClientSubmissionKey,
+    question: Annotated[str, Field(min_length=1, max_length=4000)],
+) -> PartnerQuestionResponse:
+    request = PartnerQuestionCreateRequest(
+        client_submission_key=client_submission_key,
+        question=question,
+    )
+
+    async def body(agent: AgentContext, db: AsyncSession):
+        _require_scope(agent, "questions:write")
+        agent_tools.enforce_rate_limit(agent)
+        try:
+            return await add_partner_question(db, agent, chart_ref, request)
+        except (PartnerSubmissionError, PartnerUsageLimitError) as exc:
+            raise _as_agent_tool_error(exc) from None
+
+    return await _run_tool(context, body)
+
+
+@_partner_tool(
+    name="delete_partner_chart",
+    description=(
+        "Hard-delete one chart owned by the authenticated integration "
+        "account, including its partner questions and ingestion state. FREE. "
+        "Scope required: charts:delete."
+    ),
+)
+async def _tool_delete_partner_chart(
+    context: Context,
+    chart_ref: str,
+) -> PartnerChartDeleteResult:
+    async def body(agent: AgentContext, db: AsyncSession):
+        _require_scope(agent, "charts:delete")
+        agent_tools.enforce_rate_limit(agent)
+        try:
+            await delete_partner_chart(db, agent, chart_ref)
+        except (PartnerSubmissionError, PartnerUsageLimitError) as exc:
+            raise _as_agent_tool_error(exc) from None
+        return {"chart_ref": chart_ref, "deleted": True}
+
+    return await _run_tool(context, body)
 
 
 @mcp.tool(name="list_charts",
