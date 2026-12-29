@@ -54,8 +54,12 @@ export function IntegrationManager() {
   const dialogRef = useRef<HTMLDivElement>(null);
   const confirmationRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
+  const loginInputRef = useRef<HTMLInputElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const provisionTriggerRef = useRef<HTMLButtonElement>(null);
   const deleteTriggerRef = useRef<HTMLButtonElement>(null);
   const copyInFlightRef = useRef(false);
+  const restoreProvisionFocusRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -86,8 +90,29 @@ export function IntegrationManager() {
   }, [credential]);
 
   useEffect(() => {
+    if (showForm) {
+      loginInputRef.current?.focus();
+    } else if (restoreProvisionFocusRef.current) {
+      restoreProvisionFocusRef.current = false;
+      provisionTriggerRef.current?.focus();
+    }
+  }, [showForm]);
+
+  useEffect(() => {
     if (deleteTarget) confirmationRef.current?.focus();
   }, [deleteTarget]);
+
+  function openProvisionForm() {
+    restoreProvisionFocusRef.current = false;
+    clearFormError();
+    setShowForm(true);
+  }
+
+  function cancelProvisionForm() {
+    restoreProvisionFocusRef.current = true;
+    setShowForm(false);
+    clearFormError();
+  }
 
   function clearFormError(field?: "login" | "displayName") {
     if (!field || formErrorField === field) {
@@ -323,6 +348,7 @@ export function IntegrationManager() {
       setCredential((current) => (current?.login === deleteTarget.login ? null : current));
       setDeleteTarget(null);
       setConfirmation("");
+      searchInputRef.current?.focus();
     } catch {
       setDeleteError("Failed to delete the integration. Try again.");
     } finally {
@@ -343,12 +369,10 @@ export function IntegrationManager() {
         action={
           !showForm ? (
             <button
+              ref={provisionTriggerRef}
               type="button"
               className={primaryButtonClass}
-              onClick={() => {
-                clearFormError();
-                setShowForm(true);
-              }}
+              onClick={openProvisionForm}
             >
               Provision integration
             </button>
@@ -368,6 +392,7 @@ export function IntegrationManager() {
               Integration login
             </label>
             <input
+              ref={loginInputRef}
               id="integration-login"
               className={inputClass}
               value={login}
@@ -419,10 +444,7 @@ export function IntegrationManager() {
             <button
               type="button"
               className={secondaryButtonClass}
-              onClick={() => {
-                setShowForm(false);
-                clearFormError();
-              }}
+              onClick={cancelProvisionForm}
             >
               Cancel
             </button>
@@ -474,6 +496,7 @@ export function IntegrationManager() {
             Search integrations
           </label>
           <input
+            ref={searchInputRef}
             id="integration-search"
             type="search"
             className={`${inputClass} w-full`}

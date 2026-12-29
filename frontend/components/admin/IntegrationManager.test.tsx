@@ -101,6 +101,26 @@ describe("IntegrationManager", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("focuses the login field when opening provisioning", async () => {
+    mockInitialList();
+    render(<IntegrationManager />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Provision integration" }));
+
+    expect(screen.getByLabelText("Integration login")).toHaveFocus();
+  });
+
+  it("restores the provisioning trigger when cancelling", async () => {
+    mockInitialList();
+    render(<IntegrationManager />);
+
+    const trigger = await screen.findByRole("button", { name: "Provision integration" });
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.getByRole("button", { name: "Provision integration" })).toHaveFocus();
+  });
+
   it("resets a password and permits exactly one clipboard copy", async () => {
     mockInitialList();
     fetchMock.mockReturnValueOnce(json({ temporaryPassword: "reset-secret" }));
@@ -242,5 +262,6 @@ describe("IntegrationManager", () => {
     );
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByText("partner_one")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Search integrations")).toHaveFocus();
   });
 });
