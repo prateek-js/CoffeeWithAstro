@@ -19,7 +19,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.agent_auth import AgentContext
 from app.config import settings
+from app.models.ai_precomputed_result import AiPrecomputedResult
 from app.models.chart_cache import ChartCache
+from app.models.three_d_chart_access import ThreeDChartAccess
+from app.models.transit_timeline_access import TransitTimelineAccess
 from app.models.kundli import Kundli
 from app.models.partner import PartnerChart, PartnerQuestion, PartnerSubmission, PartnerUsage
 from app.services.chart_service import generate_chart
@@ -665,10 +668,9 @@ async def test_deletion_before_late_completion_returns_not_found(pg_sessions):
         )
         await asyncio.wait_for(entered.wait(), timeout=5)
         kundli_id = await old_db.scalar(select(PartnerChart.kundli_id))
+        chart_ref = await old_db.scalar(select(PartnerChart.chart_ref))
         async with factory() as delete_db:
-            kundli = await delete_db.get(Kundli, kundli_id)
-            await delete_db.delete(kundli)
-            await delete_db.commit()
+            await charts.delete_partner_chart(delete_db, agent, chart_ref)
         release.set()
         with pytest.raises(PartnerSubmissionError) as deleted:
             await task
@@ -1023,3 +1025,148 @@ async def test_real_chart_matches_existing_engine(pg_sessions):
         validate_civil_birth_time(
             birth.date_of_birth, birth.time_of_birth, birth.latitude, birth.longitude
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("chart_status", "submission_state"),
+    [
+        ("READY", "SUCCEEDED"),
+        ("FAILED_PERMANENT", "FAILED_PERMANENT"),
+        ("FAILED_RETRYABLE", "FAILED_RETRYABLE"),
+        ("PROCESSING", "PROCESSING"),
+    ],
+)
+async def test_delete_hard_cascades_all_chart_owned_rows_in_every_state(
+    pg_sessions, chart_status, submission_state
+):
+    from app.services.partner_charts import delete_partner_chart
+
+    factory, prefix = pg_sessions
+    agent = await create_owner(factory, f"{prefix}_owner")
+    response = await call_create(
+        factory,
+        agent,
+        chart_request("task-10-delete-state-key"),
+        AsyncMock(return_value={"planets": []}),
+    )
+    async with factory() as db:
+        chart = await owned_chart(db, agent, response.chart_ref)
+        chart_id = chart.id
+        kundli_id = chart.kundli_id
+        chart.status = chart_status
+        submission = await db.scalar(
+            select(PartnerSubmission).where(PartnerSubmission.chart_id == chart_id)
+        )
+        submission.state = submission_state
+        submission.lease_expires_at = (
+            NOW + timedelta(minutes=5) if submission_state == "PROCESSING" else None
+        )
+        db.add_all(
+            [
+                ChartCache(
+                    id=f"{prefix}_cache",
+                    kundli_id=kundli_id,
+                    house_system="P",
+                    cache_date=NOW,
+                    chart_data={"planets": []},
+                    created_at=NOW,
+                ),
+                AiPrecomputedResult(
+                    id=f"{prefix}_precomputed",
+                    kundli_id=kundli_id,
+                    kind="yearly_report",
+                    variant="2026",
+                    inputs_hash="task-10-inputs",
+                    content={"safe": True},
+                    engine="test",
+                    model="none",
+                    created_at=NOW,
+                    updated_at=NOW,
+                ),
+                ThreeDChartAccess(
+                    id=f"{prefix}_three_d",
+                    user_id=agent.user_id,
+                    kundli_id=kundli_id,
+                    purchased_at=NOW,
+                    expires_at=NOW + timedelta(days=1),
+                    active=True,
+                ),
+                TransitTimelineAccess(
+                    id=f"{prefix}_transit",
+                    user_id=agent.user_id,
+                    kundli_id=kundli_id,
+                    purchased_at=NOW,
+                    expires_at=NOW + timedelta(days=1),
+                    active=True,
+                ),
+            ]
+        )
+        await db.commit()
+
+    async with factory() as db:
+        await delete_partner_chart(db, agent, response.chart_ref)
+        # The resolved ORM object must not survive as a stale identity after commit.
+        assert await db.get(PartnerChart, chart_id) is None
+        assert await db.get(Kundli, kundli_id) is None
+        for model in (PartnerQuestion, PartnerSubmission):
+            assert await db.scalar(
+                select(func.count()).select_from(model).where(model.chart_id == chart_id)
+            ) == 0
+        for model in (
+            ChartCache,
+            AiPrecomputedResult,
+            ThreeDChartAccess,
+            TransitTimelineAccess,
+        ):
+            assert await db.scalar(
+                select(func.count()).select_from(model).where(model.kundli_id == kundli_id)
+            ) == 0
+
+
+@pytest.mark.asyncio
+async def test_delete_is_owned_repeatable_as_not_found_and_erases_key_history(pg_sessions):
+    from app.services.partner_charts import delete_partner_chart
+
+    factory, prefix = pg_sessions
+    agent = await create_owner(factory, f"{prefix}_owner")
+    other = await create_owner(factory, f"{prefix}_other")
+    request = chart_request("task-10-delete-reuse-key", questions=[])
+    original = await call_create(
+        factory, agent, request, AsyncMock(return_value={"planets": []})
+    )
+
+    async with factory() as db:
+        with pytest.raises(PartnerSubmissionError) as wrong_owner:
+            await delete_partner_chart(db, other, original.chart_ref)
+        assert wrong_owner.value.code == "chart_not_found"
+        assert wrong_owner.value.status == 404
+        assert await owned_chart(db, agent, original.chart_ref) is not None
+
+    async with factory() as db:
+        await delete_partner_chart(db, agent, original.chart_ref)
+        with pytest.raises(PartnerSubmissionError) as repeated:
+            await delete_partner_chart(db, agent, original.chart_ref)
+        assert repeated.value.code == "chart_not_found"
+        assert repeated.value.status == 404
+
+    # Deletion intentionally removes idempotency history: this is a new submission.
+    recreated = await call_create(
+        factory, agent, request, AsyncMock(return_value={"planets": []})
+    )
+    assert recreated.chart_ref != original.chart_ref
+    assert recreated.idempotent_replay is False
+    async with factory() as db:
+        charts = (
+            await db.scalars(
+                select(PartnerChart).where(
+                    PartnerChart.integration_user_id == agent.user_id
+                )
+            )
+        ).all()
+        assert [chart.chart_ref for chart in charts] == [recreated.chart_ref]
+        assert await db.scalar(
+            select(func.count()).select_from(PartnerSubmission).where(
+                PartnerSubmission.integration_user_id == agent.user_id
+            )
+        ) == 1

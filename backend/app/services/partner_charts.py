@@ -14,7 +14,7 @@ import uuid
 from datetime import datetime, time, timezone
 from typing import Any, Callable, Literal
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent_auth import AgentContext
@@ -543,3 +543,46 @@ async def create_partner_chart(
     except Exception:
         await db.rollback()
     return await _reconcile_current(db, agent, reservation)
+
+
+async def delete_partner_chart(
+    db: AsyncSession, agent: AgentContext, chart_ref: str
+) -> None:
+    """Hard-delete one owned chart through the base Kundli's real DB cascades."""
+    try:
+        chart = await resolve_owned_partner_chart(
+            db, agent, chart_ref, include_non_ready=True
+        )
+        current_owned_kundli = select(PartnerChart.kundli_id).where(
+            PartnerChart.id == chart.id,
+            PartnerChart.integration_user_id == agent.user_id,
+            PartnerChart.chart_ref == chart_ref,
+        )
+        deleted = (
+            await db.execute(
+                delete(Kundli)
+                .where(Kundli.id == chart.kundli_id)
+                .where(Kundli.id.in_(current_owned_kundli))
+                .returning(Kundli.id)
+                .execution_options(synchronize_session=False)
+            )
+        ).scalar_one_or_none()
+        if deleted is None:
+            await db.rollback()
+            raise _safe_error(
+                "chart_not_found", "Partner chart was not found", status=404
+            )
+        await db.commit()
+        # Callers often reuse the request session for verification; no deleted
+        # PartnerChart/Kundli may remain retrievable from the identity map.
+        db.expunge_all()
+    except PartnerSubmissionError:
+        await db.rollback()
+        raise
+    except Exception:
+        await db.rollback()
+        raise _safe_error(
+            "ingestion_retryable",
+            "Partner chart deletion is temporarily unavailable",
+            status=503,
+        ) from None
