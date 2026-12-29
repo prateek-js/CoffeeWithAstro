@@ -170,77 +170,72 @@ export async function exchangeAuthorizationCode(
   }
 
   const scopes = parseScopes(code.scope);
-  const owner = await prisma.user.findUnique({
-    where: { id: code.userId },
-    select: { accountKind: true, disabledAt: true },
-  });
-  if (
-    !scopes ||
-    !owner ||
-    !scopesAllowedForAccount(scopes, owner.accountKind, owner.disabledAt)
-  ) {
+  if (!scopes) {
     return { ok: false, error: tokenError("invalid_grant", "Invalid authorization code.") };
-  }
-
-  // Upsert the grant: one row per (userId, clientId). A re-consent updates
-  // scopes (never widening beyond what was just approved — the new value
-  // replaces the old) and clears a previous revocation, because the user
-  // has just explicitly re-approved the connection.
-  const grant = await prisma.agentGrant.upsert({
-    where: { userId_clientId: { userId: code.userId, clientId: code.clientId } },
-    create: {
-      userId: code.userId,
-      clientId: code.clientId,
-      scopes: scopeString(scopes),
-      revokedAt: null,
-    },
-    update: {
-      scopes: scopeString(scopes),
-      revokedAt: null,
-    },
-  });
-
-  // Mint BEFORE the gated consume: if minting fails (e.g. AGENT_TOKEN_SECRET
-  // unconfigured — a deployment misconfiguration that must fail closed), no
-  // token material is issued and nothing is persisted.
-  let accessToken: string;
-  try {
-    accessToken = await mintAgentTokenForGrant({
-      userId: code.userId,
-      clientId: code.clientId,
-      grantId: grant.id,
-      scopes,
-      accountKind: owner.accountKind,
-    });
-  } catch {
-    return {
-      ok: false,
-      error: tokenError(
-        "server_error",
-        "Token signing is not configured; contact the operator.",
-      ),
-    };
   }
   const refreshToken = generateToken();
   const refreshExpiresAt = new Date(
     now.getTime() + REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000,
   );
 
-  // Single-use consumption, decided row-level so two concurrent exchanges of
-  // the same code have exactly one winner: the gated updateMany matches only
-  // the not-yet-consumed, unexpired row. The refresh-token row is created
-  // inside the same transaction AFTER the consume wins, so a race loser can
-  // never end up with refresh material; a thrown error rolls the whole
-  // transaction back.
-  let wonConsume: boolean;
+  // Disable locks the owner row before revoking grants. Take the same lock
+  // here, then revalidate and perform every grant/code/refresh write before
+  // releasing it. If disable wins, this read observes disabledAt and aborts;
+  // if exchange wins, disable waits and revokes the newly upserted grant.
+  let outcome:
+    | { kind: "invalid" }
+    | { kind: "lost"; grantId: string }
+    | { kind: "won"; grantId: string; accessToken: string };
   try {
-    wonConsume = await prisma.$transaction(async (tx) => {
+    outcome = await prisma.$transaction(async (tx) => {
+      const owners = await tx.$queryRaw<Array<{
+        accountKind: "PERSONAL" | "INTEGRATION";
+        disabledAt: Date | null;
+      }>>`
+        SELECT "accountKind", "disabledAt"
+        FROM users
+        WHERE id = ${code.userId}
+        FOR UPDATE
+      `;
+      const owner = owners[0];
+      if (
+        !owner ||
+        !scopesAllowedForAccount(scopes, owner.accountKind, owner.disabledAt)
+      ) {
+        return { kind: "invalid" as const };
+      }
+
+      // One row per (userId, clientId). The row lock above makes clearing a
+      // previous revocation atomic with the paired lifecycle disable path.
+      const grant = await tx.agentGrant.upsert({
+        where: { userId_clientId: { userId: code.userId, clientId: code.clientId } },
+        create: {
+          userId: code.userId,
+          clientId: code.clientId,
+          scopes: scopeString(scopes),
+          revokedAt: null,
+        },
+        update: {
+          scopes: scopeString(scopes),
+          revokedAt: null,
+        },
+      });
+      const accessToken = await mintAgentTokenForGrant({
+        userId: code.userId,
+        clientId: code.clientId,
+        grantId: grant.id,
+        scopes,
+        accountKind: owner.accountKind,
+      });
+
+      // The row-gated consume remains authoritative for concurrent code
+      // presentations; only its winner may persist refresh material.
       const { count } = await tx.oauthAuthCode.updateMany({
         where: { id: code.id, consumedAt: null, expiresAt: { gt: now } },
         data: { consumedAt: now, grantId: grant.id },
       });
       if (count !== 1) {
-        return false;
+        return { kind: "lost" as const, grantId: grant.id };
       }
       await tx.oauthRefreshToken.create({
         data: {
@@ -250,16 +245,23 @@ export async function exchangeAuthorizationCode(
           expiresAt: refreshExpiresAt,
         },
       });
-      return true;
+      return { kind: "won" as const, grantId: grant.id, accessToken };
     });
   } catch {
-    // The transaction rolled back: no consume, no refresh row. The client
-    // can retry with a fresh code.
+    // Any signing or database error rolls back the owner check, grant upsert,
+    // code consume and refresh creation as one unit.
     return {
       ok: false,
       error: tokenError("server_error", "Could not complete the token exchange."),
     };
   }
+
+  if (outcome.kind === "invalid") {
+    return { ok: false, error: tokenError("invalid_grant", "Invalid authorization code.") };
+  }
+  const grantId = outcome.grantId;
+  const wonConsume = outcome.kind === "won";
+  const accessToken = outcome.kind === "won" ? outcome.accessToken : "";
 
   if (!wonConsume) {
     // Lost the race (or the code was consumed/expired between the read and
@@ -270,11 +272,11 @@ export async function exchangeAuthorizationCode(
     // stance (any second presentation is treated as possible theft).
     await prisma.$transaction([
       prisma.agentGrant.updateMany({
-        where: { id: grant.id },
+        where: { id: grantId },
         data: { revokedAt: now },
       }),
       prisma.oauthRefreshToken.updateMany({
-        where: { grantId: grant.id },
+        where: { grantId },
         data: { revokedAt: now },
       }),
     ]);

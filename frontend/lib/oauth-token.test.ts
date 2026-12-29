@@ -32,6 +32,7 @@ jest.mock("@/lib/prisma", () => ({
       updateMany: jest.fn(),
     },
     $transaction: jest.fn(),
+    $queryRaw: jest.fn(),
   },
 }));
 
@@ -62,6 +63,7 @@ const mockedPrisma = prisma as unknown as {
     updateMany: jest.Mock;
   };
   $transaction: jest.Mock;
+  $queryRaw: jest.Mock;
 };
 
 /**
@@ -79,6 +81,7 @@ function mockInteractiveTransaction() {
         {},
         {
           get: (_target, prop: string) => {
+            if (prop === "$queryRaw") return mockedPrisma.$queryRaw;
             const model = (mockedPrisma as unknown as Record<string, Record<string, jest.Mock>>)[prop];
             return model;
           },
@@ -171,6 +174,7 @@ describe("exchangeAuthorizationCode", () => {
     delete process.env.NEXTAUTH_SECRET;
     mockInteractiveTransaction();
     mockedPrisma.user.findUnique.mockResolvedValue({ accountKind: "PERSONAL", disabledAt: null });
+    mockedPrisma.$queryRaw.mockResolvedValue([{ accountKind: "PERSONAL", disabledAt: null }]);
     // Default: the gated consume wins (code not previously used).
     mockedPrisma.oauthAuthCode.updateMany.mockResolvedValue({ count: 1 });
     mockedPrisma.agentGrant.upsert.mockResolvedValue({
@@ -241,6 +245,7 @@ describe("exchangeAuthorizationCode", () => {
       codeRow({ scope: "charts:write" }),
     );
     mockedPrisma.user.findUnique.mockResolvedValue({ accountKind: "INTEGRATION", disabledAt: null });
+    mockedPrisma.$queryRaw.mockResolvedValue([{ accountKind: "INTEGRATION", disabledAt: null }]);
 
     const result = await exchangeAuthorizationCode(goodInput());
 
@@ -269,6 +274,10 @@ describe("exchangeAuthorizationCode", () => {
       accountKind: "INTEGRATION",
       disabledAt: new Date("2026-12-29T00:00:00.000Z"),
     });
+    mockedPrisma.$queryRaw.mockResolvedValue([{
+      accountKind: "INTEGRATION",
+      disabledAt: new Date("2026-12-29T00:00:00.000Z"),
+    }]);
 
     const result = await exchangeAuthorizationCode(goodInput());
 
@@ -280,11 +289,59 @@ describe("exchangeAuthorizationCode", () => {
   it("rejects an exchange when the owner has been deleted", async () => {
     mockedPrisma.oauthAuthCode.findUnique.mockResolvedValue(codeRow());
     mockedPrisma.user.findUnique.mockResolvedValue(null);
+    mockedPrisma.$queryRaw.mockResolvedValue([]);
 
     const result = await exchangeAuthorizationCode(goodInput());
 
     expect(result).toMatchObject({ ok: false, error: { code: "invalid_grant" } });
     expect(mockedPrisma.agentGrant.upsert).not.toHaveBeenCalled();
+  });
+
+  it("locks the owner and performs grant upsert, code consume, and refresh creation in one transaction", async () => {
+    const order: string[] = [];
+    let transactionOpen = false;
+    mockedPrisma.$transaction.mockImplementation(async (arg: unknown) => {
+      if (typeof arg !== "function") return Promise.all(arg as Promise<unknown>[]);
+      transactionOpen = true;
+      const tx = new Proxy({}, {
+        get: (_target, prop: string) => {
+          if (prop === "$queryRaw") return mockedPrisma.$queryRaw;
+          return (mockedPrisma as unknown as Record<string, Record<string, jest.Mock>>)[prop];
+        },
+      });
+      try {
+        return await (arg as (tx: unknown) => Promise<unknown>)(tx);
+      } finally {
+        transactionOpen = false;
+      }
+    });
+    mockedPrisma.$queryRaw.mockImplementation(async () => {
+      order.push(`owner-lock:${transactionOpen ? "inside" : "outside"}`);
+      return [{ accountKind: "PERSONAL", disabledAt: null }];
+    });
+    mockedPrisma.agentGrant.upsert.mockImplementation(async () => {
+      order.push(`grant-upsert:${transactionOpen ? "inside" : "outside"}`);
+      return { id: GRANT_ID, userId: USER_ID, clientId: CLIENT_ID, scopes: "chat" };
+    });
+    mockedPrisma.oauthAuthCode.updateMany.mockImplementation(async () => {
+      order.push(`code-consume:${transactionOpen ? "inside" : "outside"}`);
+      return { count: 1 };
+    });
+    mockedPrisma.oauthRefreshToken.create.mockImplementation(async () => {
+      order.push(`refresh-create:${transactionOpen ? "inside" : "outside"}`);
+      return {};
+    });
+    mockedPrisma.oauthAuthCode.findUnique.mockResolvedValue(codeRow());
+
+    const result = await exchangeAuthorizationCode(goodInput());
+
+    expect(result.ok).toBe(true);
+    expect(order).toEqual([
+      "owner-lock:inside",
+      "grant-upsert:inside",
+      "code-consume:inside",
+      "refresh-create:inside",
+    ]);
   });
 
   it("race loser: when the gated consume matches 0 rows, no tokens are returned and the grant is revoked", async () => {
