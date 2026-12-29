@@ -100,6 +100,8 @@ model User {
   oauthClients            OauthClient[]
   oauthAuthCodes          OauthAuthCode[]
   aiResponseCaches        AiResponseCache[]
+  partnerCharts           PartnerChart[]
+  partnerSubmissions      PartnerSubmission[]
 
   @@map("users")
 }
@@ -178,6 +180,7 @@ model Kundli {
   aiPrecomputedResults    AiPrecomputedResult[]
   threeDChartAccesses     ThreeDChartAccess[]
   transitTimelineAccesses TransitTimelineAccess[]
+  partnerChart            PartnerChart?
 
   @@map("kundlis")
 }
@@ -788,6 +791,88 @@ model SkyPlaceCache {
 
   @@index([expiresAt])
   @@map("sky_place_cache")
+}
+
+// Partner-owned chart resources and idempotent ingestion state (TASK-078).
+// Raw birth requests are never persisted here. Submission JSON is restricted
+// by application services to safe references, statuses, and error responses.
+model PartnerChart {
+  id                   String   @id @default(cuid())
+  chartRef             String   @unique
+  kundliId             String   @unique
+  integrationUserId    String
+  consentPolicy        String   @default("subject_consent")
+  consentPolicyVersion String
+  consentPurposes      Json
+  consentAttestedAt    DateTime @db.Timestamptz(3)
+  retention            String   @default("until_deleted")
+  status               String   @default("PROCESSING")
+  failureCode          String?
+  createdAt            DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+
+  integrationUser User                @relation(fields: [integrationUserId], references: [id], onDelete: Cascade)
+  kundli          Kundli              @relation(fields: [kundliId], references: [id], onDelete: Cascade)
+  questions       PartnerQuestion[]
+  submissions     PartnerSubmission[]
+
+  @@index([integrationUserId])
+  @@map("partner_charts")
+}
+
+model PartnerQuestion {
+  id           String   @id @default(cuid())
+  questionRef  String   @unique
+  chartId      String
+  questionText String
+  status       String   @default("RECEIVED")
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+
+  chart PartnerChart @relation(fields: [chartId], references: [id], onDelete: Cascade)
+
+  @@index([chartId])
+  @@map("partner_questions")
+}
+
+model PartnerSubmission {
+  id                  String    @id @default(cuid())
+  integrationUserId   String
+  chartId             String
+  operation           String
+  clientSubmissionKey String    @db.VarChar(128)
+  requestFingerprint  String    @db.Char(64)
+  resourceKind        String
+  resourceRef         String
+  state               String    @default("PROCESSING")
+  attempt             Int       @default(1)
+  leaseExpiresAt      DateTime? @db.Timestamptz(3)
+  response            Json?
+  error               Json?
+  createdAt           DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+
+  integrationUser User         @relation(fields: [integrationUserId], references: [id], onDelete: Cascade)
+  chart           PartnerChart @relation(fields: [chartId], references: [id], onDelete: Cascade)
+
+  @@unique([integrationUserId, operation, clientSubmissionKey])
+  @@index([integrationUserId])
+  @@index([chartId])
+  @@map("partner_submissions")
+}
+
+// Usage identities are keyed hashes, not user relations. Conditional atomic
+// upserts retain one row per owner/kind/UTC window without storing user IDs.
+model PartnerUsage {
+  key          String   @db.Char(64)
+  kind         String
+  windowStart  DateTime @db.Timestamptz(3)
+  requestCount Int      @default(0)
+  expiresAt    DateTime @db.Timestamptz(3)
+
+  @@id([key, kind, windowStart])
+  @@index([expiresAt])
+  @@map("partner_usage")
 }
 
 model SkyPublicUsage {

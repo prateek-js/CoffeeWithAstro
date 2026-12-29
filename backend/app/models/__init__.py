@@ -17,6 +17,12 @@ from app.models.credit_pack import CreditPack  # noqa: F401
 from app.models.discount_code import DiscountCode  # noqa: F401
 from app.models.kundli import Kundli  # noqa: F401
 from app.models.payment import Payment  # noqa: F401
+from app.models.partner import (  # noqa: F401
+    PartnerChart,
+    PartnerQuestion,
+    PartnerSubmission,
+    PartnerUsage,
+)
 from app.models.rule import Rule  # noqa: F401
 from app.models.sky_public import (  # noqa: F401
     SkyPlaceCache,
@@ -41,6 +47,10 @@ __all__ = [
     "CreditPack",
     "DiscountCode",
     "Kundli",
+    "PartnerChart",
+    "PartnerQuestion",
+    "PartnerSubmission",
+    "PartnerUsage",
     "Payment",
     "Rule",
     "SkyPlaceCache",
