@@ -168,6 +168,21 @@ class Settings(BaseSettings):
                     "CHART_PAYLOAD_KEY must decode to exactly 32 bytes, got "
                     f"{len(key_bytes)}."
                 )
+            partner_secret = info.data.get("PARTNER_IDEMPOTENCY_HMAC_SECRET")
+            reused_fields = [
+                name
+                for name, other_secret in (
+                    ("SECRET_KEY", info.data.get("SECRET_KEY")),
+                    ("AGENT_TOKEN_SECRET", info.data.get("AGENT_TOKEN_SECRET")),
+                    ("CHART_PAYLOAD_KEY", v),
+                )
+                if partner_secret == other_secret
+            ]
+            if reused_fields:
+                raise ValueError(
+                    "PARTNER_IDEMPOTENCY_HMAC_SECRET must differ from "
+                    + ", ".join(reused_fields)
+                )
         return v
 
     @field_validator("ALLOWED_ORIGINS", mode="before")

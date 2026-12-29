@@ -71,6 +71,13 @@ class PartnerBirthDetails(PartnerContract):
     latitude: float | None = Field(default=None, ge=-90, le=90, allow_inf_nan=False)
     longitude: float | None = Field(default=None, ge=-180, le=180, allow_inf_nan=False)
 
+    @field_validator("latitude", "longitude", mode="before")
+    @classmethod
+    def reject_explicit_null_coordinate(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("coordinates must be finite JSON numbers when supplied")
+        return value
+
     @field_validator("date_of_birth")
     @classmethod
     def validate_supported_utc_date(cls, value: date) -> date:

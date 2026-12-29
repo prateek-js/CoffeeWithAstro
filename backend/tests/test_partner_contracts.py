@@ -86,6 +86,24 @@ class TestPartnerBirthDetails:
         assert details.latitude is None
         assert details.longitude is None
 
+    @pytest.mark.parametrize(
+        "coordinates",
+        [
+            {"latitude": None, "longitude": None},
+            {"latitude": None},
+            {"longitude": None},
+            {"latitude": None, "longitude": 73.8567},
+            {"latitude": 18.5204, "longitude": None},
+        ],
+    )
+    def test_explicit_null_coordinates_are_rejected(self, coordinates):
+        payload = _birth_details()
+        payload.pop("latitude")
+        payload.pop("longitude")
+        payload.update(coordinates)
+        with pytest.raises(ValidationError):
+            PartnerBirthDetails.model_validate(payload)
+
     @pytest.mark.parametrize("omitted", ["latitude", "longitude"])
     def test_a_single_coordinate_is_rejected(self, omitted):
         payload = _birth_details()
@@ -432,6 +450,28 @@ class TestPartnerIdempotencySecret:
             _production_settings(PARTNER_IDEMPOTENCY_HMAC_SECRET=secret)
         errors = caught.value.errors(include_url=False, include_input=False)
         assert any("PARTNER_IDEMPOTENCY_HMAC_SECRET" in error["msg"] for error in errors)
+
+    @pytest.mark.parametrize(
+        ("field", "reused_value"),
+        [
+            ("SECRET_KEY", "web-secret-for-contract-tests"),
+            ("AGENT_TOKEN_SECRET", "agent-secret-for-contract-tests"),
+            ("CHART_PAYLOAD_KEY", "wZ4o1s0m0c2e8yqzr3n2j0mZs+6MTd6WQPfL8+4t0zY="),
+        ],
+    )
+    def test_production_rejects_reuse_of_each_existing_secret_class(
+        self, field, reused_value
+    ):
+        with pytest.raises(ValidationError) as caught:
+            _production_settings(
+                **{
+                    field: reused_value,
+                    "PARTNER_IDEMPOTENCY_HMAC_SECRET": reused_value,
+                }
+            )
+        errors = caught.value.errors(include_url=False, include_input=False)
+        assert any("must differ" in error["msg"] for error in errors)
+        assert all(reused_value not in error["msg"] for error in errors)
 
     def test_configured_production_secret_is_accepted(self):
         configured = _production_settings()
