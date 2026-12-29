@@ -173,7 +173,7 @@ async def post_agent_chat(
 # GET /agent/v1/charts
 # ---------------------------------------------------------------------------
 
-@router.get("/charts", response_model=list[AgentChartSummary])
+@router.get("/charts", response_model=list[AgentChartSummary], response_model_exclude_none=True)
 async def get_agent_charts(
     agent: AgentContext = Depends(get_agent_user(SCOPE_CHARTS_READ)),
     db: AsyncSession = Depends(get_db),
@@ -323,7 +323,7 @@ async def get_agent_transit_forecast(
 # GET /agent/v1/charts
 # ---------------------------------------------------------------------------
 
-@router.get("/charts", response_model=list[AgentChartSummary])
+@router.get("/charts", response_model=list[AgentChartSummary], response_model_exclude_none=True)
 async def get_agent_charts(
     agent: AgentContext = Depends(get_agent_user(SCOPE_CHARTS_READ)),
     db: AsyncSession = Depends(get_db),

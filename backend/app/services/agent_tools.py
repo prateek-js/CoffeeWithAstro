@@ -31,7 +31,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent_auth import AgentContext
@@ -41,6 +41,7 @@ from app.ai_quota_config import (
     FEATURE_PREDICTION,
 )
 from app.models.kundli import Kundli
+from app.models.partner import PartnerChart
 from app.services import agent_usage, subscription_service
 from app.services.agent_rate_limit import check_rate_limit
 from app.services.chat_service import PremiumRequiredError, get_barista_reply
@@ -52,6 +53,8 @@ from app.services.ai_cache import CachePolicy
 from app.services.ai_provider import generate_text, is_ai_failure
 from app.services.ai_quota import QuotaResult
 from app.services.chart_service import generate_chart
+from app.services.partner_charts import resolve_owned_partner_chart
+from app.services.partner_submissions import PartnerSubmissionError
 from app.services.prediction_service import get_prediction
 from app.services.transit_forecast import find_upcoming_ingresses
 from app.astro.sade_sati import compute_sade_sati_analysis
@@ -169,28 +172,53 @@ async def _refund_cap(
     await agent_usage.refund_daily_cap(db, agent.grant_id, rate=rate)
 
 
+def _unpack_kundli_row(row):
+    """ORM rows carry partner metadata; old scalar fakes remain compatible."""
+    if hasattr(row, "id") and hasattr(row, "user_id"):
+        return row, None, None
+    kundli, chart_ref, partner_status = row
+    return kundli, chart_ref, partner_status
+
+
 async def own_kundli_or_raise(
     db: AsyncSession, agent: AgentContext, kundli_id: str
 ) -> Kundli:
-    """
-    Resolve a kundli the agent's user owns. Raises AgentToolError:
-    "not_found" (404) for a missing chart, "forbidden" (403) for another
-    user's — the same 404-before-403 convention as POST /ai/chat. Agents
-    get no admin bypass: an agent grant is never an admin credential.
-    """
-    result = await db.execute(select(Kundli).where(Kundli.id == kundli_id))
-    kundli = result.scalar_one_or_none()
-    if kundli is None:
+    """Resolve an owned chart while hiding every non-ready partner record."""
+    if kundli_id.startswith("cwr_"):
+        try:
+            partner_chart = await resolve_owned_partner_chart(db, agent, kundli_id)
+        except PartnerSubmissionError:
+            raise AgentToolError(
+                code="not_found", message="Kundli not found", status=404
+            ) from None
+        kundli_id = partner_chart.kundli_id
+
+    result = await db.execute(
+        select(Kundli, PartnerChart.chart_ref, PartnerChart.status)
+        .outerjoin(PartnerChart, PartnerChart.kundli_id == Kundli.id)
+        .where(Kundli.id == kundli_id)
+    )
+    try:
+        rows = result.all()
+    except TypeError:
+        # Legacy scripted sessions return the Kundli scalar directly.
+        rows = [result.scalar_one_or_none()]
+    if not rows:
         raise AgentToolError(
             code="not_found",
             message=f"Kundli not found: {kundli_id}",
             status=404,
         )
+    kundli, _, partner_status = _unpack_kundli_row(rows[0])
     if kundli.user_id != agent.user_id:
         raise AgentToolError(
             code="forbidden",
             message=f"Kundli {kundli_id} does not belong to the requesting user",
             status=403,
+        )
+    if partner_status is not None and partner_status != "READY":
+        raise AgentToolError(
+            code="not_found", message="Kundli not found", status=404
         )
     return kundli
 
@@ -222,26 +250,30 @@ def _map_quota_exhausted() -> AgentToolError:
 
 
 async def list_charts(db: AsyncSession, agent: AgentContext) -> List[Dict[str, Any]]:
-    """
-    The agent user's own kundlis — id, name, birth date and birth place
-    only, the same fields the app's kundli list shows (and the REST
-    GET /agent/v1/charts returns).
-    """
+    """List personal and READY partner charts without exposing partial work."""
     result = await db.execute(
-        select(Kundli)
+        select(Kundli, PartnerChart.chart_ref, PartnerChart.status)
+        .outerjoin(PartnerChart, PartnerChart.kundli_id == Kundli.id)
         .where(Kundli.user_id == agent.user_id)
+        .where(or_(PartnerChart.id.is_(None), PartnerChart.status == "READY"))
         .order_by(Kundli.created_at.desc())
     )
-    kundlis = result.scalars().all()
-    return [
-        {
-            "id": k.id,
-            "name": k.name,
-            "birth_date": k.date_of_birth.date().isoformat(),
-            "birth_place": k.place_of_birth,
+    charts = []
+    for row in result.all():
+        kundli, chart_ref, partner_status = _unpack_kundli_row(row)
+        # Keep the boundary defensive even for lightweight session doubles.
+        if partner_status is not None and partner_status != "READY":
+            continue
+        chart = {
+            "id": kundli.id,
+            "name": kundli.name,
+            "birth_date": kundli.date_of_birth.date().isoformat(),
+            "birth_place": kundli.place_of_birth,
         }
-        for k in kundlis
-    ]
+        if chart_ref is not None:
+            chart["chart_ref"] = chart_ref
+        charts.append(chart)
+    return charts
 
 
 async def get_chart(
@@ -264,10 +296,10 @@ async def get_chart(
     """
     if chart_fn is None:
         chart_fn = generate_chart
-    await own_kundli_or_raise(db, agent, kundli_id)
+    kundli = await own_kundli_or_raise(db, agent, kundli_id)
     try:
         return await chart_fn(
-            kundli_id=kundli_id,
+            kundli_id=kundli.id,
             house_system="P",
             transit_date=None,
             db=db,

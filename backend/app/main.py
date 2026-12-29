@@ -1,4 +1,6 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 import logging
@@ -25,6 +27,11 @@ from app.routers.local_sky import router as local_sky_router
 from app.routers.yearly_report import router as yearly_report_router
 from app.routers.evaluate import router as evaluate_router
 from app.routers.mcp import mount_mcp_into_app, mcp_lifespan
+from app.routers.partner import (
+    _is_partner_request,
+    router as partner_router,
+    validation_error_response as partner_validation_error_response,
+)
 from app.routers.payments import router as payments_router
 from app.routers.prediction import router as prediction_router
 from app.routers.rules import router as rules_router
@@ -103,6 +110,14 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
+    @app.exception_handler(RequestValidationError)
+    async def validation_exception_handler(request: Request, exc: RequestValidationError):
+        # Partner Pydantic errors contain the submitted input by default.
+        # Preserve the framework response everywhere else.
+        if _is_partner_request(request.method, request.url.path):
+            return partner_validation_error_response(exc.errors())
+        return await request_validation_exception_handler(request, exc)
+
     @app.get("/health")
     async def health_check():
         return {"status": "ok"}
@@ -133,6 +148,7 @@ def create_app() -> FastAPI:
     app.include_router(transit_snapshot_router)
     app.include_router(local_sky_router)
     app.include_router(agent_router)
+    app.include_router(partner_router)
 
     # TASK-053 Phase 4: the MCP server at /mcp. The mount is wrapped in the
     # agent-token auth middleware INSIDE mount_mcp_into_app(), so /mcp is

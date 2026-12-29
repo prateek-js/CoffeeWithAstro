@@ -945,3 +945,155 @@ class TestAgentCharts:
         finally:
             _clear(real_app)
             reset_rate_limiter()
+
+
+
+class TestPartnerChartQuarantine:
+    def test_list_is_backward_compatible_and_only_exposes_ready_partner_refs(self):
+        reset_rate_limiter()
+        personal = _kundli("personal")
+        ready = _kundli("partner-ready", name="Ready")
+        processing = _kundli("partner-processing", name="Processing")
+        failed = _kundli("partner-failed", name="Failed")
+        db = FakeDB([
+            _grant(scopes=SCOPE_CHARTS_READ),
+            [
+                (personal, None, None),
+                (ready, "cwr_ready", "READY"),
+                (processing, "cwr_processing", "PROCESSING"),
+                (failed, "cwr_failed", "FAILED_PERMANENT"),
+            ],
+        ])
+        from app.main import app as real_app
+
+        override_app_with_db(real_app, db)
+        try:
+            client = make_test_client()
+            response = client.get(
+                "/agent/v1/charts",
+                headers=_bearer(_agent_token(scopes=(SCOPE_CHARTS_READ,))),
+            )
+            assert response.status_code == 200
+            assert response.json() == [
+                {
+                    "id": "personal",
+                    "name": "Nehru",
+                    "birth_date": "1889-11-14",
+                    "birth_place": "Allahabad, India",
+                },
+                {
+                    "id": "partner-ready",
+                    "name": "Ready",
+                    "birth_date": "1889-11-14",
+                    "birth_place": "Allahabad, India",
+                    "chart_ref": "cwr_ready",
+                },
+            ]
+        finally:
+            _clear(real_app)
+            reset_rate_limiter()
+
+    def test_owned_public_ref_resolves_to_the_same_chart_output(self):
+        reset_rate_limiter()
+        partner = SimpleNamespace(kundli_id="k-partner", status="READY")
+        owned = _kundli("k-partner")
+        db = FakeDB([
+            _grant(scopes=SCOPE_CHARTS_READ),
+            partner,
+            [(owned, "cwr_owned", "READY")],
+        ])
+        fake_chart = {"kundli_id": "k-partner", "planets": []}
+        from app.main import app as real_app
+
+        override_app_with_db(real_app, db)
+        try:
+            with patch(
+                "app.routers.agent.generate_chart",
+                new_callable=AsyncMock,
+                return_value=fake_chart,
+            ) as chart:
+                response = make_test_client().get(
+                    "/agent/v1/charts/cwr_owned",
+                    headers=_bearer(_agent_token(scopes=(SCOPE_CHARTS_READ,))),
+                )
+            assert response.status_code == 200
+            assert response.json() == fake_chart
+            assert chart.await_args.kwargs["kundli_id"] == "k-partner"
+        finally:
+            _clear(real_app)
+            reset_rate_limiter()
+
+    @pytest.mark.parametrize("status", ["PROCESSING", "FAILED_RETRYABLE", "FAILED_PERMANENT"])
+    def test_internal_id_cannot_bypass_non_ready_get_quarantine(self, status):
+        reset_rate_limiter()
+        db = FakeDB([
+            _grant(scopes=SCOPE_CHARTS_READ),
+            [(_kundli("k-partner"), "cwr_hidden", status)],
+        ])
+        from app.main import app as real_app
+
+        override_app_with_db(real_app, db)
+        try:
+            with patch("app.routers.agent.generate_chart", new_callable=AsyncMock) as chart:
+                response = make_test_client().get(
+                    "/agent/v1/charts/k-partner",
+                    headers=_bearer(_agent_token(scopes=(SCOPE_CHARTS_READ,))),
+                )
+            assert response.status_code == 404
+            assert response.json()["detail"]["error"] == "not_found"
+            assert chart.await_count == 0
+        finally:
+            _clear(real_app)
+            reset_rate_limiter()
+
+    def test_cross_owner_public_ref_is_not_revealed(self):
+        reset_rate_limiter()
+        db = FakeDB([_grant(scopes=SCOPE_CHARTS_READ), None])
+        from app.main import app as real_app
+
+        override_app_with_db(real_app, db)
+        try:
+            response = make_test_client().get(
+                "/agent/v1/charts/cwr_other_owner",
+                headers=_bearer(_agent_token(scopes=(SCOPE_CHARTS_READ,))),
+            )
+            assert response.status_code == 404
+            assert response.json()["detail"] == {
+                "error": "not_found",
+                "message": "Kundli not found",
+            }
+        finally:
+            _clear(real_app)
+            reset_rate_limiter()
+
+    @pytest.mark.parametrize(
+        "scope,method,path,body",
+        [
+            (SCOPE_CHAT, "post", "/agent/v1/chat", {"message": "hi", "kundli_id": "k-partner"}),
+            ("readings:read", "get", "/agent/v1/charts/k-partner/jaimini-reading", None),
+            ("readings:read", "get", "/agent/v1/charts/k-partner/prediction?category=career", None),
+            ("readings:read", "post", "/agent/v1/charts/k-partner/transit-forecast", None),
+        ],
+    )
+    def test_non_ready_partner_chart_is_hidden_from_scoped_operations(
+        self, scope, method, path, body
+    ):
+        reset_rate_limiter()
+        db = FakeDB([
+            _grant(scopes=scope),
+            [(_kundli("k-partner"), "cwr_hidden", "PROCESSING")],
+        ])
+        from app.main import app as real_app
+
+        override_app_with_db(real_app, db)
+        try:
+            client = make_test_client()
+            kwargs = {"headers": _bearer(_agent_token(scopes=(scope,)))}
+            if body is not None:
+                kwargs["json"] = body
+            response = getattr(client, method)(path, **kwargs)
+            assert response.status_code == 404
+            assert response.json()["detail"]["error"] == "not_found"
+        finally:
+            _clear(real_app)
+            reset_rate_limiter()

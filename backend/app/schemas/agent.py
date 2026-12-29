@@ -75,3 +75,4 @@ class AgentChartSummary(BaseModel):
     name: str
     birth_date: str
     birth_place: str
+    chart_ref: Optional[str] = None
