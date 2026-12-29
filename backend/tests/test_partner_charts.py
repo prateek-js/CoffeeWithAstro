@@ -1,0 +1,867 @@
+"""Genuine partner chart lifecycle, idempotency, fencing, and quarantine tests."""
+from __future__ import annotations
+
+import asyncio
+import base64
+import copy
+import hashlib
+import os
+import uuid
+from datetime import datetime, timedelta, timezone
+from unittest.mock import AsyncMock
+
+import asyncpg
+import pytest
+import pytest_asyncio
+from sqlalchemy import func, select, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+from app.agent_auth import AgentContext
+from app.config import settings
+from app.models.chart_cache import ChartCache
+from app.models.kundli import Kundli
+from app.models.partner import PartnerChart, PartnerQuestion, PartnerSubmission, PartnerUsage
+from app.services.chart_service import generate_chart
+from app.services.partner_birth_time import validate_civil_birth_time
+from app.services.partner_geocoding import BirthPlaceNotFound, BirthPlaceProviderUnavailable
+from app.services.partner_submissions import PartnerSubmissionError
+
+NOW = datetime(2026, 12, 29, 12, 0, tzinfo=timezone.utc)
+
+
+@pytest.fixture(autouse=True)
+def partner_hmac_secret(monkeypatch):
+    monkeypatch.setattr(
+        settings,
+        "PARTNER_IDEMPOTENCY_HMAC_SECRET",
+        "task-9-distinct-local-hmac-secret-not-for-production",
+    )
+
+
+@pytest_asyncio.fixture
+async def pg_sessions():
+    url = os.getenv("TEST_PARTNER_DATABASE_URL")
+    if not url:
+        pytest.skip("TEST_PARTNER_DATABASE_URL is not set")
+    parsed = make_url(url)
+    if parsed.host not in {"127.0.0.1", "localhost", "::1"}:
+        raise RuntimeError("Partner tests require a loopback database")
+    if parsed.database != "cwa_partner_test":
+        raise RuntimeError("Partner tests require the cwa_partner_test disposable database")
+
+    prefix = f"task9_{uuid.uuid4().hex}"
+    connections: list[asyncpg.Connection] = []
+
+    async def connect_test_db():
+        connection = await asyncpg.connect(
+            host=parsed.host,
+            port=parsed.port or 5432,
+            user=parsed.username,
+            password=parsed.password,
+            database=parsed.database,
+            ssl="disable",
+            timeout=10,
+            command_timeout=10,
+        )
+        connections.append(connection)
+        return connection
+
+    engine = create_async_engine(
+        url,
+        async_creator=connect_test_db,
+        pool_size=16,
+        max_overflow=0,
+        pool_pre_ping=True,
+    )
+    factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    try:
+        yield factory, prefix
+    finally:
+        async with factory() as db:
+            owner_ids = list(
+                await db.scalars(
+                    text('SELECT id FROM users WHERE id LIKE :prefix'),
+                    {"prefix": f"{prefix}%"},
+                )
+            )
+            usage_keys = [
+                hashlib.sha256(f"partner-usage:{owner}".encode()).hexdigest()
+                for owner in owner_ids
+            ]
+            if usage_keys:
+                await db.execute(
+                    text("DELETE FROM partner_usage WHERE key = ANY(:keys)"),
+                    {"keys": usage_keys},
+                )
+            await db.execute(
+                text('DELETE FROM users WHERE id LIKE :prefix'), {"prefix": f"{prefix}%"}
+            )
+            await db.commit()
+        for connection in connections:
+            connection.terminate()
+        await engine.dispose()
+
+
+async def create_owner(factory, owner_id: str) -> AgentContext:
+    async with factory() as db:
+        await db.execute(
+            text(
+                'INSERT INTO users (id, email, "accountKind") '
+                "VALUES (:id, :email, 'INTEGRATION')"
+            ),
+            {"id": owner_id, "email": f"{owner_id}@example.invalid"},
+        )
+        await db.commit()
+    return AgentContext(
+        user_id=owner_id,
+        client_id="task-9-client",
+        grant_id="task-9-grant",
+        scopes=frozenset({"charts:write"}),
+        account_kind="INTEGRATION",
+    )
+
+
+def chart_request(key: str = "task-9-submission-key", **changes):
+    from app.schemas.partner import PartnerChartCreateRequest
+
+    payload = {
+        "client_submission_key": key,
+        "birth_details": {
+            "name": "Task Nine Subject",
+            "date_of_birth": "1990-05-17",
+            "time_of_birth": "12:34",
+            "place_of_birth": "Ahmedabad, Gujarat, India",
+            "latitude": 23.0225,
+            "longitude": 72.5714,
+        },
+        "questions": ["First partner question", "Second partner question"],
+        "consent": {
+            "subject_consent_attested": True,
+            "purposes": [
+                "chart_generation",
+                "gemini_question_interpretation",
+                "explicitly_approved_export",
+            ],
+            "policy_version": "2026-12-29",
+        },
+    }
+    payload.update(changes)
+    return PartnerChartCreateRequest.model_validate(payload)
+
+
+async def call_create(factory, agent, request, chart_fn, **kwargs):
+    from app.services.partner_charts import create_partner_chart
+
+    async with factory() as db:
+        return await create_partner_chart(
+            db, agent, request, chart_fn=chart_fn, now_fn=lambda: NOW, **kwargs
+        )
+
+
+async def owned_chart(db, agent, chart_ref):
+    return await db.scalar(
+        select(PartnerChart).where(
+            PartnerChart.integration_user_id == agent.user_id,
+            PartnerChart.chart_ref == chart_ref,
+        )
+    )
+
+
+def assert_safe_error(caught, code: str, status: int):
+    assert caught.value.code == code
+    assert caught.value.status == status
+    assert "Task Nine Subject" not in str(caught.value)
+    assert "Ahmedabad" not in str(caught.value)
+    assert "First partner question" not in str(caught.value)
+
+
+@pytest.mark.asyncio
+async def test_create_commits_owned_resources_before_real_engine_invocation(pg_sessions, monkeypatch):
+    factory, prefix = pg_sessions
+    agent = await create_owner(factory, f"{prefix}_owner")
+    observed = {}
+    engine_commit_seen = asyncio.Event()
+
+    async def chart_fn(kundli_id, *, house_system, transit_date, db):
+        async with factory() as check_db:
+            kundli = await check_db.get(Kundli, kundli_id)
+            chart = await check_db.scalar(
+                select(PartnerChart).where(PartnerChart.kundli_id == kundli_id)
+            )
+            submission = await check_db.scalar(
+                select(PartnerSubmission).where(PartnerSubmission.chart_id == chart.id)
+            )
+            questions = (
+                await check_db.scalars(
+                    select(PartnerQuestion).where(PartnerQuestion.chart_id == chart.id)
+                )
+            ).all()
+        assert kundli.user_id == agent.user_id
+        assert kundli.name == "Task Nine Subject"
+        assert chart.status == "PROCESSING"
+        assert submission.state == "PROCESSING"
+        assert len(questions) == 2
+        observed.update(
+            kundli_id=kundli_id,
+            house_system=house_system,
+            transit_date=transit_date,
+            chart_id=chart.id,
+        )
+        engine_commit_seen.set()
+        return {"kundli_id": kundli_id, "planets": [{"name": "Sun"}]}
+
+    prediction = AsyncMock(side_effect=AssertionError("prediction must not run"))
+    credit = AsyncMock(side_effect=AssertionError("credit debit must not run"))
+    monkeypatch.setattr("app.services.prediction_service.get_prediction", prediction)
+    monkeypatch.setattr("app.services.agent_usage.consume_daily_cap", credit)
+
+    response = await call_create(factory, agent, chart_request(), chart_fn)
+    assert engine_commit_seen.is_set()
+    assert observed["house_system"] == "P"
+    assert observed["transit_date"] is None
+    assert response.status == "READY"
+    assert response.idempotent_replay is False
+    assert response.chart_ref.startswith("cwr_")
+    assert len(response.question_refs) == 2
+    assert all(ref.startswith("qwr_") for ref in response.question_refs)
+    prediction.assert_not_called()
+    credit.assert_not_called()
+
+    async with factory() as db:
+        chart = await owned_chart(db, agent, response.chart_ref)
+        assert chart.status == "READY"
+        assert chart.kundli_id == observed["kundli_id"]
+        assert chart.consent_policy_version == "2026-12-29"
+        assert chart.consent_purposes == [
+            "chart_generation",
+            "gemini_question_interpretation",
+            "explicitly_approved_export",
+        ]
+        submission = await db.scalar(
+            select(PartnerSubmission).where(PartnerSubmission.chart_id == chart.id)
+        )
+        assert submission.state == "SUCCEEDED"
+        assert submission.response["idempotent_replay"] is False
+        assert submission.response["question_refs"] == response.question_refs
+
+
+@pytest.mark.asyncio
+async def test_ready_replay_computes_once_and_copies_stored_response(pg_sessions):
+    factory, prefix = pg_sessions
+    agent = await create_owner(factory, f"{prefix}_owner")
+    compute = AsyncMock(return_value={"planets": []})
+    first = await call_create(factory, agent, chart_request(), compute)
+    second = await call_create(factory, agent, chart_request(), compute)
+
+    assert compute.await_count == 1
+    assert second.chart_ref == first.chart_ref
+    assert second.question_refs == first.question_refs
+    assert second.idempotent_replay is True
+    second.question_refs.append("qwr_client_mutation")
+    async with factory() as db:
+        submission = await db.scalar(
+            select(PartnerSubmission)
+            .join(PartnerChart, PartnerChart.id == PartnerSubmission.chart_id)
+            .where(PartnerChart.chart_ref == first.chart_ref)
+        )
+        assert submission.response["idempotent_replay"] is False
+        assert submission.response["question_refs"] == first.question_refs
+        assert await db.scalar(
+            select(func.count()).select_from(PartnerChart).where(
+                PartnerChart.integration_user_id == agent.user_id
+            )
+        ) == 1
+
+
+@pytest.mark.asyncio
+async def test_permanent_no_result_replays_without_geocoding_or_compute(pg_sessions):
+    factory, prefix = pg_sessions
+    agent = await create_owner(factory, f"{prefix}_owner")
+    request = chart_request()
+    request = request.model_copy(update={"birth_details": request.birth_details.model_copy(
+        update={"latitude": None, "longitude": None}
+    )})
+    geocode = AsyncMock(side_effect=BirthPlaceNotFound)
+    compute = AsyncMock(return_value={"planets": []})
+
+    with pytest.raises(PartnerSubmissionError) as first:
+        await call_create(factory, agent, request, compute, geocode_fn=geocode)
+    assert_safe_error(first, "birth_place_not_found", 422)
+    with pytest.raises(PartnerSubmissionError) as replay:
+        await call_create(factory, agent, request, compute, geocode_fn=geocode)
+    assert_safe_error(replay, "birth_place_not_found", 422)
+    assert geocode.await_count == 1
+    compute.assert_not_called()
+    async with factory() as db:
+        chart = await db.scalar(
+            select(PartnerChart).where(PartnerChart.integration_user_id == agent.user_id)
+        )
+        assert chart.status == "FAILED_PERMANENT"
+        assert chart.failure_code == "birth_place_not_found"
+        assert chart.chart_ref.startswith("cwr_")
+        from app.services.partner_charts import resolve_owned_partner_chart
+        with pytest.raises(PartnerSubmissionError) as hidden:
+            await resolve_owned_partner_chart(db, agent, chart.chart_ref)
+        assert hidden.value.status == 404
+        failed = await resolve_owned_partner_chart(
+            db, agent, chart.chart_ref, include_non_ready=True
+        )
+        assert failed.id == chart.id
+
+
+@pytest.mark.asyncio
+async def test_retryable_provider_failure_reuses_original_resources_and_usage(pg_sessions):
+    factory, prefix = pg_sessions
+    agent = await create_owner(factory, f"{prefix}_owner")
+    request = chart_request()
+    request = request.model_copy(update={"birth_details": request.birth_details.model_copy(
+        update={"latitude": None, "longitude": None}
+    )})
+    geocode = AsyncMock(
+        side_effect=[BirthPlaceProviderUnavailable(), (23.0225, 72.5714)]
+    )
+    compute = AsyncMock(return_value={"planets": []})
+
+    with pytest.raises(PartnerSubmissionError) as failure:
+        await call_create(factory, agent, request, compute, geocode_fn=geocode)
+    assert_safe_error(failure, "ingestion_retryable", 503)
+    async with factory() as db:
+        original = await db.scalar(
+            select(PartnerChart).where(PartnerChart.integration_user_id == agent.user_id)
+        )
+        original_kundli_id = original.kundli_id
+        original_submission = await db.scalar(
+            select(PartnerSubmission).where(PartnerSubmission.chart_id == original.id)
+        )
+        original_id = original_submission.id
+
+    succeeded = await call_create(factory, agent, request, compute, geocode_fn=geocode)
+    assert succeeded.chart_ref == original.chart_ref
+    assert succeeded.idempotent_replay is False
+    assert geocode.await_count == 2
+    assert compute.await_count == 1
+    async with factory() as db:
+        charts = (
+            await db.scalars(
+                select(PartnerChart).where(PartnerChart.integration_user_id == agent.user_id)
+            )
+        ).all()
+        assert len(charts) == 1
+        assert charts[0].kundli_id == original_kundli_id
+        submission = await db.scalar(
+            select(PartnerSubmission).where(PartnerSubmission.chart_id == original.id)
+        )
+        assert submission.id == original_id
+        assert submission.attempt == 2
+        kundli = await db.get(Kundli, original_kundli_id)
+        assert (kundli.latitude, kundli.longitude) == (23.0225, 72.5714)
+        usage = {
+            row.kind: row.request_count
+            for row in (await db.scalars(select(PartnerUsage))).all()
+        }
+        assert usage["chart_day"] == 1
+        assert usage["question_day"] == 2
+
+
+@pytest.mark.asyncio
+async def test_changed_payload_conflicts_without_touching_original(pg_sessions):
+    factory, prefix = pg_sessions
+    agent = await create_owner(factory, f"{prefix}_owner")
+    compute = AsyncMock(return_value={"planets": []})
+    original = await call_create(factory, agent, chart_request(), compute)
+    changed = chart_request(questions=["Changed question"])
+    with pytest.raises(PartnerSubmissionError) as caught:
+        await call_create(factory, agent, changed, compute)
+    assert_safe_error(caught, "idempotency_conflict", 409)
+    assert compute.await_count == 1
+    async with factory() as db:
+        charts = (
+            await db.scalars(
+                select(PartnerChart).where(PartnerChart.integration_user_id == agent.user_id)
+            )
+        ).all()
+        assert [chart.chart_ref for chart in charts] == [original.chart_ref]
+
+
+@pytest.mark.asyncio
+async def test_daily_cap_rolls_back_candidate_but_ready_replay_is_free(pg_sessions, monkeypatch):
+    from app.services.partner_usage import PartnerUsageLimitError
+
+    monkeypatch.setenv("PARTNER_CHART_LIMIT_PER_DAY", "1")
+    factory, prefix = pg_sessions
+    agent = await create_owner(factory, f"{prefix}_owner")
+    first = await call_create(
+        factory, agent, chart_request("task-9-cap-original"), AsyncMock(return_value={"planets": []})
+    )
+    rejected_compute = AsyncMock(return_value={"planets": []})
+    with pytest.raises(PartnerUsageLimitError) as capped:
+        await call_create(
+            factory,
+            agent,
+            chart_request("task-9-cap-rejected"),
+            rejected_compute,
+        )
+    assert capped.value.code == "cap_reached"
+    rejected_compute.assert_not_called()
+    replay = await call_create(
+        factory, agent, chart_request("task-9-cap-original"), rejected_compute
+    )
+    assert replay.chart_ref == first.chart_ref
+    assert replay.idempotent_replay is True
+    async with factory() as db:
+        assert await db.scalar(
+            select(func.count()).select_from(PartnerChart).where(
+                PartnerChart.integration_user_id == agent.user_id
+            )
+        ) == 1
+        assert await db.scalar(
+            select(func.count()).select_from(PartnerSubmission).where(
+                PartnerSubmission.integration_user_id == agent.user_id
+            )
+        ) == 1
+        usage = await db.scalar(
+            select(PartnerUsage).where(PartnerUsage.kind == "chart_day")
+        )
+        assert usage.request_count == 1
+
+
+@pytest.mark.asyncio
+async def test_concurrent_active_callers_cannot_compute_twice(pg_sessions):
+    factory, prefix = pg_sessions
+    agent = await create_owner(factory, f"{prefix}_owner")
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    calls = 0
+
+    async def first_chart(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        entered.set()
+        await release.wait()
+        return {"planets": []}
+
+    async def forbidden_second_chart(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return {"planets": []}
+
+    first_task = asyncio.create_task(
+        call_create(factory, agent, chart_request(), first_chart)
+    )
+    await asyncio.wait_for(entered.wait(), timeout=5)
+    with pytest.raises(PartnerSubmissionError) as active:
+        await call_create(factory, agent, chart_request(), forbidden_second_chart)
+    assert_safe_error(active, "submission_in_progress", 409)
+    release.set()
+    response = await asyncio.wait_for(first_task, timeout=5)
+    assert calls == 1
+    assert response.status == "READY"
+
+
+@pytest.mark.asyncio
+async def test_non_ready_refs_are_quarantined_and_ready_refs_are_owned(pg_sessions):
+    from app.services.partner_charts import resolve_owned_partner_chart
+
+    factory, prefix = pg_sessions
+    agent = await create_owner(factory, f"{prefix}_owner")
+    other = await create_owner(factory, f"{prefix}_other")
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    async def paused(*args, **kwargs):
+        entered.set()
+        await release.wait()
+        return {"planets": []}
+
+    task = asyncio.create_task(call_create(factory, agent, chart_request(), paused))
+    await asyncio.wait_for(entered.wait(), timeout=5)
+    async with factory() as db:
+        submission = await db.scalar(
+            select(PartnerSubmission).where(
+                PartnerSubmission.integration_user_id == agent.user_id
+            )
+        )
+        chart_ref = submission.resource_ref
+        with pytest.raises(PartnerSubmissionError) as hidden:
+            await resolve_owned_partner_chart(db, agent, chart_ref)
+        assert hidden.value.status == 404
+        visible = await resolve_owned_partner_chart(
+            db, agent, chart_ref, include_non_ready=True
+        )
+        assert visible.status == "PROCESSING"
+        with pytest.raises(PartnerSubmissionError):
+            await resolve_owned_partner_chart(
+                db, other, chart_ref, include_non_ready=True
+            )
+    release.set()
+    response = await task
+    async with factory() as db:
+        ready = await resolve_owned_partner_chart(db, agent, chart_ref)
+        assert ready.status == "READY"
+        assert ready.chart_ref == response.chart_ref
+
+
+@pytest.mark.asyncio
+async def test_expired_processing_can_retry_after_crash_before_engine_commit(pg_sessions):
+    factory, prefix = pg_sessions
+    agent = await create_owner(factory, f"{prefix}_owner")
+    from app.services.partner_charts import create_partner_chart
+
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def crashed_worker(*args, **kwargs):
+        started.set()
+        await release.wait()
+        raise asyncio.CancelledError()
+
+    async with factory() as old_db:
+        old_task = asyncio.create_task(
+            create_partner_chart(
+                old_db,
+                agent,
+                chart_request(),
+                chart_fn=crashed_worker,
+                now_fn=lambda: NOW,
+            )
+        )
+        await asyncio.wait_for(started.wait(), timeout=5)
+        original_ref = (
+            await old_db.scalar(select(PartnerChart.chart_ref))
+        )
+        async with factory() as retry_db:
+            with pytest.raises(PartnerSubmissionError) as active:
+                await create_partner_chart(
+                    retry_db,
+                    agent,
+                    chart_request(),
+                    chart_fn=AsyncMock(return_value={"planets": []}),
+                    now_fn=lambda: NOW + timedelta(minutes=9),
+                )
+            assert active.value.code == "submission_in_progress"
+        release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await old_task
+        await old_db.rollback()
+
+    async def recovered(*args, **kwargs):
+        return {"planets": []}
+
+    async with factory() as retry_db:
+        response = await create_partner_chart(
+            retry_db,
+            agent,
+            chart_request(),
+            chart_fn=recovered,
+            now_fn=lambda: NOW + timedelta(minutes=10),
+        )
+    assert response.chart_ref == original_ref
+    async with factory() as db:
+        assert await db.scalar(
+            select(func.count()).select_from(PartnerChart).where(
+                PartnerChart.integration_user_id == agent.user_id
+            )
+        ) == 1
+
+
+@pytest.mark.asyncio
+async def test_stale_worker_cannot_finalize_a_newer_attempt(pg_sessions, monkeypatch):
+    import app.services.partner_charts as charts
+    from app.services import partner_submissions
+
+    factory, prefix = pg_sessions
+    agent = await create_owner(factory, f"{prefix}_owner")
+    cache_committed = asyncio.Event()
+    release_old = asyncio.Event()
+    original_finalize = partner_submissions.mark_submission_succeeded
+    finalize_results = []
+
+    async def recording_finalize(*args, **kwargs):
+        result = await original_finalize(*args, **kwargs)
+        finalize_results.append(result)
+        return result
+
+    monkeypatch.setattr(charts, "mark_submission_succeeded", recording_finalize)
+
+    async def old_chart(kundli_id, *, db, **kwargs):
+        db.add(
+            ChartCache(
+                id=f"{prefix}_old_cache",
+                kundli_id=kundli_id,
+                house_system="P",
+                cache_date=datetime(1970, 1, 1),
+                chart_data={"kundli_id": kundli_id, "source": "old"},
+            )
+        )
+        await db.commit()
+        cache_committed.set()
+        await release_old.wait()
+        return {"kundli_id": kundli_id, "source": "old"}
+
+    async with factory() as old_db:
+        old_task = asyncio.create_task(
+            charts.create_partner_chart(
+                old_db,
+                agent,
+                chart_request(),
+                chart_fn=old_chart,
+                now_fn=lambda: NOW,
+            )
+        )
+        await asyncio.wait_for(cache_committed.wait(), timeout=5)
+        chart_ref = await old_db.scalar(select(PartnerChart.chart_ref))
+
+        async with factory() as new_db:
+            new_response = await charts.create_partner_chart(
+                new_db,
+                agent,
+                chart_request(),
+                chart_fn=AsyncMock(return_value={"source": "new"}),
+                now_fn=lambda: NOW + timedelta(minutes=10),
+            )
+        assert new_response.idempotent_replay is False
+        release_old.set()
+        old_response = await asyncio.wait_for(old_task, timeout=5)
+
+    assert False in finalize_results
+    assert old_response.idempotent_replay is True
+    assert old_response.chart_ref == new_response.chart_ref == chart_ref
+    async with factory() as db:
+        charts_for_owner = (
+            await db.scalars(
+                select(PartnerChart).where(PartnerChart.integration_user_id == agent.user_id)
+            )
+        ).all()
+        assert len(charts_for_owner) == 1
+        assert charts_for_owner[0].status == "READY"
+        submission = await db.scalar(
+            select(PartnerSubmission).where(PartnerSubmission.chart_id == charts_for_owner[0].id)
+        )
+        assert submission.attempt == 2
+        assert submission.state == "SUCCEEDED"
+        assert submission.response["chart_ref"] == new_response.chart_ref
+
+
+@pytest.mark.asyncio
+async def test_deletion_before_late_completion_returns_not_found(pg_sessions):
+    import app.services.partner_charts as charts
+
+    factory, prefix = pg_sessions
+    agent = await create_owner(factory, f"{prefix}_owner")
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    async def paused(*args, **kwargs):
+        entered.set()
+        await release.wait()
+        return {"planets": []}
+
+    async with factory() as old_db:
+        task = asyncio.create_task(
+            charts.create_partner_chart(
+                old_db, agent, chart_request(), chart_fn=paused, now_fn=lambda: NOW
+            )
+        )
+        await asyncio.wait_for(entered.wait(), timeout=5)
+        kundli_id = await old_db.scalar(select(PartnerChart.kundli_id))
+        async with factory() as delete_db:
+            kundli = await delete_db.get(Kundli, kundli_id)
+            await delete_db.delete(kundli)
+            await delete_db.commit()
+        release.set()
+        with pytest.raises(PartnerSubmissionError) as deleted:
+            await task
+        assert deleted.value.status == 404
+    async with factory() as db:
+        assert await db.get(Kundli, kundli_id) is None
+        assert await db.scalar(
+            select(PartnerSubmission).where(
+                PartnerSubmission.integration_user_id == agent.user_id
+            )
+        ) is None
+
+
+@pytest.mark.asyncio
+async def test_failure_immediately_before_engine_commit_is_retryable(pg_sessions):
+    factory, prefix = pg_sessions
+    agent = await create_owner(factory, f"{prefix}_owner")
+    sensitive = "raw-secret-provider-and-sql-marker"
+    calls = 0
+
+    async def fails_before_commit(kundli_id, *, db, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            db.add(
+                ChartCache(
+                    id=f"{prefix}_before_commit_cache",
+                    kundli_id=kundli_id,
+                    house_system="P",
+                    cache_date=datetime(1970, 1, 1),
+                    chart_data={"kundli_id": kundli_id, "planets": []},
+                )
+            )
+            raise RuntimeError(sensitive)
+        return {"planets": []}
+
+    with pytest.raises(PartnerSubmissionError) as failed:
+        await call_create(factory, agent, chart_request(), fails_before_commit)
+    assert_safe_error(failed, "ingestion_retryable", 503)
+    assert sensitive not in str(failed.value)
+    async with factory() as db:
+        original = await db.scalar(
+            select(PartnerChart).where(PartnerChart.integration_user_id == agent.user_id)
+        )
+        assert await db.scalar(
+            select(func.count()).select_from(ChartCache).where(
+                ChartCache.kundli_id == original.kundli_id
+            )
+        ) == 0
+    response = await call_create(factory, agent, chart_request(), fails_before_commit)
+    assert response.status == "READY"
+    assert calls == 2
+
+
+@pytest.mark.asyncio
+async def test_failure_immediately_after_engine_commit_reuses_cache_and_reference(pg_sessions):
+    factory, prefix = pg_sessions
+    agent = await create_owner(factory, f"{prefix}_owner")
+    calls = 0
+
+    async def fails_after_commit(kundli_id, *, db, **kwargs):
+        nonlocal calls
+        calls += 1
+        cached = await db.scalar(
+            select(ChartCache).where(ChartCache.kundli_id == kundli_id)
+        )
+        if cached is not None:
+            assert calls == 2
+            return cached.chart_data
+        db.add(
+            ChartCache(
+                id=f"{prefix}_cache",
+                kundli_id=kundli_id,
+                house_system="P",
+                cache_date=datetime(1970, 1, 1),
+                chart_data={"kundli_id": kundli_id, "planets": []},
+            )
+        )
+        await db.commit()
+        raise RuntimeError("simulated crash immediately after cache commit")
+
+    with pytest.raises(PartnerSubmissionError) as failed:
+        await call_create(factory, agent, chart_request(), fails_after_commit)
+    assert failed.value.code == "ingestion_retryable"
+    async with factory() as db:
+        original = await db.scalar(
+            select(PartnerChart).where(PartnerChart.integration_user_id == agent.user_id)
+        )
+        assert await db.scalar(
+            select(func.count()).select_from(ChartCache).where(
+                ChartCache.kundli_id == original.kundli_id
+            )
+        ) == 1
+
+    response = await call_create(factory, agent, chart_request(), fails_after_commit)
+    assert response.chart_ref == original.chart_ref
+    assert calls == 2
+    async with factory() as db:
+        assert await db.scalar(
+            select(func.count()).select_from(PartnerChart).where(
+                PartnerChart.integration_user_id == agent.user_id
+            )
+        ) == 1
+        assert await db.scalar(
+            select(func.count()).select_from(ChartCache).where(
+                ChartCache.kundli_id == original.kundli_id
+            )
+        ) == 1
+        submission = await db.scalar(
+            select(PartnerSubmission).where(PartnerSubmission.chart_id == original.id)
+        )
+        serialized = repr(submission.response)
+        assert "Task Nine Subject" not in serialized
+        assert "Ahmedabad" not in serialized
+        assert "First partner question" not in serialized
+
+
+@pytest.mark.asyncio
+async def test_ambiguous_or_nonexistent_civil_time_is_permanent_before_compute(pg_sessions):
+    factory, prefix = pg_sessions
+    agent = await create_owner(factory, f"{prefix}_owner")
+    birth = {
+        "name": "DST Subject",
+        "date_of_birth": "2024-03-10",
+        "time_of_birth": "02:30",
+        "place_of_birth": "New York, NY",
+        "latitude": 40.7128,
+        "longitude": -74.0060,
+    }
+    compute = AsyncMock(return_value={"planets": []})
+    with pytest.raises(PartnerSubmissionError) as caught:
+        await call_create(
+            factory, agent, chart_request(birth_details=birth), compute
+        )
+    assert caught.value.code == "birth_time_invalid"
+    assert caught.value.status == 422
+    assert caught.value.field == "birth_details.time_of_birth"
+    compute.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_new_public_reference_has_csprng_entropy_and_kind_prefix():
+    from app.services.partner_charts import new_public_ref
+
+    chart_ref = new_public_ref("chart")
+    question_ref = new_public_ref("question")
+    assert chart_ref.startswith("cwr_")
+    assert question_ref.startswith("qwr_")
+    assert chart_ref != question_ref
+    for ref in (chart_ref, question_ref):
+        token = ref.split("_", 1)[1]
+        decoded = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
+        assert len(decoded) >= 16
+
+
+@pytest.mark.asyncio
+async def test_real_chart_matches_existing_engine(pg_sessions):
+    """Run actual generate_chart internally and through partner orchestration."""
+    factory, prefix = pg_sessions
+    agent = await create_owner(factory, f"{prefix}_owner")
+    request = chart_request("task-9-real-engine-key")
+    birth = request.birth_details
+    internal_id = f"{prefix}_internal"
+    async with factory() as db:
+        db.add(
+            Kundli(
+                id=internal_id,
+                user_id=agent.user_id,
+                name=birth.name,
+                date_of_birth=datetime.combine(birth.date_of_birth, datetime.min.time(), tzinfo=timezone.utc),
+                time_of_birth=birth.time_of_birth,
+                place_of_birth=birth.place_of_birth,
+                latitude=birth.latitude,
+                longitude=birth.longitude,
+                created_at=NOW,
+                updated_at=NOW,
+            )
+        )
+        await db.commit()
+        internal = await generate_chart(internal_id, "P", None, db)
+
+    response = await call_create(factory, agent, request, generate_chart)
+    async with factory() as db:
+        partner_chart = await owned_chart(db, agent, response.chart_ref)
+        partner_cache = await db.scalar(
+            select(ChartCache).where(ChartCache.kundli_id == partner_chart.kundli_id)
+        )
+        assert partner_cache is not None
+        partner = copy.deepcopy(partner_cache.chart_data)
+        expected = copy.deepcopy(internal)
+        partner.pop("kundli_id")
+        expected.pop("kundli_id")
+        assert partner == expected
+        validate_civil_birth_time(
+            birth.date_of_birth, birth.time_of_birth, birth.latitude, birth.longitude
+        )
