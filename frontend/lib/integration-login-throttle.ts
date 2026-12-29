@@ -21,6 +21,7 @@ interface Descriptor {
   lockMs: number;
 }
 
+const UNKNOWN_LOGIN_IDENTITY = "__unknown__";
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const NETWORK_WINDOW_MS = 60 * 1000;
 const DEFAULT_THROTTLE_SECRET =
@@ -52,12 +53,19 @@ export function safeLoginIdentity(login: string): string {
   return login.trim().toLowerCase().slice(0, 256);
 }
 
-function descriptors(identity: string, networkKey?: string): Descriptor[] {
+function descriptors(
+  identity: string,
+  networkKey?: string,
+  knownIntegration = true,
+): Descriptor[] {
   const loginLockMs = boundedInteger("INTEGRATION_LOGIN_LOCKOUT_SECONDS", 60, 900) * 1000;
   const networkLockMs = boundedInteger("INTEGRATION_NETWORK_LOCKOUT_SECONDS", 30, 900) * 1000;
   const result: Descriptor[] = [
     {
-      key: hashedKey("login", identity),
+      key: hashedKey(
+        "login",
+        knownIntegration ? identity : UNKNOWN_LOGIN_IDENTITY,
+      ),
       limit: boundedInteger("INTEGRATION_LOGIN_FAILURE_LIMIT", 12, 1000),
       windowMs: LOGIN_WINDOW_MS,
       lockMs: loginLockMs,
@@ -80,8 +88,9 @@ export async function integrationLoginThrottled(
   identity: string,
   moment: Date,
   networkKey?: string,
+  knownIntegration = true,
 ): Promise<boolean> {
-  const keys = descriptors(identity, networkKey).map((entry) => entry.key);
+  const keys = descriptors(identity, networkKey, knownIntegration).map((entry) => entry.key);
   const rows = await db.$queryRaw<Array<{ lockedUntil: Date | null }>>`
     SELECT "lockedUntil" FROM integration_login_throttles
     WHERE key IN (${Prisma.join(keys)}) AND "lockedUntil" > ${moment}
@@ -95,11 +104,12 @@ export async function recordIntegrationLoginFailure(
   identity: string,
   moment: Date,
   networkKey?: string,
+  knownIntegration = true,
 ): Promise<void> {
   // Each INSERT/upsert is one PostgreSQL statement and therefore atomic under
   // concurrent instances. Active locks are never extended by more failures;
   // an expired window starts again at count one.
-  for (const descriptor of descriptors(identity, networkKey)) {
+  for (const descriptor of descriptors(identity, networkKey, knownIntegration)) {
     const expiresAt = new Date(moment.getTime() + descriptor.windowMs);
     const lockedUntil = new Date(moment.getTime() + descriptor.lockMs);
     await db.$queryRaw`
@@ -134,6 +144,18 @@ export async function recordIntegrationLoginFailure(
         "updatedAt" = ${moment}
     `;
   }
+}
+
+export async function pruneExpiredIntegrationLoginThrottles(
+  db: LoginThrottleDb,
+  moment: Date,
+): Promise<void> {
+  // One indexed, concurrency-safe delete on the real credential path. Rows
+  // inserted/updated by concurrent current attempts have future expiries and
+  // therefore cannot be removed by this older relative-time check.
+  await db.$executeRaw`
+    DELETE FROM integration_login_throttles WHERE "expiresAt" <= ${moment}
+  `;
 }
 
 export async function clearIntegrationLoginThrottle(

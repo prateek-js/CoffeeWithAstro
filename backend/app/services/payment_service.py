@@ -94,6 +94,7 @@ from app.models.kundli import Kundli
 from app.models.payment import Payment
 from app.models.subscription import Subscription
 from app.payment_config import get_provider, get_simulation_delay_seconds
+from app.services.chart_visibility import find_personal_kundli
 from app.services import (
     credit_pack_service,
     discount_service,
@@ -238,8 +239,7 @@ async def _three_d_chart_validate_and_price(
     # user could price+initiate against someone else's kundli. The check
     # lives in the backend kind handler so every route to initiate_payment
     # is covered, not just the proxies that remember to check.
-    result = await db.execute(select(Kundli).where(Kundli.id == reference_id))
-    kundli = result.scalar_one_or_none()
+    kundli = await find_personal_kundli(db, reference_id)
     if kundli is None:
         raise UnknownReferenceError(reference_id)
     if kundli.user_id != user_id:
@@ -261,8 +261,7 @@ async def _transit_timeline_validate_and_price(
     # Same ownership posture as "three_d_chart" above — reference_id is a
     # kundliId and the payer must own it; enforced backend-side so every
     # initiate path is covered.
-    result = await db.execute(select(Kundli).where(Kundli.id == reference_id))
-    kundli = result.scalar_one_or_none()
+    kundli = await find_personal_kundli(db, reference_id)
     if kundli is None:
         raise UnknownReferenceError(reference_id)
     if kundli.user_id != user_id:

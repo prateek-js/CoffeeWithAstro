@@ -152,7 +152,67 @@ test("disabled, personal, and unknown integrations remain generic null failures"
     assert.equal(await verifyIntegrationCredentials("unknown_valid", "correct-password", { now: BASE }), null);
   } finally {
     await prisma.user.deleteMany({ where: { integrationLogin: personal } });
-    await cleanup([login, personal, "unknown_valid"]);
+    await cleanup([login, personal, "unknown_valid", "__unknown__"]);
+  }
+});
+
+test("randomized unknown logins have bounded cardinality and cannot lock a real integration", {
+  skip: !ENABLED, timeout: 60_000,
+}, async () => {
+  const knownLogin = `known_${randomUUID().replaceAll("-", "")}`;
+  const id = await createIntegration(knownLogin, await hash("correct-password", 12));
+  const randomNames = Array.from({ length: 10 }, () => `unknown_${randomUUID().replaceAll("-", "")}`);
+  const network = "198.51.100.44";
+  try {
+    await verifyIntegrationCredentials(knownLogin, "wrong-password", { now: BASE });
+    for (const randomName of randomNames) {
+      await verifyIntegrationCredentials(randomName, "wrong-password", { now: BASE, networkKey: network });
+    }
+    // A global unknown bucket and the trusted-network bucket are the only
+    // unknown-identity rows; a real login's bucket can never be selected by
+    // an attacker-chosen unknown string.
+    assert.deepEqual(await verifyIntegrationCredentials(knownLogin, "correct-password", { now: BASE }), {
+      id, credentialsVersion: 0,
+    });
+    const rows = await prisma.$queryRaw<Array<{ key: string }>>`
+      SELECT key FROM integration_login_throttles
+      WHERE key IN (${Prisma.join([
+        throttleKey("login", knownLogin),
+        throttleKey("login", "__unknown__"),
+        throttleKey("network", network),
+        ...randomNames.map((name) => throttleKey("login", name)),
+      ])})
+    `;
+    assert.deepEqual(rows.map((row) => row.key).sort(), [
+      throttleKey("login", "__unknown__"), throttleKey("network", network),
+    ].sort());
+  } finally {
+    await cleanup([knownLogin, "__unknown__", ...randomNames], [network]);
+  }
+});
+
+test("verification prunes expired rows from an unrelated login before authenticating", {
+  skip: !ENABLED, timeout: 30_000,
+}, async () => {
+  const expiredLogin = `expired_${randomUUID().replaceAll("-", "")}`;
+  const goodLogin = `unrelated_${randomUUID().replaceAll("-", "")}`;
+  const goodId = await createIntegration(goodLogin, await hash("correct-password", 12));
+  await createIntegration(expiredLogin, await hash("old-password", 12));
+  try {
+    await verifyIntegrationCredentials(expiredLogin, "wrong-password", { now: BASE });
+    const expiredKey = throttleKey("login", expiredLogin);
+    assert.equal((await prisma.$queryRaw<Array<unknown>>`
+      SELECT key FROM integration_login_throttles WHERE key = ${expiredKey}
+    `).length, 1);
+    assert.deepEqual(await verifyIntegrationCredentials(goodLogin, "correct-password", {
+      now: new Date(BASE.getTime() + 16 * 60 * 1000),
+    }), { id: goodId, credentialsVersion: 0 });
+    assert.deepEqual(await prisma.$queryRaw`
+      SELECT key FROM integration_login_throttles WHERE key = ${expiredKey}
+    `, []);
+    assert.deepEqual(await prisma.$queryRaw`SELECT key FROM integration_login_throttles`, []);
+  } finally {
+    await cleanup([expiredLogin, goodLogin]);
   }
 });
 

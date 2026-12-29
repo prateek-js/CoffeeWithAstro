@@ -88,6 +88,18 @@ async def get_visible_kundli_for_user(
     return kundli
 
 
+async def find_personal_kundli(db: AsyncSession, kundli_id: str) -> Kundli | None:
+    """Personal-only purchase/edit eligibility without revealing partner state.
+
+    Missing and partner-owned records deliberately return the same result.
+    Callers retain their domain-specific not-found and ownership mapping.
+    """
+    kundli, partner_status = await _load_kundli_and_partner_status(db, kundli_id)
+    if kundli is None or partner_status is not None:
+        return None
+    return kundli
+
+
 @asynccontextmanager
 async def allow_partner_chart_processing(
     db: AsyncSession, kundli_id: str, *, agent_user_id: str

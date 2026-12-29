@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import {
   clearIntegrationLoginThrottle,
   integrationLoginThrottled,
+  pruneExpiredIntegrationLoginThrottles,
   recordIntegrationLoginFailure,
   safeLoginIdentity,
   type LoginThrottleOptions,
@@ -145,6 +146,9 @@ export async function verifyIntegrationCredentials(
 ): Promise<{ id: string; credentialsVersion: number } | null> {
   const db = options.db ?? prisma;
   const moment = options.now ?? new Date();
+  // Opportunistic pruning occurs on every real credential verification;
+  // this is not a scheduler and works across independent instances.
+  await pruneExpiredIntegrationLoginThrottles(db, moment);
   const identity = safeLoginIdentity(login);
   let normalized: string | null = null;
   try {
@@ -153,12 +157,6 @@ export async function verifyIntegrationCredentials(
     // Malformed and unknown logins still receive throttle + dummy-bcrypt work.
   }
 
-  const locked = await integrationLoginThrottled(
-    db,
-    identity,
-    moment,
-    options.networkKey,
-  );
   const user = normalized
     ? await db.user.findUnique({
         where: { integrationLogin: normalized },
@@ -177,6 +175,13 @@ export async function verifyIntegrationCredentials(
       user.disabledAt === null &&
       user.passwordHash,
   );
+  const locked = await integrationLoginThrottled(
+    db,
+    identity,
+    moment,
+    options.networkKey,
+    eligible,
+  );
   let matches = false;
   try {
     matches = await compare(
@@ -189,7 +194,7 @@ export async function verifyIntegrationCredentials(
 
   if (locked) return null;
   if (!eligible || !matches || !user) {
-    await recordIntegrationLoginFailure(db, identity, moment, options.networkKey);
+    await recordIntegrationLoginFailure(db, identity, moment, options.networkKey, eligible);
     return null;
   }
 
@@ -213,7 +218,7 @@ export async function verifyIntegrationCredentials(
   ) {
     return null;
   }
-  if (await integrationLoginThrottled(db, identity, moment, options.networkKey)) {
+  if (await integrationLoginThrottled(db, identity, moment, options.networkKey, eligible)) {
     return null;
   }
   await clearIntegrationLoginThrottle(db, identity, options.networkKey);
