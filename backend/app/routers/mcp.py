@@ -50,6 +50,7 @@ from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
 from mcp.server.fastmcp.tools import Tool
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp.shared import session as sdk_session
 from mcp.types import CallToolResult, TextContent
 
 from app.agent_auth import AgentContext, authenticate_agent_token
@@ -71,6 +72,40 @@ from app.services.partner_charts import create_partner_chart, delete_partner_cha
 from app.services.partner_questions import add_partner_question
 from app.services.partner_submissions import PartnerSubmissionError
 from app.services.partner_usage import PartnerUsageLimitError
+
+class _MCPEnvelopeValidationLogFilter(logging.Filter):
+    """Redact only installed-SDK request-envelope validation records.
+
+    MCP 1.30 logs raw Pydantic errors/messages through the root logger before
+    FastMCP tools run. Keep generic validation events visible but remove msg
+    interpolation, cached/dynamic message text, exceptions, and stacks only
+    for the three exact log statements in ``mcp.shared.session._receive_loop``.
+    """
+
+    _SAFE_MESSAGES = (
+        ("Failed to validate request:", "Failed to validate request: details redacted"),
+        ("Message that failed validation:", "Message that failed validation: details redacted"),
+        ("Failed to validate notification:", "Failed to validate notification: details redacted"),
+    )
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.pathname != sdk_session.__file__ or record.funcName != "_receive_loop":
+            return True
+        message = str(record.msg)
+        for prefix, replacement in self._SAFE_MESSAGES:
+            if message.startswith(prefix):
+                record.msg = replacement
+                record.args = ()
+                record.exc_info = None
+                record.exc_text = None
+                record.stack_info = None
+                if "message" in record.__dict__:
+                    record.message = replacement
+                break
+        return True
+
+
+logging.getLogger().addFilter(_MCPEnvelopeValidationLogFilter())
 
 logger = logging.getLogger(__name__)
 
@@ -337,43 +372,6 @@ async def _run_tool(context: Context, body_fn):
 # The FastMCP server + tools
 # ---------------------------------------------------------------------------
 
-mcp = FastMCP(
-    name="coffeewithastro",
-    instructions=(
-        "CoffeeWithAstro: Vedic astrology over the user's own saved birth "
-        "charts. Personal read/chat tools act on ONE user — the one who "
-        "connected this agent — and only access that user's charts. "
-        "list_charts first "
-        "to discover chart ids. Several tools consume the user's credits: "
-        "ask_astrologer, jaimini_reading and prediction each debit the "
-        "user's free-question allowance or token balance AND count against "
-        "a per-app daily credit cap that resets at 00:00 UTC. Use "
-        "get_credit_balance to check allowance, balance and the daily cap "
-        "before spending. transit_forecast and get_credit_balance are free. "
-        "Partner ingestion is separate: create_partner_chart, "
-        "add_partner_question and delete_partner_chart act only on the "
-        "authenticated integration account, require their named write/delete "
-        "scopes, and are FREE of personal AI credits. A partner question "
-        "result with status RECEIVED is only a durable receipt, never an "
-        "answer or interpretation; do not present it as one."
-    ),
-    stateless_http=True,
-    json_response=True,
-    # The transport's inner route is "/" — the outer wrapper in
-    # mount_mcp_into_app() supplies the /mcp prefix. With the SDK default
-    # ("/mcp") the double prefix would 404 every request.
-    streamable_http_path="/",
-    # DNS-rebinding protection OFF: every request must carry a valid agent
-    # token (a DNS-rebinding attack in a browser cannot attach our Bearer
-    # token, and an allowlist cannot know the deployment's public host —
-    # the SDK default 421s any Host other than localhost). The transport
-    # security knob the SDK offers exists for token-less servers.
-    transport_security=TransportSecuritySettings(
-        enable_dns_rebinding_protection=False
-    ),
-)
-
-
 class _SafePartnerTool(Tool):
     """Keep SDK validation typed while replacing its value-echoing errors.
 
@@ -414,28 +412,42 @@ class _SafePartnerTool(Tool):
         return self.fn_metadata.convert_result(result) if convert_result else result
 
 
-def _partner_tool(*, name: str, description: str):
-    """Register typed partner tools with top-level unknown-field rejection."""
-    def decorator(fn):
-        tool = _SafePartnerTool.from_function(
-            fn,
-            name=name,
-            description=description,
-            structured_output=True,
-        )
-        arg_model = tool.fn_metadata.arg_model
-        # The SDK's generated function-argument model otherwise ignores
-        # unknown top-level keys even though nested PartnerContract models
-        # forbid them. Rebuild that same typed model, never an Any/dict DTO.
-        arg_model.model_config = {**arg_model.model_config, "extra": "forbid"}
-        arg_model.model_rebuild(force=True)
-        tool.parameters = arg_model.model_json_schema(by_alias=True)
-        # FastMCP 1.30 exposes Tool.from_function but no custom Tool-class
-        # registration hook. Store the fully SDK-native Tool in its existing
-        # manager rather than wrapping/parsing JSON-RPC ourselves.
-        mcp._tool_manager._tools[name] = tool  # noqa: SLF001
-        return fn
-    return decorator
+_LEGACY_TOOL_NAMES = frozenset({
+    "list_charts",
+    "get_chart",
+    "ask_astrologer",
+    "jaimini_reading",
+    "prediction",
+    "transit_forecast",
+    "get_credit_balance",
+})
+
+
+def _validate_partner_tool_registration(tools: list[Tool]) -> list[Tool]:
+    """Fail closed before native list registration can shadow another tool."""
+    seen: set[str] = set()
+    for tool in tools:
+        if tool.name in seen or tool.name in _LEGACY_TOOL_NAMES:
+            raise ValueError(f"Duplicate MCP tool name: {tool.name}")
+        seen.add(tool.name)
+    return tools
+
+
+def _make_partner_tool(fn, *, name: str, description: str) -> Tool:
+    """Build a typed native Tool with top-level unknown-field rejection."""
+    tool = _SafePartnerTool.from_function(
+        fn,
+        name=name,
+        description=description,
+        structured_output=True,
+    )
+    arg_model = tool.fn_metadata.arg_model
+    # The SDK's generated function-argument model otherwise ignores unknown
+    # top-level keys even though nested PartnerContract models forbid them.
+    arg_model.model_config = {**arg_model.model_config, "extra": "forbid"}
+    arg_model.model_rebuild(force=True)
+    tool.parameters = arg_model.model_json_schema(by_alias=True)
+    return tool
 
 
 def _as_agent_tool_error(
@@ -473,15 +485,6 @@ class PartnerChartDeleteResult(TypedDict):
     deleted: Literal[True]
 
 
-@_partner_tool(
-    name="create_partner_chart",
-    description=(
-        "Create or idempotently resume one genuine chart owned by the "
-        "authenticated integration account, with optional question receipts. "
-        "FREE of personal AI credits and never calls Gemini. Consent is "
-        "required. Scope required: charts:write."
-    ),
-)
 async def _tool_create_partner_chart(
     context: Context,
     client_submission_key: ClientSubmissionKey,
@@ -513,15 +516,6 @@ async def _tool_create_partner_chart(
     return await _run_tool(context, body)
 
 
-@_partner_tool(
-    name="add_partner_question",
-    description=(
-        "Add or idempotently replay one question receipt on an owned READY "
-        "partner chart. FREE of personal AI credits and never calls Gemini. "
-        "Status RECEIVED is only a receipt, NOT an astrological answer or "
-        "interpretation. Scope required: questions:write."
-    ),
-)
 async def _tool_add_partner_question(
     context: Context,
     chart_ref: str,
@@ -544,14 +538,6 @@ async def _tool_add_partner_question(
     return await _run_tool(context, body)
 
 
-@_partner_tool(
-    name="delete_partner_chart",
-    description=(
-        "Hard-delete one chart owned by the authenticated integration "
-        "account, including its partner questions and ingestion state. FREE. "
-        "Scope required: charts:delete."
-    ),
-)
 async def _tool_delete_partner_chart(
     context: Context,
     chart_ref: str,
@@ -566,6 +552,77 @@ async def _tool_delete_partner_chart(
         return {"chart_ref": chart_ref, "deleted": True}
 
     return await _run_tool(context, body)
+
+
+_PARTNER_TOOLS = _validate_partner_tool_registration([
+    _make_partner_tool(
+        _tool_create_partner_chart,
+        name="create_partner_chart",
+        description=(
+            "Create or idempotently resume one genuine chart owned by the "
+            "authenticated integration account, with optional question receipts. "
+            "FREE of personal AI credits and never calls Gemini. Consent is "
+            "required. Scope required: charts:write."
+        ),
+    ),
+    _make_partner_tool(
+        _tool_add_partner_question,
+        name="add_partner_question",
+        description=(
+            "Add or idempotently replay one question receipt on an owned READY "
+            "partner chart. FREE of personal AI credits and never calls Gemini. "
+            "Status RECEIVED is only a receipt, NOT an astrological answer or "
+            "interpretation. Scope required: questions:write."
+        ),
+    ),
+    _make_partner_tool(
+        _tool_delete_partner_chart,
+        name="delete_partner_chart",
+        description=(
+            "Hard-delete one chart owned by the authenticated integration "
+            "account, including its partner questions and ingestion state. FREE. "
+            "Scope required: charts:delete."
+        ),
+    ),
+])
+
+
+mcp = FastMCP(
+    name="coffeewithastro",
+    tools=_PARTNER_TOOLS,
+    instructions=(
+        "CoffeeWithAstro: Vedic astrology over the user's own saved birth "
+        "charts. Personal read/chat tools act on ONE user — the one who "
+        "connected this agent — and only access that user's charts. "
+        "list_charts first "
+        "to discover chart ids. Several tools consume the user's credits: "
+        "ask_astrologer, jaimini_reading and prediction each debit the "
+        "user's free-question allowance or token balance AND count against "
+        "a per-app daily credit cap that resets at 00:00 UTC. Use "
+        "get_credit_balance to check allowance, balance and the daily cap "
+        "before spending. transit_forecast and get_credit_balance are free. "
+        "Partner ingestion is separate: create_partner_chart, "
+        "add_partner_question and delete_partner_chart act only on the "
+        "authenticated integration account, require their named write/delete "
+        "scopes, and are FREE of personal AI credits. A partner question "
+        "result with status RECEIVED is only a durable receipt, never an "
+        "answer or interpretation; do not present it as one."
+    ),
+    stateless_http=True,
+    json_response=True,
+    # The transport's inner route is "/" — the outer wrapper in
+    # mount_mcp_into_app() supplies the /mcp prefix. With the SDK default
+    # ("/mcp") the double prefix would 404 every request.
+    streamable_http_path="/",
+    # DNS-rebinding protection OFF: every request must carry a valid agent
+    # token (a DNS-rebinding attack in a browser cannot attach our Bearer
+    # token, and an allowlist cannot know the deployment's public host —
+    # the SDK default 421s any Host other than localhost). The transport
+    # security knob the SDK offers exists for token-less servers.
+    transport_security=TransportSecuritySettings(
+        enable_dns_rebinding_protection=False
+    ),
+)
 
 
 @mcp.tool(name="list_charts",

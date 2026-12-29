@@ -5,6 +5,7 @@ import asyncio
 import copy
 import importlib.metadata
 import json
+import logging
 import socket
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -360,6 +361,91 @@ def test_sdk_validation_never_echoes_or_logs_sensitive_input(tool, payload, capl
     assert MARKER not in caplog.text
     assert "Traceback" not in response.text
     assert service.await_count == 0
+
+
+def test_non_object_tool_arguments_have_generic_error_and_no_sdk_debug_leak(caplog):
+    caplog.set_level(logging.DEBUG)
+    token = _token(PARTNER_SCOPES, account_kind="INTEGRATION")
+    client = _client(PARTNER_SCOPES, integration=True)
+    request = {
+        "jsonrpc": "2.0",
+        "id": 90,
+        "method": "tools/call",
+        "params": {"name": "create_partner_chart", "arguments": [MARKER]},
+    }
+    with patch(
+        "app.routers.mcp.create_partner_chart", create=True, new_callable=AsyncMock
+    ) as service:
+        try:
+            with client:
+                response = client.post(
+                    "/mcp",
+                    json=request,
+                    headers={**RPC_HEADERS, "Authorization": f"Bearer {token}"},
+                )
+            logging.getLogger().info("UNRELATED-ROOT-LOG-REMAINS-VISIBLE")
+        finally:
+            clear_app_overrides(client.app)
+    assert response.status_code == 200
+    assert response.json() == {
+        "jsonrpc": "2.0",
+        "id": 90,
+        "error": {
+            "code": -32602,
+            "message": "Invalid request parameters",
+            "data": "",
+        },
+    }
+    assert MARKER not in response.text
+    assert MARKER not in caplog.text
+    assert "Failed to validate request" in caplog.text
+    assert "Message that failed validation" in caplog.text
+    assert "UNRELATED-ROOT-LOG-REMAINS-VISIBLE" in caplog.text
+    assert service.await_count == 0
+
+
+def test_non_object_notification_arguments_never_reach_sdk_warning_logs(caplog):
+    caplog.set_level(logging.DEBUG)
+    token = _token(PARTNER_SCOPES, account_kind="INTEGRATION")
+    client = _client(PARTNER_SCOPES, integration=True)
+    notification = {
+        "jsonrpc": "2.0",
+        "method": "tools/call",
+        "params": {"name": "add_partner_question", "arguments": MARKER},
+    }
+    with patch(
+        "app.routers.mcp.add_partner_question", create=True, new_callable=AsyncMock
+    ) as service:
+        try:
+            with client:
+                response = client.post(
+                    "/mcp",
+                    json=notification,
+                    headers={**RPC_HEADERS, "Authorization": f"Bearer {token}"},
+                )
+        finally:
+            clear_app_overrides(client.app)
+    assert response.status_code == 202
+    assert MARKER.encode() not in response.content
+    assert MARKER not in caplog.text
+    assert "Failed to validate notification" in caplog.text
+    assert service.await_count == 0
+
+
+def test_safe_native_tool_list_registration_rejects_collisions():
+    from app.routers import mcp as mcp_router
+
+    assert isinstance(mcp_router._PARTNER_TOOLS, list)
+    assert {tool.name for tool in mcp_router._PARTNER_TOOLS} == PARTNER_TOOLS
+    assert all(isinstance(tool, mcp_router._SafePartnerTool) for tool in mcp_router._PARTNER_TOOLS)
+    with pytest.raises(ValueError, match="Duplicate MCP tool name: list_charts"):
+        mcp_router._validate_partner_tool_registration(
+            [mcp_router._PARTNER_TOOLS[0].model_copy(update={"name": "list_charts"})]
+        )
+    with pytest.raises(ValueError, match="Duplicate MCP tool name: create_partner_chart"):
+        mcp_router._validate_partner_tool_registration(
+            [mcp_router._PARTNER_TOOLS[0], mcp_router._PARTNER_TOOLS[0]]
+        )
 
 
 def test_payload_owner_fields_are_rejected_before_any_shared_service():
