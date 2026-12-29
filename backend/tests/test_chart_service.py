@@ -68,6 +68,31 @@ def _make_mock_kundli(
 # Tests for generate_chart
 # ---------------------------------------------------------------------------
 
+def test_timezone_lookup_failure_log_redacts_coordinates_and_exception(caplog):
+    """Timezone fallback logs contain a stable event, never birth coordinates."""
+    import logging
+
+    from app.services import chart_service
+
+    latitude_marker = "37.774929501"
+    longitude_marker = "-122.419415503"
+    finder = MagicMock()
+    finder.timezone_at.side_effect = RuntimeError(
+        f"lookup failed at {latitude_marker},{longitude_marker}"
+    )
+    caplog.set_level(logging.WARNING)
+
+    with patch.object(chart_service, "_timezonefinder_instance", finder):
+        result = chart_service._resolve_timezone(
+            float(latitude_marker), float(longitude_marker)
+        )
+
+    assert result is None
+    for marker in (latitude_marker, longitude_marker, "lookup failed at"):
+        assert marker not in caplog.text
+    assert "chart_timezone_lookup_failed" in caplog.text
+
+
 class TestGenerateChart:
     """Test the generate_chart orchestration function."""
 
@@ -286,6 +311,73 @@ class TestGenerateChart:
         # Coordinates should have been set on the kundli object
         assert kundli.latitude == LAT
         assert kundli.longitude == LON
+
+    @pytest.mark.asyncio
+    async def test_generate_chart_geocode_failure_redacts_place_coordinates_and_provider(self, caplog):
+        """Missing-coordinate failures expose only a stable safe ValueError/log."""
+        import logging
+
+        from app.services.chart_service import generate_chart
+
+        place = "Unique private chart place marker Ψ-9182"
+        latitude_marker = "12.345678901"
+        longitude_marker = "98.765432109"
+        provider_marker = "secret-provider-response-381"
+        kundli = _make_mock_kundli(lat=None, lon=None)
+        kundli.place_of_birth = place
+        db = make_fake_db(kundli)
+        caplog.set_level(logging.INFO)
+
+        with patch(
+            "app.services.chart_service.geocode_place",
+            new_callable=AsyncMock,
+            side_effect=RuntimeError(
+                f"{place} {latitude_marker} {longitude_marker} {provider_marker}"
+            ),
+        ):
+            with pytest.raises(ValueError) as exc_info:
+                await generate_chart(
+                    kundli_id="test-kundli-id",
+                    house_system="P",
+                    transit_date=None,
+                    db=db,
+                )
+
+        rendered = str(exc_info.value) + caplog.text
+        for marker in (place, latitude_marker, longitude_marker, provider_marker):
+            assert marker not in rendered
+        assert "chart_geocode_failed" in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_generate_chart_geocode_success_logs_redact_place_and_coordinates(self, caplog):
+        """Successful geocoding logs do not record birth location data."""
+        import logging
+
+        from app.services.chart_service import generate_chart
+
+        place = "Unique successful private place marker ∆-1928"
+        latitude = 12.345678
+        longitude = 77.654321
+        kundli = _make_mock_kundli(lat=None, lon=None)
+        kundli.place_of_birth = place
+        db = make_fake_db(kundli)
+        caplog.set_level(logging.INFO)
+
+        with patch(
+            "app.services.chart_service.geocode_place",
+            new_callable=AsyncMock,
+            return_value=(latitude, longitude, "private provider display label"),
+        ):
+            await generate_chart(
+                kundli_id="test-kundli-id",
+                house_system="P",
+                transit_date=None,
+                db=db,
+            )
+
+        for marker in (place, str(latitude), str(longitude), "private provider display label"):
+            assert marker not in caplog.text
+        assert "chart_geocode_succeeded" in caplog.text
 
     @pytest.mark.asyncio
     async def test_generate_chart_transit_date(self):
@@ -713,5 +805,50 @@ class TestGeocodingService:
         mock_client.get = AsyncMock(return_value=mock_response)
 
         with patch("app.services.geocoding.httpx.AsyncClient", return_value=mock_client):
-            with pytest.raises(ValueError, match="No geocoding results found"):
+            with pytest.raises(ValueError, match="No geocoding results found") as exc_info:
                 await geocode_place("xyzzy-unknown-place-12345")
+
+        assert "xyzzy-unknown-place-12345" not in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_geocode_place_provider_error_does_not_expose_request_details(self):
+        """A provider exception must not expose its query URL or response body."""
+        import httpx
+
+        from app.services.geocoding import GeocodingProviderError, geocode_place
+
+        marker = "private-url-and-provider-body-marker-731"
+        with patch(
+            "app.services.geocoding._nominatim_search",
+            new_callable=AsyncMock,
+            side_effect=httpx.HTTPError(marker),
+        ):
+            with pytest.raises(GeocodingProviderError) as exc_info:
+                await geocode_place("private birth place")
+
+        assert marker not in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "coordinate",
+        ["25.4358-private-coordinate-marker", "nan", "inf", "91", None, True],
+    )
+    async def test_geocode_place_rejects_invalid_coordinates_safely(self, coordinate):
+        """Invalid provider coordinates must fail without echoing their values."""
+        from app.services.geocoding import geocode_place
+
+        with patch(
+            "app.services.geocoding._nominatim_search",
+            new_callable=AsyncMock,
+            return_value=[{
+                "lat": coordinate,
+                "lon": "77.25",
+                "display_name": "provider label",
+            }],
+        ):
+            with pytest.raises(ValueError) as exc_info:
+                await geocode_place("private birth place")
+
+        rendered = str(exc_info.value)
+        assert "private-coordinate-marker" not in rendered
+        assert "private birth place" not in rendered

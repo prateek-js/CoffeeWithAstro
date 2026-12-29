@@ -7,11 +7,20 @@ Nominatim Usage Policy: https://operations.osmfoundation.org/policies/nominatim/
 """
 from __future__ import annotations
 
+import math
+
 import httpx
 
 # Nominatim Usage Policy requires a descriptive User-Agent.
 _NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 _USER_AGENT = "CoffeeWithAstro/1.0"
+
+
+class GeocodingProviderError(Exception):
+    """A safe retryable provider failure without query or response details."""
+
+    def __init__(self):
+        super().__init__("Geocoding provider is temporarily unavailable.")
 
 
 async def _nominatim_search(query: str, limit: int) -> list[dict]:
@@ -43,16 +52,33 @@ async def geocode_place(place: str) -> tuple[float, float, str]:
         floating-point degrees.
 
     Raises:
-        ValueError: If Nominatim returns no results for the place string.
-        httpx.HTTPError: On network errors or non-2xx responses.
+        ValueError: If Nominatim returns no results or unusable coordinates.
+        GeocodingProviderError: On network errors or non-2xx responses.
     """
-    results = await _nominatim_search(place, 1)
+    try:
+        results = await _nominatim_search(place, 1)
+    except httpx.HTTPError:
+        raise GeocodingProviderError() from None
     if not results:
-        raise ValueError(f"No geocoding results found for place: {place!r}")
+        raise ValueError("No geocoding results found for place.")
 
     first = results[0]
-    lat = float(first["lat"])
-    lon = float(first["lon"])
+    try:
+        lat_value = first["lat"]
+        lon_value = first["lon"]
+        if isinstance(lat_value, bool) or isinstance(lon_value, bool):
+            raise ValueError
+        lat = float(lat_value)
+        lon = float(lon_value)
+        if not (
+            math.isfinite(lat)
+            and math.isfinite(lon)
+            and -90.0 <= lat <= 90.0
+            and -180.0 <= lon <= 180.0
+        ):
+            raise ValueError
+    except (KeyError, TypeError, ValueError, OverflowError):
+        raise ValueError("Geocoding provider returned invalid coordinates.") from None
     display_name = first.get("display_name", place)
 
     return lat, lon, display_name

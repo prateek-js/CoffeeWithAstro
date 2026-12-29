@@ -174,8 +174,8 @@ def _resolve_timezone(lat: float, lon: float) -> Optional[str]:
             from timezonefinder import TimezoneFinder
             _timezonefinder_instance = TimezoneFinder()
         return _timezonefinder_instance.timezone_at(lat=lat, lng=lon)
-    except Exception as exc:
-        logger.warning("Timezone lookup failed for (%s, %s): %s", lat, lon, exc)
+    except Exception:
+        logger.warning("chart_timezone_lookup_failed")
         return None
 
 
@@ -253,18 +253,16 @@ async def generate_chart(
     lon = kundli.longitude
 
     if lat is None or lon is None:
-        logger.info("Geocoding place: %s for kundli %s", kundli.place_of_birth, kundli_id)
+        logger.info("chart_geocode_started kundli_id=%s", kundli_id)
         try:
             lat, lon, _display = await geocode_place(kundli.place_of_birth)
             kundli.latitude = lat
             kundli.longitude = lon
             await db.commit()
-            logger.info("Geocoded %s → (%.4f, %.4f)", kundli.place_of_birth, lat, lon)
-        except Exception as exc:
-            logger.warning("Geocoding failed for %r: %s", kundli.place_of_birth, exc)
-            raise ValueError(
-                f"Could not geocode place of birth {kundli.place_of_birth!r}: {exc}"
-            )
+            logger.info("chart_geocode_succeeded kundli_id=%s", kundli_id)
+        except Exception:
+            logger.warning("chart_geocode_failed kundli_id=%s", kundli_id)
+            raise ValueError("Could not geocode place of birth.") from None
 
     # ------------------------------------------------------------------
     # Step 3: Check cache
