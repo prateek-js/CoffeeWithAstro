@@ -787,6 +787,164 @@ async def test_failure_immediately_after_engine_commit_reuses_cache_and_referenc
 
 
 @pytest.mark.asyncio
+async def test_stale_precompute_load_cannot_regress_ready_when_engine_commits(
+    pg_sessions, monkeypatch
+):
+    """Attempt 1 loads, attempt 2 wins, then attempt 1's engine commits."""
+    import app.services.partner_charts as charts
+    from app.services.partner_charts import create_partner_chart, resolve_owned_partner_chart
+
+    factory, prefix = pg_sessions
+    agent = await create_owner(factory, f"{prefix}_owner")
+    original_load = charts._load_reserved_chart
+    old_db = None
+    old_loads = 0
+    old_loaded = asyncio.Event()
+    release_old = asyncio.Event()
+    old_engine_calls = 0
+
+    async def observing_load(db, *args, **kwargs):
+        nonlocal old_loads
+        if db is old_db:
+            old_loads += 1
+            if old_loads == 2:
+                old_loaded.set()
+                await release_old.wait()
+        return await original_load(db, *args, **kwargs)
+
+    monkeypatch.setattr(charts, "_load_reserved_chart", observing_load)
+
+    async def old_engine_commits(_kundli_id, *, db, **kwargs):
+        nonlocal old_engine_calls
+        old_engine_calls += 1
+        # The existing engine owns cache commits. Any stale ORM write pending
+        # here would therefore become durable even though finalization is fenced.
+        await db.commit()
+        return {"planets": [{"source": "old"}]}
+
+    async with factory() as session:
+        old_db = session
+        old_task = asyncio.create_task(
+            create_partner_chart(
+                session,
+                agent,
+                chart_request(),
+                chart_fn=old_engine_commits,
+                now_fn=lambda: NOW,
+            )
+        )
+        await asyncio.wait_for(old_loaded.wait(), timeout=5)
+        async with factory() as new_db:
+            new_response = await charts.create_partner_chart(
+                new_db,
+                agent,
+                chart_request(),
+                chart_fn=AsyncMock(return_value={"planets": [{"source": "new"}]}),
+                now_fn=lambda: NOW + timedelta(minutes=10),
+            )
+        release_old.set()
+        old_response = await asyncio.wait_for(old_task, timeout=5)
+
+    assert old_engine_calls == 1
+    assert old_response.chart_ref == new_response.chart_ref
+    assert old_response.idempotent_replay is True
+    async with factory() as db:
+        chart = await resolve_owned_partner_chart(db, agent, new_response.chart_ref)
+        assert chart.status == "READY"
+        submission = await db.scalar(
+            select(PartnerSubmission).where(PartnerSubmission.chart_id == chart.id)
+        )
+        assert submission.state == "SUCCEEDED"
+        assert submission.attempt == 2
+
+
+@pytest.mark.asyncio
+async def test_stale_geocoder_cannot_overwrite_newer_coordinates(pg_sessions):
+    """Only a fenced current geocoder may persist resolved coordinates."""
+    from app.services import partner_charts as charts
+
+    factory, prefix = pg_sessions
+    agent = await create_owner(factory, f"{prefix}_owner")
+    request = chart_request()
+    request = request.model_copy(
+        update={
+            "birth_details": request.birth_details.model_copy(
+                update={"latitude": None, "longitude": None}
+            )
+        }
+    )
+    new_coordinates = (23.0225, 72.5714)
+    old_coordinates = (40.7128, -74.0060)
+    old_geocoder_started = asyncio.Event()
+    release_old_geocoder = asyncio.Event()
+    old_db = None
+    old_engine = AsyncMock(return_value={"planets": [{"source": "old"}]})
+
+    async def geocode(db, _place):
+        if db is old_db:
+            old_geocoder_started.set()
+            await release_old_geocoder.wait()
+            return old_coordinates
+        return new_coordinates
+
+    async def new_engine(kundli_id, *, db, **kwargs):
+        current = await db.get(Kundli, kundli_id, populate_existing=True)
+        assert (current.latitude, current.longitude) == new_coordinates
+        db.add(
+            ChartCache(
+                id=f"{prefix}_new_coordinate_cache",
+                kundli_id=kundli_id,
+                house_system="P",
+                cache_date=datetime(1970, 1, 1),
+                chart_data={
+                    "kundli_id": kundli_id,
+                    "coordinates": list(new_coordinates),
+                },
+            )
+        )
+        await db.commit()
+        return {"planets": [{"source": "new"}]}
+
+    async with factory() as session:
+        old_db = session
+        old_task = asyncio.create_task(
+            charts.create_partner_chart(
+                session,
+                agent,
+                request,
+                chart_fn=old_engine,
+                geocode_fn=geocode,
+                now_fn=lambda: NOW,
+            )
+        )
+        await asyncio.wait_for(old_geocoder_started.wait(), timeout=5)
+        async with factory() as new_db:
+            new_response = await charts.create_partner_chart(
+                new_db,
+                agent,
+                request,
+                chart_fn=new_engine,
+                geocode_fn=geocode,
+                now_fn=lambda: NOW + timedelta(minutes=10),
+            )
+        release_old_geocoder.set()
+        old_response = await asyncio.wait_for(old_task, timeout=5)
+
+    assert old_response.chart_ref == new_response.chart_ref
+    assert old_response.idempotent_replay is True
+    async with factory() as db:
+        chart = await owned_chart(db, agent, new_response.chart_ref)
+        assert chart.status == "READY"
+        kundli = await db.get(Kundli, chart.kundli_id)
+        assert (kundli.latitude, kundli.longitude) == new_coordinates
+        cache = await db.scalar(
+            select(ChartCache).where(ChartCache.kundli_id == chart.kundli_id)
+        )
+        assert cache.chart_data["coordinates"] == list(new_coordinates)
+    old_engine.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_ambiguous_or_nonexistent_civil_time_is_permanent_before_compute(pg_sessions):
     factory, prefix = pg_sessions
     agent = await create_owner(factory, f"{prefix}_owner")

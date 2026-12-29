@@ -126,7 +126,44 @@ def _chart_attempt_update(reservation: Reservation, **values: Any):
         .where(PartnerChart.id.in_(current_attempt))
         .values(**values)
         .returning(PartnerChart.id)
+        .execution_options(synchronize_session=False)
     )
+
+
+async def _persist_geocoded_coordinates(
+    db: AsyncSession,
+    reservation: Reservation,
+    *,
+    kundli_id: str,
+    latitude: float,
+    longitude: float,
+    now: datetime,
+) -> bool:
+    """Commit resolved coordinates only while this reservation still owns the attempt."""
+    current_kundli = select(PartnerChart.kundli_id).where(
+        PartnerChart.id.in_(
+            select(PartnerSubmission.chart_id).where(
+                PartnerSubmission.id == reservation.submission_id,
+                PartnerSubmission.attempt == reservation.attempt,
+                PartnerSubmission.state == "PROCESSING",
+            )
+        )
+    )
+    persisted = (
+        await db.execute(
+            update(Kundli)
+            .where(Kundli.id == kundli_id)
+            .where(Kundli.id.in_(current_kundli))
+            .values(latitude=latitude, longitude=longitude, updated_at=now)
+            .returning(Kundli.id)
+            .execution_options(synchronize_session=False)
+        )
+    ).scalar_one_or_none()
+    if persisted is None:
+        await db.rollback()
+        return False
+    await db.commit()
+    return True
 
 
 async def _finalize_success(
@@ -253,7 +290,7 @@ async def _finish_failure(
 
 
 async def _load_reserved_chart(
-    db: AsyncSession, agent: AgentContext, reservation: Reservation, now: datetime
+    db: AsyncSession, agent: AgentContext, reservation: Reservation
 ) -> tuple[PartnerChart, Kundli]:
     chart = await db.scalar(
         select(PartnerChart)
@@ -266,10 +303,6 @@ async def _load_reserved_chart(
     )
     if chart is None:
         raise _safe_error("chart_not_found", "Partner chart was not found", status=404)
-    chart.status = "PROCESSING"
-    chart.failure_code = None
-    chart.updated_at = now
-    await db.flush()
     kundli = await db.get(Kundli, chart.kundli_id, populate_existing=True)
     if kundli is None:
         raise _safe_error("chart_not_found", "Partner chart was not found", status=404)
@@ -405,7 +438,23 @@ async def create_partner_chart(
             ):
                 await db.delete(candidate)
             await db.flush()
-        await _load_reserved_chart(db, agent, reservation, now)
+        processing = (
+            await db.execute(
+                _chart_attempt_update(
+                    reservation,
+                    status="PROCESSING",
+                    failure_code=None,
+                    updated_at=now,
+                )
+            )
+        ).scalar_one_or_none()
+        if processing is None:
+            raise _safe_error(
+                "submission_in_progress",
+                "An identical submission is still being processed",
+                status=409,
+            )
+        await _load_reserved_chart(db, agent, reservation)
         await db.commit()
     except (PartnerSubmissionError, PartnerUsageLimitError):
         await db.rollback()
@@ -419,13 +468,19 @@ async def create_partner_chart(
         ) from None
 
     try:
-        chart, kundli = await _load_reserved_chart(db, agent, reservation, now)
+        chart, kundli = await _load_reserved_chart(db, agent, reservation)
         if kundli.latitude is None or kundli.longitude is None:
             latitude, longitude = await geocode_fn(db, kundli.place_of_birth)
-            kundli.latitude = latitude
-            kundli.longitude = longitude
-            kundli.updated_at = now
-            await db.commit()
+            if not await _persist_geocoded_coordinates(
+                db,
+                reservation,
+                kundli_id=kundli.id,
+                latitude=latitude,
+                longitude=longitude,
+                now=now,
+            ):
+                return await _reconcile_current(db, agent, reservation)
+            chart, kundli = await _load_reserved_chart(db, agent, reservation)
         validate_civil_birth_time(
             kundli.date_of_birth.date(),
             kundli.time_of_birth,
@@ -479,7 +534,7 @@ async def create_partner_chart(
         )
 
     try:
-        chart, _ = await _load_reserved_chart(db, agent, reservation, now)
+        chart, _ = await _load_reserved_chart(db, agent, reservation)
         question_refs = await _question_refs(db, chart.id)
         response = _response_payload(chart, question_refs)
         finalized = await _finalize_success(db, reservation, response, now)
