@@ -67,3 +67,22 @@ export interface AdminDiscountCode {
   created_at: string;
   updated_at: string;
 }
+
+/** Safe grant metadata returned by the integration management API. */
+export interface AdminIntegrationGrant {
+  id: string;
+  clientId: string;
+  scopes: string[];
+  createdAt: string;
+  revokedAt: string | null;
+}
+
+/** Integration accounts never expose credentials or internal email addresses. */
+export interface AdminIntegrationSummary {
+  id: string;
+  login: string;
+  status: "ENABLED" | "DISABLED";
+  tier: "FREE" | "PREMIUM";
+  createdAt: string;
+  grants: AdminIntegrationGrant[];
+}
