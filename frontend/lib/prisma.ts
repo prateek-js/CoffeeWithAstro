@@ -135,3 +135,11 @@ export const prisma = globalForPrisma.prisma ?? createPrismaProxy(realPrisma);
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = prisma;
 }
+
+/** Managed operator auth must fail closed rather than use the mock proxy. */
+export function getRequiredPrismaClient(): PrismaClient {
+  if (!realPrisma) {
+    throw new Error("A real database connection is required for operator authorization.");
+  }
+  return realPrisma;
+}
