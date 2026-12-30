@@ -12,6 +12,16 @@ export type LegacyGooglePrincipal = {
   credentialsVersion: null;
 };
 
+export type EnvironmentOperatorPrincipal = {
+  id: string;
+  role: "ADMIN";
+  kind: "ENVIRONMENT_ADMIN";
+  credentialsVersion: number;
+};
+
+/** Internal-only identity, never a customer/Google account or real inbox. */
+export const ENVIRONMENT_OPERATOR_EMAIL = "environment-admin@operators.invalid";
+
 export type OperatorPrincipal = ManagedOperatorPrincipal | LegacyGooglePrincipal;
 
 export type OperatorAccessResult =
