@@ -16,6 +16,7 @@ from app.models.consultation_package import ConsultationPackage  # noqa: F401
 from app.models.credit_pack import CreditPack  # noqa: F401
 from app.models.discount_code import DiscountCode  # noqa: F401
 from app.models.kundli import Kundli  # noqa: F401
+from app.models.operator_audit import OperatorAuditEvent  # noqa: F401
 from app.models.payment import Payment  # noqa: F401
 from app.models.partner import (  # noqa: F401
     PartnerChart,
@@ -47,6 +48,7 @@ __all__ = [
     "CreditPack",
     "DiscountCode",
     "Kundli",
+    "OperatorAuditEvent",
     "PartnerChart",
     "PartnerQuestion",
     "PartnerSubmission",

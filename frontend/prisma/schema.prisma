@@ -23,6 +23,7 @@ enum Role {
 enum AccountKind {
   PERSONAL
   INTEGRATION
+  ADMIN_OPERATOR
 }
 
 // ---------------------------------------------------------------------------
@@ -50,6 +51,10 @@ model User {
   passwordHash       String?
   disabledAt         DateTime?   @db.Timestamptz(3)
   credentialsVersion Int         @default(0)
+  operatorLogin String? @unique
+  operatorPasswordHash String?
+  operatorCredentialsVersion Int @default(0)
+  operatorDisabledAt DateTime? @db.Timestamptz(3)
   createdAt          DateTime     @default(now())
   /// Nullable: `null` means no preference has been chosen yet, in which
   /// case callers fall back to `DEFAULT_THEME_NAME`
@@ -117,6 +122,18 @@ model IntegrationAuditEvent {
 
   @@index([integrationUserId, createdAt])
   @@map("integration_audit_events")
+}
+
+model OperatorAuditEvent {
+  id                String   @id @default(cuid())
+  actorUserId       String
+  targetOperatorId  String
+  action            String
+  outcome           String
+  createdAt         DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([targetOperatorId, createdAt])
+  @@map("operator_audit_events")
 }
 
 model Account {
