@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { resolve } from "node:path";
 import test from "node:test";
 import { compare } from "bcryptjs";
 
@@ -57,7 +59,7 @@ test("environment bootstrap rolls back identity/audit mutations and serializes f
   await first.$executeRaw`CREATE TRIGGER cwa_environment_admin_audit BEFORE INSERT ON operator_audit_events
     FOR EACH STATEMENT EXECUTE FUNCTION cwa_environment_admin_audit_reject()`;
   const before = await snapshot(first);
-  const existingRows = await first.user.createMany({ data: [
+  await first.user.createMany({ data: [
     { id: "race-existing-personal", email: "race-existing-personal@example.invalid", role: "USER", accountKind: "PERSONAL" },
     { id: "race-existing-integration", email: "race-existing-integration@example.invalid", role: "USER", accountKind: "INTEGRATION" },
   ], skipDuplicates: true });
@@ -73,6 +75,7 @@ test("environment bootstrap rolls back identity/audit mutations and serializes f
   }
   const afterRollback = await snapshot(first);
   assert.equal(afterRollback === null, before === null);
+  assert.equal(afterRollback?.id, before?.id);
   assert.equal(afterRollback?.version, before?.version);
   assert.equal(afterRollback?.audits, before?.audits);
   if (before) assert.equal(await compare(PASSWORD_TWO, afterRollback?.hash ?? ""), true);
@@ -121,6 +124,7 @@ test("revision races cannot restore an older credential or repeat an audit", asy
   assert.equal(results[1].status, "fulfilled");
   const rotated = await snapshot(first);
   assert.ok(rotated);
+  assert.equal(rotated.id, start.id);
   assert.equal(rotated.version, start.version + 1);
   assert.equal(rotated.audits, start.audits + 1);
   assert.equal(await compare(PASSWORD_ONE, rotated.hash), false);
@@ -138,6 +142,35 @@ test("revision races cannot restore an older credential or repeat an audit", asy
 
   configure(String(rotated.version), "a-different-password-at-the-same-revision");
   await assert.rejects(ensureEnvironmentOperator({ db: first }));
+  assert.equal((await snapshot(first))?.version, rotated.version);
   assert.equal((await snapshot(first))?.audits, rotated.audits);
   assert.equal(await compare(PASSWORD_TWO, (await snapshot(first))?.hash ?? ""), true);
+});
+
+test("the real bootstrap CLI disconnects after an idempotent successful initialization", async (t) => {
+  const db = database();
+  t.after(async () => { await db.$disconnect(); });
+  const before = await snapshot(db);
+  assert.ok(before);
+  const result = spawnSync(
+    resolve(process.cwd(), "node_modules/.bin/tsx"),
+    ["scripts/environment-admin-bootstrap.ts"],
+    {
+      cwd: process.cwd(), encoding: "utf8", timeout: 10_000,
+      env: {
+        PATH: process.env.PATH, HOME: process.env.HOME, CI: "1", NODE_ENV: "test",
+        DOTENV_CONFIG_PATH: resolve(process.cwd(), "scripts/__missing_test_environment__.env"),
+        DATABASE_URL: ENV_TEST_DATABASE_URL,
+        ADMIN_OPERATOR_LOGIN: LOGIN,
+        ADMIN_OPERATOR_PASSWORD: PASSWORD_TWO,
+        ADMIN_OPERATOR_CREDENTIALS_VERSION: String(before.version),
+      },
+    },
+  );
+  assert.ifError(result.error);
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /\[admin-env\] Environment operator is ready\./);
+  assert.equal(`${result.stdout}${result.stderr}`.includes(PASSWORD_TWO), false);
+  const after = await snapshot(db);
+  assert.deepEqual(after, before);
 });

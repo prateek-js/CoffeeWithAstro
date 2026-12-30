@@ -1,5 +1,34 @@
 # Standalone admin operators
 
+## Initial environment administrator (TASK-083)
+
+For an initial administrator who does not use Google, configure the admin interface through trusted server environment variables. Use the **Production** environment section of the project's secure Vercel settings; do not put real values in source files, documentation, chat, tickets, or tools used to run commands.
+
+| Variable | Requirement |
+| --- | --- |
+| `ADMIN_OPERATOR_LOGIN` | Required when enabling this administrator. Trimmed/lowercased, 3–64 accepted lowercase characters, distinct from the legacy `ADMIN_UI_USERNAME` and every other managed-operator login. |
+| `ADMIN_OPERATOR_PASSWORD` | Required with the login. Exactly 16–72 UTF-8 bytes, never trimmed. Use a high-entropy unique password. Only its bcrypt cost-12 hash is stored. |
+| `ADMIN_OPERATOR_CREDENTIALS_VERSION` | Optional positive integer through 2,147,483,647; defaults to `1`. Increase it for every password rotation. |
+
+`frontend/.env.example` contains only blank documentation placeholders, not deployable credentials. Enter the real production password again directly in `/admin/login` during browser verification; never give it to the automation.
+
+The normal frontend build runs migrations and then synchronizes one internal `ADMIN_OPERATOR` row from these variables before the Next.js build. A successful first synchronization creates a short, non-secret ready message and `operator.environment_initialized` audit event. Repeating the same synchronization is idempotent. Transactional identity/audit writes, a PostgreSQL advisory lock, and same-revision hash/version checks prevent duplicate initialization or conflicting updates. The dedicated CLI exits after disconnecting its database client.
+
+The row belongs only to the fixed internal alias `environment-admin@operators.invalid`. This is not an inbox, Google identity, public customer account, or a separately provisioned operator. It receives no customer/dashboard session, chart ownership, subscription/payment record, OAuth/MCP scope, or agent grant. An incompatible existing login or alias fails the synchronization without promoting, renaming, deleting, or recredentialing another account.
+
+Root cookies use the distinct `ENVIRONMENT_ADMIN` marker. Every protected request also validates the current root row, login, both disabled timestamps, source credential version, and the configured password against the stored hash. The marker alone is never sufficient. Frontend-to-backend calls use a five-minute `ADMIN_OPERATOR` token with the current credential version, not the legacy Google token fallback. Ordinary managed operator and legacy Google behavior otherwise remains unchanged.
+
+### Password rotation and root lifecycle
+
+1. Choose the new password privately and enter it only in secure Vercel production settings.
+2. Increase `ADMIN_OPERATOR_CREDENTIALS_VERSION` from its previous value, for example from `1` to `2`. **Changing the password without increasing the version is rejected** and must not be used to rotate a deployment.
+3. Deploy through the normal reviewed frontend path. A successful higher-version update changes hash/version and writes `operator.credentials_synchronized` in one transaction while retaining the same root identity and history.
+4. Sign in again with the new password. Old root cookies and backend tokens from the previous credential version are invalid.
+
+An older source version or a same-version password mismatch fails closed; it must not roll the root back to stale credentials. Recovery from a lost or invalid environment configuration therefore uses corrected configuration and a higher version through the normal deployment, not direct SQL or an ad-hoc production command.
+
+The root appears in the operator list with an optional safe `environmentManaged: true` field and the text **Managed by environment**. Reset, disable, and re-enable through management APIs return `409 environment_managed`, even if the controls are bypassed. Root changes use the environment/version workflow above, not a temporary-password reset. Other operators retain their ordinary reset/disable/re-enable behavior and preserved audit history. No operator deletion is added.
+
 ## Purpose and current evidence
 
 `ADMIN_OPERATOR` accounts let multiple administrators use their own usernames and passwords at `/admin/login`, without first signing in with Google. They use the existing `User` model and `ADMIN` role but have a distinct account kind and credential lifecycle. The protected `/admin/operators` screen provisions and manages those accounts.
@@ -63,13 +92,17 @@ The route path is `frontend/app/admin/(panel)/operators/page.tsx`: the `(panel)`
 
 The frontend Vercel build runs `npm run build`, which invokes `scripts/migrate-deploy.js` before the Next.js build. In a production environment with the configured database connection, this runs the normal Prisma deployment path and applies `0025_admin_operators`. That migration adds managed-operator fields and the `operator_audit_events` table without converting existing personal or integration accounts.
 
+After a successful/missing-database migration step, the wrapper invokes `scripts/environment-admin-bootstrap.ts`; only after that exits successfully does the chained Next.js build run. With the environment administrator configured, its provider or configuration failure is fatal and produces no credential echo. When it is not configured, initialization does nothing and the existing managed/Google behavior stays unchanged. Configure production environment credentials **before** the reviewed production deployment; do not expect a default account to be created.
+
+Check the actual frontend build log for successful deployment of `0025_admin_operators` and a successful bounded `[admin-env]` ready/skip message; do not infer migration or bootstrap health solely from a green application page. The Railway backend uses its normal Dockerfile build/start configuration, with `/health` configured as the health check. Check that the deployed frontend SHA, backend SHA, and `/health` result correspond to the reviewed release.
+
 Check the actual frontend build log for successful deployment of `0025_admin_operators`; do not infer migration health solely from a green application page. The Railway backend uses its normal Dockerfile build/start configuration, with `/health` configured as the health check. Check that the deployed frontend SHA, backend SHA, and `/health` result correspond to the reviewed release.
 
 Exceptional production SQL, SSH, `railway run`, or one-off production migration commands require separate action-specific approval. They are not implied by permission to commit, push, or deploy the reviewed feature.
 
 ## Synthetic production-browser verification
 
-Use a separately launched isolated debug browser profile. Do not copy or reuse the normal Chrome profile/cookies. If the first provisioning requires legacy Google/shared-secret entry, let the human enter those secrets directly in that isolated browser; never ask tool calls to carry their values.
+Use a separately launched isolated debug browser profile. Do not copy or reuse the normal Chrome profile/cookies. For TASK-083, begin with no Google session and let the user enter the configured environment administrator's login and password directly in `/admin/login`. Verify the root can manage operators, that the root row itself has no reset/disable controls, and that unsafe attempts to mutate it return `environment_managed` without altering the root. If separately verifying the retained TASK-082 legacy bootstrap, let the human enter the Google/shared-secret values directly in an isolated browser; never ask tool calls to carry their values.
 
 With synthetic operators only:
 
@@ -80,4 +113,4 @@ With synthetic operators only:
 5. From a still-authorized genuine legacy administrator or second operator, **disable every verification-only operator**, discard its temporary passwords without printing or storing them, and retain its audit history. Verify disabled status, failed fresh login, and failure of previously issued cookies after a reset/re-enable/re-disable check.
 6. Confirm the genuine administrator and the earlier MCP test integration were not disabled, converted, or repurposed. Do not use real user charts or birth details during these checks.
 
-Production verification is complete only when those actions and the corresponding deployed build/migration evidence are recorded in TASK-082. Unsupported Vercel Observability features must not block authentication; they should be reported as an observability limitation rather than bypassed in the application.
+TASK-082 production verification is complete only when its retained actions and corresponding deployed build/migration evidence are recorded there. TASK-083 separately requires its environment-root, immutable-root, deployed-build/bootstrap, and browser evidence. Neither task closes TASK-077's MCP browser work. Unsupported Vercel Observability features must not block authentication; report them as an observability limitation rather than bypassing them in the application.

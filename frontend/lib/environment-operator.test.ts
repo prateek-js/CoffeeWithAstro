@@ -25,14 +25,22 @@ function root(changes: Partial<RootRow> = {}): RootRow {
 }
 
 function fixture(current: RootRow | null = null, collision: RootRow | null = null) {
-  const audit = { create: jest.fn(async (_args: { data: Record<string, unknown> }) => ({ id: "audit-id" })) };
+  const audit = {
+    create: jest.fn(async (args: { data: Record<string, unknown> }) => {
+      void args;
+      return { id: "audit-id" };
+    }),
+  };
   const user = {
     findUnique: jest.fn(async (args: { where: { email?: string; operatorLogin?: string } }) =>
       args.where.email === ENVIRONMENT_OPERATOR_EMAIL ? current : collision),
-    create: jest.fn(async (_args: { data: Record<string, unknown> }) => ({
-      id: "root-id", role: "ADMIN", accountKind: "ADMIN_OPERATOR",
-      operatorLogin: LOGIN, operatorCredentialsVersion: 1,
-    })),
+    create: jest.fn(async (args: { data: Record<string, unknown> }) => {
+      void args;
+      return {
+        id: "root-id", role: "ADMIN", accountKind: "ADMIN_OPERATOR",
+        operatorLogin: LOGIN, operatorCredentialsVersion: 1,
+      };
+    }),
     updateMany: jest.fn(async () => ({ count: 1 })),
   };
   const tx = { user, operatorAuditEvent: audit, $queryRaw: jest.fn().mockResolvedValue([]) };

@@ -76,6 +76,7 @@
 **Interfaces:**
 - `ADMIN_OPERATOR_CREDENTIALS_VERSION` defaults to 1 and is a safe integer up to 2,147,483,647. A higher revision atomically updates hash/version and invalidates old sessions/tokens. Version decrease never replaces current state; password mismatch at the current revision is rejected.
 - Build command invokes existing migrations then the environment bootstrap, skipping only with no database URL. Database/invalid configuration failure fails the build and emits no credential values.
+- Execution binding: the existing `scripts/migrate-deploy.js` invokes the bootstrap after its migration step, before the already-chained Next build. Subprocess tests assert actual ordering and exit propagation rather than inspecting command text. The real CLI must disconnect after a successful idempotent initialization; rotation races explicitly retain the same root row ID through rollback and higher-version updates.
 
 - [ ] **Step 1: Write failing tests for v1→v2 rotation, stale v1 rejection, same-version password replacement, unchanged-id audit safety and transaction rollback.**
 - [ ] **Step 2: Run RED tests against the focused services and real-Postgres concurrency suite.**

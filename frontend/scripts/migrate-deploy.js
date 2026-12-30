@@ -12,11 +12,25 @@
 // can never ship silently behind a green deploy.
 const { spawnSync } = require("child_process");
 
+// Reuse the existing build migration wrapper so the ordered commands and
+// failure propagation can be exercised without running an entire Next build.
+function finishDatabaseStep() {
+  const bootstrap = spawnSync("npx", ["tsx", "scripts/environment-admin-bootstrap.ts"], {
+    stdio: "inherit",
+    shell: process.platform === "win32",
+  });
+  if (bootstrap.error) {
+    process.stderr.write("[migrate-deploy] Could not run the environment bootstrap.\n");
+    process.exit(1);
+  }
+  process.exit(bootstrap.status ?? 1);
+}
+
 if (!process.env.DATABASE_URL) {
   console.log(
     "[migrate-deploy] DATABASE_URL not set — skipping `prisma migrate deploy`."
   );
-  process.exit(0);
+  finishDatabaseStep();
 }
 
 console.log("[migrate-deploy] Running `prisma migrate deploy`...");
@@ -38,14 +52,14 @@ if (result.error) {
 }
 
 if (result.status === 0) {
-  process.exit(0);
+  finishDatabaseStep();
 }
 
 if (/\bP100[12]\b/.test(stdout + stderr)) {
   console.warn(
     "[migrate-deploy] Database not reachable (P1001/P1002) — skipping migration during build."
   );
-  process.exit(0);
+  finishDatabaseStep();
 }
 
 console.error(
