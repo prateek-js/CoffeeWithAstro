@@ -16,7 +16,11 @@ jest.mock("@/auth", () => ({
 
 import { auth } from "@/auth";
 
-import { getBackendToken, mintRefreshTokenForUser } from "./backend-token";
+import {
+  getBackendToken,
+  mintBackendTokenForOperator,
+  mintRefreshTokenForUser,
+} from "./backend-token";
 
 const mockedAuth = auth as unknown as jest.Mock;
 
@@ -157,5 +161,42 @@ describe("getBackendToken", () => {
     delete process.env.AUTH_SECRET;
 
     await expect(mintRefreshTokenForUser("user-1")).rejects.toThrow(/AUTH_SECRET/);
+  });
+});
+
+describe("managed operator backend tokens", () => {
+  const originalSecret = process.env.AUTH_SECRET;
+  const legacy = { id: "legacy-user", role: "ADMIN" as const, kind: "LEGACY_GOOGLE" as const, credentialsVersion: null };
+  const managed = { id: "operator-1", role: "ADMIN" as const, kind: "MANAGED_OPERATOR" as const, credentialsVersion: 7 };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    process.env.AUTH_SECRET = TEST_SECRET;
+  });
+  afterAll(() => { process.env.AUTH_SECRET = originalSecret; });
+
+  it("mints operator kind/version claims for exactly five minutes without another Google lookup", async () => {
+    const token = await mintBackendTokenForOperator(managed);
+    const payload = await verify(token);
+    expect(payload).toMatchObject({
+      sub: "operator-1", role: "ADMIN", account_kind: "ADMIN_OPERATOR", credentials_version: 7,
+    });
+    expect((payload.exp ?? 0) - (payload.iat ?? 0)).toBe(5 * 60);
+    expect(mockedAuth).not.toHaveBeenCalled();
+  });
+
+  it("preserves legacy token claims from the resolved principal, not a coincidental session", async () => {
+    mockedAuth.mockResolvedValue(fakeSession("different-session", "ADMIN"));
+    const token = await getBackendToken(null, legacy);
+    const payload = await verify(token as string);
+    expect(payload.sub).toBe("legacy-user");
+    expect(payload.role).toBe("ADMIN");
+    expect(payload.account_kind).toBeUndefined();
+    expect(payload.credentials_version).toBeUndefined();
+    expect(mockedAuth).not.toHaveBeenCalled();
+  });
+
+  it("rejects an invalid managed credentials version", async () => {
+    await expect(mintBackendTokenForOperator({ ...managed, credentialsVersion: -1 })).rejects.toThrow();
   });
 });

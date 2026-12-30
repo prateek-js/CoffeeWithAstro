@@ -26,6 +26,7 @@ export type OperatorManagementErrorCode =
   | "login_taken"
   | "operator_not_found"
   | "self_disable"
+  | "throttled"
   | "actor_forbidden"
   | "operator_unavailable";
 
@@ -70,7 +71,7 @@ function uniqueLoginConflict(error: unknown): boolean {
     "code" in error && error.code === "P2002";
 }
 
-async function withManagementErrors<T>(action: () => Promise<T>): Promise<T> {
+export async function withManagementErrors<T>(action: () => Promise<T>): Promise<T> {
   try {
     return await action();
   } catch (error) {

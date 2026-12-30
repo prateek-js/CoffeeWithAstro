@@ -99,6 +99,10 @@ function descriptors(request: CredentialThrottleRequest): Descriptor[] {
   return result;
 }
 
+export function credentialLoginLockoutSeconds(): number {
+  return boundedInteger("INTEGRATION_LOGIN_LOCKOUT_SECONDS", 60, 900);
+}
+
 export async function isCredentialLoginThrottled(
   db: LoginThrottleDb,
   request: CredentialThrottleRequest,

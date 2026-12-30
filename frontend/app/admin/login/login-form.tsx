@@ -62,6 +62,10 @@ export default function AdminLoginForm() {
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <p className="text-sm text-foreground/70">
+        Provisioned operators can sign in with their username and password, without Google.
+        Legacy Google administrators can continue with the shared admin credentials.
+      </p>
       <label className="flex flex-col gap-1 text-sm">
         <span className="text-foreground/70">Username</span>
         <input

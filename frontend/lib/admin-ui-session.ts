@@ -1,19 +1,13 @@
-/**
- * Edge-safe admin-UI session verification (Task 44).
- *
- * Split from `lib/admin-auth.ts` so edge middleware can import the
- * session-validation path without transitively pulling bcryptjs (Node-only:
- * `crypto`, `setImmediate`) into the edge bundle — webpack resolves even a
- * dynamic `import("bcryptjs")` inside a module the middleware imports, and
- * Vercel's Edge Function validator rejects the bundle. Only `jose`, which
- * is Web-Crypto based, appears here. Credential verification (bcrypt) and
- * rate limiting remain in `admin-auth.ts` for the Node runtime.
- */
-import { SignJWT, jwtVerify } from "jose";
+/** Edge-safe admin-UI session issuance and strict claim verification. */
+import { decodeJwt, SignJWT, jwtVerify } from "jose";
+
+import type {
+  AdminUiSessionClaims,
+  ManagedOperatorPrincipal,
+} from "./operator-types";
 
 export const ADMIN_UI_COOKIE_NAME = "admin-ui-session";
-
-export const ADMIN_UI_SESSION_TTL_SECONDS = 30 * 60; // 30 minutes
+export const ADMIN_UI_SESSION_TTL_SECONDS = 30 * 60;
 const ADMIN_UI_SCOPE = "admin-ui";
 const JWT_ALGORITHM = "HS256";
 
@@ -23,15 +17,34 @@ function getSessionSecret(): Uint8Array | null {
   return new TextEncoder().encode(raw);
 }
 
-export async function createAdminUiSessionToken(): Promise<string> {
+export async function createAdminUiSessionToken(
+  managed?: ManagedOperatorPrincipal,
+): Promise<string> {
   const secret = getSessionSecret();
   if (!secret) {
     throw new Error(
       "ADMIN_UI_SESSION_SECRET (or AUTH_SECRET) is not configured; cannot issue an admin-UI session.",
     );
   }
+  const claims: Record<string, unknown> = { scope: ADMIN_UI_SCOPE };
+  if (managed) {
+    if (
+      managed.kind !== "MANAGED_OPERATOR" ||
+      managed.role !== "ADMIN" ||
+      typeof managed.id !== "string" ||
+      managed.id.trim().length === 0 ||
+      managed.id.length > 128 ||
+      !Number.isSafeInteger(managed.credentialsVersion) ||
+      managed.credentialsVersion < 0
+    ) {
+      throw new Error("Invalid managed operator session principal.");
+    }
+    claims.userId = managed.id;
+    claims.operatorKind = "ADMIN_OPERATOR";
+    claims.operatorCredentialsVersion = managed.credentialsVersion;
+  }
   const nowSeconds = Math.floor(Date.now() / 1000);
-  return await new SignJWT({ scope: ADMIN_UI_SCOPE })
+  return await new SignJWT(claims)
     .setProtectedHeader({ alg: JWT_ALGORITHM })
     .setIssuedAt(nowSeconds)
     .setExpirationTime(nowSeconds + ADMIN_UI_SESSION_TTL_SECONDS)
@@ -39,20 +52,71 @@ export async function createAdminUiSessionToken(): Promise<string> {
     .sign(secret);
 }
 
-export async function verifyAdminUiSessionToken(
+export function hasManagedOperatorTokenMarker(
   token: string | undefined | null,
-): Promise<boolean> {
-  if (!token) return false;
+): boolean {
+  if (!token || token.length > 8192) return false;
+  try {
+    const claims = decodeJwt(token);
+    return ["userId", "operatorKind", "operatorCredentialsVersion"].some((claim) =>
+      Object.prototype.hasOwnProperty.call(claims, claim),
+    );
+  } catch {
+    return false;
+  }
+}
+
+export async function decodeAdminUiSessionToken(
+  token: string | undefined | null,
+): Promise<AdminUiSessionClaims | null> {
+  if (!token || token.length > 8192 || token.trim() !== token) return null;
   const secret = getSessionSecret();
-  if (!secret) return false;
+  if (!secret) return null;
   try {
     const { payload } = await jwtVerify(token, secret, {
       algorithms: [JWT_ALGORITHM],
     });
-    return payload.scope === ADMIN_UI_SCOPE;
+    if (
+      payload.scope !== ADMIN_UI_SCOPE ||
+      typeof payload.exp !== "number" ||
+      typeof payload.iat !== "number" ||
+      !Number.isFinite(payload.exp) ||
+      !Number.isFinite(payload.iat) ||
+      payload.exp <= payload.iat ||
+      payload.exp - payload.iat > ADMIN_UI_SESSION_TTL_SECONDS
+    ) {
+      return null;
+    }
+    const managed = ["userId", "operatorKind", "operatorCredentialsVersion"]
+      .some((claim) => Object.prototype.hasOwnProperty.call(payload, claim));
+    if (!managed) return { scope: ADMIN_UI_SCOPE, kind: "LEGACY_GOOGLE" };
+    if (
+      payload.operatorKind !== "ADMIN_OPERATOR" ||
+      typeof payload.userId !== "string" ||
+      payload.userId.trim().length === 0 ||
+      payload.userId.length > 128 ||
+      typeof payload.operatorCredentialsVersion !== "number" ||
+      !Number.isSafeInteger(payload.operatorCredentialsVersion) ||
+      payload.operatorCredentialsVersion < 0
+    ) {
+      return null;
+    }
+    return {
+      scope: ADMIN_UI_SCOPE,
+      kind: "MANAGED_OPERATOR",
+      userId: payload.userId,
+      operatorKind: payload.operatorKind,
+      operatorCredentialsVersion: payload.operatorCredentialsVersion,
+    };
   } catch {
-    return false;
+    return null;
   }
+}
+
+export async function verifyAdminUiSessionToken(
+  token: string | undefined | null,
+): Promise<boolean> {
+  return (await decodeAdminUiSessionToken(token)) !== null;
 }
 
 export async function isAdminUiSessionValid(

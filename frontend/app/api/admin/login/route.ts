@@ -1,18 +1,5 @@
-/**
- * POST /api/admin/login — admin-UI credential login (Task 44).
- *
- * Layering: requires BOTH (a) an authenticated ADMIN-role session
- * (cookie session or the mobile bearer token, via `resolveSession`) AND
- * (b) valid dedicated admin-UI credentials (`ADMIN_UI_USERNAME` +
- * bcrypt-hashed `ADMIN_UI_PASSWORD_HASH`). On success, issues a
- * short-lived admin-UI session JWT in a dedicated httpOnly cookie that
- * gates all `/admin` pages and `/api/admin/*` proxies.
- *
- * A valid ADMIN-role session WITHOUT correct password credentials gets 401
- * — the password layer is never bypassed. A correct password WITHOUT the
- * ADMIN role never reaches verification at all (401 on the session check).
- */
 import { NextResponse } from "next/server";
+import { metric } from "@vercel/functions";
 
 import {
   ADMIN_UI_COOKIE_NAME,
@@ -21,17 +8,114 @@ import {
   createAdminUiSessionToken,
   verifyAdminCredentials,
 } from "@/lib/admin-auth";
+import {
+  credentialLoginLockoutSeconds,
+  isReservedLegacyOperatorLogin,
+  normalizeOperatorLogin,
+} from "@/lib/credential-login-throttle";
+import {
+  OperatorManagementError,
+} from "@/lib/operator-accounts";
+import { verifyOperatorCredentials } from "@/lib/operator-auth";
+import { trustedIntegrationNetworkKey } from "@/lib/integration-login-throttle";
 import { assertSameOrigin } from "@/lib/same-origin";
 import { resolveSession } from "@/lib/resolve-session";
 
+const MAX_LOGIN_BODY_BYTES = 4096;
+
+type DecodeResult =
+  | { ok: true; username: string; password: string }
+  | { ok: false; response: NextResponse };
+
+async function decodeLogin(request: Request): Promise<DecodeResult> {
+  const contentLength = request.headers.get("content-length");
+  if (contentLength && Number(contentLength) > MAX_LOGIN_BODY_BYTES) {
+    return { ok: false, response: NextResponse.json({ error: "payload_too_large" }, { status: 413 }) };
+  }
+  let raw: string;
+  try {
+    raw = await request.text();
+  } catch {
+    return { ok: false, response: NextResponse.json({ error: "invalid_body" }, { status: 400 }) };
+  }
+  if (new TextEncoder().encode(raw).byteLength > MAX_LOGIN_BODY_BYTES) {
+    return { ok: false, response: NextResponse.json({ error: "payload_too_large" }, { status: 413 }) };
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return { ok: false, response: NextResponse.json({ error: "invalid_body" }, { status: 400 }) };
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return { ok: false, response: NextResponse.json({ error: "invalid_body" }, { status: 400 }) };
+  }
+  const body = value as Record<string, unknown>;
+  if (Object.keys(body).some((key) => key !== "username" && key !== "password")) {
+    return { ok: false, response: NextResponse.json({ error: "invalid_body" }, { status: 422 }) };
+  }
+  if (typeof body.username !== "string" || typeof body.password !== "string" || !body.username || !body.password) {
+    return { ok: false, response: NextResponse.json({ error: "missing_credentials" }, { status: 400 }) };
+  }
+  return { ok: true, username: body.username, password: body.password };
+}
+
+async function loginManagedOperator(username: string, password: string, networkKey?: string) {
+  const startedAt = performance.now();
+  let outcome = "invalid_credentials";
+  try {
+    const principal = await verifyOperatorCredentials(username, password, { networkKey });
+    if (!principal) {
+      return NextResponse.json({ error: outcome }, { status: 401 });
+    }
+    const token = await createAdminUiSessionToken(principal);
+    const response = NextResponse.json({ ok: true });
+    response.cookies.set(
+      ADMIN_UI_COOKIE_NAME,
+      token,
+      adminUiCookieOptions(ADMIN_UI_SESSION_TTL_SECONDS),
+    );
+    outcome = "success";
+    return response;
+  } catch (error) {
+    if (error instanceof OperatorManagementError && error.code === "throttled") {
+      outcome = "throttled";
+      return NextResponse.json({ error: "locked" }, {
+        status: 429,
+        headers: { "Retry-After": credentialLoginLockoutSeconds().toString() },
+      });
+    }
+    outcome = "operator_unavailable";
+    return NextResponse.json({ error: outcome }, { status: 503 });
+  } finally {
+    try {
+      metric("admin.operator.login", 1, { outcome });
+      metric("admin.operator.login.duration_ms", Math.max(0, performance.now() - startedAt), { outcome });
+    } catch {
+      // Metrics are a no-op outside supported Vercel runtimes and never decide
+      // whether credentials are valid or an actor is enabled.
+    }
+  }
+}
+
 export async function POST(request: Request) {
-  // Defense-in-depth CSRF check (see lib/same-origin.ts) — the admin
-  // login mints a privileged cookie, so reject browser-asserted cross-site
-  // origins before any session work.
   const crossOrigin = assertSameOrigin(request);
   if (crossOrigin) return crossOrigin;
+  const decoded = await decodeLogin(request);
+  if (!decoded.ok) return decoded.response;
 
-  // Layer 1: ADMIN-role session gate (retained per Task 44).
+  const normalized = normalizeOperatorLogin(decoded.username);
+  const legacyName = normalized ?? decoded.username.trim().toLowerCase().slice(0, 256);
+  if (!isReservedLegacyOperatorLogin(legacyName)) {
+    return loginManagedOperator(
+      decoded.username,
+      decoded.password,
+      trustedIntegrationNetworkKey(request),
+    );
+  }
+
+  // Legacy bootstrap is deliberately isolated from managed authentication:
+  // preserve the existing ADMIN session + shared credential contract.
   const session = await resolveSession(request);
   if (!session?.user?.id) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
@@ -39,34 +123,13 @@ export async function POST(request: Request) {
   if (session.user.role !== "ADMIN") {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
-
-  // Layer 2: dedicated admin-UI credentials.
-  let body: { username?: unknown; password?: unknown };
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "invalid_body" }, { status: 400 });
-  }
-
-  const username = typeof body.username === "string" ? body.username : "";
-  const password = typeof body.password === "string" ? body.password : "";
-  if (!username || !password) {
-    return NextResponse.json(
-      { error: "missing_credentials" },
-      { status: 400 },
-    );
-  }
-
-  const result = await verifyAdminCredentials(username, password);
+  const result = await verifyAdminCredentials(decoded.username, decoded.password);
   if (!result.ok) {
-    // 429 distinguishes lockout from plain bad credentials so the login
-    // screen can say so; both deny access identically.
     if (result.reason === "locked") {
       return NextResponse.json({ error: "locked" }, { status: 429 });
     }
     return NextResponse.json({ error: result.reason }, { status: 401 });
   }
-
   const token = await createAdminUiSessionToken();
   const response = NextResponse.json({ ok: true });
   response.cookies.set(

@@ -1,46 +1,19 @@
 /**
- * Shared admin-only guard for the `/api/admin/*` proxy routes (Task 17).
+ * Shared authorization for /api/admin/* proxies.
  *
- * `/admin/*` *pages* are already fully covered by `middleware.ts`'s route
- * guard (Task 9's matcher includes `/admin/:path*`, redirecting
- * unauthenticated requests to `/signin` and returning a raw 403 for
- * authenticated non-ADMIN requests). That matcher does NOT cover
- * `/api/admin/*` — a request to e.g. `/api/admin/rules` never passes
- * through the page-level middleware at all. Every new `/api/admin/*` route
- * created by this task therefore enforces the same 401 (no session) / 403
- * (non-admin session) itself, mirroring the order FastAPI's own
- * `get_current_user` → `require_admin` dependency chain uses (see
- * `backend/app/routers/condition_types.py`'s `require_admin` docstring)
- * so an unauthenticated caller always sees 401 before any role check,
- * never a role-check-shaped 403.
- *
- * On success, also mints the short-lived backend bearer token via
- * `getBackendToken` (per Amendment 2 / Task 11 — Auth.js's own session
- * cookie is never forwarded to FastAPI), since every caller needs it
- * immediately after this guard passes.
- *
- * Task 44 adds a SECOND, app-internal credential layer: every
- * `/api/admin/*` request must also carry a valid admin-UI password session
- * (`admin-ui-session` cookie, issued by `POST /api/admin/login` after the
- * dedicated username/password check). Non-password access is denied even
- * for a valid ADMIN-role Google session — a role session without the
- * password login gets 401 (see the layering order below), and password
- * access is impossible without the ADMIN role because the role check runs
- * first.
- *
- * Mutating handlers additionally pass the incoming `Request` so this guard
- * can run the `assertSameOrigin` CSRF check (see `lib/same-origin.ts`)
- * before any session work. Safe methods (GET) may omit the argument.
+ * Legacy Google administrators retain the established Auth.js ADMIN plus
+ * signed admin-UI credential bootstrap. Managed operators instead use typed
+ * credentials and current Prisma state: role, kind, disabled state, and
+ * credentials version. Backend tokens are always derived from that resolved
+ * principal and remain separate from browser cookies and MCP agent tokens.
+ * CSRF checks run before any identity or provider work.
  */
 import { NextResponse } from "next/server";
 
-import { auth } from "@/auth";
-import {
-  getAdminUiSessionCookie,
-  isAdminUiSessionValid,
-} from "@/lib/admin-auth";
-import { getBackendToken } from "@/lib/backend-token";
-import { assertSameOrigin } from "@/lib/same-origin";
+import { getBackendToken, mintBackendTokenForOperator } from "./backend-token";
+import { getOperatorPrincipal } from "./operator-auth";
+import { OperatorManagementError } from "./operator-accounts";
+import { assertSameOrigin } from "./same-origin";
 
 export type AdminGuardResult = { token: string } | { error: NextResponse };
 
@@ -52,34 +25,33 @@ export async function requireAdminBackendToken(
     if (crossOrigin) return { error: crossOrigin };
   }
 
-  const session = await auth();
+  try {
+    const access = await getOperatorPrincipal();
+    if (access.status === "unauthenticated") {
+      return {
+        error: NextResponse.json({ error: "admin_ui_session_required" }, { status: 401 }),
+      };
+    }
+    if (access.status === "forbidden") {
+      return { error: NextResponse.json({ error: "forbidden" }, { status: 403 }) };
+    }
 
-  if (!session?.user?.id) {
-    return { error: NextResponse.json({ error: "unauthorized" }, { status: 401 }) };
-  }
-
-  if (session.user.role !== "ADMIN") {
-    return { error: NextResponse.json({ error: "forbidden" }, { status: 403 }) };
-  }
-
-  // Task 44: dedicated admin-UI password session is required on top of the
-  // ADMIN role — the role gate alone never suffices for `/api/admin/*`.
-  const adminUiCookie = await getAdminUiSessionCookie();
-  if (!(await isAdminUiSessionValid(adminUiCookie))) {
+    const { principal } = access;
+    const token = principal.kind === "MANAGED_OPERATOR"
+      ? await mintBackendTokenForOperator(principal)
+      : await getBackendToken(null, principal);
+    if (!token) {
+      return { error: NextResponse.json({ error: "unauthorized" }, { status: 401 }) };
+    }
+    return { token };
+  } catch (error) {
+    if (error instanceof OperatorManagementError) {
+      return {
+        error: NextResponse.json({ error: "operator_unavailable" }, { status: error.status }),
+      };
+    }
     return {
-      error: NextResponse.json(
-        { error: "admin_ui_session_required" },
-        { status: 401 },
-      ),
+      error: NextResponse.json({ error: "operator_unavailable" }, { status: 503 }),
     };
   }
-
-  const token = await getBackendToken(session);
-  if (!token) {
-    // Defensive fallback only — should be unreachable given the checks
-    // above already confirmed a valid session with an ADMIN role.
-    return { error: NextResponse.json({ error: "unauthorized" }, { status: 401 }) };
-  }
-
-  return { token };
 }

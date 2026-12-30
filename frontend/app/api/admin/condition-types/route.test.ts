@@ -80,7 +80,10 @@ describe("/api/admin/condition-types", () => {
 
       expect(response.status).toBe(200);
       expect(mockedGetBackendToken).toHaveBeenCalledWith(
-        expect.objectContaining({ user: expect.objectContaining({ id: "admin-1" }) }),
+        null,
+        expect.objectContaining({
+          id: "admin-1", role: "ADMIN", kind: "LEGACY_GOOGLE", credentialsVersion: null,
+        }),
       );
       expect(mockedFetch).toHaveBeenCalledWith(
         expect.stringContaining("/condition-types"),

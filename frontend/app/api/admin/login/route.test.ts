@@ -165,8 +165,9 @@ describe("POST /api/admin/login", () => {
     expect(response.status).toBe(400);
   });
 
-  it("returns 401 not_configured when admin-UI credentials are unset", async () => {
+  it("returns 401 not_configured when the legacy credential hash is unset", async () => {
     mockedResolveSession.mockResolvedValue(fakeSession("ADMIN"));
+    process.env.ADMIN_UI_USERNAME = "ops-admin";
     const response = await POST(makeRequest({ username: "ops-admin", password: "whatever" }));
     expect(response.status).toBe(401);
     const data = await response.json();

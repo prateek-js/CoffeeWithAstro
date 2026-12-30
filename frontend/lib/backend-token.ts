@@ -2,6 +2,10 @@ import { SignJWT } from "jose";
 import type { Session } from "next-auth";
 
 import { auth } from "@/auth";
+import type {
+  LegacyGooglePrincipal,
+  ManagedOperatorPrincipal,
+} from "./operator-types";
 
 /**
  * Mints a short-lived, purpose-built HS256-signed JWT for calls from
@@ -54,10 +58,19 @@ function toSecretKey(secret: string): Uint8Array {
   return new TextEncoder().encode(secret);
 }
 
-async function signBackendToken(userId: string, role: string): Promise<string> {
+async function signBackendToken(
+  userId: string,
+  role: string,
+  operator?: ManagedOperatorPrincipal,
+): Promise<string> {
   const nowSeconds = Math.floor(Date.now() / 1000);
+  const claims: Record<string, unknown> = { role };
+  if (operator) {
+    claims.account_kind = "ADMIN_OPERATOR";
+    claims.credentials_version = operator.credentialsVersion;
+  }
 
-  return await new SignJWT({ role })
+  return await new SignJWT(claims)
     .setProtectedHeader({ alg: JWT_ALGORITHM })
     .setSubject(userId)
     .setIssuedAt(nowSeconds)
@@ -75,9 +88,41 @@ async function signBackendToken(userId: string, role: string): Promise<string> {
  *   internally. Pass `null` explicitly to represent "no session" without
  *   triggering an internal `auth()` lookup (useful in tests).
  */
+function validPrincipalId(id: string): boolean {
+  return typeof id === "string" && id.trim().length > 0 && id.length <= 128;
+}
+
+export async function mintBackendTokenForOperator(
+  principal: ManagedOperatorPrincipal,
+): Promise<string> {
+  if (
+    principal.kind !== "MANAGED_OPERATOR" ||
+    principal.role !== "ADMIN" ||
+    !validPrincipalId(principal.id) ||
+    !Number.isSafeInteger(principal.credentialsVersion) ||
+    principal.credentialsVersion < 0
+  ) {
+    throw new Error("Invalid managed operator backend principal.");
+  }
+  return signBackendToken(principal.id, principal.role, principal);
+}
+
 export async function getBackendToken(
   session?: Session | null,
+  principal?: LegacyGooglePrincipal,
 ): Promise<string | null> {
+  if (principal !== undefined) {
+    if (
+      principal.kind !== "LEGACY_GOOGLE" ||
+      principal.role !== "ADMIN" ||
+      principal.credentialsVersion !== null ||
+      !validPrincipalId(principal.id)
+    ) {
+      throw new Error("Invalid legacy admin backend principal.");
+    }
+    return signBackendToken(principal.id, principal.role);
+  }
+
   const resolvedSession = session === undefined ? await auth() : session;
 
   const userId = resolvedSession?.user?.id;

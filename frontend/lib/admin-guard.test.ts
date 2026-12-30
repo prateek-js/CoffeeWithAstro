@@ -1,36 +1,27 @@
-/**
- * Unit tests for the Task 44 admin-UI layer in `lib/admin-guard.ts`:
- * `requireAdminBackendToken` must require BOTH the ADMIN-role Google
- * session (existing behavior, regression-tested) AND a valid admin-UI
- * password session (new). An ADMIN-role session WITHOUT the password
- * session gets 401 `admin_ui_session_required`.
- */
-jest.mock("@/auth", () => ({
-  auth: jest.fn(),
-}));
-
+jest.mock("@/auth", () => ({ auth: jest.fn() }));
 jest.mock("@/lib/admin-auth", () => ({
   getAdminUiSessionCookie: jest.fn(),
   isAdminUiSessionValid: jest.fn(),
 }));
-
 jest.mock("@/lib/backend-token", () => ({
   getBackendToken: jest.fn(),
+  mintBackendTokenForOperator: jest.fn(),
 }));
+jest.mock("./operator-auth", () => ({ getOperatorPrincipal: jest.fn() }), { virtual: true });
 
 import { auth } from "@/auth";
-import {
-  getAdminUiSessionCookie,
-  isAdminUiSessionValid,
-} from "@/lib/admin-auth";
-import { getBackendToken } from "@/lib/backend-token";
-
+import { getAdminUiSessionCookie, isAdminUiSessionValid } from "@/lib/admin-auth";
+import { getBackendToken, mintBackendTokenForOperator } from "@/lib/backend-token";
+import { getOperatorPrincipal } from "./operator-auth";
+import { OperatorManagementError } from "./operator-accounts";
 import { requireAdminBackendToken } from "./admin-guard";
 
 const mockedAuth = auth as unknown as jest.Mock;
 const mockedGetCookie = getAdminUiSessionCookie as jest.Mock;
 const mockedIsValid = isAdminUiSessionValid as jest.Mock;
-const mockedGetBackendToken = getBackendToken as jest.Mock;
+const mockedGetBackendToken = getBackendToken as unknown as jest.Mock;
+const mockedMintOperator = mintBackendTokenForOperator as unknown as jest.Mock;
+const mockedPrincipal = getOperatorPrincipal as unknown as jest.Mock;
 
 function fakeSession(role: "USER" | "ADMIN") {
   return {
@@ -39,20 +30,35 @@ function fakeSession(role: "USER" | "ADMIN") {
   } as never;
 }
 
-/** Builds a NextRequest against this app's origin with the given headers —
- * the shape mutating `/api/admin/*` handlers pass into the guard. */
 function mutationRequest(headers: Record<string, string> = {}): Request {
-  return new Request("http://localhost:3000/api/admin/categories", {
-    method: "POST",
-    headers,
-  });
+  return new Request("http://localhost:3000/api/admin/categories", { method: "POST", headers });
 }
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockedAuth.mockReset();
+  mockedIsValid.mockReset();
+  mockedGetBackendToken.mockReset();
+  mockedMintOperator.mockReset();
+  mockedPrincipal.mockImplementation(async () => {
+    const session = await mockedAuth();
+    const validCookie = await mockedIsValid();
+    if (!session?.user?.id) return { status: "unauthenticated" };
+    if (!validCookie) return { status: "unauthenticated" };
+    if (session.user.role !== "ADMIN") return { status: "forbidden" };
+    return {
+      status: "authorized",
+      principal: {
+        id: session.user.id,
+        role: "ADMIN",
+        kind: "LEGACY_GOOGLE",
+        credentialsVersion: null,
+      },
+    };
+  });
 });
 
-describe("requireAdminBackendToken — Task 44 admin-UI layer", () => {
+describe("requireAdminBackendToken — legacy and managed identity", () => {
   it("401 for no session at all", async () => {
     mockedAuth.mockResolvedValue(null);
     const result = await requireAdminBackendToken();
@@ -67,7 +73,7 @@ describe("requireAdminBackendToken — Task 44 admin-UI layer", () => {
     expect("error" in result && result.error.status).toBe(403);
   });
 
-  it("401 admin_ui_session_required for an ADMIN session WITHOUT a valid admin-UI session", async () => {
+  it("401 admin_ui_session_required when the admin-UI layer is missing", async () => {
     mockedAuth.mockResolvedValue(fakeSession("ADMIN"));
     mockedGetCookie.mockResolvedValue(null);
     mockedIsValid.mockResolvedValue(false);
@@ -80,7 +86,7 @@ describe("requireAdminBackendToken — Task 44 admin-UI layer", () => {
     }
   });
 
-  it("401 for a present but invalid/expired admin-UI cookie", async () => {
+  it("401 for a present but invalid or expired admin-UI cookie", async () => {
     mockedAuth.mockResolvedValue(fakeSession("ADMIN"));
     mockedGetCookie.mockResolvedValue("stale-or-forged-token");
     mockedIsValid.mockResolvedValue(false);
@@ -88,26 +94,53 @@ describe("requireAdminBackendToken — Task 44 admin-UI layer", () => {
     expect("error" in result && result.error.status).toBe(401);
   });
 
-  it("mints the backend token when BOTH layers pass", async () => {
+  it("mints a legacy backend token from the already-resolved principal", async () => {
     mockedAuth.mockResolvedValue(fakeSession("ADMIN"));
     mockedGetCookie.mockResolvedValue("admin-ui-token");
     mockedIsValid.mockResolvedValue(true);
     mockedGetBackendToken.mockResolvedValue("minted-backend-token");
     const result = await requireAdminBackendToken();
     expect(result).toEqual({ token: "minted-backend-token" });
+    expect(mockedGetBackendToken).toHaveBeenCalledWith(
+      null,
+      expect.objectContaining({ id: "admin-1", kind: "LEGACY_GOOGLE", credentialsVersion: null }),
+    );
+  });
+
+  it("mints a managed operator token without a Google fallback", async () => {
+    const principal = {
+      id: "operator-7", role: "ADMIN" as const,
+      kind: "MANAGED_OPERATOR" as const, credentialsVersion: 4,
+    };
+    mockedPrincipal.mockResolvedValue({ status: "authorized", principal });
+    mockedMintOperator.mockResolvedValue("managed-backend-token");
+    const result = await requireAdminBackendToken();
+    expect(result).toEqual({ token: "managed-backend-token" });
+    expect(mockedMintOperator).toHaveBeenCalledWith(principal);
+    expect(mockedGetBackendToken).not.toHaveBeenCalled();
+    expect(mockedAuth).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when the operator provider is unavailable", async () => {
+    mockedPrincipal.mockRejectedValue(new OperatorManagementError("operator_unavailable", 503));
+    const result = await requireAdminBackendToken();
+    expect("error" in result).toBe(true);
+    if ("error" in result) {
+      expect(result.error.status).toBe(503);
+      expect((await result.error.json()).error).toBe("operator_unavailable");
+    }
   });
 });
 
-describe("requireAdminBackendToken — CSRF origin layer (request passed)", () => {
+describe("requireAdminBackendToken — CSRF origin layer", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
     mockedAuth.mockResolvedValue(fakeSession("ADMIN"));
     mockedGetCookie.mockResolvedValue("admin-ui-token");
     mockedIsValid.mockResolvedValue(true);
     mockedGetBackendToken.mockResolvedValue("minted-backend-token");
   });
 
-  it("403 cross_origin_rejected for a mutating request with a foreign Origin", async () => {
+  it("403 cross_origin_rejected before any session work", async () => {
     const result = await requireAdminBackendToken(
       mutationRequest({ Origin: "https://evil.example" }),
     );
@@ -117,26 +150,22 @@ describe("requireAdminBackendToken — CSRF origin layer (request passed)", () =
       const body = await result.error.json();
       expect(body.error).toBe("cross_origin_rejected");
     }
-    // Rejected before any session work — auth() is never even consulted.
     expect(mockedAuth).not.toHaveBeenCalled();
   });
 
-  it("allows a mutating request whose Origin matches the Host-derived origin", async () => {
+  it("allows a same-origin mutation", async () => {
     const result = await requireAdminBackendToken(
       mutationRequest({ Origin: "http://localhost:3000" }),
     );
     expect(result).toEqual({ token: "minted-backend-token" });
   });
 
-  it("allows a mutating request with no Origin header (native / server-to-server callers)", async () => {
+  it("allows a mutation with no Origin header", async () => {
     const result = await requireAdminBackendToken(mutationRequest());
     expect(result).toEqual({ token: "minted-backend-token" });
   });
 
-  it("never runs the origin check for a request-less (GET) call", async () => {
-    // GET handlers call the guard without a request — the check must be
-    // skipped entirely so a stray Sec-Fetch-Site: cross-site header on a
-    // same-site GET (e.g. an <img> embed) can't break reads.
+  it("skips the origin check for request-less GET calls", async () => {
     const result = await requireAdminBackendToken();
     expect(result).toEqual({ token: "minted-backend-token" });
   });

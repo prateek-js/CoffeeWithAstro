@@ -132,7 +132,7 @@ export async function provisionIntegration(
   };
 }
 
-const DUMMY_PASSWORD_HASH = "$2b$12$lRMVKA3i.Nhn1zCPNaiGdeRkHt3rBB1sy50MtJMKYCdn6RwPAX8RC";
+export const DUMMY_PASSWORD_HASH = "$2b$12$lRMVKA3i.Nhn1zCPNaiGdeRkHt3rBB1sy50MtJMKYCdn6RwPAX8RC";
 
 type VerificationOptions = Omit<LoginThrottleOptions, "db"> & {
   /** Full Prisma client used only as a server/test dependency. */
