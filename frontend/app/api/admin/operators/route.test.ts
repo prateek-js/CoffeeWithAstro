@@ -6,8 +6,6 @@ import {
   listOperatorAudit,
   listOperators,
   provisionOperator,
-  resetOperatorPassword,
-  setOperatorDisabled,
   OperatorManagementError,
 } from "@/lib/operator-accounts";
 import { GET, POST } from "./route";

@@ -263,7 +263,7 @@ const mockGenerate = jest.fn();
 // forced after each generate so mutations become visible (the real hook
 // re-renders via useState).
 jest.mock("@/hooks/useYearlyReport", () => {
-  const React = require("react");
+  const React = jest.requireActual<typeof import("react")>("react");
   return {
     useYearlyReport: () => {
       const [, force] = React.useReducer((x: number) => x + 1, 0);

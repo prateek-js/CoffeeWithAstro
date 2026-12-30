@@ -18,7 +18,7 @@ if (!connectionString) {
 }
 
 const adapter = new PrismaPg({ connectionString });
-const prisma = new PrismaClient({ adapter } as any);
+const prisma = new PrismaClient({ adapter });
 
 // ---------------------------------------------------------------------------
 // Condition Types
@@ -477,7 +477,7 @@ async function main() {
   // Seed condition types
   console.log(`Upserting ${conditionTypes.length} condition types...`);
   for (const conditionType of conditionTypes) {
-    await (prisma as any).conditionType.upsert({
+    await prisma.conditionType.upsert({
       where: { slug: conditionType.slug },
       update: {
         name: conditionType.name,
@@ -496,7 +496,7 @@ async function main() {
   // Seed categories
   console.log(`\nUpserting ${categories.length} categories...`);
   for (const category of categories) {
-    await (prisma as any).category.upsert({
+    await prisma.category.upsert({
       where: { slug: category.slug },
       update: { name: category.name },
       create: {

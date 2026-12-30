@@ -25,6 +25,7 @@ def row(**changes: Any) -> dict[str, Any]:
         "account_kind": "ADMIN_OPERATOR",
         "operator_credentials_version": 0,
         "operator_disabled_at": None,
+        "disabled_at": None,
     }
     current.update(changes)
     return current
@@ -78,6 +79,7 @@ async def test_valid_operator_uses_one_bound_current_identity_query():
     "changes",
     [
         {"operator_disabled_at": datetime(2026, 12, 30, tzinfo=timezone.utc)},
+        {"disabled_at": datetime(2026, 12, 30, tzinfo=timezone.utc)},
         {"operator_credentials_version": 1},
         {"role": "USER"},
         {"account_kind": "PERSONAL"},
@@ -161,6 +163,22 @@ async def test_live_operator_db_disable_and_reenable_require_current_state():
             context = UserContext(
                 user_id=user_id, role="ADMIN", account_kind="ADMIN_OPERATOR", credentials_version=0
             )
+            assert (await guard(context, session)).user_id == user_id
+
+            await session.execute(
+                text('UPDATE users SET "disabledAt" = CURRENT_TIMESTAMP WHERE id = :id'),
+                {"id": user_id},
+            )
+            await session.commit()
+            with pytest.raises(HTTPException) as generally_disabled:
+                await guard(context, session)
+            assert generally_disabled.value.status_code == 401
+
+            await session.execute(
+                text('UPDATE users SET "disabledAt" = NULL WHERE id = :id'),
+                {"id": user_id},
+            )
+            await session.commit()
             assert (await guard(context, session)).user_id == user_id
 
             await session.execute(

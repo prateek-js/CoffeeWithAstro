@@ -35,7 +35,7 @@ export default async function FlatChartPage({
       <div className="flex flex-col gap-6">
         <SectionHeading title="Active Chart" />
         <GlassCard className="flex flex-col items-center justify-center p-12 text-center gap-4">
-          <p className="text-foreground/70">You don't have an active birth chart selected.</p>
+          <p className="text-foreground/70">You don&apos;t have an active birth chart selected.</p>
           <Link href="/dashboard/kundlis" className={buttonVariants()}>
             Select a Chart
           </Link>

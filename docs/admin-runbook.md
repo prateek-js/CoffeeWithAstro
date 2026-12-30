@@ -7,20 +7,26 @@ the app (human-locked decision, plan.md Amendment 6): if you need the
 surface to be unreachable from the public internet, apply one of the
 network patterns below at the infrastructure layer.
 
-## 1. Code-level enforcement (what exists)
+## 1. Code-level enforcement (current authorization)
 
-- `frontend/middleware.ts`: `/admin/:path*` matcher redirects unauthenticated
-  requests to `/signin` and returns 403 for authenticated non-ADMIN sessions.
-- `frontend/app/admin/layout.tsx`: defense-in-depth `auth()` + role check.
-- `frontend/lib/admin-guard.ts` + `frontend/app/api/admin/*`: every admin
-  proxy route independently enforces 401 (no session) / 403 (non-ADMIN) —
-  API routes are not covered by the page middleware matcher.
-- Admin identity is configured by `ADMIN_EMAIL` in the frontend env; there
-  is no self-serve path to ADMIN.
-- Failed-password lockout (5 fails / 15 min, 15-min lock) is backed by the
-  `admin_login_failures` table (BUG-006, migration `0004`), so the counter
-  is shared across Vercel serverless instances — the lockout is as strong
-  as the configured numbers, not per-instance.
+The current administrator identity model is documented in
+[`admin-operators.md`](admin-operators.md): managed operators plus the
+preserved Google ADMIN + shared-credential legacy bootstrap. The network
+patterns below are optional infrastructure defense in depth, not a replacement
+for those live identity checks.
+
+- `frontend/app/admin/(panel)/layout.tsx`: resolves the current operator
+  principal for every protected panel page. The older `frontend/middleware.ts`
+  path described in this runbook does not exist in the current checkout.
+- `frontend/lib/admin-guard.ts`, `lib/operator-guard.ts` and
+  `frontend/app/api/admin/*`: admin proxy and operator-management routes each
+  resolve authorization independently rather than inheriting a caller-led role.
+- Managed operators have individual normalized logins and credential versions;
+  there is no public self-serve provisioning or physical deletion route.
+- The legacy shared-credential lockout remains backed by
+  `admin_login_failures` (BUG-006, migration `0004`). Managed operator login
+  uses the newer namespaced PostgreSQL throttle documented in the operator
+  guide, so it is not an in-memory/serverless-instance-only lock.
 
 ## 2. Recommended private-network pattern: Vercel/Cloudflare IP allowlist
 

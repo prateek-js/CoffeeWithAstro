@@ -5,7 +5,6 @@ import {
   isCredentialLoginThrottled,
   pruneExpiredCredentialLoginThrottles,
   recordCredentialLoginFailure,
-  safeCredentialLoginIdentity,
   type CredentialThrottleRequest,
   type LoginThrottleDb,
 } from "./credential-login-throttle";
@@ -21,7 +20,7 @@ function request(
   return {
     namespace: "integration-login:v1",
     identity: knownIntegration
-      ? { kind: "named", canonicalLogin: safeCredentialLoginIdentity(identity) }
+      ? { kind: "legacy_named", rawIdentity: identity }
       : { kind: "unknown" },
     networkKey,
   };

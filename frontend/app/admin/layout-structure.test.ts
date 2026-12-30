@@ -12,7 +12,7 @@
  * node jest environment) so the loop cannot silently reappear via a future
  * file move.
  */
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const ADMIN_DIR = join(__dirname, ".");
@@ -58,7 +58,7 @@ describe("admin route-group structure (login outside the guarded layout)", () =>
   });
 
   test("the guarded layout source contains the admin-UI session redirect guard", () => {
-    const layout = require("node:fs").readFileSync(
+    const layout = readFileSync(
       join(ADMIN_DIR, "(panel)", "layout.tsx"),
       "utf8",
     );

@@ -20,7 +20,7 @@ jest.mock("@/components/chart/CelestialAstrolabeScene", () => {
     onSelectPlanet,
     chart,
   }: {
-    onSelectPlanet: (p: any) => void;
+    onSelectPlanet: (p: ChartData["planets"][number]) => void;
     chart: ChartData;
   }) {
     return (

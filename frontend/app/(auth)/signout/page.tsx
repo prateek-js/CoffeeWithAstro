@@ -87,7 +87,7 @@ export default async function SignOutPage() {
 
       {/* Footer */}
       <footer className="w-full max-w-4xl mx-auto py-3 text-center text-xs text-foreground/40 border-t border-border/20">
-        CoffeeWithAstro · When you're ready for your next morning brew, the stars will be waiting.
+        CoffeeWithAstro · When you&apos;re ready for your next morning brew, the stars will be waiting.
       </footer>
     </div>
   );

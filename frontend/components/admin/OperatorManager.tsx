@@ -219,7 +219,6 @@ export function OperatorManager({
       setLogin("");
       setDisplayName("");
       setShowCreate(false);
-      await refresh();
     } catch {
       setFormError("Could not provision the operator. Try again.");
     } finally {
@@ -279,7 +278,7 @@ export function OperatorManager({
           ? { ...candidate, status: body.disabled ? "DISABLED" : "ENABLED" }
           : candidate));
       }
-      await refresh();
+      if (operation !== "reset_password") await refresh();
     } catch {
       setRowErrors((current) => ({
         ...current,
@@ -333,6 +332,8 @@ export function OperatorManager({
     ++historySequenceRef.current;
     if (old?.kind === "credential" && old.source === "reset" && old.operatorId === currentActorId) {
       router.replace("/admin/login");
+    } else if (old?.kind === "credential") {
+      void refresh(true);
     }
   }
 

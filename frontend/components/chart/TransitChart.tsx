@@ -872,7 +872,7 @@ export function TransitChart({ natalChart, kundliId, houseSystem = "P" }: Transi
         {activeTab === "jumpTable" && (
           <div className="flex flex-col gap-3">
             <p className="text-xs text-foreground/70">
-              Complete schedule of Moon's ingress into each zodiac sign across the selected date range. Click <strong>"Jump to House"</strong> on any row to align the charts instantly.
+              Complete schedule of Moon&apos;s ingress into each zodiac sign across the selected date range. Click <strong>&quot;Jump to House&quot;</strong> on any row to align the charts instantly.
             </p>
 
             <div className="overflow-x-auto rounded-xl border border-border/60">

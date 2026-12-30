@@ -97,7 +97,7 @@ export default async function SignInPage({
 
           {/* Sanskrit verse */}
           <div className="hidden sm:flex items-center gap-3 pt-2 text-xs text-foreground/50 border-t border-border/40 max-w-md">
-            <span className="font-serif italic text-primary/80">"यथा पिण्डे तथा ब्रह्माण्डे"</span>
+            <span className="font-serif italic text-primary/80">&quot;यथा पिण्डे तथा ब्रह्माण्डे&quot;</span>
             <span>·</span>
             <span>As is the human body, so is the cosmic body.</span>
           </div>

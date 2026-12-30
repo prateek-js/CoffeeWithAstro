@@ -23,7 +23,8 @@ ADMIN_OPERATOR_KIND = "ADMIN_OPERATOR"
 OPERATOR_QUERY = text(
     'SELECT role, "accountKind" AS account_kind, '
     '"operatorCredentialsVersion" AS operator_credentials_version, '
-    '"operatorDisabledAt" AS operator_disabled_at '
+    '"operatorDisabledAt" AS operator_disabled_at, '
+    '"disabledAt" AS disabled_at '
     'FROM users WHERE id = :user_id AND "accountKind" = :account_kind'
 )
 
@@ -82,6 +83,7 @@ async def require_admin(
         or current.get("account_kind") != ADMIN_OPERATOR_KIND
         or current.get("role") != ADMIN_ROLE
         or current.get("operator_disabled_at") is not None
+        or current.get("disabled_at") is not None
         or type(current.get("operator_credentials_version")) is not int
         or current.get("operator_credentials_version") != user.credentials_version
     ):

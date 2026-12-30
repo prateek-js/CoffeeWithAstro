@@ -177,3 +177,57 @@ it("renders bounded audit facts without credentials and recovers from an audit f
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(screen.getByRole("button", { name: "Show history for ops.one" })).toHaveFocus();
 });
+
+it("keeps a self-reset password available until it is deliberately discarded", async () => {
+  const user = userEvent.setup();
+  const writeText = jest.fn().mockResolvedValue(undefined);
+  Object.defineProperty(global.navigator, "clipboard", {
+    configurable: true,
+    value: { writeText },
+  });
+  const fetchMock = (jest.fn() as jest.MockedFunction<typeof fetch>).mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (url.endsWith("/actions")) {
+      expect(JSON.parse(String(init?.body))).toEqual({ action: "reset_password" });
+      return response({ temporaryPassword: "self-reset-credential" });
+    }
+    if (url === "/api/admin/operators") return response({ error: "unauthorized" }, 401);
+    throw new Error(`Unexpected request: ${url}`);
+  });
+  Object.defineProperty(global, "fetch", { configurable: true, writable: true, value: fetchMock });
+  render(<OperatorManager initialOperators={[row("one", "ops.one")]} currentActorId="one" />);
+
+  await user.click(screen.getByRole("button", { name: "Reset password for ops.one" }));
+  await user.click(screen.getByRole("button", { name: "Confirm password reset" }));
+  expect(await screen.findByLabelText("One-time password")).toHaveValue("self-reset-credential");
+  expect(replace).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Copy password once" }));
+  expect(writeText).toHaveBeenCalledTimes(1);
+
+  await user.click(screen.getByRole("button", { name: "Close and discard credentials" }));
+  expect(replace).toHaveBeenCalledWith("/admin/login");
+  expect(replace).toHaveBeenCalledTimes(1);
+});
+
+it("keeps a provisioned password available when the actor is revoked", async () => {
+  const user = userEvent.setup();
+  const fetchMock = (jest.fn() as jest.MockedFunction<typeof fetch>).mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (url === "/api/admin/operators" && init?.method === "POST") {
+      return response({ id: "operator-two", login: "ops.two", temporaryPassword: "provisioned-credential" }, 201);
+    }
+    if (url === "/api/admin/operators") return response({ error: "unauthorized" }, 401);
+    throw new Error(`Unexpected request: ${url}`);
+  });
+  Object.defineProperty(global, "fetch", { configurable: true, writable: true, value: fetchMock });
+  render(<OperatorManager initialOperators={[]} currentActorId="other-operator" />);
+
+  await user.click(screen.getByRole("button", { name: "Provision operator" }));
+  await user.type(screen.getByLabelText("Operator login"), "ops.two");
+  await user.click(screen.getByRole("button", { name: "Create operator" }));
+  expect(await screen.findByLabelText("One-time password")).toHaveValue("provisioned-credential");
+  expect(replace).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole("button", { name: "Close and discard credentials" }));
+  await waitFor(() => expect(replace).toHaveBeenCalledWith("/admin/login"));
+});

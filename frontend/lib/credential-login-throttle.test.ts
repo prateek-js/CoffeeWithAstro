@@ -8,7 +8,12 @@ import {
   type CredentialThrottleRequest,
   type LoginThrottleDb,
 } from "./credential-login-throttle";
-import { trustedIntegrationNetworkKey } from "./integration-login-throttle";
+import {
+  clearIntegrationLoginThrottle,
+  integrationLoginThrottled,
+  recordIntegrationLoginFailure,
+  trustedIntegrationNetworkKey,
+} from "./integration-login-throttle";
 
 const SECRET = "task82-local-throttle-secret";
 const NOW = new Date("2030-02-01T00:00:00.000Z");
@@ -79,6 +84,24 @@ describe("shared credential throttling", () => {
       digest("admin-login:v1", "login", identity.toLowerCase()),
       digest("admin-login:v1", "network", networkKey),
     ]);
+  });
+
+  it("preserves verbatim legacy identity hashing in every legacy wrapper", async () => {
+    const identity = " Ops.Integration ";
+    const expected = digest("integration-login:v1", "login", identity);
+    expect(expected).not.toBe(digest("integration-login:v1", "login", "ops.integration"));
+
+    const lookup = database();
+    await integrationLoginThrottled(lookup.db, identity, NOW);
+    expect(sqlValues(lookup.query.mock.calls[0][1])).toEqual([expected]);
+
+    const failure = database();
+    await recordIntegrationLoginFailure(failure.db, identity, NOW);
+    expect(failure.query.mock.calls[0][1]).toBe(expected);
+
+    const clearing = database();
+    await clearIntegrationLoginThrottle(clearing.db, identity);
+    expect(sqlValues(clearing.execute.mock.calls[0][1])).toEqual([expected]);
   });
 
   it("test_unknown_bucket_is_bounded_and_live_locks_survive_pruning", async () => {

@@ -59,7 +59,7 @@ export default async function DashboardPage({
   }
 
   // Find active Kundli or fallback to user's first Kundli
-  let activeId = await getActiveKundliId();
+  const activeId = await getActiveKundliId();
   let kundli = activeId
     ? await prisma.kundli.findUnique({ where: { id: activeId } })
     : null;

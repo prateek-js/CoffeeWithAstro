@@ -13,6 +13,7 @@ export interface LoginThrottleOptions {
 export type CredentialNamespace = "integration-login:v1" | "admin-login:v1";
 export type CredentialThrottleLogin =
   | { kind: "named"; canonicalLogin: string }
+  | { kind: "legacy_named"; rawIdentity: string }
   | { kind: "unknown" };
 export interface CredentialThrottleRequest {
   namespace: CredentialNamespace;
@@ -76,9 +77,11 @@ function hashedKey(namespace: CredentialNamespace, domain: "login" | "network", 
 function descriptors(request: CredentialThrottleRequest): Descriptor[] {
   const loginLockMs = boundedInteger("INTEGRATION_LOGIN_LOCKOUT_SECONDS", 60, 900) * 1000;
   const networkLockMs = boundedInteger("INTEGRATION_NETWORK_LOCKOUT_SECONDS", 30, 900) * 1000;
-  const identity = request.identity.kind === "named"
-    ? safeCredentialLoginIdentity(request.identity.canonicalLogin)
-    : UNKNOWN_LOGIN_IDENTITY;
+  const identity = request.identity.kind === "legacy_named"
+    ? request.identity.rawIdentity
+    : request.identity.kind === "named"
+      ? safeCredentialLoginIdentity(request.identity.canonicalLogin)
+      : UNKNOWN_LOGIN_IDENTITY;
   const result: Descriptor[] = [
     {
       key: hashedKey(request.namespace, "login", identity),

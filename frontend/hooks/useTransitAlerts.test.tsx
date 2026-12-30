@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import "@testing-library/jest-dom";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { CosmicAlertsBell, useTransitAlerts } from "./useTransitAlerts";
 import { ToastProvider } from "@/components/ui/ToastProvider";
@@ -192,7 +192,6 @@ describe("useTransitAlerts / CosmicAlertsBell", () => {
     expect(screen.queryByTestId("unread-badge")).not.toBeInTheDocument();
 
     const bell = screen.getByRole("button", { name: "Notifications" });
-    const { fireEvent } = require("@testing-library/react");
     fireEvent.click(bell);
     expect(screen.getByText("Mars enters Gemini")).toBeInTheDocument();
   });
@@ -223,7 +222,6 @@ describe("useTransitAlerts / CosmicAlertsBell", () => {
       transitPlanets: [makePlanet({ name: "Mars", sign_index: 2, sign_name: "Gemini" })],
     }) as unknown as typeof fetch;
 
-    const { fireEvent } = require("@testing-library/react");
     render(
       <ToastProvider>
         <CosmicAlertsBell />
