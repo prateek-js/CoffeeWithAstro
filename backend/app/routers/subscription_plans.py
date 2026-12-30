@@ -20,7 +20,7 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import UserContext, get_current_user
+from app.auth import UserContext
 from app.database import get_db
 from app.schemas.subscription_plan import (
     SubscriptionPlanCreate,
@@ -34,13 +34,7 @@ router = APIRouter(tags=["subscription-plans"])
 ADMIN_ROLE = "ADMIN"
 
 
-async def require_admin(
-    user: UserContext = Depends(get_current_user),
-) -> UserContext:
-    """Dependency that rejects non-ADMIN callers with 403."""
-    if user.role != ADMIN_ROLE:
-        raise HTTPException(status_code=403, detail="Admin role required")
-    return user
+from app.services.operator_auth import require_admin
 
 
 @router.get("/subscription/plans", response_model=List[SubscriptionPlanResponse])

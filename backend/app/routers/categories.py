@@ -55,20 +55,7 @@ class CategoryResponse(BaseModel):
     created_at: datetime
 
 
-async def require_admin(
-    user: UserContext = Depends(get_current_user),
-) -> UserContext:
-    """
-    Dependency that rejects non-ADMIN callers with 403.
-
-    Declared as a dependency (rather than a manual check inside the handler
-    body) so it resolves — and can short-circuit with 403 — before the `db`
-    dependency below it in the endpoint signature. See the identical
-    rationale in app/routers/condition_types.py::require_admin.
-    """
-    if user.role != ADMIN_ROLE:
-        raise HTTPException(status_code=403, detail="Admin role required")
-    return user
+from app.services.operator_auth import require_admin
 
 
 @router.get("/categories", response_model=List[CategoryResponse])

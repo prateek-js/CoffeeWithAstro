@@ -32,23 +32,7 @@ router = APIRouter(tags=["condition-types"])
 ADMIN_ROLE = "ADMIN"
 
 
-async def require_admin(
-    user: UserContext = Depends(get_current_user),
-) -> UserContext:
-    """
-    Dependency that rejects non-ADMIN callers with 403.
-
-    Declared as a dependency (rather than a manual check inside the handler
-    body) so it resolves — and can short-circuit with 403 — before the `db`
-    dependency below it in the endpoint signature. This mirrors the
-    auth-before-db ordering fix from Task 11: without it, a non-admin's 403
-    could be masked by a 500 from get_db() in any environment where the
-    database isn't reachable, since get_db() would otherwise be resolved
-    first.
-    """
-    if user.role != ADMIN_ROLE:
-        raise HTTPException(status_code=403, detail="Admin role required")
-    return user
+from app.services.operator_auth import require_admin
 
 
 @router.get("/condition-types", response_model=List[ConditionTypeResponse])

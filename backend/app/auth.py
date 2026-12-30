@@ -46,6 +46,11 @@ class UserContext(BaseModel):
     user_id: str
     role: str
 
+    # Optional managed-operator claims. Ordinary Google and mobile tokens
+    # omit both and preserve the established role-based dependency behavior.
+    account_kind: Optional[str] = None
+    credentials_version: Optional[int] = None
+
     @property
     def is_admin(self) -> bool:
         return self.role == ADMIN_ROLE
@@ -102,4 +107,9 @@ async def get_current_user(
     if not user_id or not role:
         raise _unauthorized("Token missing required claims")
 
-    return UserContext(user_id=user_id, role=role)
+    return UserContext(
+        user_id=user_id,
+        role=role,
+        account_kind=payload.get("account_kind"),
+        credentials_version=payload.get("credentials_version"),
+    )

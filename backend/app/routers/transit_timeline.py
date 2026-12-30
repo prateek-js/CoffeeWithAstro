@@ -35,13 +35,7 @@ router = APIRouter(tags=["transit_timeline"])
 ADMIN_ROLE = "ADMIN"
 
 
-async def require_admin(
-    user: UserContext = Depends(get_current_user),
-) -> UserContext:
-    """Dependency that rejects non-ADMIN callers with 403."""
-    if user.role != ADMIN_ROLE:
-        raise HTTPException(status_code=403, detail="Admin role required")
-    return user
+from app.services.operator_auth import require_admin
 
 
 @router.get(
