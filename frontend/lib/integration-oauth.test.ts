@@ -51,6 +51,13 @@ describe("integration OAuth scopes", () => {
     ).toBe(false);
   });
 
+  it.each([...READ_SCOPES, ...INTEGRATION_WRITE_SCOPES])(
+    "denies every scope to a standalone admin operator: %s",
+    (scope) => {
+      expect(scopesAllowedForAccount([scope], "ADMIN_OPERATOR", null)).toBe(false);
+    },
+  );
+
   it("does not treat an empty scope list as a valid grant", () => {
     expect(scopesAllowedForAccount([], "PERSONAL", null)).toBe(false);
     expect(scopesAllowedForAccount([], "INTEGRATION", null)).toBe(false);

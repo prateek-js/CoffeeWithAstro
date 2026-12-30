@@ -72,7 +72,7 @@ export async function mintAgentTokenForGrant(params: {
   clientId: string;
   grantId: string;
   scopes: string[];
-  accountKind?: "PERSONAL" | "INTEGRATION";
+  accountKind?: "PERSONAL" | "INTEGRATION" | "ADMIN_OPERATOR";
   expiresInSeconds?: number;
 }): Promise<string> {
   const scopeList = Array.from(new Set(params.scopes)).sort();

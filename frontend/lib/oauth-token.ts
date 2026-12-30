@@ -189,7 +189,7 @@ export async function exchangeAuthorizationCode(
   try {
     outcome = await prisma.$transaction(async (tx) => {
       const owners = await tx.$queryRaw<Array<{
-        accountKind: "PERSONAL" | "INTEGRATION";
+        accountKind: "PERSONAL" | "INTEGRATION" | "ADMIN_OPERATOR";
         disabledAt: Date | null;
       }>>`
         SELECT "accountKind", "disabledAt"

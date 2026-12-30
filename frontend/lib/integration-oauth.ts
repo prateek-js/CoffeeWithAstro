@@ -12,10 +12,10 @@ const integrationWriteScopes: ReadonlySet<string> = new Set(
 
 export function scopesAllowedForAccount(
   scopes: readonly OAuthScope[],
-  accountKind: "PERSONAL" | "INTEGRATION",
+  accountKind: "PERSONAL" | "INTEGRATION" | "ADMIN_OPERATOR",
   disabledAt: Date | null,
 ): boolean {
-  if (scopes.length === 0) return false;
+  if (accountKind === "ADMIN_OPERATOR" || scopes.length === 0) return false;
   if (accountKind === "INTEGRATION" && disabledAt !== null) return false;
 
   return scopes.every(
