@@ -79,7 +79,7 @@ it.each(cases)("never resets or disables root credentials through $kind", async 
   expect(await outcome(() => resetOperatorPassword(actor.id, "environment-root-id", options))).toBe("environment_managed:409");
   expect(await outcome(() => setOperatorDisabled(actor.id, "environment-root-id", false, options))).toBe("environment_managed:409");
   if (kind === "ENVIRONMENT_ADMIN") {
-    expect(await outcome(() => setOperatorDisabled(actor.id, actor.id, true, options))).toBe("self_disable:409");
+    expect(await outcome(() => setOperatorDisabled(actor.id, actor.id, true, options))).toBe("environment_managed:409");
   } else {
     expect(await outcome(() => setOperatorDisabled(actor.id, "environment-root-id", true, options))).toBe("environment_managed:409");
   }

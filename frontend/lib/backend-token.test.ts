@@ -196,7 +196,29 @@ describe("managed operator backend tokens", () => {
     expect(mockedAuth).not.toHaveBeenCalled();
   });
 
+  async function invalidTokenOutcome(
+    principal: Parameters<typeof mintBackendTokenForOperator>[0],
+  ): Promise<string> {
+    try {
+      await mintBackendTokenForOperator(principal);
+      return "issued";
+    } catch (error) {
+      return error instanceof Error && error.message === "Invalid managed operator backend principal."
+        ? "rejected" : "unexpected_error";
+    }
+  }
+
   it("rejects an invalid managed credentials version", async () => {
-    await expect(mintBackendTokenForOperator({ ...managed, credentialsVersion: -1 })).rejects.toThrow();
+    expect(await invalidTokenOutcome({ ...managed, credentialsVersion: -1 })).toBe("rejected");
+  });
+
+  it("requires a positive environment-root version while retaining managed version zero", async () => {
+    expect(await invalidTokenOutcome({
+      ...managed, kind: "ENVIRONMENT_ADMIN" as const, credentialsVersion: 0,
+    })).toBe("rejected");
+    const token = await mintBackendTokenForOperator({ ...managed, credentialsVersion: 0 });
+    await expect(verify(token)).resolves.toMatchObject({
+      sub: "operator-1", account_kind: "ADMIN_OPERATOR", credentials_version: 0,
+    });
   });
 });

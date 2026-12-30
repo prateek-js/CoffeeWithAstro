@@ -1,7 +1,10 @@
 import { compare, hash } from "bcryptjs";
 
 import { Prisma, PrismaClient } from "@/app/generated/prisma/client";
-import { readEnvironmentOperatorConfig } from "./operator-environment";
+import {
+  isValidEnvironmentOperatorCredentialVersion,
+  readEnvironmentOperatorConfig,
+} from "./operator-environment";
 export { environmentOperatorLogin } from "./operator-environment";
 import { OperatorManagementError, withManagementErrors } from "./operator-accounts";
 import { ENVIRONMENT_OPERATOR_EMAIL } from "./operator-types";
@@ -70,6 +73,7 @@ export async function ensureEnvironmentOperator(
     }
 
     if (
+      !isValidEnvironmentOperatorCredentialVersion(current.operatorCredentialsVersion) ||
       current.email !== ENVIRONMENT_OPERATOR_EMAIL ||
       current.accountKind !== "ADMIN_OPERATOR" || current.role !== "ADMIN" ||
       current.operatorLogin !== config.login || !current.operatorPasswordHash ||

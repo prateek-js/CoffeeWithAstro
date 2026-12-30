@@ -20,6 +20,7 @@ export default async function AdminOperatorsPage() {
         login: operator.login,
         name: operator.name,
         kind: operator.kind,
+        ...(operator.environmentManaged ? { environmentManaged: true as const } : {}),
         status: operator.status,
         createdAt: operator.createdAt.toISOString(),
         updatedAt: operator.updatedAt.toISOString(),

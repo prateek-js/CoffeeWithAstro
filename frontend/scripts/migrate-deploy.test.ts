@@ -19,7 +19,11 @@ function childEnvironment(additions: Record<string, string> = {}): NodeJS.Proces
   };
 }
 
-function runWithRecordingNpx(migrationStatus: string, bootstrapStatus = "0") {
+function runWithRecordingNpx(
+  migrationStatus: string,
+  bootstrapStatus = "0",
+  options: { migrationOutput?: string; rootConfigured?: boolean } = {},
+) {
   const directory = mkdtempSync(join(tmpdir(), "cwa-admin-build-test-"));
   const executable = join(directory, "npx");
   const logPath = join(directory, "calls.jsonl");
@@ -30,6 +34,9 @@ function runWithRecordingNpx(migrationStatus: string, bootstrapStatus = "0") {
 const fs = require("node:fs");
 fs.appendFileSync(process.env.ADMIN_DEPLOY_TEST_LOG, JSON.stringify(process.argv.slice(2)) + "\\n");
 const migration = process.argv[2] === "prisma";
+if (migration && process.env.TEST_MIGRATION_OUTPUT) process.stderr.write(process.env.TEST_MIGRATION_OUTPUT);
+if (!migration && process.env.TEST_ROOT_CONFIGURED === "yes") process.stderr.write("[admin-env] Could not verify environment operator configuration.");
+if (!migration && process.env.TEST_ROOT_CONFIGURED !== "yes") process.stdout.write("[admin-env] No environment operator configured; skipping.");
 process.exit(Number(migration ? process.env.TEST_MIGRATION_STATUS : process.env.TEST_BOOTSTRAP_STATUS));
 `);
     chmodSync(executable, 0o700);
@@ -42,6 +49,8 @@ process.exit(Number(migration ? process.env.TEST_MIGRATION_STATUS : process.env.
         PATH: `${directory}${delimiter}${process.env.PATH ?? ""}`,
         TEST_MIGRATION_STATUS: migrationStatus,
         TEST_BOOTSTRAP_STATUS: bootstrapStatus,
+        TEST_MIGRATION_OUTPUT: options.migrationOutput ?? "",
+        TEST_ROOT_CONFIGURED: options.rootConfigured ? "yes" : "no",
       }),
     });
     if (result.error) throw result.error;
@@ -49,7 +58,9 @@ process.exit(Number(migration ? process.env.TEST_MIGRATION_STATUS : process.env.
     const calls: unknown = trace
       ? JSON.parse(`[${trace.split("\n").join(",")}]`)
       : [];
-    return { status: result.status, calls };
+    return {
+      status: result.status, calls, stdout: result.stdout ?? "", stderr: result.stderr ?? "",
+    };
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -77,6 +88,31 @@ it("propagates a bootstrap failure from the build database step", () => {
     ["prisma", "migrate", "deploy"],
     ["tsx", "scripts/environment-admin-bootstrap.ts"],
   ]);
+});
+
+it.each(["P1001", "P1002"])("preserves the missing-root %s migration-skip behavior", (code) => {
+  const result = runWithRecordingNpx("1", "0", {
+    migrationOutput: `${code}: test-only connection failure`, rootConfigured: false,
+  });
+  expect(result.status).toBe(0);
+  expect(result.calls).toEqual([
+    ["prisma", "migrate", "deploy"],
+    ["tsx", "scripts/environment-admin-bootstrap.ts"],
+  ]);
+  expect(result.stdout).toContain("[admin-env] No environment operator configured; skipping.");
+  expect(result.stderr).toContain(code);
+});
+
+it.each(["P1001", "P1002"])("cannot hide a root bootstrap failure after %s", (code) => {
+  const result = runWithRecordingNpx("1", "19", {
+    migrationOutput: `${code}: test-only connection failure`, rootConfigured: true,
+  });
+  expect(result.status).toBe(19);
+  expect(result.calls).toEqual([
+    ["prisma", "migrate", "deploy"],
+    ["tsx", "scripts/environment-admin-bootstrap.ts"],
+  ]);
+  expect(result.stderr).toContain("[admin-env] Could not verify environment operator configuration.");
 });
 
 it("skips the bootstrap CLI when no database URL is configured", () => {

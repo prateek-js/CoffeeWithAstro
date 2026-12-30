@@ -100,7 +100,7 @@ export async function mintBackendTokenForOperator(
     principal.role !== "ADMIN" ||
     !validPrincipalId(principal.id) ||
     !Number.isSafeInteger(principal.credentialsVersion) ||
-    principal.credentialsVersion < 0
+    principal.credentialsVersion < (principal.kind === "ENVIRONMENT_ADMIN" ? 1 : 0)
   ) {
     throw new Error("Invalid managed operator backend principal.");
   }

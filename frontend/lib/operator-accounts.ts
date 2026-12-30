@@ -264,7 +264,7 @@ export async function setOperatorDisabled(
   options: OperatorActionOptions = {},
 ): Promise<void> {
   return withManagementErrors(async () => {
-    if (disabled && actorUserId === operatorId) {
+    if (disabled && actorUserId === operatorId && options.actorKind !== "ENVIRONMENT_ADMIN") {
       throw new OperatorManagementError("self_disable", 409);
     }
     const db = options.db ?? getRequiredPrismaClient();

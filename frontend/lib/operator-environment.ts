@@ -4,6 +4,12 @@ import { compare } from "bcryptjs";
 import { isReservedLegacyOperatorLogin, normalizeOperatorLogin } from "./credential-login-throttle";
 
 const MAX_REVISION = 2_147_483_647;
+
+export function isValidEnvironmentOperatorCredentialVersion(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) &&
+    value >= 1 && value <= MAX_REVISION;
+}
+
 type RootConfig = { login: string; password: string; version: number };
 
 function invalidConfiguration(): never {
@@ -39,8 +45,8 @@ export function readEnvironmentOperatorConfig(): RootConfig | null {
   const version = Number(revisionText);
   if (
     bytes < 16 || bytes > 72 ||
-    !/^[1-9]\d*$/.test(revisionText) || !Number.isSafeInteger(version) ||
-    version < 1 || version > MAX_REVISION
+    !/^[1-9]\d*$/.test(revisionText) ||
+    !isValidEnvironmentOperatorCredentialVersion(version)
   ) invalidConfiguration();
   return { login, password, version };
 }

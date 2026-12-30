@@ -150,6 +150,17 @@ it("never promotes, renames or replaces incompatible identities", async () => {
   await expect(ensureEnvironmentOperator({ db: legacyReserved.db })).rejects.toMatchObject({ code: "operator_unavailable", status: 503 });
 });
 
+it.each([0, -1, 2_147_483_648])("rejects an incompatible environment alias credential version %s without recredentialing", async (version) => {
+  const incompatible = fixture(root({ operatorCredentialsVersion: version }));
+  await expect(ensureEnvironmentOperator({ db: incompatible.db })).rejects.toMatchObject({
+    code: "operator_unavailable", status: 503,
+  });
+  expect(incompatible.user.updateMany).not.toHaveBeenCalled();
+  expect(incompatible.user.create).not.toHaveBeenCalled();
+  expect(incompatible.audit.create).not.toHaveBeenCalled();
+  expect(hash).not.toHaveBeenCalled();
+});
+
 it.each(["disabledAt", "operatorDisabledAt"] as const)("rejects an environment root disabled through %s", async (field) => {
   const disabled = fixture(root({ [field]: new Date("2026-12-30T12:00:00.000Z") }));
   await expect(ensureEnvironmentOperator({ db: disabled.db })).rejects.toMatchObject({ code: "operator_unavailable", status: 503 });

@@ -26,7 +26,7 @@ function context(id = "operator-1") {
 }
 
 beforeEach(() => {
-  jest.clearAllMocks();
+  jest.resetAllMocks();
   principal.mockResolvedValue({
     status: "authorized",
     principal: { id: "actor-1", role: "ADMIN", kind: "MANAGED_OPERATOR", credentialsVersion: 4 },
@@ -52,11 +52,28 @@ it("allows another operator to be disabled and re-enabled, recording outcomes", 
   expect(disable).toHaveBeenLastCalledWith("actor-1", "operator-1", false, { actorCredentialsVersion: 4, actorKind: "MANAGED_OPERATOR" });
 });
 
-it("blocks self-disable before reaching the mutation helper", async () => {
+it("delegates ordinary self-disable to the service without weakening its rejection", async () => {
+  disable.mockRejectedValueOnce(new OperatorManagementError("self_disable", 409));
   const response = await POST(request({ action: "set_disabled", disabled: true }), context("actor-1"));
   expect(response.status).toBe(409);
   expect((await response.json()).error).toBe("self_disable");
-  expect(disable).not.toHaveBeenCalled();
+  expect(disable).toHaveBeenCalledWith("actor-1", "actor-1", true, {
+    actorCredentialsVersion: 4, actorKind: "MANAGED_OPERATOR",
+  });
+});
+
+it("classifies a root's own disable through the immutable-target fence", async () => {
+  principal.mockResolvedValue({
+    status: "authorized",
+    principal: { id: "environment-root-id", role: "ADMIN", kind: "ENVIRONMENT_ADMIN", credentialsVersion: 1 },
+  });
+  disable.mockRejectedValueOnce(new OperatorManagementError("environment_managed", 409));
+  const response = await POST(request({ action: "set_disabled", disabled: true }), context("environment-root-id"));
+  expect(response.status).toBe(409);
+  expect((await response.json()).error).toBe("environment_managed");
+  expect(disable).toHaveBeenCalledWith("environment-root-id", "environment-root-id", true, {
+    actorCredentialsVersion: 1, actorKind: "ENVIRONMENT_ADMIN",
+  });
 });
 
 it.each([

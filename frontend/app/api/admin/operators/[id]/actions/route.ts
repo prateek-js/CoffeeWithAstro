@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { resetOperatorPassword, setOperatorDisabled, OperatorManagementError } from "@/lib/operator-accounts";
+import { resetOperatorPassword, setOperatorDisabled } from "@/lib/operator-accounts";
 import { requireOperatorAdministrator } from "@/lib/operator-guard";
 import { measureOperatorManagement } from "@/lib/operator-metrics";
 import { hasExactKeys, isRecord, operatorErrorResponse, operatorJson, readOperatorJson } from "@/lib/operator-route";
@@ -29,9 +29,6 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       hasExactKeys(body.value, ["action", "disabled"]) &&
       typeof body.value.disabled === "boolean"
     ) {
-      if (body.value.disabled && guard.actor.id === id) {
-        return operatorErrorResponse(new OperatorManagementError("self_disable", 409));
-      }
       const disabled = body.value.disabled;
       await measureOperatorManagement(disabled ? "disable" : "enable", () =>
         setOperatorDisabled(guard.actor.id, id, disabled, {
