@@ -74,7 +74,7 @@ it("provisions for the resolved managed actor, not request-supplied authority", 
   expect(response.status).toBe(201);
   expect(provision).toHaveBeenCalledWith("actor-1", {
     login: " Ops.New ", displayName: "Ops New",
-  }, { actorCredentialsVersion: 2 });
+  }, { actorCredentialsVersion: 2, actorKind: "MANAGED_OPERATOR" });
   const body = await response.json();
   expect(body).toEqual({ id: "operator-1", login: "ops.new", temporaryPassword: "temporary-test-stub" });
   expect(metric).toHaveBeenCalledWith("admin.operator.management", 1, { action: "provision", outcome: "success" });
@@ -84,7 +84,7 @@ it("keeps legacy Google actors and uses their stable actor identity", async () =
   principal.mockResolvedValue({ status: "authorized", principal: legacy });
   const response = await POST(request({ login: "ops.legacy" }));
   expect(response.status).toBe(201);
-  expect(provision).toHaveBeenCalledWith("legacy-actor", { login: "ops.legacy" }, { actorCredentialsVersion: null });
+  expect(provision).toHaveBeenCalledWith("legacy-actor", { login: "ops.legacy" }, { actorCredentialsVersion: null, actorKind: "LEGACY_GOOGLE" });
 });
 
 it.each([

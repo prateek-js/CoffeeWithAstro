@@ -3,7 +3,7 @@ import { metric } from "@vercel/functions";
 import { OperatorManagementError } from "./operator-accounts";
 
 type ManagementAction = "provision" | "reset_password" | "disable" | "enable";
-type ManagementOutcome = "success" | "validation_error" | "login_taken" | "operator_not_found" | "self_disable" | "actor_forbidden" | "operator_unavailable" | "throttled";
+type ManagementOutcome = "success" | "validation_error" | "login_taken" | "operator_not_found" | "self_disable" | "environment_managed" | "actor_forbidden" | "operator_unavailable" | "throttled";
 
 export async function measureOperatorManagement<T>(
   action: ManagementAction,

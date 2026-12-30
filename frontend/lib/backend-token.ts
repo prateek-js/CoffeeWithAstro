@@ -3,7 +3,7 @@ import type { Session } from "next-auth";
 
 import { auth } from "@/auth";
 import type {
-  LegacyGooglePrincipal,
+  LegacyGooglePrincipal, EnvironmentOperatorPrincipal,
   ManagedOperatorPrincipal,
 } from "./operator-types";
 
@@ -61,7 +61,7 @@ function toSecretKey(secret: string): Uint8Array {
 async function signBackendToken(
   userId: string,
   role: string,
-  operator?: ManagedOperatorPrincipal,
+  operator?: ManagedOperatorPrincipal | EnvironmentOperatorPrincipal,
 ): Promise<string> {
   const nowSeconds = Math.floor(Date.now() / 1000);
   const claims: Record<string, unknown> = { role };
@@ -93,10 +93,10 @@ function validPrincipalId(id: string): boolean {
 }
 
 export async function mintBackendTokenForOperator(
-  principal: ManagedOperatorPrincipal,
+  principal: ManagedOperatorPrincipal | EnvironmentOperatorPrincipal,
 ): Promise<string> {
   if (
-    principal.kind !== "MANAGED_OPERATOR" ||
+    principal.kind !== "MANAGED_OPERATOR" && principal.kind !== "ENVIRONMENT_ADMIN" ||
     principal.role !== "ADMIN" ||
     !validPrincipalId(principal.id) ||
     !Number.isSafeInteger(principal.credentialsVersion) ||

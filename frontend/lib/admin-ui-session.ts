@@ -3,7 +3,7 @@ import { decodeJwt, SignJWT, jwtVerify } from "jose";
 
 import type {
   AdminUiSessionClaims,
-  ManagedOperatorPrincipal,
+  ManagedOperatorPrincipal, EnvironmentOperatorPrincipal,
 } from "./operator-types";
 
 export const ADMIN_UI_COOKIE_NAME = "admin-ui-session";
@@ -18,7 +18,7 @@ function getSessionSecret(): Uint8Array | null {
 }
 
 export async function createAdminUiSessionToken(
-  managed?: ManagedOperatorPrincipal,
+  managed?: ManagedOperatorPrincipal | EnvironmentOperatorPrincipal,
 ): Promise<string> {
   const secret = getSessionSecret();
   if (!secret) {
@@ -29,18 +29,19 @@ export async function createAdminUiSessionToken(
   const claims: Record<string, unknown> = { scope: ADMIN_UI_SCOPE };
   if (managed) {
     if (
-      managed.kind !== "MANAGED_OPERATOR" ||
+      (managed.kind !== "MANAGED_OPERATOR" && managed.kind !== "ENVIRONMENT_ADMIN") ||
       managed.role !== "ADMIN" ||
       typeof managed.id !== "string" ||
       managed.id.trim().length === 0 ||
       managed.id.length > 128 ||
       !Number.isSafeInteger(managed.credentialsVersion) ||
-      managed.credentialsVersion < 0
+      managed.credentialsVersion < (managed.kind === "ENVIRONMENT_ADMIN" ? 1 : 0)
     ) {
       throw new Error("Invalid managed operator session principal.");
     }
     claims.userId = managed.id;
-    claims.operatorKind = "ADMIN_OPERATOR";
+    claims.operatorKind = managed.kind === "ENVIRONMENT_ADMIN"
+      ? "ENVIRONMENT_ADMIN" : "ADMIN_OPERATOR";
     claims.operatorCredentialsVersion = managed.credentialsVersion;
   }
   const nowSeconds = Math.floor(Date.now() / 1000);
@@ -91,21 +92,30 @@ export async function decodeAdminUiSessionToken(
       .some((claim) => Object.prototype.hasOwnProperty.call(payload, claim));
     if (!managed) return { scope: ADMIN_UI_SCOPE, kind: "LEGACY_GOOGLE" };
     if (
-      payload.operatorKind !== "ADMIN_OPERATOR" ||
+      (payload.operatorKind !== "ADMIN_OPERATOR" && payload.operatorKind !== "ENVIRONMENT_ADMIN") ||
       typeof payload.userId !== "string" ||
       payload.userId.trim().length === 0 ||
       payload.userId.length > 128 ||
       typeof payload.operatorCredentialsVersion !== "number" ||
       !Number.isSafeInteger(payload.operatorCredentialsVersion) ||
-      payload.operatorCredentialsVersion < 0
+      payload.operatorCredentialsVersion < (payload.operatorKind === "ENVIRONMENT_ADMIN" ? 1 : 0)
     ) {
       return null;
+    }
+    if (payload.operatorKind === "ENVIRONMENT_ADMIN") {
+      return {
+        scope: ADMIN_UI_SCOPE,
+        kind: "ENVIRONMENT_ADMIN",
+        userId: payload.userId,
+        operatorKind: "ENVIRONMENT_ADMIN",
+        operatorCredentialsVersion: payload.operatorCredentialsVersion,
+      };
     }
     return {
       scope: ADMIN_UI_SCOPE,
       kind: "MANAGED_OPERATOR",
       userId: payload.userId,
-      operatorKind: payload.operatorKind,
+      operatorKind: "ADMIN_OPERATOR",
       operatorCredentialsVersion: payload.operatorCredentialsVersion,
     };
   } catch {

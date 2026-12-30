@@ -503,27 +503,33 @@ export function OperatorManager({
                 <td className="px-3 py-3 text-xs text-foreground/60"><time dateTime={operator.createdAt}>{utcTime(operator.createdAt)}</time></td>
                 <td className="px-3 py-3 text-xs text-foreground/60"><time dateTime={operator.updatedAt}>{utcTime(operator.updatedAt)}</time></td>
                 <td className="space-x-2 px-3 py-3">
-                  <button
-                    type="button" className={secondaryButtonClass}
-                    aria-label={`Reset password for ${operator.login}`}
-                    disabled={Boolean(pending[operator.id])}
-                    onClick={(event) => startOperation(operator, "reset_password", event.currentTarget)}
-                  >
-                    {pending[operator.id] === "reset_password" ? "Resetting…" : "Reset password"}
-                  </button>
-                  {operator.id === currentActorId ? (
-                    <span className="text-xs text-foreground/60">Current operator</span>
+                  {operator.environmentManaged ? (
+                    <span className="text-xs text-foreground/60">Managed by environment</span>
                   ) : (
-                    <button
-                      type="button" className={secondaryButtonClass}
-                      aria-label={`${operator.status === "ENABLED" ? "Disable" : "Enable"} ${operator.login}`}
-                      disabled={Boolean(pending[operator.id])}
-                      onClick={(event) => startOperation(operator, operator.status === "ENABLED" ? "disable" : "enable", event.currentTarget)}
-                    >
-                      {pending[operator.id] ? "Updating…" : operator.status === "ENABLED" ? "Disable" : "Enable"}
-                    </button>
+                    <>
+                      <button
+                        type="button" className={secondaryButtonClass}
+                        aria-label={`Reset password for ${operator.login}`}
+                        disabled={Boolean(pending[operator.id])}
+                        onClick={(event) => startOperation(operator, "reset_password", event.currentTarget)}
+                      >
+                        {pending[operator.id] === "reset_password" ? "Resetting…" : "Reset password"}
+                      </button>
+                      {operator.id === currentActorId ? (
+                        <span className="text-xs text-foreground/60">Current operator</span>
+                      ) : (
+                        <button
+                          type="button" className={secondaryButtonClass}
+                          aria-label={`${operator.status === "ENABLED" ? "Disable" : "Enable"} ${operator.login}`}
+                          disabled={Boolean(pending[operator.id])}
+                          onClick={(event) => startOperation(operator, operator.status === "ENABLED" ? "disable" : "enable", event.currentTarget)}
+                        >
+                          {pending[operator.id] ? "Updating…" : operator.status === "ENABLED" ? "Disable" : "Enable"}
+                        </button>
+                      )}
+                      {rowErrors[operator.id] ? <p role="alert" className="mt-2 text-xs text-danger">{rowErrors[operator.id]}</p> : null}
+                    </>
                   )}
-                  {rowErrors[operator.id] ? <p role="alert" className="mt-2 text-xs text-danger">{rowErrors[operator.id]}</p> : null}
                 </td>
               </tr>
             ))}

@@ -20,7 +20,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
   try {
     if (body.value.action === "reset_password" && hasExactKeys(body.value, ["action"])) {
       const result = await measureOperatorManagement("reset_password", () =>
-        resetOperatorPassword(guard.actor.id, id, { actorCredentialsVersion: guard.actor.credentialsVersion }),
+        resetOperatorPassword(guard.actor.id, id, { actorCredentialsVersion: guard.actor.credentialsVersion, actorKind: guard.actor.kind }),
       );
       return operatorJson(result);
     }
@@ -36,6 +36,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       await measureOperatorManagement(disabled ? "disable" : "enable", () =>
         setOperatorDisabled(guard.actor.id, id, disabled, {
           actorCredentialsVersion: guard.actor.credentialsVersion,
+          actorKind: guard.actor.kind,
         }),
       );
       return operatorJson({ disabled });

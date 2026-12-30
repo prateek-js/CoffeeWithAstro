@@ -37,7 +37,7 @@ export async function requireAdminBackendToken(
     }
 
     const { principal } = access;
-    const token = principal.kind === "MANAGED_OPERATOR"
+    const token = principal.kind === "MANAGED_OPERATOR" || principal.kind === "ENVIRONMENT_ADMIN"
       ? await mintBackendTokenForOperator(principal)
       : await getBackendToken(null, principal);
     if (!token) {

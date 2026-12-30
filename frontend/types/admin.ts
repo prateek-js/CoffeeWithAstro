@@ -93,6 +93,7 @@ export interface AdminOperatorSummary {
   login: string;
   name: string | null;
   kind: "ADMIN_OPERATOR";
+  environmentManaged?: true;
   status: "ENABLED" | "DISABLED";
   createdAt: string;
   updatedAt: string;

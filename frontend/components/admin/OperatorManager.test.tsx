@@ -178,6 +178,20 @@ it("renders bounded audit facts without credentials and recovers from an audit f
   expect(screen.getByRole("button", { name: "Show history for ops.one" })).toHaveFocus();
 });
 
+it("marks the environment root as immutable without hiding ordinary controls", () => {
+  const environmentRoot: AdminOperatorSummary & { environmentManaged?: true } = {
+    ...row("environment-root-id", "root.admin"), name: "Environment administrator", environmentManaged: true,
+  };
+  render(<OperatorManager initialOperators={[
+    environmentRoot, row("ordinary-operator", "ordinary.operator"),
+  ]} currentActorId="another-admin" />);
+  expect(screen.getByText("Managed by environment")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Reset password for root.admin" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Disable root.admin" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Reset password for ordinary.operator" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Disable ordinary.operator" })).toBeInTheDocument();
+});
+
 it("keeps a self-reset password available until it is deliberately discarded", async () => {
   const user = userEvent.setup();
   const writeText = jest.fn().mockResolvedValue(undefined);

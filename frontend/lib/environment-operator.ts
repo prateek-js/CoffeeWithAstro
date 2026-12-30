@@ -1,16 +1,14 @@
 import { compare, hash } from "bcryptjs";
 
 import { Prisma, PrismaClient } from "@/app/generated/prisma/client";
-import { isReservedLegacyOperatorLogin, normalizeOperatorLogin } from "./credential-login-throttle";
+import { readEnvironmentOperatorConfig } from "./operator-environment";
+export { environmentOperatorLogin } from "./operator-environment";
 import { OperatorManagementError, withManagementErrors } from "./operator-accounts";
 import { ENVIRONMENT_OPERATOR_EMAIL } from "./operator-types";
 import type { EnvironmentOperatorPrincipal } from "./operator-types";
 import { getRequiredPrismaClient } from "./prisma";
 
 const BCRYPT_COST = 12;
-const MAX_REVISION = 2_147_483_647;
-
-type Config = { login: string; password: string; version: number };
 const ROOT_SELECT = {
   id: true, email: true, role: true, accountKind: true, operatorLogin: true,
   operatorPasswordHash: true, operatorCredentialsVersion: true,
@@ -19,40 +17,6 @@ const ROOT_SELECT = {
 
 function unavailable(): never {
   throw new OperatorManagementError("operator_unavailable", 503);
-}
-
-export function environmentOperatorLogin(): string | null {
-  const raw = process.env.ADMIN_OPERATOR_LOGIN;
-  if (!raw?.trim()) {
-    if (process.env.ADMIN_OPERATOR_PASSWORD?.trim()) unavailable();
-    return null;
-  }
-  const login = normalizeOperatorLogin(raw);
-  if (!login || isReservedLegacyOperatorLogin(login)) unavailable();
-  return login;
-}
-
-function readConfig(): Config | null {
-  const rawLogin = process.env.ADMIN_OPERATOR_LOGIN;
-  const password = process.env.ADMIN_OPERATOR_PASSWORD;
-  const hasLogin = Boolean(rawLogin?.trim());
-  const hasPassword = typeof password === "string" && password.trim().length > 0;
-  if (!hasLogin && !hasPassword) {
-    if (rawLogin?.trim() || password?.trim()) unavailable();
-    return null;
-  }
-  if (!hasLogin || !hasPassword || typeof password !== "string") unavailable();
-  const login = environmentOperatorLogin();
-  if (!login) unavailable();
-  const passwordBytes = Buffer.byteLength(password, "utf8");
-  const revisionText = process.env.ADMIN_OPERATOR_CREDENTIALS_VERSION?.trim() || "1";
-  const revision = Number(revisionText);
-  if (
-    passwordBytes < 16 || passwordBytes > 72 ||
-    !/^[1-9]\d*$/.test(revisionText) || !Number.isSafeInteger(revision) ||
-    revision < 1 || revision > MAX_REVISION
-  ) unavailable();
-  return { login, password, version: revision };
 }
 
 function principal(id: string, version: number): EnvironmentOperatorPrincipal {
@@ -67,10 +31,11 @@ function principal(id: string, version: number): EnvironmentOperatorPrincipal {
 export async function ensureEnvironmentOperator(
   options: { db?: PrismaClient } = {},
 ): Promise<EnvironmentOperatorPrincipal | null> {
-  const config = readConfig();
-  if (!config) return null;
-  const db = options.db ?? getRequiredPrismaClient();
-  return withManagementErrors(() => db.$transaction(async (tx) => {
+  return withManagementErrors(async () => {
+    const config = readEnvironmentOperatorConfig();
+    if (!config) return null;
+    const db = options.db ?? getRequiredPrismaClient();
+    return db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('environment-operator-bootstrap:v1'))::text AS locked`;
     const current = await tx.user.findUnique({
       where: { email: ENVIRONMENT_OPERATOR_EMAIL }, select: ROOT_SELECT,
@@ -132,5 +97,6 @@ export async function ensureEnvironmentOperator(
       },
     });
     return principal(current.id, config.version);
-  }));
+    });
+  });
 }

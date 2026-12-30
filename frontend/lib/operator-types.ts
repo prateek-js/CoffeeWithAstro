@@ -22,7 +22,7 @@ export type EnvironmentOperatorPrincipal = {
 /** Internal-only identity, never a customer/Google account or real inbox. */
 export const ENVIRONMENT_OPERATOR_EMAIL = "environment-admin@operators.invalid";
 
-export type OperatorPrincipal = ManagedOperatorPrincipal | LegacyGooglePrincipal;
+export type OperatorPrincipal = ManagedOperatorPrincipal | EnvironmentOperatorPrincipal | LegacyGooglePrincipal;
 
 export type OperatorAccessResult =
   | { status: "authorized"; principal: OperatorPrincipal }
@@ -36,5 +36,12 @@ export type AdminUiSessionClaims =
       kind: "MANAGED_OPERATOR";
       userId: string;
       operatorKind: "ADMIN_OPERATOR";
+      operatorCredentialsVersion: number;
+    }
+  | {
+      scope: "admin-ui";
+      kind: "ENVIRONMENT_ADMIN";
+      userId: string;
+      operatorKind: "ENVIRONMENT_ADMIN";
       operatorCredentialsVersion: number;
     };

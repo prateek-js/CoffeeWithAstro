@@ -21,13 +21,22 @@ import {
   OperatorManagementError,
   withManagementErrors,
 } from "./operator-accounts";
+import { ensureEnvironmentOperator } from "./environment-operator";
+import {
+  readEnvironmentOperatorConfig,
+  verifyEnvironmentOperatorHash,
+  verifyEnvironmentOperatorPassword,
+  environmentOperatorLogin,
+} from "./operator-environment";
+import { ENVIRONMENT_OPERATOR_EMAIL } from "./operator-types";
 import type {
+  EnvironmentOperatorPrincipal,
   ManagedOperatorPrincipal,
   OperatorAccessResult,
 } from "./operator-types";
 
 const OPERATOR_SELECT = {
-  id: true,
+  id: true, email: true,
   role: true,
   accountKind: true,
   operatorLogin: true,
@@ -42,6 +51,7 @@ type OperatorRow = Prisma.UserGetPayload<{ select: typeof OPERATOR_SELECT }>;
 function usableOperator(row: OperatorRow | null): boolean {
   if (
     !row ||
+    row.email === ENVIRONMENT_OPERATOR_EMAIL ||
     row.role !== "ADMIN" ||
     row.accountKind !== "ADMIN_OPERATOR" ||
     !row.operatorLogin ||
@@ -74,6 +84,33 @@ export async function getOperatorPrincipal(
     // actor: managed claims must still verify signature, expiry, type and DB.
     if (hasManagedOperatorTokenMarker(cookieToken)) {
       const claims = await decodeAdminUiSessionToken(cookieToken);
+      if (claims?.kind === "ENVIRONMENT_ADMIN") {
+        const config = readEnvironmentOperatorConfig();
+        const db = options.db ?? getRequiredPrismaClient();
+        if (!config) return { status: "unauthenticated" };
+        const row = await db.user.findFirst({
+          where: { id: claims.userId, email: ENVIRONMENT_OPERATOR_EMAIL, accountKind: "ADMIN_OPERATOR" },
+          select: OPERATOR_SELECT,
+        });
+        if (
+          !row || row.id !== claims.userId || row.email !== ENVIRONMENT_OPERATOR_EMAIL ||
+          row.role !== "ADMIN" || row.accountKind !== "ADMIN_OPERATOR" ||
+          row.operatorLogin !== config.login || !row.operatorPasswordHash ||
+          row.disabledAt !== null || row.operatorDisabledAt !== null ||
+          row.operatorCredentialsVersion !== claims.operatorCredentialsVersion ||
+          row.operatorCredentialsVersion !== config.version ||
+          !(await verifyEnvironmentOperatorHash(row.operatorPasswordHash))
+        ) {
+          return { status: "unauthenticated" };
+        }
+        return {
+          status: "authorized",
+          principal: {
+            id: row.id, role: "ADMIN", kind: "ENVIRONMENT_ADMIN",
+            credentialsVersion: row.operatorCredentialsVersion,
+          },
+        };
+      }
       if (claims?.kind !== "MANAGED_OPERATOR") {
         return { status: "unauthenticated" };
       }
@@ -130,15 +167,55 @@ export interface OperatorLoginOptions {
   networkKey?: string;
 }
 
+export async function verifyEnvironmentOperatorCredentials(
+  login: string,
+  password: string,
+  options: OperatorLoginOptions = {},
+): Promise<EnvironmentOperatorPrincipal | null> {
+  return withManagementErrors(async () => {
+    const config = readEnvironmentOperatorConfig();
+    const normalized = normalizeOperatorLogin(login);
+    if (!config || normalized !== config.login) return null;
+    const db = options.db ?? getRequiredPrismaClient();
+    const moment = options.now ?? new Date();
+    await pruneExpiredCredentialLoginThrottles(db, moment);
+    const request: CredentialThrottleRequest = {
+      namespace: "admin-login:v1",
+      identity: { kind: "named", canonicalLogin: config.login },
+      networkKey: options.networkKey,
+    };
+    let locked = await isCredentialLoginThrottled(db, request, moment);
+    const matches = verifyEnvironmentOperatorPassword(password);
+    await compare(password, DUMMY_PASSWORD_HASH).catch(() => false);
+    if (locked) throw new OperatorManagementError("throttled", 429);
+    if (!matches) {
+      await recordCredentialLoginFailure(db, request, moment);
+      if (await isCredentialLoginThrottled(db, request, moment)) {
+        throw new OperatorManagementError("throttled", 429);
+      }
+      return null;
+    }
+    const principal = await ensureEnvironmentOperator({ db });
+    if (!principal) return null;
+    locked = await isCredentialLoginThrottled(db, request, moment);
+    if (locked) throw new OperatorManagementError("throttled", 429);
+    await clearCredentialLoginThrottle(db, request);
+    return principal;
+  });
+}
+
 export async function verifyOperatorCredentials(
   login: string,
   password: string,
   options: OperatorLoginOptions = {},
-): Promise<ManagedOperatorPrincipal | null> {
+): Promise<ManagedOperatorPrincipal | EnvironmentOperatorPrincipal | null> {
   return withManagementErrors(async () => {
     const normalized = normalizeOperatorLogin(login);
     // This helper must never become a fallback into the legacy bootstrap.
     if (normalized && isReservedLegacyOperatorLogin(normalized)) return null;
+    if (normalized && normalized === environmentOperatorLogin()) {
+      return verifyEnvironmentOperatorCredentials(login, password, options);
+    }
     const db = options.db ?? getRequiredPrismaClient();
     const moment = options.now ?? new Date();
     await pruneExpiredCredentialLoginThrottles(db, moment);

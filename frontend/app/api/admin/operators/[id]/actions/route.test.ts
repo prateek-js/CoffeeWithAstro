@@ -38,7 +38,7 @@ beforeEach(() => {
 it("resets a password once and uses the current actor credentials version", async () => {
   const response = await POST(request({ action: "reset_password" }), context());
   expect(response.status).toBe(200);
-  expect(reset).toHaveBeenCalledWith("actor-1", "operator-1", { actorCredentialsVersion: 4 });
+  expect(reset).toHaveBeenCalledWith("actor-1", "operator-1", { actorCredentialsVersion: 4, actorKind: "MANAGED_OPERATOR" });
   expect(await response.json()).toEqual({ temporaryPassword: "reset-test-stub" });
   expect(response.headers.get("cache-control")).toContain("no-store");
 });
@@ -47,9 +47,9 @@ it("allows another operator to be disabled and re-enabled, recording outcomes", 
   const disabled = await POST(request({ action: "set_disabled", disabled: true }), context());
   expect(disabled.status).toBe(200);
   expect(await disabled.json()).toEqual({ disabled: true });
-  expect(disable).toHaveBeenLastCalledWith("actor-1", "operator-1", true, { actorCredentialsVersion: 4 });
+  expect(disable).toHaveBeenLastCalledWith("actor-1", "operator-1", true, { actorCredentialsVersion: 4, actorKind: "MANAGED_OPERATOR" });
   await POST(request({ action: "set_disabled", disabled: false }), context());
-  expect(disable).toHaveBeenLastCalledWith("actor-1", "operator-1", false, { actorCredentialsVersion: 4 });
+  expect(disable).toHaveBeenLastCalledWith("actor-1", "operator-1", false, { actorCredentialsVersion: 4, actorKind: "MANAGED_OPERATOR" });
 });
 
 it("blocks self-disable before reaching the mutation helper", async () => {

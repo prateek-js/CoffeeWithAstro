@@ -45,6 +45,7 @@ const ERROR_COPY: Record<string, string> = {
   login_taken: "That operator login is unavailable. Choose another one.",
   operator_not_found: "Operator not found.",
   self_disable: "You cannot disable the operator you are currently signed in as.",
+  environment_managed: "The environment administrator must be managed through environment credentials.",
   actor_forbidden: "Administrator access is required.",
   operator_unavailable: "Operator service is temporarily unavailable. Try again shortly.",
   throttled: "Too many failed attempts. Try again later.",

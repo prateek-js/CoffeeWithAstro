@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
       provisionOperator(guard.actor.id, {
         login: input.login,
         ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
-      }, { actorCredentialsVersion: guard.actor.credentialsVersion }),
+      }, { actorCredentialsVersion: guard.actor.credentialsVersion, actorKind: guard.actor.kind }),
     );
     return operatorJson(created, { status: 201 });
   } catch (error) {

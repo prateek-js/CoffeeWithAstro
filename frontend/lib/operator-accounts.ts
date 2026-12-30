@@ -3,6 +3,9 @@ import { hash } from "bcryptjs";
 
 import { Prisma, PrismaClient } from "@/app/generated/prisma/client";
 import { getRequiredPrismaClient } from "@/lib/prisma";
+import { environmentOperatorLogin, environmentOperatorCredentialVersion } from "./operator-environment";
+import { ENVIRONMENT_OPERATOR_EMAIL } from "./operator-types";
+import type { OperatorPrincipal } from "./operator-types";
 import {
   clearCredentialLoginThrottle,
   isReservedLegacyOperatorLogin,
@@ -18,6 +21,7 @@ type ActorRow = {
   disabledAt: Date | null;
   operatorDisabledAt: Date | null;
   operatorCredentialsVersion: number;
+  email: string;
 };
 
 type Transaction = Prisma.TransactionClient;
@@ -28,7 +32,8 @@ export type OperatorManagementErrorCode =
   | "self_disable"
   | "throttled"
   | "actor_forbidden"
-  | "operator_unavailable";
+  | "operator_unavailable"
+  | "environment_managed";
 
 export class OperatorManagementError extends Error {
   constructor(
@@ -45,6 +50,8 @@ export interface OperatorActionOptions {
   db?: PrismaClient;
   /** Current managed principal credential version, null for legacy Google. */
   actorCredentialsVersion?: number | null;
+  /** Resolved server principal, never accepted from a request field. */
+  actorKind?: OperatorPrincipal["kind"];
 }
 
 export interface OperatorListItem {
@@ -52,6 +59,7 @@ export interface OperatorListItem {
   login: string;
   name: string | null;
   kind: "ADMIN_OPERATOR";
+  environmentManaged?: true;
   status: "ENABLED" | "DISABLED";
   createdAt: Date;
   updatedAt: Date;
@@ -94,21 +102,39 @@ async function lockCurrentActor(
   // disable/reset operations. Expected managed credentials cannot become
   // current again while this action waits for an earlier reset to finish.
   const rows = await tx.$queryRaw<ActorRow[]>`
-    SELECT "accountKind", "role", "disabledAt", "operatorDisabledAt", "operatorCredentialsVersion"
+    SELECT "accountKind", "role", "disabledAt", "operatorDisabledAt", "operatorCredentialsVersion", "email"
     FROM users WHERE id = ${actorUserId} FOR UPDATE
   `;
   const actor = rows[0];
   if (!actor || actor.role !== "ADMIN" || actor.disabledAt !== null) {
     throw new OperatorManagementError("actor_forbidden", 403);
   }
+  if (actor.email === ENVIRONMENT_OPERATOR_EMAIL) {
+    if (
+      options.actorKind !== "ENVIRONMENT_ADMIN" || actor.accountKind !== "ADMIN_OPERATOR" ||
+      actor.operatorDisabledAt !== null || options.actorCredentialsVersion === undefined ||
+      options.actorCredentialsVersion === null ||
+      actor.operatorCredentialsVersion !== options.actorCredentialsVersion ||
+      environmentOperatorCredentialVersion() !== actor.operatorCredentialsVersion
+    ) {
+      throw new OperatorManagementError("actor_forbidden", 403);
+    }
+    return;
+  }
+  if (options.actorKind === "ENVIRONMENT_ADMIN") {
+    throw new OperatorManagementError("actor_forbidden", 403);
+  }
   if (actor.accountKind === "PERSONAL") {
-    if (options.actorCredentialsVersion !== undefined && options.actorCredentialsVersion !== null) {
+    if (
+      options.actorKind === "MANAGED_OPERATOR" ||
+      (options.actorCredentialsVersion !== undefined && options.actorCredentialsVersion !== null)
+    ) {
       throw new OperatorManagementError("actor_forbidden", 403);
     }
     return;
   }
   if (
-    actor.accountKind !== "ADMIN_OPERATOR" ||
+    options.actorKind === "LEGACY_GOOGLE" || actor.accountKind !== "ADMIN_OPERATOR" ||
     actor.operatorDisabledAt !== null ||
     options.actorCredentialsVersion === undefined ||
     options.actorCredentialsVersion === null ||
@@ -129,6 +155,13 @@ async function recordAudit(
   });
 }
 
+async function ensureMutableOperator(tx: Transaction, operatorId: string): Promise<void> {
+  const target = await tx.user.findUnique({ where: { id: operatorId }, select: { email: true } });
+  if (target?.email === ENVIRONMENT_OPERATOR_EMAIL) {
+    throw new OperatorManagementError("environment_managed", 409);
+  }
+}
+
 export async function provisionOperator(
   actorUserId: string,
   input: { login: string; displayName?: string },
@@ -136,7 +169,8 @@ export async function provisionOperator(
 ): Promise<{ id: string; login: string; temporaryPassword: string }> {
   return withManagementErrors(async () => {
     const login = typeof input.login === "string" ? normalizeOperatorLogin(input.login) : null;
-    if (!login || isReservedLegacyOperatorLogin(login)) {
+    const environmentName = environmentOperatorLogin();
+    if (!login || isReservedLegacyOperatorLogin(login) || login === environmentName) {
       throw new OperatorManagementError(
         login ? "login_taken" : "invalid_input",
         login ? 409 : 422,
@@ -197,9 +231,10 @@ export async function resetOperatorPassword(
     const db = options.db ?? getRequiredPrismaClient();
     await db.$transaction(async (tx) => {
       await lockCurrentActor(tx, actorUserId, options);
+      await ensureMutableOperator(tx, operatorId);
       const operatorPasswordHash = await hash(temporaryPassword, BCRYPT_COST);
       const changed = await tx.user.updateMany({
-        where: { id: operatorId, accountKind: "ADMIN_OPERATOR" },
+        where: { id: operatorId, accountKind: "ADMIN_OPERATOR", email: { not: ENVIRONMENT_OPERATOR_EMAIL } },
         data: { operatorPasswordHash, operatorCredentialsVersion: { increment: 1 } },
       });
       if (changed.count === 0) {
@@ -235,10 +270,12 @@ export async function setOperatorDisabled(
     const db = options.db ?? getRequiredPrismaClient();
     await db.$transaction(async (tx) => {
       await lockCurrentActor(tx, actorUserId, options);
+      await ensureMutableOperator(tx, operatorId);
       const changed = await tx.user.updateMany({
         where: {
           id: { equals: operatorId, not: actorUserId },
           accountKind: "ADMIN_OPERATOR",
+          email: { not: ENVIRONMENT_OPERATOR_EMAIL },
         },
         data: disabled
           ? { operatorDisabledAt: new Date(), operatorCredentialsVersion: { increment: 1 } }
@@ -259,6 +296,7 @@ export async function setOperatorDisabled(
 
 type OperatorListRead = {
   id: string;
+  email: string;
   name: string | null;
   operatorLogin: string | null;
   operatorDisabledAt: Date | null;
@@ -273,7 +311,7 @@ export async function listOperators(
     const rows = await db.user.findMany({
       where: { accountKind: "ADMIN_OPERATOR", operatorLogin: { not: null } },
       select: {
-        id: true, name: true, operatorLogin: true,
+        id: true, email: true, name: true, operatorLogin: true,
         operatorDisabledAt: true, createdAt: true,
       },
       orderBy: { createdAt: "asc" },
@@ -286,6 +324,7 @@ export async function listOperators(
         login: row.operatorLogin,
         name: row.name,
         kind: "ADMIN_OPERATOR" as const,
+        ...(row.email === ENVIRONMENT_OPERATOR_EMAIL ? { environmentManaged: true as const } : {}),
         status: row.operatorDisabledAt ? "DISABLED" as const : "ENABLED" as const,
         createdAt: row.createdAt,
         updatedAt: row.createdAt,
