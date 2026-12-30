@@ -86,3 +86,24 @@ export interface AdminIntegrationSummary {
   createdAt: string;
   grants: AdminIntegrationGrant[];
 }
+
+/** Safe operator metadata. No credential hashes or internal authority fields. */
+export interface AdminOperatorSummary {
+  id: string;
+  login: string;
+  name: string | null;
+  kind: "ADMIN_OPERATOR";
+  status: "ENABLED" | "DISABLED";
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Read-only lifecycle facts, never raw requests, IPs, or credentials. */
+export interface AdminOperatorAuditEvent {
+  id: string;
+  actorUserId: string;
+  targetOperatorId: string;
+  action: string;
+  outcome: string;
+  createdAt: string;
+}

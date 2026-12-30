@@ -3,22 +3,14 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import type { ReactNode } from "react";
 
-import { auth } from "@/auth";
-import {
-  ADMIN_UI_COOKIE_NAME,
-  getAdminUiSessionCookie,
-  isAdminUiSessionValid,
-} from "@/lib/admin-auth";
+import { getOperatorPrincipal } from "@/lib/operator-auth";
 
-/**
- * Server action: clears the admin-UI password session (Task 44) without
- * touching the Google-OAuth session, then refreshes so the redirect in the
- * layout guard takes effect on the next render.
- */
+/** Clears only the admin-UI credential, never the ordinary Google session. */
 async function adminUiLogoutAction(): Promise<void> {
   "use server";
   const { cookies } = await import("next/headers");
   const store = await cookies();
+  const { ADMIN_UI_COOKIE_NAME } = await import("@/lib/admin-auth");
   store.delete(ADMIN_UI_COOKIE_NAME);
   revalidatePath("/admin");
   redirect("/admin/login");
@@ -30,6 +22,7 @@ const NAV_LINKS = [
   { href: "/admin/rules", label: "All Rules" },
   { href: "/admin/users", label: "Users" },
   { href: "/admin/integrations", label: "Integrations" },
+  { href: "/admin/operators", label: "Operators" },
   { href: "/admin/subscription-plans", label: "Subscription Plans" },
   { href: "/admin/credit-packs", label: "Credit Packs" },
   { href: "/admin/consultation-packages", label: "Consultations" },
@@ -43,44 +36,20 @@ const NAV_LINKS = [
 ];
 
 /**
- * Admin panel layout (Task 17, guard extended in Task 44): role guard +
- * sidebar nav for every guarded `/admin/*` page.
+ * Server authorization for every protected (panel) route.
  *
- * This layout lives in the `(panel)` route group so that `/admin/login`
- * (which stays directly under `app/admin/`) is NOT nested under it: the
- * guard below redirects to `/admin/login` when the admin-UI session is
- * missing, so a login page nested here would redirect to itself forever.
- * Route groups do not affect URLs — every page here still serves `/admin/*`.
- *
- * `middleware.ts` (Task 9/44) already redirects unauthenticated requests to
- * `/admin/*` to `/signin`, returns a raw 403 for authenticated non-ADMIN
- * requests, and redirects ADMIN requests without an admin-UI session to
- * `/admin/login` (login page exempt) — its matcher (`/admin/:path*`) covers
- * every route under this layout. By the time this layout renders, the
- * caller is therefore already guaranteed to be an authenticated ADMIN with
- * a valid admin-UI session.
- *
- * The checks below are a defense-in-depth mirror of the exact same
- * `auth()` + `redirect()` guard every `app/dashboard/**\/page.tsx` already
- * repeats on top of identical middleware coverage for `/dashboard/*` (see
- * e.g. `app/dashboard/page.tsx`) — this is not a new pattern invented for
- * `/admin`, just the same established server-side idiom applied once at
- * the layout level instead of per-page.
+ * Legacy Google + shared admin-UI bootstrap is resolved inside the same
+ * principal helper as managed operators. Managed operators also require
+ * current DB role, type, disabled and credentials-version state. /admin/login
+ * stays outside this route group so standalone login never redirects to itself.
  */
 export default async function AdminLayout({ children }: { children: ReactNode }) {
-  const session = await auth();
-
-  if (!session?.user?.id) {
-    redirect("/signin");
-  }
-
-  if (session.user.role !== "ADMIN") {
-    redirect("/dashboard");
-  }
-
-  const adminUiCookie = await getAdminUiSessionCookie();
-  if (!(await isAdminUiSessionValid(adminUiCookie))) {
+  const access = await getOperatorPrincipal();
+  if (access.status === "unauthenticated") {
     redirect("/admin/login");
+  }
+  if (access.status === "forbidden") {
+    redirect("/dashboard");
   }
 
   return (
