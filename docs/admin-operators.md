@@ -116,3 +116,15 @@ With synthetic operators only:
 6. Confirm the genuine administrator and the earlier MCP test integration were not disabled, converted, or repurposed. Do not use real user charts or birth details during these checks.
 
 TASK-082 production verification is complete only when its retained actions and corresponding deployed build/migration evidence are recorded there. TASK-083 separately requires its environment-root, immutable-root, deployed-build/bootstrap, and browser evidence. Neither task closes TASK-077's MCP browser work. Unsupported Vercel Observability features must not block authentication; report them as an observability limitation rather than bypassing them in the application.
+
+## Verified production evidence (2026-12-31)
+
+- The approved environment administrator is deployed at `382a344f` and Vercel is READY. Migrations are current, bounded bootstrap succeeded, and Next compilation/static generation completed. Railway also reports SUCCESS; `/health` returns `{"status":"ok"}`.
+- In fresh isolated browser contexts, the environment root signed into `/admin/login` without Google. Its row reads **Managed by environment**. Root reset/disable/re-enable attempts each returned **409 environment_managed**. No ordinary customer identity was promoted or repurposed.
+- Two synthetic operators independently signed in without Google. Reset, replacement login, disable/re-enable, stale-session rejection and final disabled-login rejection were exercised with explicit approvals. Both remain **DISABLED**, with identities and complete lifecycle audit retained.
+- Audit/list outputs exposed only safe structural identifiers, actions, outcomes and timestamps—no password, hash, token, credential body or raw request body. The root audit shows exactly one initialization event despite repeated rebuilds.
+- One automation snapshot unintentionally included a test operator's first temporary credential. An explicitly approved reset invalidated it. Subsequent checks used non-sensitive controls and the user entered all later credentials directly in browser forms. No production root password was retrieved or retained.
+- Root integration access returned HTTP 200; the existing integration stayed enabled and was not modified. Anonymous operator access remained denied. No accounts were deleted or repurposed.
+- A transient Google-font compilation failure was separated from auth/bootstrap behavior and resolved by the authorized same-source retry, without changing fonts, styling, or authentication. The one-hour error-level log query returned no matches, and schemas for `admin.operator.login`, `admin.operator.login.duration_ms` and `admin.operator.management` are available. No external log drains or error trackers are configured.
+
+The disabled operator's isolated browse context was closed, while the root browser remains open for the user. Legacy-Google/customer browser verification and TASK-077's MCP/OAuth work were not exercised here and remain open.
