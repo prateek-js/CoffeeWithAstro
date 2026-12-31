@@ -1,3 +1,4 @@
+import { metric } from "@vercel/functions";
 import { prisma } from "@/lib/prisma";
 import { mintAgentTokenForGrant } from "@/lib/agent-token";
 import { scopesAllowedForAccount } from "@/lib/integration-oauth";
@@ -73,6 +74,47 @@ function tokenError(code: TokenErrorCode, description: string): TokenError {
 
 function scopeString(scopes: string[]): string {
   return Array.from(new Set(scopes)).sort().join(" ");
+}
+
+type RevocationReason = "code_replay" | "code_race" | "refresh_replay";
+type RevocationOutcome = "completed" | "error";
+
+/** Commit both revocation writes through Prisma's interactive transaction client. */
+export async function commitOAuthTokenRevocation(
+  grantId: string | null,
+  revokedAt: Date,
+  reason: RevocationReason,
+): Promise<void> {
+  const id = grantId ?? "__none__";
+  const startedAt = performance.now();
+  let outcome: RevocationOutcome = "completed";
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.agentGrant.updateMany({
+        where: { id },
+        data: { revokedAt },
+      });
+      await tx.oauthRefreshToken.updateMany({
+        where: { grantId: id },
+        data: { revokedAt },
+      });
+    });
+  } catch (error) {
+    outcome = "error";
+    throw error;
+  } finally {
+    try {
+      metric("oauth.token.revocation", 1, { reason, outcome });
+      metric(
+        "oauth.token.revocation.duration_ms",
+        Math.max(0, performance.now() - startedAt),
+        { reason, outcome },
+      );
+    } catch {
+      // Observability never determines token validity or authorization.
+    }
+  }
 }
 
 /**
@@ -153,16 +195,7 @@ export async function exchangeAuthorizationCode(
     // Access tokens die at the backend's next request via the grant check.
     // (The gated consume below is the authoritative check — this just avoids
     // the grant upsert on the obvious replay.)
-    await prisma.$transaction([
-      prisma.agentGrant.updateMany({
-        where: { id: code.grantId ?? "__none__" },
-        data: { revokedAt: now },
-      }),
-      prisma.oauthRefreshToken.updateMany({
-        where: { grantId: code.grantId ?? "__none__" },
-        data: { revokedAt: now },
-      }),
-    ]);
+    await commitOAuthTokenRevocation(code.grantId, now, "code_replay");
     return {
       ok: false,
       error: tokenError("invalid_grant", "Authorization code was already used."),
@@ -270,16 +303,7 @@ export async function exchangeAuthorizationCode(
     // of its refresh tokens. A legitimate concurrent double-submit is
     // punished with a re-consent too; that is the conservative OAuth 2.1
     // stance (any second presentation is treated as possible theft).
-    await prisma.$transaction([
-      prisma.agentGrant.updateMany({
-        where: { id: grantId },
-        data: { revokedAt: now },
-      }),
-      prisma.oauthRefreshToken.updateMany({
-        where: { grantId },
-        data: { revokedAt: now },
-      }),
-    ]);
+    await commitOAuthTokenRevocation(grantId, now, "code_race");
     return {
       ok: false,
       error: tokenError("invalid_grant", "Authorization code was already used."),
@@ -363,16 +387,7 @@ export async function rotateRefreshToken(
     data: { revokedAt: now },
   });
   if (count === 0) {
-    await prisma.$transaction([
-      prisma.agentGrant.updateMany({
-        where: { id: stored.grantId },
-        data: { revokedAt: now },
-      }),
-      prisma.oauthRefreshToken.updateMany({
-        where: { grantId: stored.grantId },
-        data: { revokedAt: now },
-      }),
-    ]);
+    await commitOAuthTokenRevocation(stored.grantId, now, "refresh_replay");
     return {
       ok: false,
       error: tokenError(

@@ -223,3 +223,188 @@ test(
     }
   },
 );
+
+test(
+  "consumed authorization-code replay returns invalid_grant and revokes the grant",
+  {
+    skip: process.env.TEST_PARTNER_DATABASE_URL !== TEST_DATABASE_URL,
+    timeout: 30_000,
+  },
+  async () => {
+    assert.equal(process.env.DATABASE_URL, TEST_DATABASE_URL);
+    process.env.AGENT_TOKEN_SECRET = "task4-postgresql-agent-token-secret";
+    const integrationId = "task4-replay-owner-20261231";
+    const clientId = "task4-replay-client-20261231";
+    const codeId = "task4-replay-code-20261231";
+    const rawCode = "task4-replay-code-value-not-a-production-credential";
+
+    async function cleanupReplayFixture() {
+      await prisma.user.deleteMany({ where: { id: integrationId } });
+      await prisma.oauthClient.deleteMany({ where: { id: clientId } });
+    }
+
+    try {
+      await cleanupReplayFixture();
+      await prisma.user.create({
+        data: {
+          id: integrationId,
+          email: "task4-replay@example.invalid",
+          name: "Synthetic OAuth replay test",
+          accountKind: "INTEGRATION",
+          disabledAt: null,
+          role: "USER",
+        },
+      });
+      await prisma.oauthClient.create({
+        data: {
+          id: clientId,
+          name: "Synthetic OAuth replay client",
+          redirectUris: [REDIRECT_URI],
+        },
+      });
+      await prisma.oauthAuthCode.create({
+        data: {
+          id: codeId,
+          codeHash: hashToken(rawCode),
+          clientId,
+          userId: integrationId,
+          redirectUri: REDIRECT_URI,
+          scope: "charts:read",
+          codeChallenge: CHALLENGE,
+          expiresAt: new Date(Date.now() + 60_000),
+        },
+      });
+
+      const input = {
+        grantType: "authorization_code",
+        code: rawCode,
+        redirectUri: REDIRECT_URI,
+        clientId,
+        codeVerifier: VERIFIER,
+      };
+      const initial = await exchangeAuthorizationCode(input);
+      assert.equal(initial.ok, true);
+
+      const replay = await exchangeAuthorizationCode(input);
+
+      assert.deepEqual(replay, {
+        ok: false,
+        error: {
+          code: "invalid_grant",
+          description: "Authorization code was already used.",
+          status: 400,
+        },
+      });
+      const grant = await prisma.agentGrant.findUnique({
+        where: { userId_clientId: { userId: integrationId, clientId } },
+        select: { id: true, revokedAt: true },
+      });
+      assert.ok(grant);
+      assert.ok(grant.revokedAt);
+      const refresh = await prisma.oauthRefreshToken.findFirst({
+        where: { grantId: grant.id },
+        select: { revokedAt: true },
+      });
+      assert.ok(refresh);
+      assert.ok(refresh.revokedAt);
+    } finally {
+      await cleanupReplayFixture();
+      await prisma.$disconnect();
+    }
+  },
+);
+
+test(
+  "replaced refresh-token replay returns invalid_grant and revokes the grant",
+  {
+    skip: process.env.TEST_PARTNER_DATABASE_URL !== TEST_DATABASE_URL,
+    timeout: 30_000,
+  },
+  async () => {
+    assert.equal(process.env.DATABASE_URL, TEST_DATABASE_URL);
+    process.env.AGENT_TOKEN_SECRET = "task4-postgresql-agent-token-secret";
+    const integrationId = "task4-refresh-replay-owner-20261231";
+    const clientId = "task4-refresh-replay-client-20261231";
+    const rawCode = "task4-refresh-replay-code-not-a-production-credential";
+
+    async function cleanupRefreshFixture() {
+      await prisma.user.deleteMany({ where: { id: integrationId } });
+      await prisma.oauthClient.deleteMany({ where: { id: clientId } });
+    }
+
+    try {
+      await cleanupRefreshFixture();
+      await prisma.user.create({
+        data: {
+          id: integrationId,
+          email: "task4-refresh-replay@example.invalid",
+          name: "Synthetic refresh replay test",
+          accountKind: "INTEGRATION",
+          disabledAt: null,
+          role: "USER",
+        },
+      });
+      await prisma.oauthClient.create({
+        data: {
+          id: clientId,
+          name: "Synthetic refresh replay client",
+          redirectUris: [REDIRECT_URI],
+        },
+      });
+      await prisma.oauthAuthCode.create({
+        data: {
+          codeHash: hashToken(rawCode),
+          clientId,
+          userId: integrationId,
+          redirectUri: REDIRECT_URI,
+          scope: "charts:read",
+          codeChallenge: CHALLENGE,
+          expiresAt: new Date(Date.now() + 60_000),
+        },
+      });
+      const initial = await exchangeAuthorizationCode({
+        grantType: "authorization_code",
+        code: rawCode,
+        redirectUri: REDIRECT_URI,
+        clientId,
+        codeVerifier: VERIFIER,
+      });
+      assert.equal(initial.ok, true);
+      const rotated = await rotateRefreshToken({
+        grantType: "refresh_token",
+        refreshToken: initial.issuance.refresh_token,
+        clientId,
+      });
+      assert.equal(rotated.ok, true);
+
+      const replay = await rotateRefreshToken({
+        grantType: "refresh_token",
+        refreshToken: initial.issuance.refresh_token,
+        clientId,
+      });
+
+      assert.deepEqual(replay, {
+        ok: false,
+        error: {
+          code: "invalid_grant",
+          description: "Refresh token has already been used; the grant has been revoked.",
+          status: 400,
+        },
+      });
+      const grant = await prisma.agentGrant.findUnique({
+        where: { userId_clientId: { userId: integrationId, clientId } },
+        select: { id: true, revokedAt: true },
+      });
+      assert.ok(grant);
+      assert.ok(grant.revokedAt);
+      const currentRefresh = await prisma.oauthRefreshToken.findFirst({
+        where: { grantId: grant.id, revokedAt: null },
+        select: { id: true },
+      });
+      assert.equal(currentRefresh, null);
+    } finally {
+      await cleanupRefreshFixture();
+      await prisma.$disconnect();
+    }
+  },
+);

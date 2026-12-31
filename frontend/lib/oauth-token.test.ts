@@ -501,7 +501,7 @@ describe("rotateRefreshToken", () => {
     delete process.env.AUTH_SECRET;
     delete process.env.NEXTAUTH_SECRET;
     mockedPrisma.$transaction.mockImplementation(
-      async (ops: unknown) => Promise.all(ops as Promise<unknown>[]),
+      async (operation: (tx: typeof mockedPrisma) => Promise<unknown>) => operation(mockedPrisma),
     );
     mockedPrisma.user.findUnique.mockResolvedValue({ accountKind: "PERSONAL", disabledAt: null });
     mockedPrisma.oauthRefreshToken.create.mockResolvedValue({});
