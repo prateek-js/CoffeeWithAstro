@@ -180,8 +180,11 @@ registration (RFC 7591), authorization-server metadata (RFC 8414), protected-res
 
 ## Try the flow by hand (curl)
 
-For operators testing a deployment. Replace the placeholders. These requests mirror what the
-automated tests send; they have **not** been run end to end against production.
+For operators testing a deployment. Replace the placeholders. These are **HTTP examples,
+not a verbatim production transcript**. A separate synthetic-integration browser plus
+Python MCP SDK flow was completed on 2026-12-31; see the verified-production section below.
+Never put real credentials, callback codes, verifiers or bearer responses in chat, documentation,
+logs or screenshots.
 
 ```bash
 FE="<FRONTEND_URL>"; BE="<BACKEND_URL>"
@@ -204,7 +207,10 @@ VERIFIER=$(openssl rand -base64 48 | tr -d '=+/\n' | cut -c1-64)
 CHALLENGE=$(printf '%s' "$VERIFIER" | openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=')
 
 # 4) Open this URL in a browser, sign in, click "Allow access".
-#    The browser is sent to http://localhost:8765/callback?code=...&state=abc (the page will not load; copy the code from the address bar).
+#    Prefer a loopback listener that immediately removes the callback query and
+#    exchanges the single-use code in memory. Do not copy the callback code or
+#    token response bodies into chats, logs or durable artifacts; documents may
+#    show only redacted/non-sensitive status and scope evidence.
 echo "$FE/oauth/authorize?response_type=code&client_id=CLIENT_ID&redirect_uri=http%3A%2F%2Flocalhost%3A8765%2Fcallback&scope=chat%20charts%3Aread%20readings%3Aread&state=abc&code_challenge=$CHALLENGE&code_challenge_method=S256"
 
 # 5) Exchange the code within 60 seconds
@@ -311,19 +317,72 @@ SELECT table_name FROM information_schema.tables WHERE table_schema='public'
 
 ---
 
+## Verified production browser/MCP evidence (2026-12-31)
+
+With a **synthetic integration only**, a fresh isolated browser profile completed admin
+provisioning and integration password sign-in. A public dynamic client reused its exact
+loopback redirect, and the browser approved authorization-code + PKCE S256 with only
+`chat`, `charts:read`, and `readings:read`. The real Python MCP SDK 1.30.0 completed MCP
+initialization, `tools/list`, and the free `get_credit_balance` tool.
+
+The token response reported a 3600-second access lifetime, with matching optional
+unverified JWT TTL metadata. Refresh rotation replaced both access and refresh credentials.
+Replaying a used authorization code returned **400 `invalid_grant`**; reuse of the rotated
+refresh token also returned **400 `invalid_grant`**, and the corresponding MCP access was
+rejected with **401**. Password reset invalidated the old website session and allowed the
+new replacement login, while the agent grant continued to make the free MCP read call.
+Admin disable revoked access and disabled/revoked credentials returned **401**; **403 here
+means deficient required scope**, not generic disabled-account MCP authentication. Re-enable
+left the old grant visibly revoked, so it did not automatically restore access. A new
+browser consent restored access, which was then explicitly revoked in admin and rejected
+with **401**. Disabling/re-enabling the website account did not automatically revive a grant.
+
+Three issues found by this verification were fixed through reviewed deployments:
+integration mutations now use the already verified admin principal for audit attribution,
+the consent form posts the exact snake_case OAuth context expected by the server, and
+replay revocations run through Prisma's interactive transaction client. No schema changes,
+broad auth fallbacks, customer account promotions or unrelated framework upgrades were used.
+
+The synthetic integration was finally left **disabled** with its grant revoked and identity
+and lifecycle records retained. The original MCP test integration remains **enabled** with
+its original grant still revoked. The credential panel was dismissed, the in-memory client
+exited cleanly, and only its isolated integration browser context was closed. No paid AI
+tool, personal birth data, partner chart/question submission, PDF/delivery, fabricated payment
+or privilege escalation was used. Tool names shown by discovery were not treated as permission
+to call write/paid tools. Frontend verification covered 203 suites / 2,140 tests; real
+PostgreSQL replay/race tests passed 3/3, and the production Next build passed. Relevant MCP
+runtime error-level JSON scans returned zero records.
+
+Bounded metric names are documented in `docs/tasks.md` and `docs/admin-operators.md`.
+Schema discovery succeeded, but production aggregation queries produced zero/no samples for
+the tested integration-management and replay-revocation operations. **Actual metric-count
+collection remains unverified.** No observability plan, entitlement, billing setting or
+external log drain was enabled or changed to make this verification appear successful.
+
+
 ## Known gaps
 
-- **Not tested with a real MCP client.** The server, auth gate and tools are covered by automated
-  tests (1111 backend tests, 119 OAuth tests), and production returns the expected 401s, but no
-  Claude Desktop / ChatGPT / MCP Inspector session has completed the full flow. Client menu names
-  and behaviour may differ from the generic steps above.
+- **Provider-specific commercial clients remain unverified.** The real browser and installed
+  Python SDK 1.30.0 flow is verified against this server. That does not establish Claude
+  Desktop, ChatGPT, MCP Inspector, **Gemini personal**, or **Gemini Enterprise** integration.
+  Their supported transports, registration, redirect and consent options can differ. Validate
+  the exact client/provider separately rather than claiming generic Gemini compatibility.
+- **Explicit old-password rejection after reset remains unverified.** The old session and new
+  replacement login were checked, and the user reported login failure while disabled. No claim
+  is made that a literal old-password rejection was independently observed. TASK-082's legacy
+  Google/customer/mobile flows also remain outside this MCP/browser evidence.
+- **Production birth/question ingestion was not exercised.** The browser/MCP token requested
+  only read/chat scopes; no partner-birth or question write, consent attestation, cross-owner
+  call, PDF, answer generation or external delivery is claimed by this identity/lifecycle proof.
 - **The daily cap cannot be changed by users yet.** The Connected apps page shows "Daily credit
   cap: standard limit applies" (the default of 5 credits/day, env-configurable) unless a grant has
   its own value, and offers only Revoke. The consent page now says only that a daily limit exists;
   it no longer promises that users can set it. Adding a user-facing cap control would need a new
   API route and UI.
-- **Migrations 0013-0015 are unconfirmed in production.** They were hand-written and never run
-  against a real Postgres during development.
+- **Migration status now has deployment and real-database evidence.** Current production builds
+  report 25 migrations with none pending. A fresh loopback PostgreSQL database also applied all
+  25 existing migrations during the replay investigation, and its replay/error-race checks passed
+  after the transaction correction. No production SQL, SSH or ad-hoc migration command was used.
 - **Rate limits are in-memory per server instance** (both the 30/min agent limit and the 10/min
   registration limit), so with several instances they are a speed bump, not a guarantee.
 - **Open registration** means anyone can create inert client records. Each needs a user's approval
