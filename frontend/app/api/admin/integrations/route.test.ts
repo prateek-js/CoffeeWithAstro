@@ -5,12 +5,17 @@ import {
   isAdminUiSessionValid,
 } from "@/lib/admin-auth";
 
+jest.mock("@vercel/functions", () => ({ metric: jest.fn() }));
 jest.mock("@/auth", () => ({ auth: jest.fn() }));
 jest.mock("@/lib/admin-auth", () => ({
   getAdminUiSessionCookie: jest.fn(),
   isAdminUiSessionValid: jest.fn(),
 }));
 jest.mock("@/lib/backend-token", () => ({ getBackendToken: jest.fn() }));
+jest.mock("@/lib/admin-guard", () => {
+  const original = jest.requireActual<typeof import("@/lib/admin-guard")>("@/lib/admin-guard");
+  return { ...original, requireAdminBackendToken: jest.fn(original.requireAdminBackendToken) };
+});
 jest.mock("@/lib/prisma", () => ({
   prisma: { user: { findMany: jest.fn() } },
 }));
@@ -24,8 +29,10 @@ jest.mock("@/lib/integration-accounts", () => ({
 
 import { NextRequest as RequestConstructor } from "next/server";
 
+import { metric } from "@vercel/functions";
 import { auth } from "@/auth";
 import { getBackendToken } from "@/lib/backend-token";
+import { requireAdminBackendToken } from "@/lib/admin-guard";
 import { provisionIntegration } from "@/lib/integration-accounts";
 import { prisma } from "@/lib/prisma";
 
@@ -191,6 +198,32 @@ describe("/api/admin/integrations", () => {
       login: "partner_two",
       displayName: "Partner Two",
     });
+  });
+
+  it.each([
+    { kind: "ENVIRONMENT_ADMIN", actorUserId: "environment-root-1" },
+    { kind: "MANAGED_OPERATOR", actorUserId: "managed-operator-1" },
+  ])("provision audits the verified $kind actor without a Google session", async ({ actorUserId }) => {
+    (requireAdminBackendToken as unknown as jest.Mock).mockResolvedValueOnce({
+      token: "synthetic-backend-token", actorUserId,
+    });
+    mockedAuth.mockResolvedValue(null);
+    mockedProvision.mockResolvedValue({
+      id: "integration-2", login: "partner_two",
+      temporaryPassword: "test-only-credential", tier: "PREMIUM",
+    });
+
+    const response = await POST(postRequest({ login: "partner_two", displayName: "Partner Two" }));
+
+    expect(response.status).toBe(201);
+    expect(mockedProvision).toHaveBeenCalledWith(actorUserId, {
+      login: "partner_two", displayName: "Partner Two",
+    });
+    expect(mockedAuth).not.toHaveBeenCalled();
+    expect(metric).toHaveBeenCalledWith("admin.integration.management", 1, {
+      action: "provision", outcome: "success",
+    });
+    expect(JSON.stringify((metric as unknown as jest.Mock).mock.calls)).not.toContain(actorUserId);
   });
 
   it("returns a safe conflict when the login already exists", async () => {

@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-import { auth } from "@/auth";
 import { requireAdminBackendToken } from "@/lib/admin-guard";
 import { provisionIntegration } from "@/lib/integration-accounts";
+import { measureIntegrationManagement } from "@/lib/integration-metrics";
 import { prisma } from "@/lib/prisma";
 
 const MAX_BODY_BYTES = 16_384;
@@ -89,16 +89,16 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "validation_error" }, { status: 422 });
   }
 
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const login = body.login;
+  const displayName = body.displayName;
 
   try {
-    const integration = await provisionIntegration(session.user.id, {
-      login: body.login,
-      displayName: body.displayName,
-    });
+    const integration = await measureIntegrationManagement("provision", () =>
+      provisionIntegration(guard.actorUserId, {
+        login,
+        displayName,
+      }),
+    );
     return NextResponse.json(integration, { status: 201 });
   } catch (error) {
     if (error instanceof Error && error.message === "Integration login is already in use") {

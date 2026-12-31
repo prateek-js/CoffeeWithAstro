@@ -15,7 +15,7 @@ import { getOperatorPrincipal } from "./operator-auth";
 import { OperatorManagementError } from "./operator-accounts";
 import { assertSameOrigin } from "./same-origin";
 
-export type AdminGuardResult = { token: string } | { error: NextResponse };
+export type AdminGuardResult = { token: string; actorUserId: string } | { error: NextResponse };
 
 export async function requireAdminBackendToken(
   request?: Request,
@@ -43,7 +43,7 @@ export async function requireAdminBackendToken(
     if (!token) {
       return { error: NextResponse.json({ error: "unauthorized" }, { status: 401 }) };
     }
-    return { token };
+    return { token, actorUserId: principal.id };
   } catch (error) {
     if (error instanceof OperatorManagementError) {
       return {

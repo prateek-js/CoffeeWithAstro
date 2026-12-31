@@ -1,19 +1,26 @@
 import { NextRequest } from "next/server";
 
+import { metric } from "@vercel/functions";
 import { auth } from "@/auth";
 import {
   getAdminUiSessionCookie,
   isAdminUiSessionValid,
 } from "@/lib/admin-auth";
 import { getBackendToken } from "@/lib/backend-token";
+import { requireAdminBackendToken } from "@/lib/admin-guard";
 import { deleteIntegrationAccount } from "@/lib/integration-accounts";
 
+jest.mock("@vercel/functions", () => ({ metric: jest.fn() }));
 jest.mock("@/auth", () => ({ auth: jest.fn() }));
 jest.mock("@/lib/admin-auth", () => ({
   getAdminUiSessionCookie: jest.fn(),
   isAdminUiSessionValid: jest.fn(),
 }));
 jest.mock("@/lib/backend-token", () => ({ getBackendToken: jest.fn() }));
+jest.mock("@/lib/admin-guard", () => {
+  const original = jest.requireActual<typeof import("@/lib/admin-guard")>("@/lib/admin-guard");
+  return { ...original, requireAdminBackendToken: jest.fn(original.requireAdminBackendToken) };
+});
 jest.mock("@/lib/prisma", () => ({ prisma: {} }));
 jest.mock("@/lib/integration-accounts", () => ({
   provisionIntegration: jest.fn(),
@@ -73,6 +80,24 @@ describe("/api/admin/integrations/[id]", () => {
 
     expect(response.status).toBe(403);
     expect(mockedDelete).not.toHaveBeenCalled();
+  });
+
+  it("uses the verified environment-root actor without a Google session", async () => {
+    (requireAdminBackendToken as unknown as jest.Mock).mockResolvedValueOnce({
+      token: "synthetic-backend-token", actorUserId: "environment-root-1",
+    });
+    mockedAuth.mockResolvedValue(null);
+    mockedDelete.mockResolvedValue(undefined);
+
+    const response = await DELETE(deleteRequest(), context);
+
+    expect(response.status).toBe(204);
+    expect(mockedDelete).toHaveBeenCalledWith("environment-root-1", "integration-1");
+    expect(mockedAuth).not.toHaveBeenCalled();
+    expect(metric).toHaveBeenCalledWith("admin.integration.management", 1, {
+      action: "delete_account", outcome: "success",
+    });
+    expect(JSON.stringify((metric as unknown as jest.Mock).mock.calls)).not.toContain("environment-root-1");
   });
 
   it("irreversibly deletes only the requested integration account", async () => {

@@ -100,7 +100,7 @@ describe("requireAdminBackendToken — legacy and managed identity", () => {
     mockedIsValid.mockResolvedValue(true);
     mockedGetBackendToken.mockResolvedValue("minted-backend-token");
     const result = await requireAdminBackendToken();
-    expect(result).toEqual({ token: "minted-backend-token" });
+    expect(result).toEqual({ token: "minted-backend-token", actorUserId: "admin-1" });
     expect(mockedGetBackendToken).toHaveBeenCalledWith(
       null,
       expect.objectContaining({ id: "admin-1", kind: "LEGACY_GOOGLE", credentialsVersion: null }),
@@ -115,7 +115,26 @@ describe("requireAdminBackendToken — legacy and managed identity", () => {
     mockedPrincipal.mockResolvedValue({ status: "authorized", principal });
     mockedMintOperator.mockResolvedValue("managed-backend-token");
     const result = await requireAdminBackendToken();
-    expect(result).toEqual({ token: "managed-backend-token" });
+    expect(result).toEqual({ token: "managed-backend-token", actorUserId: "operator-7" });
+    expect(mockedMintOperator).toHaveBeenCalledWith(principal);
+    expect(mockedGetBackendToken).not.toHaveBeenCalled();
+    expect(mockedAuth).not.toHaveBeenCalled();
+  });
+
+  it("carries the verified environment root ID without consulting Google", async () => {
+    const principal = {
+      id: "environment-root-1", role: "ADMIN" as const,
+      kind: "ENVIRONMENT_ADMIN" as const, credentialsVersion: 1,
+    };
+    mockedPrincipal.mockResolvedValue({ status: "authorized", principal });
+    mockedMintOperator.mockResolvedValue("environment-backend-token");
+
+    const result = await requireAdminBackendToken();
+
+    expect(result).toEqual({
+      token: "environment-backend-token",
+      actorUserId: "environment-root-1",
+    });
     expect(mockedMintOperator).toHaveBeenCalledWith(principal);
     expect(mockedGetBackendToken).not.toHaveBeenCalled();
     expect(mockedAuth).not.toHaveBeenCalled();
@@ -157,16 +176,16 @@ describe("requireAdminBackendToken — CSRF origin layer", () => {
     const result = await requireAdminBackendToken(
       mutationRequest({ Origin: "http://localhost:3000" }),
     );
-    expect(result).toEqual({ token: "minted-backend-token" });
+    expect(result).toEqual({ token: "minted-backend-token", actorUserId: "admin-1" });
   });
 
   it("allows a mutation with no Origin header", async () => {
     const result = await requireAdminBackendToken(mutationRequest());
-    expect(result).toEqual({ token: "minted-backend-token" });
+    expect(result).toEqual({ token: "minted-backend-token", actorUserId: "admin-1" });
   });
 
   it("skips the origin check for request-less GET calls", async () => {
     const result = await requireAdminBackendToken();
-    expect(result).toEqual({ token: "minted-backend-token" });
+    expect(result).toEqual({ token: "minted-backend-token", actorUserId: "admin-1" });
   });
 });

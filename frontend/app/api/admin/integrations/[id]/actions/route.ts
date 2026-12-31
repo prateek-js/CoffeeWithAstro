@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-import { auth } from "@/auth";
 import { requireAdminBackendToken } from "@/lib/admin-guard";
+import { measureIntegrationManagement } from "@/lib/integration-metrics";
 import {
   resetIntegrationPassword,
   revokeIntegrationGrant,
@@ -43,14 +43,12 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
   }
 
   const { id } = await params;
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
 
   try {
     if (body.action === "reset_password" && hasExactKeys(body, ["action"])) {
-      const result = await resetIntegrationPassword(session.user.id, id);
+      const result = await measureIntegrationManagement("reset_password", () =>
+        resetIntegrationPassword(guard.actorUserId, id),
+      );
       return NextResponse.json(result);
     }
 
@@ -59,7 +57,10 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       hasExactKeys(body, ["action", "disabled"]) &&
       typeof body.disabled === "boolean"
     ) {
-      await setIntegrationDisabled(session.user.id, id, body.disabled);
+      const disabled = body.disabled;
+      await measureIntegrationManagement(disabled ? "disable" : "enable", () =>
+        setIntegrationDisabled(guard.actorUserId, id, disabled),
+      );
       return NextResponse.json({ status: "ok" });
     }
 
@@ -69,7 +70,10 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       typeof body.grantId === "string" &&
       body.grantId.length > 0
     ) {
-      await revokeIntegrationGrant(session.user.id, id, body.grantId);
+      const grantId = body.grantId;
+      await measureIntegrationManagement("revoke_grant", () =>
+        revokeIntegrationGrant(guard.actorUserId, id, grantId),
+      );
       return NextResponse.json({ status: "ok" });
     }
 

@@ -5,12 +5,17 @@ import {
   isAdminUiSessionValid,
 } from "@/lib/admin-auth";
 
+jest.mock("@vercel/functions", () => ({ metric: jest.fn() }));
 jest.mock("@/auth", () => ({ auth: jest.fn() }));
 jest.mock("@/lib/admin-auth", () => ({
   getAdminUiSessionCookie: jest.fn(),
   isAdminUiSessionValid: jest.fn(),
 }));
 jest.mock("@/lib/backend-token", () => ({ getBackendToken: jest.fn() }));
+jest.mock("@/lib/admin-guard", () => {
+  const original = jest.requireActual<typeof import("@/lib/admin-guard")>("@/lib/admin-guard");
+  return { ...original, requireAdminBackendToken: jest.fn(original.requireAdminBackendToken) };
+});
 jest.mock("@/lib/prisma", () => ({ prisma: {} }));
 jest.mock("@/lib/integration-accounts", () => ({
   provisionIntegration: jest.fn(),
@@ -22,8 +27,10 @@ jest.mock("@/lib/integration-accounts", () => ({
 
 import { NextRequest as RequestConstructor } from "next/server";
 
+import { metric } from "@vercel/functions";
 import { auth } from "@/auth";
 import { getBackendToken } from "@/lib/backend-token";
+import { requireAdminBackendToken } from "@/lib/admin-guard";
 import {
   resetIntegrationPassword,
   revokeIntegrationGrant,
@@ -102,6 +109,24 @@ describe("/api/admin/integrations/[id]/actions", () => {
     expect(mockedReset).toHaveBeenCalledWith("admin-1", "integration-1");
   });
 
+  it("audits a standalone environment-root password reset without Google", async () => {
+    (requireAdminBackendToken as unknown as jest.Mock).mockResolvedValueOnce({
+      token: "synthetic-backend-token", actorUserId: "environment-root-1",
+    });
+    mockedAuth.mockResolvedValue(null);
+    mockedReset.mockResolvedValue({ temporaryPassword: "test-only-credential" });
+
+    const response = await POST(postRequest({ action: "reset_password" }), context);
+
+    expect(response.status).toBe(200);
+    expect(mockedReset).toHaveBeenCalledWith("environment-root-1", "integration-1");
+    expect(mockedAuth).not.toHaveBeenCalled();
+    expect(metric).toHaveBeenCalledWith("admin.integration.management", 1, {
+      action: "reset_password", outcome: "success",
+    });
+    expect(JSON.stringify((metric as unknown as jest.Mock).mock.calls)).not.toContain("environment-root-1");
+  });
+
   it.each([true, false])("sets disabled to %s through the lifecycle service", async (disabled) => {
     mockedSetDisabled.mockResolvedValue(undefined);
 
@@ -117,6 +142,9 @@ describe("/api/admin/integrations/[id]/actions", () => {
       "integration-1",
       disabled,
     );
+    expect(metric).toHaveBeenCalledWith("admin.integration.management", 1, {
+      action: disabled ? "disable" : "enable", outcome: "success",
+    });
   });
 
   it("revokes the named grant only within the target ownership chain", async () => {
@@ -134,6 +162,9 @@ describe("/api/admin/integrations/[id]/actions", () => {
       "integration-1",
       "grant-1",
     );
+    expect(metric).toHaveBeenCalledWith("admin.integration.management", 1, {
+      action: "revoke_grant", outcome: "success",
+    });
   });
 
   it("returns 404 when revocation does not match the integration and grant pair", async () => {
