@@ -34,7 +34,16 @@ export function AuthorizeConsentForm(params: {
       const response = await fetch("/api/oauth/authorize", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...params, decision }),
+        body: JSON.stringify({
+          client_id: params.clientId,
+          redirect_uri: params.redirectUri,
+          code_challenge: params.codeChallenge,
+          code_challenge_method: params.codeChallengeMethod,
+          scope: params.scope,
+          state: params.state,
+          decision,
+          response_type: "code",
+        }),
       });
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as { error?: string } | null;
