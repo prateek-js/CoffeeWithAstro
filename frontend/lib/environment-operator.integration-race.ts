@@ -165,14 +165,18 @@ test("revision races cannot restore an older credential or repeat an audit", asy
   assert.equal(actions.at(-1), "operator.credentials_synchronized");
 
   configure("1", PASSWORD_ONE);
-  await assert.rejects(ensureEnvironmentOperator({ db: first }));
+  await assert.rejects(ensureEnvironmentOperator({ db: first }), (error: unknown) => (
+    (error as { bootstrapIssue?: unknown }).bootstrapIssue === "stale_revision"
+  ));
   const afterStale = await snapshot(first);
   assert.equal(afterStale?.version, rotated.version);
   assert.equal(afterStale?.audits, rotated.audits);
   assert.equal(await compare(PASSWORD_TWO, afterStale?.hash ?? ""), true);
 
   configure(String(rotated.version), "a-different-password-at-the-same-revision");
-  await assert.rejects(ensureEnvironmentOperator({ db: first }));
+  await assert.rejects(ensureEnvironmentOperator({ db: first }), (error: unknown) => (
+    (error as { bootstrapIssue?: unknown }).bootstrapIssue === "credentials_mismatch"
+  ));
   assert.equal((await snapshot(first))?.version, rotated.version);
   assert.equal((await snapshot(first))?.audits, rotated.audits);
   assert.equal(await compare(PASSWORD_TWO, (await snapshot(first))?.hash ?? ""), true);
@@ -251,6 +255,29 @@ test("old root cookies and backend tokens lose authority after a live credential
   assert.equal(await compare(PASSWORD_ONE, after.hash), true);
 });
 
+test("a disabled root reports a bounded reason while retaining identity and history", async (t) => {
+  const db = database();
+  t.after(async () => { await db.$disconnect(); });
+  const before = await snapshot(db);
+  assert.ok(before);
+  await db.user.updateMany({
+    where: { id: before.id }, data: { operatorDisabledAt: new Date("2026-12-30T00:00:00.000Z") },
+  });
+  configure(String(before.version), PASSWORD_TWO);
+  try {
+    await assert.rejects(ensureEnvironmentOperator({ db }), (error: unknown) => (
+      (error as { bootstrapIssue?: unknown }).bootstrapIssue === "identity_disabled"
+    ));
+    const after = await snapshot(db);
+    assert.ok(after);
+    assert.equal(after.id, before.id);
+    assert.equal(after.hash === before.hash, true);
+    assert.equal(after.audits, before.audits);
+  } finally {
+    await db.user.updateMany({ where: { id: before.id }, data: { operatorDisabledAt: null } });
+  }
+});
+
 test("malformed environment-alias revisions are rejected without recredentialing", async (t) => {
   const db = database();
   t.after(async () => { await db.$disconnect(); });
@@ -275,6 +302,26 @@ test("malformed environment-alias revisions are rejected without recredentialing
       assert.equal(before.id, original.id);
       assert.equal(before.hash === original.hash, true);
       configure(String(original.version), PASSWORD_ONE);
+      const cli = spawnSync(
+        resolve(process.cwd(), "node_modules/.bin/tsx"),
+        ["scripts/environment-admin-bootstrap.ts"],
+        {
+          cwd: process.cwd(), encoding: "utf8", timeout: 10_000,
+          env: {
+            PATH: process.env.PATH, HOME: process.env.HOME, CI: "1", NODE_ENV: "test",
+            DOTENV_CONFIG_PATH: resolve(process.cwd(), "scripts/__missing_test_environment__.env"),
+            DATABASE_URL: ENV_TEST_DATABASE_URL,
+            ADMIN_OPERATOR_LOGIN: LOGIN, ADMIN_OPERATOR_PASSWORD: PASSWORD_ONE,
+            ADMIN_OPERATOR_CREDENTIALS_VERSION: String(original.version),
+          },
+        },
+      );
+      assert.ifError(cli.error);
+      assert.equal(cli.status, 1);
+      assert.match(cli.stderr, /bootstrap failed: identity_conflict\./);
+      assert.equal(`${cli.stdout}${cli.stderr}`.includes(LOGIN), false);
+      assert.equal(`${cli.stdout}${cli.stderr}`.includes(PASSWORD_ONE), false);
+      assert.equal(`${cli.stdout}${cli.stderr}`.includes(ENV_TEST_DATABASE_URL), false);
       try {
         await assert.rejects(ensureEnvironmentOperator({ db }), (error: unknown) => {
           const detail = error as { code?: unknown; status?: unknown };

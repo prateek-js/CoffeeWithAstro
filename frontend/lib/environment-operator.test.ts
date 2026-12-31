@@ -161,6 +161,18 @@ it.each([0, -1, 2_147_483_648])("rejects an incompatible environment alias crede
   expect(hash).not.toHaveBeenCalled();
 });
 
+it("uses bounded identity diagnostics without changing public operator errors", async () => {
+  const incompatible = fixture(root({ accountKind: "PERSONAL" }));
+  const result = await ensureEnvironmentOperator({ db: incompatible.db }).then(
+    () => "allowed",
+    (error: unknown) => error instanceof Error && "bootstrapIssue" in error
+      ? error.bootstrapIssue : "unclassified",
+  );
+  expect(result).toBe("identity_conflict");
+  expect(result).not.toContain(PASSWORD);
+  expect(incompatible.user.updateMany).not.toHaveBeenCalled();
+});
+
 it.each(["disabledAt", "operatorDisabledAt"] as const)("rejects an environment root disabled through %s", async (field) => {
   const disabled = fixture(root({ [field]: new Date("2026-12-30T12:00:00.000Z") }));
   await expect(ensureEnvironmentOperator({ db: disabled.db })).rejects.toMatchObject({ code: "operator_unavailable", status: 503 });

@@ -137,8 +137,26 @@ it("fails closed for invalid configuration without echoing configuration values"
   if (result.error) throw result.error;
   expect(result.status).toBe(1);
   const output = `${result.stdout}${result.stderr}`;
-  expect(output).toContain("[admin-env] Could not verify environment operator configuration.");
+  expect(output).toContain("[admin-env] Environment operator configuration failed: password_length.");
   expect(output).not.toContain("pipeline.fixture");
   expect(output).not.toContain("short");
   expect(output).not.toContain("postgresql://");
+});
+
+it("identifies a reserved login without exposing any configured value", () => {
+  const result = spawnSync(TSX, ["scripts/environment-admin-bootstrap.ts"], {
+    cwd: process.cwd(), encoding: "utf8", timeout: 15_000,
+    env: childEnvironment({
+      DATABASE_URL: LOCAL_DATABASE_URL,
+      ADMIN_OPERATOR_LOGIN: "legacy.owner",
+      ADMIN_OPERATOR_PASSWORD: "local-only-password-for-a-reserved-name",
+      ADMIN_UI_USERNAME: "legacy.owner",
+    }),
+  });
+  if (result.error) throw result.error;
+  expect(result.status).toBe(1);
+  const output = `${result.stdout}${result.stderr}`;
+  expect(output).toContain("[admin-env] Environment operator configuration failed: login_reserved.");
+  expect(output).not.toContain("legacy.owner");
+  expect(output).not.toContain("local-only-password-for-a-reserved-name");
 });

@@ -12,18 +12,33 @@ export function isValidEnvironmentOperatorCredentialVersion(value: unknown): val
 
 type RootConfig = { login: string; password: string; version: number };
 
-function invalidConfiguration(): never {
-  throw new Error("operator_unavailable");
+type EnvironmentOperatorConfigurationIssue =
+  | "configuration_incomplete"
+  | "login_invalid"
+  | "login_reserved"
+  | "password_length"
+  | "credentials_version_invalid";
+
+export class EnvironmentOperatorConfigurationError extends Error {
+  constructor(public readonly configurationIssue: EnvironmentOperatorConfigurationIssue) {
+    super("operator_unavailable");
+    this.name = "EnvironmentOperatorConfigurationError";
+  }
+}
+
+function invalidConfiguration(issue: EnvironmentOperatorConfigurationIssue): never {
+  throw new EnvironmentOperatorConfigurationError(issue);
 }
 
 export function environmentOperatorLogin(): string | null {
   const raw = process.env.ADMIN_OPERATOR_LOGIN;
   if (!raw?.trim()) {
-    if (process.env.ADMIN_OPERATOR_PASSWORD?.trim()) invalidConfiguration();
+    if (process.env.ADMIN_OPERATOR_PASSWORD?.trim()) invalidConfiguration("configuration_incomplete");
     return null;
   }
   const login = normalizeOperatorLogin(raw);
-  if (!login || isReservedLegacyOperatorLogin(login)) invalidConfiguration();
+  if (!login) invalidConfiguration("login_invalid");
+  if (isReservedLegacyOperatorLogin(login)) invalidConfiguration("login_reserved");
   return login;
 }
 
@@ -34,20 +49,22 @@ export function readEnvironmentOperatorConfig(): RootConfig | null {
   const loginPresent = Boolean(rawLogin?.trim());
   const passwordPresent = typeof password === "string" && password.trim().length > 0;
   if (!loginPresent && !passwordPresent) {
-    if (rawLogin?.trim() || password?.trim()) invalidConfiguration();
+    if (rawLogin?.trim() || password?.trim()) invalidConfiguration("configuration_incomplete");
     return null;
   }
-  if (!loginPresent || !passwordPresent || typeof password !== "string") invalidConfiguration();
+  if (!loginPresent || !passwordPresent || typeof password !== "string") {
+    invalidConfiguration("configuration_incomplete");
+  }
   const login = environmentOperatorLogin();
-  if (!login) invalidConfiguration();
+  if (!login) invalidConfiguration("configuration_incomplete");
   const bytes = Buffer.byteLength(password, "utf8");
   const revisionText = process.env.ADMIN_OPERATOR_CREDENTIALS_VERSION?.trim() || "1";
   const version = Number(revisionText);
+  if (bytes < 16 || bytes > 72) invalidConfiguration("password_length");
   if (
-    bytes < 16 || bytes > 72 ||
     !/^[1-9]\d*$/.test(revisionText) ||
     !isValidEnvironmentOperatorCredentialVersion(version)
-  ) invalidConfiguration();
+  ) invalidConfiguration("credentials_version_invalid");
   return { login, password, version };
 }
 

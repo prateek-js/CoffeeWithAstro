@@ -18,8 +18,23 @@ const ROOT_SELECT = {
   disabledAt: true, operatorDisabledAt: true,
 } as const satisfies Prisma.UserSelect;
 
-function unavailable(): never {
-  throw new OperatorManagementError("operator_unavailable", 503);
+type RootBootstrapIssue =
+  | "identity_conflict"
+  | "identity_disabled"
+  | "login_collision"
+  | "stale_revision"
+  | "credentials_mismatch"
+  | "bootstrap_unavailable";
+
+export class EnvironmentOperatorBootstrapError extends OperatorManagementError {
+  constructor(public readonly bootstrapIssue: RootBootstrapIssue = "bootstrap_unavailable") {
+    super("operator_unavailable", 503);
+    this.name = "EnvironmentOperatorBootstrapError";
+  }
+}
+
+function unavailable(issue: RootBootstrapIssue = "bootstrap_unavailable"): never {
+  throw new EnvironmentOperatorBootstrapError(issue);
 }
 
 function principal(id: string, version: number): EnvironmentOperatorPrincipal {
@@ -47,7 +62,7 @@ export async function ensureEnvironmentOperator(
       const collision = await tx.user.findUnique({
         where: { operatorLogin: config.login }, select: { id: true },
       });
-      if (collision) unavailable();
+      if (collision) unavailable("login_collision");
       const created = await tx.user.create({
         data: {
           email: ENVIRONMENT_OPERATOR_EMAIL,
@@ -76,14 +91,16 @@ export async function ensureEnvironmentOperator(
       !isValidEnvironmentOperatorCredentialVersion(current.operatorCredentialsVersion) ||
       current.email !== ENVIRONMENT_OPERATOR_EMAIL ||
       current.accountKind !== "ADMIN_OPERATOR" || current.role !== "ADMIN" ||
-      current.operatorLogin !== config.login || !current.operatorPasswordHash ||
-      current.disabledAt !== null || current.operatorDisabledAt !== null ||
-      config.version < current.operatorCredentialsVersion
-    ) unavailable();
+      current.operatorLogin !== config.login || !current.operatorPasswordHash
+    ) unavailable("identity_conflict");
+    if (current.disabledAt !== null || current.operatorDisabledAt !== null) {
+      unavailable("identity_disabled");
+    }
+    if (config.version < current.operatorCredentialsVersion) unavailable("stale_revision");
 
     const matches = await compare(config.password, current.operatorPasswordHash);
     const version = current.operatorCredentialsVersion;
-    if (config.version === version && !matches) unavailable();
+    if (config.version === version && !matches) unavailable("credentials_mismatch");
     if (config.version === version) return principal(current.id, version);
 
     const changed = await tx.user.updateMany({
